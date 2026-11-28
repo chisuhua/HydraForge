@@ -87,6 +87,17 @@
 - 测试：`test_llm_tool_protocol` 增至 **7 cases / 49 assertions** —— 覆盖「经 `IToolRegistry&`
   取到带 `input_schema` 的元数据」与「`SecureToolRegistry` 委托」。
 
+**2026-11-29 追加 —— 声明集组装 + 真实下发（已完成，V-F1 达成）**:
+- 新增 `include/agenticdsl/tools/tool_specs.h`：`build_tool_specs(registry, names)` —— 声明集的**唯一**来源。
+  语义：`names` 空 = 全部工具；有 schema 直传；**无 schema ⇒ 显式降级**（仍下发 + 描述标注
+  "no schema available" + 记入 `degraded`）；**请求名不存在 ⇒ 进 `missing`、不伪造 spec**。
+- `pdk/loop_agent` 的 `loop/run` 已接线：解析 `tools` 参数 → `build_tool_specs` → 传给
+  `ProviderLLMTool`；同时把 `system_prompt` / `history` / `prompt` 组装成 `messages` 一并下发。
+  ⇒ 模型侧**第一次真正看到工具清单 + schema**（此前 `tools` 参数被丢弃）。
+- 测试：`test_llm_tool_protocol` 8 cases / 60 assertions（含 `build_tool_specs` 的三个 section：
+  按名取 / 缺失 / 全部）；`test_loop_agent_plugin` 新增 **V-F1** 用例——断言 `loop/run` 之后
+  mock provider 的 `call_history()` 里真的带 `tools`（含 schema）与 `messages`。
+
 **未完成（P0 剩余 + 后续）**
 - fs / shell 两族的 `input_schema` 补齐（coding agent 真正要用的工具）
 - `MockLLMProvider` 的 `enqueue_tool_calls()`（阶段 F/A 的 mock 判据 V-F1/V1 的前置）

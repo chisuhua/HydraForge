@@ -494,3 +494,59 @@ TEST_CASE("E2E: react loop L3 final answer completes without template render err
     REQUIRE(result.value("steps", 0) >= 4);
     engine.reset();
 }
+// ADR-0091 V-F1：loop/run 必须把工具声明集真正带进 provider 请求。
+TEST_CASE("loop/run forwards tool declaration set to the provider request",
+          "[loop-agent][plugin][tool-protocol]") {
+    ensure_plugin_path_env();
+    hydraforge::PluginLoader loader;
+    auto engine = std::make_unique<DSLEngine>(std::vector<ParsedGraph>{});
+    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+
+    MockLLMProvider mock;
+    mock.set_fixed_response("Final Answer: done");
+    engine->get_tool_registry().call_tool(
+        "loop/set_parent_provider",
+        std::unordered_map<std::string, std::string>{{"provider_ptr", ptr_to_str(&mock)}});
+
+    // 给 registry 补一个带 input_schema 的工具，作为声明集来源
+    agenticdsl::ToolMetadata meta{
+        .name = "demo/read", .description = "Read a file", .domain = "demo",
+        .category = agenticdsl::ToolCategory::ReadOnly,
+        .min_layer = agenticdsl::LayerProfile::Workflow,
+        .approval = agenticdsl::ApprovalPolicy{}};
+    meta.input_schema = nlohmann::json{{"type", "object"},
+                                       {"properties", {{"path", {{"type", "string"}}}}},
+                                       {"required", nlohmann::json::array({"path"})}};
+    engine->get_tool_registry().register_tool_function(
+        "demo/read", meta,
+        [](const std::unordered_map<std::string, std::string>&) {
+            return nlohmann::json{{"content", "x"}};
+        });
+
+    const std::string tools_json = nlohmann::json::array({"demo/read"}).dump();
+    auto result = engine->get_tool_registry().call_tool(
+        "loop/run",
+        std::unordered_map<std::string, std::string>{
+            {"loop_type", "react"}, {"prompt", "read a.txt"},
+            {"tools", tools_json}, {"max_steps", "1"}});
+    INFO(result.dump());
+    REQUIRE(result.value("success", false) == true);
+
+    // 断言真正发出去的 provider 请求带上了声明集（不是「只在 chat 层传了个字符串」）
+    const auto& history = mock.call_history();
+    REQUIRE_FALSE(history.empty());
+    bool found_spec = false;
+    for (const auto& req : history) {
+        for (const auto& spec : req.tools) {
+            if (spec.name == "demo/read") {
+                found_spec = true;
+                REQUIRE(spec.description == "Read a file");
+                REQUIRE(spec.input_schema.at("required")[0] == "path");
+            }
+        }
+        // messages 承载：至少有一条 user 消息（原生协议闭环的前提）
+        REQUIRE_FALSE(req.messages.empty());
+    }
+    REQUIRE(found_spec);
+    engine.reset();
+}

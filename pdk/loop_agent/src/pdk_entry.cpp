@@ -27,6 +27,7 @@
 #include <agenticdsl/plugin/plugin_info.h>
 #include <agenticdsl/types/layered_context.h>
 #include <core/engine.h>
+#include "agenticdsl/tools/tool_specs.h"
 
 // §4.0.4 chat-async-io-consumer-loop: use SHARED CancellationRegistry from hydraforge::pdk
 // (was: file-static g_loop_registry; now: g_cancellation_registry global, same identity as ChatSession)
@@ -45,14 +46,23 @@ namespace {
 // ============================================================
 class ProviderLLMTool : public ::agenticdsl::ILLMTool {
  public:
-    ProviderLLMTool(::agenticdsl::ILLMProvider& p, std::stop_token tok)
-        : provider_(p), cancellation_token_(std::move(tok)) {}
+    ProviderLLMTool(::agenticdsl::ILLMProvider& p, std::stop_token tok,
+                    std::vector<::agenticdsl::ToolSpec> tools = {},
+                    std::vector<::agenticdsl::ChatMessage> messages = {})
+        : provider_(p),
+          cancellation_token_(std::move(tok)),
+          tools_(std::move(tools)),
+          messages_(std::move(messages)) {}
     ::agenticdsl::LLMResult generate(
         const std::string& prompt,
         const ::agenticdsl::LLMParams& params) override {
         ::agenticdsl::LLMResult out;
         ::agenticdsl::GenerationRequest req(prompt);
         req.params = params;
+        // ADR-0091 §二.1：把声明集与对话消息真正带进 provider 请求。
+        // 没有这一步，模型永远看不到工具清单（1.2 的核心收益）。
+        req.tools = tools_;
+        req.messages = messages_;
         auto avail = provider_.available_models();
         if (!avail.empty()) {
             req.params.model = avail.front().name;
@@ -86,6 +96,8 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool {
  private:
     ::agenticdsl::ILLMProvider& provider_;
     std::stop_token cancellation_token_;
+    std::vector<::agenticdsl::ToolSpec> tools_;
+    std::vector<::agenticdsl::ChatMessage> messages_;
 };
 
 // ============================================================
@@ -697,7 +709,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+        [&registry](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string loop_type = str_arg(args, "loop_type", "react");
             std::string user_prompt = str_arg(args, "prompt");
 
@@ -782,10 +794,74 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 auto child = ::agenticdsl::DSLEngine::from_markdown(
                     agent_content, *tls_parent_provider);
 
-                // 使用文件级 ProviderLLMTool (C1 重构)
+                // ADR-0091 §二.6：把 registry 里的工具元数据组装成下发模型的声明集。
+                // `tools` 参数是 JSON 数组（工具名）；空 = 全部已注册工具。
+                std::vector<::agenticdsl::ToolSpec> tool_specs;
+                {
+                    std::vector<std::string> wanted;
+                    std::string tools_json = str_arg(args, "tools");
+                    if (!tools_json.empty()) {
+                        try {
+                            auto parsed = nlohmann::json::parse(tools_json);
+                            if (parsed.is_array()) {
+                                for (const auto& item : parsed) {
+                                    if (item.is_string()) wanted.push_back(item.get<std::string>());
+                                }
+                            }
+                        } catch (const nlohmann::json::parse_error&) {
+                            // 非法 tools 参数：忽略并按「全部工具」处理（不静默崩）
+                            wanted.clear();
+                        }
+                    }
+                    auto built = ::agenticdsl::build_tool_specs(registry, wanted);
+                    tool_specs = std::move(built.specs);
+                    for (const auto& d : built.degraded) {
+                        LOG_WARN("loop/run: tool '" << d
+                                 << "' has no input_schema; declaration degraded");
+                    }
+                    for (const auto& m : built.missing) {
+                        LOG_WARN("loop/run: requested tool '" << m
+                                 << "' is not registered; omitted from declaration set");
+                    }
+                }
+
+                // 对话消息（原生协议承载）：system + user + 历史
+                std::vector<::agenticdsl::ChatMessage> messages;
+                {
+                    std::string sys = str_arg(args, "system_prompt");
+                    if (!sys.empty()) {
+                        messages.push_back(::agenticdsl::ChatMessage{"system", sys});
+                    }
+                    std::string history_json = str_arg(args, "history");
+                    if (!history_json.empty()) {
+                        try {
+                            auto hist = nlohmann::json::parse(history_json);
+                            if (hist.is_array()) {
+                                for (const auto& m : hist) {
+                                    if (!m.is_object()) continue;
+                                    std::string role = m.value("role", "user");
+                                    std::string content;
+                                    if (m.contains("content")) {
+                                        content = m["content"].is_string()
+                                                      ? m["content"].get<std::string>()
+                                                      : m["content"].dump();
+                                    }
+                                    messages.push_back(::agenticdsl::ChatMessage{role, content});
+                                }
+                            }
+                        } catch (const nlohmann::json::parse_error&) {
+                            LOG_WARN("loop/run: history argument is not valid JSON; ignored");
+                        }
+                    }
+                    messages.push_back(::agenticdsl::ChatMessage{"user", user_prompt});
+                }
+
+                // 使用文件级 ProviderLLMTool (C1 重构) —— 带上声明集与消息
                 child->register_llm_tool(
                     "llama-default",
-                    std::make_unique<ProviderLLMTool>(*tls_parent_provider, cancellation_token));
+                    std::make_unique<ProviderLLMTool>(*tls_parent_provider,
+                                                      cancellation_token,
+                                                      tool_specs, messages));
 
                 // Wave 2 P0 D4: 注册 react.agent.md 依赖的工具到 child engine
                 // (loop/decide_react for decide node + finish for act terminal)

@@ -19,6 +19,7 @@
 #include "common/tools/registry.h"
 #include "agenticdsl/tools/secure_tool_registry.h"
 #include "agenticdsl/contract/itool_registry.h"
+#include "agenticdsl/tools/tool_specs.h"
 
 #include <atomic>
 #include <mutex>
@@ -289,4 +290,57 @@ TEST_CASE("SecureToolRegistry delegates metadata to the wrapped registry",
   }
   REQUIRE(found != nullptr);
   REQUIRE(found->input_schema.has_value());
+}
+
+// ── 声明集组装（ADR-0091 §二.6 / V10）──────────────────────────────────────
+TEST_CASE("build_tool_specs assembles declaration set from registry metadata",
+          "[llm][tool-protocol][declaration]") {
+  agenticdsl::ToolRegistry registry;
+  auto add = [&registry](const std::string& name, const std::string& desc,
+                         bool with_schema) {
+    agenticdsl::ToolMetadata meta{
+        .name = name, .description = desc, .domain = "test",
+        .category = agenticdsl::ToolCategory::ReadOnly,
+        .min_layer = agenticdsl::LayerProfile::Workflow,
+        .approval = agenticdsl::ApprovalPolicy{}};
+    if (with_schema) {
+      meta.input_schema = nlohmann::json{{"type", "object"},
+                                         {"properties", {{"path", {{"type", "string"}}}}},
+                                         {"required", nlohmann::json::array({"path"})}};
+    }
+    registry.register_tool_function(
+        name, meta, [](const std::unordered_map<std::string, std::string>&) {
+          return nlohmann::json{{"ok", true}};
+        });
+  };
+  add("t/with_schema", "has schema", true);
+  add("t/no_schema", "no schema", false);
+
+  SECTION("按名字取：有 schema 的直传，无 schema 的显式降级") {
+    auto r = agenticdsl::build_tool_specs(registry, {"t/with_schema", "t/no_schema"});
+    REQUIRE(r.specs.size() == 2);
+    REQUIRE(r.specs[0].name == "t/with_schema");
+    REQUIRE(r.specs[0].input_schema.at("required")[0] == "path");
+    REQUIRE(r.degraded == std::vector<std::string>{"t/no_schema"});
+    REQUIRE(r.specs[1].description.find("no schema available") != std::string::npos);
+    REQUIRE(r.specs[1].input_schema.at("type") == "object");
+  }
+
+  SECTION("请求名不存在：进 missing，不伪造 spec") {
+    auto r = agenticdsl::build_tool_specs(registry, {"t/does_not_exist"});
+    REQUIRE(r.specs.empty());
+    REQUIRE(r.missing == std::vector<std::string>{"t/does_not_exist"});
+  }
+
+  SECTION("空名字列表 = 全部工具（含 registry 默认工具）") {
+    auto r = agenticdsl::build_tool_specs(registry, {});
+    REQUIRE(r.specs.size() >= 2);
+    bool has_with = false, has_no = false;
+    for (const auto& s : r.specs) {
+      if (s.name == "t/with_schema") has_with = true;
+      if (s.name == "t/no_schema") has_no = true;
+    }
+    REQUIRE(has_with);
+    REQUIRE(has_no);
+  }
 }
