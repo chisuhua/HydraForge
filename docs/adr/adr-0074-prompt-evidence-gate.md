@@ -384,6 +384,8 @@ data/training/
 
 ### D7. LLM DSL 失败事件分类与回收 (parse_failed / schema_validation_failed)
 
+> **与 ADR-0091 的边界（2026-11-28 登记）**：原生工具协议的**工具参数校验失败**走 ADR-0091 §二.3 的**协议层一次重试**（harness 的 tool-call 回路），**不叠加**本 D7 的 retry 阶梯（本阶梯针对「LLM 生成 DSL 的 parse/schema 失败」，最多 3 次 + fallback model + 人工标注），且协议路径**不发** `llm.dsl.schema_validation_failed`（避免同一次失败被两套机制各重试一次）。
+
 **目标**: 标准化失败事件, 支持 LLM retry 反馈 + 训练数据标签。
 
 **2 个新幻影主题** (ADR-0068 事件发射契约兼容):

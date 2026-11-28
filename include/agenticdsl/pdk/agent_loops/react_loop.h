@@ -41,12 +41,12 @@ namespace hydraforge::pdk {
  * @deprecated 自 ADR-0089 v1.4 (2026-10-10) 起, 推荐使用 `lib/loop/react.agent.md`
  *             DSL 路径 + `loop/run` 工具。类本身保留可编译使用 (含 g1_coding_assistant
  *             M3 编译期依赖), 但将在 v1.4 观察期 (≥1-2 月) 后择机删除。
- *             删除前必须完成 must_realllm 守卫镜像到 DSL 路径。
+ *             删除前必须完成 must_realllm 守卫镜像（per ADR-0090 §七: 目标 = harness 路径）。
  *             详见 docs/adr/adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md D6/D9.
  */
 class [[deprecated(
-    "ADR-0089 v1.4: use lib/loop/react.agent.md DSL path (loop/run tool); "
-    "see docs/adr/adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md")]] ReactLoop {
+    "ADR-0089 v1.4: use lib/loop/react.agent.md (single-turn DSL path) or the "
+    "harness turn loop (ADR-0090); see docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md")]] ReactLoop {
  public:
   /**
    * @brief 4 状态机 (单轮即 Done)

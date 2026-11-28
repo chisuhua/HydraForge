@@ -63,12 +63,12 @@ namespace hydraforge::pdk {
  * @deprecated 自 ADR-0089 v1.4 (2026-10-10) 起, 推荐使用 `lib/loop/plan_execute.agent.md`
  *             DSL 路径 + `loop/run` 工具。类本身保留可编译使用 (含 must_realllm
  *             test_plan_execute_realllm 3/3 守卫), 但将在 v1.4 观察期 (≥1-2 月) 后择机删除。
- *             删除前必须完成 must_realllm 守卫镜像到 DSL 路径。
+ *             删除前必须完成 must_realllm 守卫镜像（per ADR-0090 §七: 目标 = harness 路径）。
  *             详见 docs/adr/adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md D6/D9.
  */
 class [[deprecated(
-    "ADR-0089 v1.4: use lib/loop/plan_execute.agent.md DSL path (loop/run tool); "
-    "see docs/adr/adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md")]] PlanExecuteLoop {
+    "ADR-0089 v1.4: use lib/loop/plan_execute.agent.md (single-turn DSL path) or "
+    "the harness turn loop (ADR-0090); see docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md")]] PlanExecuteLoop {
  public:
   /**
    * @brief 5 状态机 (Planning / Executing / Verifying / Done / Retry)

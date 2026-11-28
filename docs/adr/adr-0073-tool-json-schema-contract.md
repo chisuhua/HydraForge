@@ -164,6 +164,10 @@ metadata:
 
 ### D3. 运行时校验 — 在 ToolCoordinator 4 步 sanitization pipeline 中
 
+> **接线状态（2026-11-28 取证，ADR-0091 §二.2.3/§七 登记）**：`ToolCoordinator` **生产零实例化**——构造仅出现在 `tests/`；生产树只有类型透传与 opt-in 入口（`engine.h:184` / `engine.cpp:416` / `topo_scheduler.h:43` / `node_executor.h:77` / `command_macros.h:33`）。`node_executor.cpp:511-535` 未注入 coordinator 时直调 `call_tool` ⇒ chat 主路径今天**同时缺**审批门（ADR-0031）/ 本 D3 校验 / 审计（ADR-0069）。本决策的**定义**不变；接线另立 change。
+>
+> **另注**：ToolCoordinator 自身的 `ValidationStage` 4 步子流水线（SchemaValidate → Coercion → RequiredField → BusinessRules，声明 `tool_coordinator.h:103-114`，实现在 `tool_coordinator.cpp`）运行在本 D3 的 Step 1 位置；coercion 落在该子流水线第 2 步。
+
 **插入位置**（ADR-0071 §安全不变量 已定义）：
 
 ```

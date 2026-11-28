@@ -4,7 +4,11 @@
 
 ✅ Approved (2026-07-16, 架构评审确认)
 
-⏳ tracking: shipped
+⏳ tracking: **部分落地**（修订 2026-11-28，per ADR-0091 §七）
+
+> **落地状态修订（2026-11-28）**：`ValidationLevel` 在 `src/` **零命中**，本 ADR 决策 1 描述的 `call_tool` 入口校验**未按本文实现**；实际的 4 步 sanitization pipeline 在 `ToolCoordinator`（`src/common/tools/tool_coordinator.h:103-148`），且 `ToolCoordinator` **生产零实例化**（构造仅出现在 `tests/`）。⇒ 不再记 `shipped`。
+>
+> **执行点裁决（ADR-0091 §二.2.3）**：原生工具协议路径的校验执行点 = **ToolCoordinator pipeline（ADR-0073 D3）**，协议路径固定 Strict；本 ADR 的 `ValidationLevel` 三级模式作为**非协议路径**的历史契约保留（`DECLARE_TOOL_V3` 生成 Warn，`ToolMetadata::validation_mode` 结构体默认仍 Strict —— 两者不一的既有事实本期不调和）。
 
 ## 领域
 
@@ -42,6 +46,8 @@ OS 在调用前不做任何验证，错误只能在工具实现内部被发现�
 ## 决策
 
 ### 决策 1 — 校验时机：`call_tool` 入口处自动校验
+
+> **适用范围修订（2026-11-28，ADR-0091 §二.2.3）**：本决策描述的 `call_tool` 入口校验未落地；原生工具协议路径以 **ToolCoordinator 4 步 pipeline（ADR-0073 D3）** 为执行点。本节保留为历史决策记录。
 
 ```cpp
 nlohmann::json IToolRegistry::call_tool(

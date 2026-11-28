@@ -1,7 +1,7 @@
 # ADR-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排
 
 **日期**: 2026-11-28
-**状态**: 🔍 **Proposed**（待评审签批；签批前 Phase 1 的 1.1/1.3 不得开工）
+**状态**: ❌ Not Implemented（2026-11-28 签批；实现待 Phase 1 的 `coding-agent-turn-loop` change）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0090.md`）
 **父决策**: [adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md](adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md)、[adr-0021-pdk-design.md](adr-0021-pdk-design.md) §3.2（Agent Loop 模板）
 **法律关系**: 本 ADR **修订** ADR-0089 v1.4 的 canonical surface 结论（`:35`）与 must_realllm 镜像前置（`:100` / `:199` / `:290`），**其余条款（含 D6/D7 的 class 停用）不变**；载体 = 本 ADR 签批 commit 内同批改写 ADR-0089 v1.4 相应行，并在 ADR-0089 加「修订 by ADR-0090」指针（走 ADR-0089 v1.5 amendment 是等价替代，二选一，但 §七.1 统一按「签批时同批修订」执行）。
@@ -13,7 +13,13 @@
 
 ## 状态
 
-🔍 Proposed（2026-11-28 起草；oracle 评审 + critic 第 1 轮已并入；待 critic 复审闭合）
+❌ Not Implemented（2026-11-28 签批；代码未实现 —— STATUS-GLOSSARY 该标签语义 = 决策通过、实现待立项 change）
+
+**签批依据**（2026-11-28）：oracle 1 轮 + critic 3 轮（记录见 `.rddf/reviews/adr-0090.md`）。critic 终评 **APPROVE_WITH_CONDITIONS**（mergeable: yes），第 2 轮唯一 BLOCKER（ADR-0068 §决策 5 双发过渡）已闭合，6 项 SHOULD_FIX（S-A…S-F）与 2 项 NITS 已全部处置。
+
+**签批同批已完成**（§七.1 全部 7 项）：ADR-0089 v1.4（canonical surface 并列 + 镜像目标改 harness + 「修订 by ADR-0090」指针）、3 处 `[[deprecated]]` 消息、ADR-0021 §3.2（单趟）、`DESIGN.md:337`/`:540`（不变量取代）、ADR-0068 附录 A + §决策 1/4/5、事件订阅方清单。
+
+**实现前置**（§六）：D1/D2 修复、工具装载路径、ADR-0091 签批。
 
 ---
 
@@ -86,12 +92,12 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 
 ### 2.6 事件面归属（单点发射 + 命名规范）
 
-- **turn 事件由 harness 单点发射**，命名沿用本仓**点分**风格（ADR-0068 附录 A 登记的 `loop.*` 同风格）：**`harness.turn.start` / `harness.turn.end`**。
-- **`loop.decision`**（今天由 `pdk_entry.cpp:741`/`:810` 与 turn 事件同源同组件）→ **迁至 harness，与 turn 事件同点发射**。
+- **turn 事件由 harness 单点发射**，命名沿用本仓**点分**风格且满足 ADR-0068 §决策 4 的 `<domain>.<entity>.<verb>` 三段式：**`harness.turn.start` / `harness.turn.end`**。
+- **`loop.decision`**（今天由 `pdk_entry.cpp:741`/`:810` 与 turn 事件同源同组件）→ **退役并登记为新名 `harness.turn.decision`**（三段式），与 turn 事件同点发射。
 - **run 边界事件**：新增 **`harness.run.done` / `harness.run.error`**，取代今天由 ChatSession 发射的 `loop.done`（`chat_session.cpp:543`）/ `loop.error`（`:594` 主路径 / `:628` catch 路径，两处）。
 - **`loop.turn.*` / `loop.done` / `loop.error` 状态 = 退役**（不是改派发射方）——避免同一 session 出现两套 turn 事件源。
   - **ADR-0068 §决策 5（`:113`「破坏性变更需新主题名 + 双发过渡期，旧主题标 `deprecated` 至少 1 个 Sprint」）的处置：本类变更豁免双发过渡**。理由：turn/run 事件整体搬迁到 harness，双发本身即「两套 turn 事件源」（同一 session 出现两份 `turn=1`），与单点发射纪律直接冲突；旧主题在此不是「订阅方待迁移」，而是「发射方消失」。该豁免随签批同批记入 ADR-0068 §决策 5（§七.1）。
-  - **退役必须同批更新订阅方**：`examples/pdk_chat_demo/event_handler.cpp:102-115`（`:104-105` = `loop.turn.start`/`end`，`:108` = `loop.decision`，`:111-112` = `loop.done`/`loop.error`）与 5 个事件断言用例（`examples/pdk_chat_demo/tests/test_e2e_mock.cpp:246`/`:290`/`:334`、`tests/test_event_handler_rendering.cpp:54`/`:86`）——否则「退役」与 V6「零回归」之间没有义务闭环（V6 已列）。
+  - **退役必须同批更新订阅方**（清单已按 critic 实测补全）：`examples/pdk_chat_demo/event_handler.cpp:52-115`（`:52`/`:68`/`:78`/`:81` 渲染分支；`:104-105` = `loop.turn.start`/`end`，`:108` = `loop.decision`，`:111-112` = `loop.done`/`loop.error`）；`examples/pdk_chat_demo/tests/test_e2e_mock.cpp:94-165` 与 `:246`/`:290`/`:334`；`examples/pdk_chat_demo/tests/test_event_handler_rendering.cpp:54`/`:86`；`examples/pdk_chat_demo/tests/test_chat_session_events.cpp:172`/`:186`；`examples/pdk_chat_demo/tests/test_chat_session_loop_result_ok.cpp:141` —— 否则「退役」与 V6「零回归」之间没有义务闭环（V6 已列）。
 - 新增/退役/改派的事件**必须修订 ADR-0068 附录 A**（`:88` 发射方列 + `:182-186` 主题表；`:80` 明文要求「新增/修改主题必须 PR 修订本附录」）。
   - **不要动 `session_writer` 白名单**：`src/core/session_writer.cpp:31-48`（ADR-0079 v1.1 D6 的 13 主题表）**不含任何 `loop.*`**（`:42-43` 是 `tool.execution.*`）⇒ 退役 `loop.*` 无需改它；`harness.turn.*` / `harness.run.*` 是否落盘 transcript **另行裁决**（本 ADR 不要求）。
 
@@ -99,7 +105,7 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 
 - 一次 `chat()` 若产生 N 个 turn，会 push N 条 assistant 消息（今天 `chat_session.cpp:531-540` 每次调用追加一条）⇒ `SessionManager` / compaction 的「user/assistant 成对」假设被打破。
 - **harness 拥有消息序列**：一次 chat 内的多 turn 折叠为「一条 assistant 消息 + 工具结果」；DSL 只读写 working context。
-- **兼容开关（chat 级语义）**：开关打开时，**一次 chat 内的全部 turn 折叠为一条 assistant 消息**（= 今天的语义）；关闭时保留逐 turn 消息。默认 = **打开**（保持今天语义，避免破坏既有会话格式）。`role:"tool"` 消息在 `SessionManager` JSONL 的落盘形态随开关一致（折叠时不落 tool 消息）。
+- **兼容开关（chat 级语义）**：开关打开时，**一次 chat 内的全部 turn 折叠为一条 assistant 消息**（= 今天的语义）；关闭时保留逐 turn 消息。默认 = **打开**（保持今天语义，避免破坏既有会话格式）。**工具结果在折叠模式下的落点 = 只进 working context 与 assistant 消息载荷，不单独落 `role:"tool"` 消息**（与 §四「仅开关关闭时产生逐 turn 历史」一致）。
 
 ### 2.8 与 demo 级不变量的关系
 
@@ -158,7 +164,7 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 
 | 风险 | 缓解 |
 |---|---|
-| 事件面双发（harness 与 `loop/run` 各发一份 turn 事件） | §二.6：turn 事件单点发射；`loop.decision` 迁至 harness；`loop.turn.*`/`loop.done`/`loop.error` **退役**；ADR-0068 附录 A 修订 + session_writer 白名单同步 |
+| 事件面双发（harness 与 `loop/run` 各发一份 turn 事件） | §二.6：turn 事件单点发射；`loop.decision` 退役并登记为 `harness.turn.decision`；`loop.turn.*`/`loop.done`/`loop.error` **退役**；ADR-0068 附录 A 修订（**白名单不含 `loop.*`，无需改动**；`harness.*` 是否落盘另行裁决） |
 | 违反 demo 级「无 direct-LLM 旁路」不变量 | §二.8：本 ADR 显式取代该不变量并同步 `DESIGN.md:337`/`:540`（不留空） |
 | 历史结构被多 turn 破坏（成对假设） | §二.7：harness 拥有消息序列 + chat 级兼容开关默认打开 |
 | Harness 循环放大 token 消耗 | §二.5 用量真实化 + `max_turns` 强制 + `try_consume_llm_call()` 计入 harness 侧调用 |
@@ -174,11 +180,11 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 
 **回滚粒度与顺序**（从后往前，先停新机制再还原旧机制）：
 1. 关闭 harness turn loop（配置开关）⇒ 回到「一次 chat 一次 DSL 执行」；
-2. `loop/run` 恢复发射 `loop.turn.start/end` + `loop.decision`；`loop.done`/`loop.error` 回到 ChatSession；
+2. `loop/run` 恢复发射 `loop.turn.start/end` + `loop.decision`（撤销 `harness.turn.decision`）；`loop.done`/`loop.error` 回到 ChatSession；
 3. ADR-0068 附录 A 还原（移除 `harness.*` 登记，恢复 `loop.*` 发射方）；
 4. ADR-0089 canonical surface + 3 处 `[[deprecated]]` 消息还原（§七「签批时同批修订」栏）；
 5. `examples/pdk_chat_demo/DESIGN.md:337`/`:540` 还原；
-6. 选项 F：**先关 F、再关 harness**（顺序固定，见 §二.9 不变量 4）；若 F 未落则跳过本步。
+6. 选项 F 的关闭已在第 1 步完成（`先关 F、再关 harness`，见 §二.9 不变量 4）；本步无额外动作。
 
 **不可回滚项**：**默认路径下无持久化差异**（§二.7 兼容开关默认打开 ⇒ 一次 chat 折叠为一条 assistant 消息，与今天一致）；仅当开关被关闭时产生的逐 turn 历史**不可回折**为一条。provider 协议层已切换的 `GenerationRequest` / `GenerationResult` 新字段为 **additive**，不回滚 ABI 即可关停。
 
@@ -196,10 +202,10 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 - [ ] **V4a**（新增，mock 判据，不依赖工具装载路径）：mock 工具注册表 + 3 次调用 ⇒ 3 turn + 上下文累积 + 退出码 0。
 - [ ] **V4**（AC-4）：真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn 且 `tokens_used > 0`。⚠️ **当前物理不可达**：工具装载路径尚不存在（`agent_cfg.tools` 透传后被丢弃，`chat_session.cpp:492` → `pdk_entry.cpp` 无消费）⇒ 前置归属见 §六；并按 AGENTS.md §5 配 **Recording Provider 守卫**（CI `HYDRAFORGE_SKIP_REAL_LLM=1` 下也能守护契约）。
 - [ ] **V5**（AC-5）：中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
-- [ ] **V6**（AC-6）：`lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 零回归；`tests/test_dsl_semantics.cpp`（30 cases）全绿；**5 个事件断言用例**（`test_e2e_mock.cpp:246`/`:290`/`:334`、`test_event_handler_rendering.cpp:54`/`:86`）与退役**同批**更新。**加数值断言**：多 turn 下 `total_tokens` ≥ 单 turn 的 `total_tokens`。
+- [ ] **V6**（AC-6）：`lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 零回归；`tests/test_dsl_semantics.cpp`（30 cases）全绿；**5 个事件断言用例**（`test_e2e_mock.cpp:246`/`:290`/`:334`、`test_event_handler_rendering.cpp:54`/`:86`）与退役**同批**更新；**且每个新主题（`harness.turn.start` / `harness.turn.end` / `harness.turn.decision` / `harness.run.done` / `harness.run.error`）各配一个断言真实发射的测试**（ADR-0068 §决策 6 的测试契约）。**加数值断言**：多 turn 下 `total_tokens` ≥ 单 turn 的 `total_tokens`。
 - [ ] **V7**（AC-7）：迁移期 fallback 形态 `examples/agent_loop` 退出码 0 且输出含固定标记 **`EXTERNAL_DRIVEN_LOOP`**；该标记**不得**出现在 harness 路径输出中。可直接挂在既有 `examples_agent_loop_smoke`（`tests/CMakeLists.txt`）。
 - [ ] **V8**（契约同步，随签批 commit 落地）：ADR-0089 v1.4 `:35`/`:100`/`:199`/`:290`、3 处 `[[deprecated]]` 消息、`ADR-0021 §3.2`、`DESIGN.md:337`/`:540`、`pdk/loop_agent/README.md:35`/`:47`、`docs/specs/architecture.md:84-85`/`:153-161`/`:461`、objective `:53`/`:57`/`:64`、ADR-0068 附录 A、`session_writer` 白名单 —— 逐条核对 §七 两栏。
-- [ ] **V9**（事件单点，可机判）：`grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` 的命中数必须为 **0**；`tests/` 内仅允许标注 `[retired-topic]` 的守护用例；`docs/` 不计。harness 路径下同一 session 只出现 `harness.turn.*` / `harness.run.*`。
+- [ ] **V9**（事件单点，可机判，**Phase 1 验收时生效**；选项 F 存续期不适用——F 期间 `loop/run` 仍发 `loop.turn.*`）：`grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` 的命中数必须为 **0**；`tests/` 内仅允许标注 `[retired-topic]` 的守护用例；`docs/` 不计。harness 路径下同一 session 只出现 `harness.turn.*` / `harness.run.*`。
 
 ---
 
@@ -228,6 +234,7 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 | demo 级「无 direct-LLM 旁路」不变量 | `examples/pdk_chat_demo/DESIGN.md:337`、`:540` | **取代**并改写 |
 | ADR-0068 事件契约附录 A | `docs/adr/adr-0068-event-emission-contract.md:88`（发射方列）、`:182-186`（主题表） | 修订：退役 `loop.turn.*`/`loop.done`/`loop.error`，登记 `harness.turn.*`/`harness.run.*`，`loop.decision` 改派 |
 | ADR-0068 §决策 5（双发过渡） | 同上 `:113` | **修订：turn/run 事件整体搬迁豁免双发过渡**（双发即两套 turn 源） |
+| ADR-0068 §决策 1（管辖域列表）+ §决策 4（命名规范） | 同上 `:65` / `:114` | 修订：域列表增列 **`harness.*`**；命名仍遵 `<domain>.<entity>.<verb>`（5 个新主题名见 §二.6） |
 | 事件订阅方（demo + 测试） | `examples/pdk_chat_demo/event_handler.cpp:102-115`；`examples/pdk_chat_demo/tests/test_e2e_mock.cpp:246`/`:290`/`:334`；`tests/test_event_handler_rendering.cpp:54`/`:86` | 同批改为新主题（否则「退役」与 V6「零回归」之间无义务闭环） |
 
 ### 7.2 实施期同步（V8 核验）

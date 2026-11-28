@@ -85,8 +85,8 @@ demo 渲染管线为永不发射的事件接线；测试伪造生产行为——
 |------|-------|-----------|---------|
 | `llm.request` | L1 LLM Decorator 链 | `ILLMProvider::generate()` 调用前 | 新增 `TracingDecorator`（或复用现有链）：天然拦截点，零新管道；`ComplianceDecorator` emit `compliance.log` 已验证此模式可行 |
 | `llm.response` | L1 LLM Decorator 链 | `generate()` 返回后（含 error 路径） | 同上；payload 含 `tokens`/`duration_ms`/`error_code` |
-| `loop.turn.start` / `loop.turn.end` | **loop_agent (L4)** | 每轮 ReAct turn 开始/结束 | **依赖 L4-1 修复**：bypass 删除后 `loop/run` 进入调用路径，Agent 自发射生命周期事件（契合 Agent-as-Plugin 哲学） |
-| `loop.decision` | loop_agent (L4) | 每轮决策点（tool_call / respond / give_up） | 同上；payload 含 `decision` + 关联 `tool` |
+| `harness.turn.start` / `harness.turn.end` | **harness (L4 内部结构)** | 每次 provider 响应开始/结束 | **修订 by ADR-0090**：原 `loop.turn.start/end`（loop_agent 发射）退役；turn 事件由 harness 单点发射 |
+| `harness.decision` | harness (L4 内部结构) | 每次决策点（tool_call / respond / give_up） | **修订 by ADR-0090**：原 `loop.decision` 迁至 harness；payload 含 `decision` + 关联 `tool` |
 | `tool.execution.start` / `tool.execution.end` | L1 ToolCoordinator | `call_tool` 线性流首尾（与 `tool.audit.*` 同源点） | 现有 audit emit 同源位置补齐，成本极低 |
 | `session.persisted` | session_agent (L2) / ChatSession | 持久化写盘成功后 | 与已有 `session.persist_request` 配对成闭环 |
 
@@ -111,6 +111,7 @@ BusEvent ev = EventBuilder("tool.execution.start")
 
 - **Additive-only**：新主题随时可加（需登记附录 A）；已有主题 payload **只增字段不改语义**；
 - **破坏性变更**：需新主题名 + 双发过渡期（旧主题标记 `deprecated` 至少 1 个 Sprint，订阅方迁移后删除）；
+- **豁免（2026-11-28，ADR-0090 签批）**：`loop.turn.*` / `loop.decision` / `loop.done` / `loop.error` 迁到 harness 时**豁免双发过渡**——理由：turn/run 事件整体搬迁，双发本身即「两套 turn 事件源」（同一 session 出现两份 `turn=1`），与单点发射纪律直接冲突；旧主题不是「订阅方待迁移」而是「发射方消失」。订阅方（`examples/pdk_chat_demo/event_handler.cpp` + 5 个事件断言用例）与退役同批更新。
 - **主题命名**：沿用 ADR-0046 约定 `<domain>.<entity>.<verb>`（dot 分隔，snake_case），运行时域限定为 §决策 1 列出的 7 个 domain。
 
 ### 6. 测试契约（消除缺口 2 的倒置）
@@ -179,18 +180,19 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 |------|-----------|-----------|-----------------|------|
 | `user.input` | ChatSession | 用户输入提交后 | `session_id`, `input` | ✅ |
 | `app.shutdown` | main / 应用入口 | 退出流程开始 | — | ✅ |
-| `loop.turn.start` | loop_agent (L4) | 每轮 turn 开始 | `turn`, `step` | ✅ |
-| `loop.turn.end` | loop_agent (L4) | 每轮 turn 结束 | `turn`, `decision` | ✅ |
-| `loop.decision` | loop_agent (L4) | 决策点 | `decision`, `tool?` | ✅ |
-| `loop.done` | ChatSession / loop_agent | 循环完成 | `session_id` | ✅ |
-| `loop.error` | ChatSession / loop_agent | 循环异常 | `error_code`, `message` | ✅ |
+| `harness.turn.start` | harness (L4 内部结构) | 每次 provider 响应开始 | `turn`, `step` | ✅ (ADR-0090 登记; 取代 `loop.turn.start`) |
+| `harness.turn.end` | harness (L4 内部结构) | 每次 provider 响应结束 | `turn`, `decision` | ✅ (ADR-0090; 取代 `loop.turn.end`) |
+| `harness.decision` | harness (L4 内部结构) | 决策点 | `decision`, `tool?` | ✅ (ADR-0090; 取代 `loop.decision`) |
+| `harness.run.done` | harness (L4 内部结构) | run 完成 | `session_id`, `stop_reason` | ✅ (ADR-0090; 取代 `loop.done`) |
+| `harness.run.error` | harness (L4 内部结构) | run 异常 | `error_code`, `message` | ✅ (ADR-0090; 取代 `loop.error`) |
+| `loop.turn.start` / `loop.turn.end` / `loop.decision` / `loop.done` / `loop.error` | loop_agent (L4) / ChatSession | — | — | ⛔ **退役 (ADR-0090, 豁免双发过渡)** |
 | `llm.request` | L1 Decorator 链 | generate() 前 | `model`, `prompt_hash` | ✅ |
 | `llm.response` | L1 Decorator 链 | generate() 后 | `tokens`, `duration_ms`, `error_code?` | ✅ |
 | `llm.token` | stream_to_bus | 流式 token | `session_id`, `token`, `index` | ✅ (真实发射, stream_to_bus.cpp, 2026-08-01 v1.4 补登) |
 | `llm.token.done` | stream_to_bus | 流式完成 | `total_tokens` | ✅ (真实发射, stream_to_bus.cpp, 2026-08-01 v1.4 补登) |
 | `llm.token.error` | stream_to_bus | 流式错误 | `error_code`, `message` | ✅ (真实发射, stream_to_bus.cpp, 2026-08-01 v1.4 补登) |
 | `tool.execution.start` | ToolCoordinator | call_tool 入口 | `tool`, `layer` | ✅ |
-| `tool.execution.end` | ToolCoordinator | call_tool 返回 | `tool`, `ok`, `duration_ms` | ✅ |
+| `tool.execution.end` | **harness**（ADR-0091 改派；原 ToolCoordinator） | 工具调用返回（含失败路径） | `tool`, `ok`, `duration_ms`, `error_code?` | ✅ (payload 增 `error_code` + 失败也发 end, per ADR-0091) |
 | `session.persist_request` | ChatSession | 持久化请求发出 | `session_id` | ✅ |
 | `session.persisted` | SessionManager | 写盘成功 | `session_id`, `node_id`, `branch_id`, `timestamp` | ✅ (v2 ship) |
 | `budget.checked` | ChatSession / budget_agent | 预算检查后 | `remaining`, `exceeded` | ✅ |

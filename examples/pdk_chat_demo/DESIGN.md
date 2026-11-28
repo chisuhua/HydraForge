@@ -334,7 +334,9 @@ int main(int argc, char* argv[]) {
 
 **形态**：DSL（首选）
 **文件**：`lib/loop/react.agent.md`
-**执行路径**：所有 ReAct 循环（含 mock fallback 与真实 DSL 执行）统一通过 `call_tool("loop/run", ...)` 进入 Loop Agent，不存在绕过 DSL 的 direct-LLM 路径或双路径分支。
+**执行路径**：所有 ReAct 循环（含 mock fallback 与真实 DSL 执行）统一通过 `call_tool("loop/run", ...)` 进入 Loop Agent。
+> **2026-11-28 修订（ADR-0090 已签批）**：本不变量**已被取代**。`loop/run` = **单 turn 执行器**；多轮 turn/run 循环由 **C++ Harness**（L4 内部结构）持有，harness 侧存在 direct-provider 路径（assemble → provider）。详见 `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md`。
+> 本节其余内容（`loop/run` 的输入/输出契约）仍适用于**单 turn**。
 
 ```markdown
 # ReactLoop Agent
@@ -537,7 +539,7 @@ Chat Agent (main.cpp)
    ├─ emit "user.input" + span("user.input")
    │
    ▼
-Loop Agent 触发（via call_tool "loop/run"）—— 统一入口，无 direct-LLM 绕过路径
+Loop Agent 触发（via call_tool "loop/run"）—— **单 turn** 入口（多轮由 harness 持有, per ADR-0090）
    │
    ├─ emit "loop.turn.start" (turn=1, step=1)   # 每轮 think 开始
    ├─ emit "llm.request"

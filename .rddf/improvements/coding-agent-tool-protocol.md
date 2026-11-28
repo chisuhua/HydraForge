@@ -5,7 +5,7 @@
 **主题**: 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件）
 **Baseline items**: #32（声明集部分）#34 #35 #37 #39 #43（#32 的活动集在 `coding-agent-tool-discovery-tiering`）
 
-## Status: 🟡 DRAFT — ADR-0091 已起草（🔍 Proposed，oracle+critic 评审），签批后转 OPEN 并立项
+## Status: 🔴 OPEN（ADR-0091 已签批 2026-11-28，❌ Not Implemented；可立项）
 
 > **决策载体**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）。
 > **前置依赖**: `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md`（D1 循环归属）—— 同批签批。

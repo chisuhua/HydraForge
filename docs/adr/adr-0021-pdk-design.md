@@ -217,7 +217,7 @@ namespace hydraforge::pdk {
 
 // 预定义的 Agent 循环模式
 enum class AgentLoopType {
-    React,        // 思考 → 行动 → 观察 → 重复
+    React,        // 思考 → 行动 → 观察（**单趟**；多轮由 harness turn loop 持有, per ADR-0090）
     PlanExecute,  // 规划 → 执行 → 验证 → 完成
     ForkJoin,     // 并行分支 → 合并结果
     Sequential    // 顺序执行

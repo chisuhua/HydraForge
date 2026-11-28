@@ -6,6 +6,8 @@
 **前置 v1.3**: [adr-0089-v1-3-amendment-loop-phase-shared-helpers.md](adr-0089-v1-3-amendment-loop-phase-shared-helpers.md)（2026-10-09 ship，5 commits：`1cfe82a` / `04273ad` / `bed7995` / `b06cf60` / `fbda908`）
 
 > **主文档引用**: 本 amendment 修订 ADR-0021 §3.2 (Agent Loop 模板)。ADR-0021 主文档 §3.2 已加指回 ADR-0089 v1.3 的指针；本 v1.4 在 v1.3 之上叠加 soft-deprecate 指令，公开 API 不强制变更（D9.inv.soft-deprecate-not-delete）。
+>
+> **修订 by ADR-0090**（2026-11-28，已签批）：本 v1.4 的 **canonical surface 结论**（`+ new_up` 行「收敛到 `lib/loop/*.agent.md` + `loop/run` 工具」）与 **must_realllm 镜像前置**（「镜像到 DSL 路径」）由 [adr-0090](adr-0090-turn-loop-ownership-cpp-harness.md) 修订为「**DSL 单 turn 路径 + harness turn loop 并列**；镜像目标 = harness 路径」。**D6/D7 的 class 停用决策不变**，ReactLoop/PlanExecuteLoop/DEFINE_AGENT 仍软停用。
 
 ---
 
@@ -32,7 +34,7 @@
 - AGENTS.md Pattern #12 (`consolidate-loop-phases-to-shared-helpers` 立项沉淀)
 
 **反向指标** (per AGENTS.md Reverse Indicator Rule — 5 字段强制):
-- `+ new_up`: 公开 API canonical surface 收敛到 `lib/loop/*.agent.md` + `loop/run` 工具; 减少 new contributor 认知负担 (C++/DSL/DEFINE_AGENT 三选一困惑)
+- `+ new_up`: 公开 API canonical surface 收敛到 `lib/loop/*.agent.md` + `loop/run` 工具 **[修订 by ADR-0090: 改为「DSL 单 turn 路径 + harness turn loop 并列」]**, 减少 new contributor 认知负担 (C++/DSL/DEFINE_AGENT 三选一困惑)
 - `- old_down`: drop_ratio = 0% (软 deprecated = 零行为变化, drop 仅是文档 + 编译 warning)
 - `failure_traces`: Metis C4 (测试/e2e coverage 双轨 风险) + Oracle C3 (DEFINE_AGENT [[deprecated]] 路径与 LoopDispatcher specialization 分裂)
 - `ablation`: mock-identical 3-segment (纯 refactor, no LLM dependency change)
@@ -97,7 +99,7 @@ namespace hydraforge::pdk {
    *             `lib/loop/react.agent.md` DSL 路径 + `loop/run` 工具。
    *             类本身保留可编译使用（含 `g1_coding_assistant` M3 编译期依赖），
    *             但将随 v1.4 之后的观察期（≥ 1-2 月）择机删除。
-   *             删除前必须完成 must_realllm 守卫镜像到 DSL 路径。
+   *             删除前必须完成 must_realllm 守卫镜像 [修订 by ADR-0090: 目标改为 harness 路径]。
    *             详见 ADR-0089 v1.4 决策 D6/D9。
    */
   class [[deprecated("Use lib/loop/react.agent.md + loop/run tool, see ADR-0089 v1.4")]] ReactLoop {
@@ -196,7 +198,7 @@ namespace hydraforge::pdk {
 
 ### Phase 3 (FUTURE — 1-2 月观察期后, 不在本 amendment scope)
 
-完整删除 ReactLoop/PlanExecuteLoop class + DEFINE_AGENT 宏 + must_realllm 守卫（镜像到 DSL 路径测试）。启动独立 OpenSpec change `delete-deprecated-cpp-loops`，引用本 v1.4 观察期记录。
+完整删除 ReactLoop/PlanExecuteLoop class + DEFINE_AGENT 宏 + must_realllm 守卫（镜像目标 = **harness 路径**，per ADR-0090 §七）。启动独立 OpenSpec change `delete-deprecated-cpp-loops`，引用本 v1.4 观察期记录。
 
 ---
 
@@ -287,7 +289,7 @@ namespace hydraforge::pdk {
 
 **排除理由** (per Oracle C1 + M3 + Metis DB-1):
 - ABI breaking（即使无外部消费者，monorepo 内仍有 4 个测试 binary + g1_coding_assistant 编译期依赖）
-- must_realllm 守卫（test_react_loop_real_llm 7/7 + test_plan_execute_realllm 3/3）需镜像到 DSL 路径，超本会话 scope
+- must_realllm 守卫（test_react_loop_real_llm 7/7 + test_plan_execute_realllm 3/3）需镜像到 DSL 路径 **[修订 by ADR-0090: 改为 harness 路径]**，超本会话 scope
 - 软停用 vs 硬删除 = 同等行为约束 + 软退路（用户明示破坏更小）
 
 ### 方案 B — ForkJoin 全 DSL 迁移同期完成 (合并方案)

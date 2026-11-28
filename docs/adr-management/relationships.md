@@ -118,8 +118,8 @@
 | adr-0088 | H→D→M Transition Guard 架构 — MetaRSI-v1 关键规则强制 | 🔍 Proposed | Unknown |  |
 | adr-0089 | ADR-0089 v1.3 amendment: Loop Phase Consolidation to Shared C++ Helpers | 🔍 Proposed | Unknown |  |
 | adr-0089 | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (Single-Dev Path) | ✅ Approved | Unknown |  |
-| adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | 🔍 Proposed | Unknown |  |
-| adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | 🔍 Proposed | Unknown |  |
+| adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | ❌ Not Implemented | Unknown |  |
+| adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | ❌ Not Implemented | Unknown |  |
 
 ---
 
@@ -249,12 +249,11 @@ graph TD
     adr_0080 --> adr_0081
     adr_0081 --> adr_0079
     adr_0085 --> adr_0031
-    adr_0090 --> adr_0091
     adr_0019 -.->|supersedes| adr_0006
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 109 个节点、13 条依赖边、2 条替代边。
+> 图中包含 109 个节点、12 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -274,7 +273,6 @@ graph TD
 | adr-0077 | adr-0059 (depends-on) |
 | adr-0079 | adr-0081 (depends-on) |
 | adr-0081 | adr-0080 (depends-on), adr-0080 (depends-on) |
-| adr-0091 | adr-0090 (depends-on) |
 
 ---
 
@@ -284,9 +282,9 @@ graph TD
 |------|------|
 | ✅ Approved | 77 |
 | 🟡 Partial | 12 |
-| ❌ Not Implemented | 2 |
+| ❌ Not Implemented | 4 |
 | ⛔ Superseded | 1 |
-| 🔍 Proposed | 14 |
+| 🔍 Proposed | 12 |
 | 📋 Reserved | 2 |
 | ❓ Unknown | 1 |
 

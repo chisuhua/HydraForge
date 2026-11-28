@@ -1,7 +1,7 @@
 # ADR-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback
 
 **日期**: 2026-11-28
-**状态**: 🔍 **Proposed**（待评审签批；签批前 Phase 1 的 1.2 不得开工）
+**状态**: ❌ Not Implemented（2026-11-28 签批；实现待 Phase 1 的 `coding-agent-tool-protocol` change）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0091.md`）
 **父决策**: [adr-0090-turn-loop-ownership-cpp-harness.md](adr-0090-turn-loop-ownership-cpp-harness.md)（turn 循环归属；本 ADR 定义 turn 体内的「模型 → 工具」协议）
 **法律关系**: 本 ADR **登记并裁决** ADR-0058（✅ Approved，校验执行点 = `call_tool` 入口）与 ADR-0073 D3（✅ Approved，执行点 = ToolCoordinator pipeline）之间**既有的不一致**（§二.2.3）；与 ADR-0087 决策 3（`SerializingDecorator` 为 OPT-IN）一致；与 ADR-0074 D7 的重试阶梯边界见 §二.3。
@@ -13,7 +13,13 @@
 
 ## 状态
 
-🔍 Proposed（2026-11-28 起草；oracle 评审 + critic 第 1 轮已并入；待 critic 复审闭合）
+❌ Not Implemented（2026-11-28 签批；代码未实现 —— STATUS-GLOSSARY 该标签语义 = 决策通过、实现待立项 change）
+
+**签批依据**（2026-11-28）：oracle 1 轮 + critic 2 轮（记录见 `.rddf/reviews/adr-0091.md`）。critic 终评 **APPROVE_WITH_CONDITIONS**（mergeable: yes）；8 项 SHOULD_FIX 与 5 项 NITS 已全部处置。作者裁决：Q1 fallback = 能力表 / Q2 #43 注解并入本项 / Q3 预算预扣 = call-count 粒度 / Q4 落地顺序 = 1.2 先、1.4 收窄。
+
+**签批同批已完成**（§七.1 全部 5 项）：ADR-0058（适用范围 + 状态行改为部分落地）、ADR-0073 D3（接线状态登记）、ADR-0068 附录 A（payload 增 `error_code` + 失败路径 + 发射方改派）、ADR-0074 D7（边界登记）、ADR-0087 决策 3（无需修订，已确认一致）。
+
+**实现前置**（§六）：`GenerationRequest`/`GenerationResult` 扩展、messages 数组改造、`IToolRegistry` metadata 通路、fs/shell 的 `input_schema`、`parse_react_decision` 抽取。
 
 ---
 
@@ -74,7 +80,7 @@
 
 - 同一响应里的多个工具调用允许并行，**结果回填顺序必须与调用顺序一致**。
 - **provider 层默认不串行**：ADR-0087 决策 3（✅ Approved，`:49-53`）已把 `SerializingDecorator` 降为 **OPT-IN fail-safe**，`src/common/llm/llm_provider_factory.cpp:122-127` 默认**不注入**（仅 `opts.serializer=true` 时注入并 WARNING）⇒ 并行收益同时存在于 provider 调用与工具执行两层。
-- **预算预扣粒度**：现有原语只有 `try_consume_node()` / `try_consume_llm_call()`（计数）与 `record_llm_call(tokens, model)`（事后记录）（`src/modules/budget/budget_controller.h:23-46`），**没有按 token 预扣的原语** ⇒ **未决期间默认 = call-count 粒度**（复用 `try_consume_llm_call()`）；「新增按 token 预扣 API」的决策责任在 `coding-agent-tool-protocol` 的立项 change，**在 ADR 签批时给出结论**。
+- **预算预扣粒度（已决策）**：现有原语只有 `try_consume_node()` / `try_consume_llm_call()`（计数）与 `record_llm_call(tokens, model)`（事后记录）（`src/modules/budget/budget_controller.h:23-46`），**没有按 token 预扣的原语** ⇒ **本期 = call-count 粒度**（复用 `try_consume_llm_call()`）。「按 token 预扣」作为**独立后续决策**（需新增 API），不阻塞本 ADR。
 - **工具级 USD 预算无落点**：`ToolMetadata.cost_estimate`（`src/common/policy/execution_policy.h:79`）存在，但 `IToolRegistry::set_cost_callback`（`itool_registry.h:178`）签名是 `(int tokens, const std::string& model)`——**LLM 工具专用** ⇒ 本期**不覆盖**工具级 USD 预算（登记为缺口）。
 - **不复用 `DomainWorkerPool`**（ADR-0087 的 4-worker）：worker-pool + queue 语义不保证「按调用顺序归并」（需额外 index 映射），且它是 cognitive 域组件 ⇒ 并行在 harness 侧用轻量 `std::jthread` + 结果槽位（index）实现。
 - **与 ADR-0074 D7 的重试阶梯边界**：ADR-0074（✅ Approved，`:405-421`）的失败事件码含 `ERR_SCHEMA_VALIDATION` + `hint`，回收策略 = 自动 retry 最多 3 次 → fallback model → 人工标注。**本 ADR 的「一次重试」属协议层的一次纠正**，走 harness 的 tool-call 回路，**不叠加** ADR-0074 的 retry 阶梯；且协议路径**不发** `llm.dsl.schema_validation_failed`（避免同一次失败被两套机制各重试一次）。
@@ -90,7 +96,8 @@
 ### 2.5 声明集来源：本 ADR 消费暴露度策略的**输出**，不定义其来源
 
 - 「暴露哪些工具」由 `coding-agent-tool-discovery-tiering` 决定 ⇒ **依赖关系，不是正交**。
-- `AgentConfig::tools` 今天只是 `std::vector<std::string>`（仅名字，`include/agenticdsl/pdk/chat_session.h:124`），且 `chat_session.cpp:492` 已把它当 `loop_args["tools"]` 传下去（被丢弃）⇒ 落地原生协议时该结构必须能表达「暴露哪些 + deferred/hidden」，与 tiering 的活动集是**同一个数据结构** ⇒ 实施 change 需与 tiering 协同设计。
+- `AgentConfig::tools` 今天只是 `std::vector<std::string>`（仅名字，`include/agenticdsl/pdk/chat_session.h:124`），且 `chat_session.cpp:492` 已把它当 `loop_args["tools"]` 传下去（被丢弃）⇒ 落地原生协议时该结构必须能表达「暴露哪些 + deferred/hidden」，与 tiering 的活动集是**同一个数据结构**。
+- **落地顺序（已决策）**：**1.2（本 ADR）先落地**，声明集 = **全部带 `input_schema` 的已注册工具**（不引入活动集/deferred，只打通 `AgentConfig::tools` 直通 + schema 下发）；**1.4（`coding-agent-tool-discovery-tiering`）再收窄**为活动集/分层/搜索，并把该结构扩为可表达 deferred/hidden。理由：1.2 不被 tiering 阻塞，「工具清单下发」的收益先兑现；tiering 的收窄是纯增量。
 
 ### 2.6 工具元数据的真实缺口
 

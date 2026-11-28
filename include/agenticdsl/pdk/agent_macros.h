@@ -143,8 +143,8 @@ struct AgentRunner<AgentLoopType::ForkJoin> {
  */
 #define DEFINE_AGENT(name, loop_type)                                              \
   class [[deprecated(                                                              \
-      "ADR-0089 v1.4: use lib/loop/<loop_type>.agent.md DSL path (loop/run tool); " \
-      "see docs/adr/adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md")]]  \
+      "ADR-0089 v1.4: use lib/loop/<loop_type>.agent.md (single-turn DSL) or the " \
+      "harness turn loop (ADR-0090); see docs/adr/adr-0090-*.md")]]  \
   name##Agent {                                                                    \
    public:                                                                         \
     using Loop = typename ::hydraforge::pdk::LoopDispatcher<loop_type>::Type;      \
