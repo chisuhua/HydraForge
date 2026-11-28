@@ -1,0 +1,54 @@
+# coding-agent-session-ux-trust
+
+**优先级**: 🟢 P2 | **来源**: `docs/research/2026-11-27-pi-capability-baseline.md` §H + `session-tree-commands` / `session-tree-tui`
+**阶段**: pi-alignment P4（4.3） | **分类**: ux + security | **类型**: feature
+**主题**: 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明
+**Baseline items**: #60 #61 #63 #64
+
+## Status: 🔴 OPEN
+
+## Why
+
+两件事都处于「设施已有、接线没有」的状态：
+
+**会话 UX**
+- `/tree` `/fork` `/clone` 命令已注册，但 `session-tree-commands` 仍未 ship；`session-tree-tui` 被标为「blocked by cli-args-cxxopts」，而后者已 ship（依赖失效，见 `.rddf/audits/2026-11-27-rddf-status-review.md` B2）。
+
+**安全**
+- `IApprovalHandler` / `PathPolicy` / `ShellGuard` / `SecureToolRegistry` / 三模式策略全部存在，但：
+  - chat 主路径 `loop/run` 直连 registry，绕过 `ToolCoordinator`（`chat_session.cpp:502`）；
+  - 审批回调恒 `true`（`main.cpp:512-519`）；
+  - `SecureToolRegistry` / `PathPolicy` 只在 tests 实例化；
+  - 无项目信任概念；无安全边界声明。
+
+## What Changes
+
+1. 会话 UX：`/tree`（树渲染 + 切换 leaf）、`/fork`（从节点建枝）、`/clone`（复制会话）；`--fork <node>` / `--name` 启动 flag 收尾。
+2. 审批接主路径：危险工具（write/edit/shell）默认询问；只读工具免批；`--yolo` 显式关闭。
+3. 路径与命令防护：`PathPolicy`（仓库根白名单 + 黑名单）与 `ShellGuard` 接入工具执行前检查。
+4. 项目信任：`.hydraforge/{extensions,skills,prompts,mcp.json}` 需 trust；决策顺序 CLI → 保存决策 → 默认 ask；拒绝后不加载。
+5. **凭证最小化**：会话导出/分享（复制 JSONL、`--mode json` 落盘）前扫描 `sk-`/token/私钥形态串并警告；不自动脱敏（避免破坏回放），只提示。
+6. `${repo}/docs/security.md`：显式写「进程隔离 ≠ 沙箱」「context files 不受 trust 门控」「扩展同进程同权限」。
+
+## Acceptance Criteria
+
+- [ ] 越界写（`../outside.txt`）被拒，错误可读。
+- [ ] 危险命令（`rm -rf`）触发审批；拒绝后工具不执行。
+- [ ] 拒绝项目信任后，项目内扩展/技能不加载；`AGENTS.md` 仍加载（与 Pi 一致）。
+- [ ] `/tree` 切换后下一轮上下文来自新分支。
+- [ ] `session-tree-tui` 的 blocked-by 依赖修正为单依赖。
+- [ ] 安全文档三句否定式声明存在（grep）。
+- [ ] 导出含 `sk-` 形态串的会话时给出警告（导出内容不被修改）。
+
+## Capabilities
+
+- 会话可分叉探索（coding agent 的核心工作流）。
+- 危险动作可控；项目资源可信。
+- 边界可声明（避免误以为有沙箱）。
+
+## Impact
+
+- **改动面**：`examples/pdk_chat_demo/commands/*`、`main.cpp`（信任/审批）、`src/common/policy/*`、`src/common/tools/registry.cpp`。
+- **兼容性**：默认从「全自动」改为「危险工具询问」是行为变更；需 `--yolo` 逃生口 + 发布说明。
+- **估时**：6 天。
+- **依赖**：`coding-agent-tool-protocol`（tool_call 门控）、`coding-agent-extension-surface`（事件）。

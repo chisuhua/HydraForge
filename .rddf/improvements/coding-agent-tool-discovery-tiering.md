@@ -1,0 +1,68 @@
+# coding-agent-tool-discovery-tiering
+
+**优先级**: 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | **来源**: 覆盖审计（`.rddf/audits/2026-11-27-pi-alignment-coverage.md` §2.1 #33/#40，§二 #32 缺口）
+**阶段**: pi-alignment P1（1.4） | **分类**: agent-runtime | **类型**: feature
+**主题**: 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现
+**Baseline items**: #32（活动集可变部分）、#33（暴露度分层）、#40（工具搜索）
+
+## Status: 🔴 OPEN
+
+## Why
+
+**层 1：现状**
+
+1. `ToolRegistry` 全量注册（`src/common/tools/registry.h`），`loop/run` 的 `tools` 参数被忽略（`pdk/loop_agent/src/pdk_entry.cpp` 零命中）——**声明集 = 注册集 = 全量**。
+2. 项目内已有 **12 个 PDK 插件**、`lib/` 数十个 DSL 子图、以及 MCP（Phase 4）会再引入 N 个 server 工具。全量下发的后果是可量化的：
+   - 每个工具的 `description` + `input_schema` 约 100–400 tokens；60 个工具 ≈ 6–24k tokens **每轮**；
+   - 模型在 50+ 工具里选错的概率上升（Pi 的做法是分层 + 按需发现）。
+3. 现状没有任何「工具可见性」概念：没有 `hidden`、没有 `deferred`、没有搜索入口。
+
+**层 2：为什么单独成一个提案（不塞进 1.2 tool-protocol）**
+
+1.1/1.2 解决的是「协议正确性」（declare → call → result），本提案解决的是「工具集治理」（哪些可见、何时可见、如何发现）。两者验收口径不同：
+- 1.2 的验收是「两个 tool_calls 都执行、顺序稳定、错误回给模型」；
+- 本提案的验收是「55+ 工具下首轮声明 ≤ 20、模型能按需激活 deferred 工具」。
+
+审计 S1 也明确把它作为**独立提案**（1.2 之后），不并入 tool-protocol。
+
+**层 3：Pi 的做法（作为设计参照，不照抄）**
+
+Pi 分五档：`direct`（直接进模型）、`model-only`（只在模型可见、执行前需门控）、`codemode`（只在脚本层可用）、`deferred`（不进首轮声明，可按名激活）、`hidden`（完全不可见，仅内部）。本提案取 4 档（`codemode` 由 DSL 图等价覆盖，见路线图 §十一 #41 说明）。
+
+## What Changes
+
+1. **暴露度元数据**：`ToolMetadata` 增加 `exposure: direct | model_only | deferred | hidden`（默认 `direct`，保持向后兼容）。`DECLARE_TOOL` 宏增加可选参数。
+2. **声明集构建**：`build_tool_declarations(active_set, exposure_policy)`：
+   - `direct` → 进首轮 `tools`；
+   - `deferred` → 只进「可用工具索引」（名字 + 一行描述），不进 `input_schema`；
+   - `model_only` → 进 `tools` 但执行前强制走 `ToolCoordinator` 审批；
+   - `hidden` → 不进声明，不可被模型调用（内部/系统工具）。
+3. **活动集可变**：`tools` 参数（`loop/run` / harness）真正生效：按名字白名单裁剪；`active_set` 变化落 entry（配合 #17/#18）。
+4. **按需发现（#40）**：新增 `tool_search` 能力——模型请求「找能 X 的工具」→ 返回名字 + 描述（不含 schema）→ 激活后下一轮进 `tools`。实现为 `deferred` 的激活路径，不引入第二套注册表。
+5. **策略来源**：`~/.hydraforge/tools.json` + CLI `--tools` / `--no-tools`；MCP server 级 `exposure` 在 4.1 复用同一策略结构。
+6. **可见性审计**：每次请求记录「声明了哪些工具 / 激活了哪些」到事件 `tools.declared`，便于回归与成本核算。
+
+## Acceptance Criteria
+
+- [ ] 注册 55 个工具（mock）时，首轮 `tools` 声明 ≤ 20；`deferred` 只出现在索引中（名字 + 描述，无 schema）。
+- [ ] 模型请求激活一个 `deferred` 工具 → 下一轮声明包含其完整 schema → 调用成功。
+- [ ] `hidden` 工具不出现在任何声明/索引中；按名调用返回 `isError=true` 且 `tool_execution_end` 仍发出。
+- [ ] `model_only` 工具在 `direct` 策略下可调用，执行前触发审批门控（mock 计 1 次）。
+- [ ] `tools` 白名单生效：未列出的 `direct` 工具不进声明。
+- [ ] `tools.declared` 事件含 `direct/deferred/activated` 三个计数。
+- [ ] 既有 12 插件不回归（默认 `direct`，行为等同今天）。
+- [ ] 与 1.2 的协议测试共用同一 mock provider 断言（同一 case 里先裁剪再调用）。
+
+## Capabilities
+
+- 工具数量增长不线性推高每轮 token（60 工具场景从 ~10k 降到 ~3k 量级）。
+- 模型可以在不知道全部工具的情况下**发现**能力（贴近 Pi 的 deferred + search）。
+- 为 MCP（4.1）多 server 工具提供统一的暴露度策略。
+
+## Impact
+
+- **改动面**：`include/agenticdsl/pdk/tool_macros.h`（exposure 字段 + 宏参数）、`src/common/tools/registry.*`（声明集构建）、`pdk/loop_agent/src/pdk_entry.cpp`（读 `tools`、注入索引）、`pdk/chat_session`（调用点）、`tests/`（新 `test_tool_exposure_tiering.cpp`）。
+- **风险**：默认 `direct` 保证向后兼容；`deferred` 若索引描述质量差，模型激活率会低 → 索引必须含「何时用」一句话。
+- **估时**：3 天（含 mock provider 脚本与 8 个 case）。
+- **依赖**：1.2 原生工具协议（需要 `tools` 声明通道）；1.3 事件面（`tools.declared`）。
+- **不依赖**：MCP（4.1 反向复用本提案的策略结构）。
