@@ -10,6 +10,7 @@
 // 最后修改日期：2026-07-15
 
 #include "catch_amalgamated.hpp"
+#include "test_helpers/repo_paths.h"  // 仓库内路径解析（替代硬编码绝对路径）
 
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/plugin/plugin_loader.h"
@@ -86,10 +87,12 @@ struct G3AuditPlugin {
   IntFn   audit_llm_invoked = nullptr;
 
   bool load() {
+    // ⚠️ 路径必须存进 std::string 再取 c_str()（避免临时对象悬垂）。
+    const std::string so_path_default = agenticdsl::test::plugin_so(
+        "g3_knowledge_base", "libhydraforge_g3_knowledge_base.so");
     const char* so_path = getenv("G3_PLUGIN_SO");
     if (!so_path) {
-      so_path = "/workspace/project/HydraForge/build/debug/pdk/g3_knowledge_base/"
-                "libhydraforge_g3_knowledge_base.so";
+      so_path = so_path_default.c_str();
     }
 
     if (!loader.load_so(so_path, registry)) {

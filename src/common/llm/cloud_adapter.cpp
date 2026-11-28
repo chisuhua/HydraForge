@@ -142,7 +142,12 @@ bool CloudLLMAdapter::is_available() const {
 std::vector<std::pair<std::string, std::string>>
 CloudLLMAdapter::build_headers(bool stream) const {
   std::vector<std::pair<std::string, std::string>> headers;
-  headers.emplace_back("Content-Type", "application/json");
+  // ⚠️ NOT redundant: 不要在这里再写 Content-Type。
+  // httplib::Client::Post(headers, body, content_type) 会用 content_type 参数
+  // 写一条 Content-Type 头（Request::set_content_provider）；若 headers 里再带一条，
+  // 请求会发出**两条** Content-Type → DeepSeek 返回 HTTP 415
+  // "Expected request with `Content-Type: application/json`"（2026-11-28 实测复现：
+  // 单条 → 402 Insufficient Balance（能解析 body）；两条 → 415）。
   if (!resolved_api_key_.empty()) {
     headers.emplace_back("Authorization", "Bearer " + resolved_api_key_);
   }

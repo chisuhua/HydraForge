@@ -223,6 +223,11 @@ TEST_CASE("CostTrackingDecorator real LLM charge success",
   req.params.model.clear();
 
   auto result = d.generate(req, {});
+  // 环境阻断（余额/鉴权/网络）→ 留痕但不让 CI 红；产品缺陷仍然失败。
+  if (!result.has_value()) {
+    INFO("llm error: " << result.error().message);
+    REAL_LLM_ENV_BLOCKED_SKIP(result.error());
+  }
   REQUIRE(result.has_value());
 
   REQUIRE(budget->call_count.load() == 1);
@@ -249,6 +254,11 @@ TEST_CASE("CostTrackingDecorator 100-token prompt real LLM charge exact",
   req.params.model.clear();
 
   auto result = d.generate(req, {});
+  // 环境阻断（余额/鉴权/网络）→ 留痕但不让 CI 红；产品缺陷仍然失败。
+  if (!result.has_value()) {
+    INFO("llm error: " << result.error().message);
+    REAL_LLM_ENV_BLOCKED_SKIP(result.error());
+  }
   REQUIRE(result.has_value());
 
   // Exact match: decorator pass-through (不修改 token 数)

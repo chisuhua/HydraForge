@@ -12,6 +12,7 @@
 // 最后修改日期：2026-07-15
 
 #include "catch_amalgamated.hpp"
+#include "test_helpers/repo_paths.h"  // 仓库内路径解析（替代硬编码绝对路径）
 
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/plugin/plugin_loader.h"
@@ -138,26 +139,26 @@ struct ServiceFixture {
   G3ErrorCallsFn g3_error_calls = nullptr;
   G3ResetCtrFn   g3_reset_ctrs  = nullptr;
 
-  static constexpr const char* G3_SO_PATH =
-      "/workspace/project/HydraForge/build/debug/pdk/g3_knowledge_base/"
-      "libhydraforge_g3_knowledge_base.so";
-  static constexpr const char* G1_SO_PATH =
-      "/workspace/project/HydraForge/build/pdk/g1_coding_assistant/"
-      "libhydraforge_g1_coding_assistant.so";
+  // ⚠️ 路径必须存进 std::string 再取 c_str()（避免临时对象悬垂）。
+  const std::string g3_so_path = agenticdsl::test::plugin_so(
+      "g3_knowledge_base", "libhydraforge_g3_knowledge_base.so");
+  const std::string g1_so_path = agenticdsl::test::plugin_so(
+      "g1_coding_assistant", "libhydraforge_g1_coding_assistant.so");
 
   bool load() {
     // 设置 HYDRAFORGE_PLUGIN_PATH 以通过 PluginLoader 白名单检查
     // (G3 + G1 目录, 冒号分隔)
-    setenv("HYDRAFORGE_PLUGIN_PATH",
-           "/workspace/project/HydraForge/build/debug/pdk/g3_knowledge_base/:"
-           "/workspace/project/HydraForge/build/pdk/g1_coding_assistant/", 1);
+    const std::string plugin_paths =
+        agenticdsl::test::plugin_dir("g3_knowledge_base") + ":" +
+        agenticdsl::test::plugin_dir("g1_coding_assistant");
+    setenv("HYDRAFORGE_PLUGIN_PATH", plugin_paths.c_str(), 1);
 
     // Step 1: 加载 G3 (先注册 knowledge_base/query, G1 依赖它)
-    if (!loader.load_so(G3_SO_PATH, registry)) {
-      WARN("G3 plugin .so not found at " << G3_SO_PATH << " — skipping tests");
+    if (!loader.load_so(g3_so_path.c_str(), registry)) {
+      WARN("G3 plugin .so not found at " << g3_so_path.c_str() << " — skipping tests");
       return false;
     }
-    g3_handle = dlopen(G3_SO_PATH, RTLD_NOW | RTLD_GLOBAL);
+    g3_handle = dlopen(g3_so_path.c_str(), RTLD_NOW | RTLD_GLOBAL);
     if (g3_handle) {
       g3_reset   = reinterpret_cast<G3ResetFn>(dlsym(g3_handle, "g3_kb_reset_mock"));
       g3_enqueue = reinterpret_cast<G3EnqFn>(dlsym(g3_handle, "g3_kb_enqueue_response"));
@@ -179,11 +180,11 @@ struct ServiceFixture {
     }
 
     // Step 2: 加载 G1 (编码助手, 内部调用 G3 的 knowledge_base/query)
-    if (!loader.load_so(G1_SO_PATH, registry)) {
-      WARN("G1 plugin .so not found at " << G1_SO_PATH << " — skipping tests");
+    if (!loader.load_so(g1_so_path.c_str(), registry)) {
+      WARN("G1 plugin .so not found at " << g1_so_path.c_str() << " — skipping tests");
       return false;
     }
-    g1_handle = dlopen(G1_SO_PATH, RTLD_NOW | RTLD_GLOBAL);
+    g1_handle = dlopen(g1_so_path.c_str(), RTLD_NOW | RTLD_GLOBAL);
     if (g1_handle) {
       g1_reset      = reinterpret_cast<G1ResetFn>(dlsym(g1_handle, "g1_reset_state"));
       g1_call_count = reinterpret_cast<G1CallCountFn>(

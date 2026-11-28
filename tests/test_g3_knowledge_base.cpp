@@ -9,6 +9,7 @@
 // 最后修改日期：2026-07-15
 
 #include "catch_amalgamated.hpp"
+#include "test_helpers/repo_paths.h"  // 仓库内路径解析（替代硬编码绝对路径）
 
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/plugin/plugin_loader.h"
@@ -82,14 +83,16 @@ struct G3Plugin {
   ClearFn clear_sessions = nullptr;
 
   bool load() {
-    const char* existing = getenv("HYDRAFORGE_PLUGIN_PATH");
-    setenv("HYDRAFORGE_PLUGIN_PATH",
-           "/workspace/project/HydraForge/build/debug/pdk/g3_knowledge_base/", 1);
+    // ⚠️ 路径必须存进 std::string 再取 c_str() —— 直接写
+    //    plugin_so(...).c_str() 会悬垂（临时对象析构）。
+    const std::string plugin_path = agenticdsl::test::plugin_dir("g3_knowledge_base");
+    setenv("HYDRAFORGE_PLUGIN_PATH", plugin_path.c_str(), 1);
 
+    const std::string so_path_default = agenticdsl::test::plugin_so(
+        "g3_knowledge_base", "libhydraforge_g3_knowledge_base.so");
     const char* so_path = getenv("G3_PLUGIN_SO");
     if (!so_path) {
-      so_path = "/workspace/project/HydraForge/build/debug/pdk/g3_knowledge_base/"
-                "libhydraforge_g3_knowledge_base.so";
+      so_path = so_path_default.c_str();
     }
 
     if (!loader.load_so(so_path, registry)) {
@@ -223,7 +226,7 @@ TEST_CASE("g3_kb: missing args returns error schema",
 TEST_CASE("g3_kb: handler function body ≤30 lines",
           "[g3][knowledge_base][line-count]") {
   const std::string src_path =
-    "/workspace/project/HydraForge/pdk/g3_knowledge_base/src/g3_query.cpp";
+    agenticdsl::test::repo_file("pdk/g3_knowledge_base/src/g3_query.cpp");
   std::ifstream file(src_path);
   REQUIRE(file.is_open());
 

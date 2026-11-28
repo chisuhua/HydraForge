@@ -106,12 +106,22 @@ TEST_CASE("CloudLLMAdapter 8 workers x 20 real deepseek tasks zero SIGSEGV",
     std::lock_guard<std::mutex> lock(results_mutex);
     REQUIRE(results.size() == static_cast<size_t>(kStressTasks));
     int ok = 0;
+    std::string first_err;
     for (const auto& r : results) {
       // handler 不抛异常 → 全部 completed; 部分 LLM 输出可失败但 handler 返回
       REQUIRE(r.data.contains("result"));
-      if (!r.data["result"].contains("llm_error")) ++ok;
+      if (!r.data["result"].contains("llm_error")) {
+        ++ok;
+      } else if (first_err.empty()) {
+        first_err = r.data["result"].value("message", "");
+      }
     }
     // 至少 1 次真实 LLM 成功 (可用性断言, 反映 LLM 真实不可控)
+    if (ok == 0) {
+      // 环境阻断（余额不足 / 鉴权 / 网络）→ 留痕但不让 CI 红；
+      // 其它失败（parse / schema / tool_call）是产品缺陷，必须失败。
+      REAL_LLM_ENV_BLOCKED_SKIP_MSG(first_err);
+    }
     REQUIRE(ok >= 1);
   }
 }

@@ -31,6 +31,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -104,6 +106,84 @@ inline bool real_llm_env_skipped() {
   const char* skip = std::getenv("HYDRAFORGE_SKIP_REAL_LLM");
   return skip && std::string(skip) == "1";
 }
+
+// ===== 真实 LLM 失败的「环境阻断」分类 =====
+//
+// 目的：把「环境 / 账户条件导致的失败」与「产品缺陷导致的失败」分开 ——
+//   前者（余额不足 / 鉴权失效 / 限流 / 网络不可达）不该让 CI 红；
+//   后者（parse / schema / tool_call / 参数错误）必须红。
+//
+// 依据：docs/audits/METHODOLOGY.md §7「Mock vs Real LLM 区分原则」的 5 类 Real FAIL 模式：
+//   Insufficient Balance / Auth / Network → 环境；Parse / Schema / tool_call → 产品缺陷。
+//
+// ⚠️ 刻意**不**匹配 parse / schema / tool-call / 参数错误 —— 那些是产品缺陷，必须失败。
+//
+// 注：本仓 sibling 副本（examples/pdk_chat_demo/tests/test_helpers/real_llm_env.h）
+//     按 AGENTS.md 治理层模式 #5 保持 frozen，不同步本节；本文件是唯一权威。
+
+// 纯消息版（供只拿到 error_message 字符串的测试使用，如 worker pool 的 meta）
+inline bool real_llm_env_blocked_message(const std::string& message) {
+  std::string m = message;
+  std::transform(m.begin(), m.end(), m.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  static const char* kBlocked[] = {
+      "insufficient balance",   // DeepSeek 402
+      "quota exceeded",
+      "billing",
+      "invalid api key",
+      "authentication",
+      "unauthorized",
+      "connection failed",
+      "connection reset",
+      "timed out",
+      "timeout",
+      "resolve host",
+      "name resolution",
+      "certificate",
+      "ssl error",
+      "ssl connect",
+  };
+  for (const char* needle : kBlocked) {
+    if (m.find(needle) != std::string::npos) return true;
+  }
+  return false;
+}
+
+// 结构化版（拿到 LLMError 时优先看错误码，再看消息）
+inline bool real_llm_env_blocked(const agenticdsl::LLMError& err) {
+  switch (err.code) {
+    case agenticdsl::LLMError::Code::NetworkError:
+    case agenticdsl::LLMError::Code::AuthenticationError:
+    case agenticdsl::LLMError::Code::RateLimited:
+      return true;
+    default:
+      break;
+  }
+  return real_llm_env_blocked_message(err.message);
+}
+
+// 环境阻断时：WARN 留痕 + SUCCEED（不算失败）。用法（必须在 TEST_CASE 内）：
+//   REAL_LLM_ENV_BLOCKED_SKIP(result.error());
+// 或（只有消息时）：
+//   REAL_LLM_ENV_BLOCKED_SKIP_MSG(meta["error_message"]);
+#define REAL_LLM_ENV_BLOCKED_SKIP(err)                                         \
+  do {                                                                          \
+    if (::agenticdsl::test::real_llm_env_blocked(err)) {                        \
+      WARN("real LLM environment blocked: " << (err).message);                 \
+      SUCCEED("skipped: real LLM environment blocked (balance/auth/network)");  \
+      return;                                                                   \
+    }                                                                           \
+  } while (0)
+
+#define REAL_LLM_ENV_BLOCKED_SKIP_MSG(message)                                  \
+  do {                                                                          \
+    const std::string _hf_msg = (message);                                     \
+    if (::agenticdsl::test::real_llm_env_blocked_message(_hf_msg)) {           \
+      WARN("real LLM environment blocked: " << _hf_msg);                       \
+      SUCCEED("skipped: real LLM environment blocked (balance/auth/network)");  \
+      return;                                                                   \
+    }                                                                           \
+  } while (0)
 
 // Helper struct — 暴露从 env 解析后的 provider config
 struct RealLLMConfig {

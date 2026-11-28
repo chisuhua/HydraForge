@@ -11,6 +11,7 @@
 // 最后修改日期：2026-07-08
 
 #include "catch_amalgamated.hpp"
+#include "test_helpers/repo_paths.h"  // 仓库内路径解析（替代硬编码绝对路径）
 
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/plugin/plugin_loader.h"
@@ -103,14 +104,15 @@ bool try_load_plugin(hydraforge::PluginLoader& loader, MockToolRegistry& registr
   const char* build_dir = std::getenv("HYDRAFORGE_PLUGIN_PATH");
   std::string expanded_path;
   if (!build_dir) {
-    expanded_path = "/workspace/project/HydraForge/build/debug/pdk/llama_engine/";
+    expanded_path = agenticdsl::test::plugin_dir("llama_engine");
     setenv("HYDRAFORGE_PLUGIN_PATH", expanded_path.c_str(), 1);
   }
 
+  // 候选路径：当前构建目录优先，其次历史布局（build/release 等）
   const std::vector<std::string> candidate_paths = {
-    "build/debug/pdk/llama_engine/libhydraforge_llama_engine.so",
-    "build/release/pdk/llama_engine/libhydraforge_llama_engine.so",
-    "/workspace/project/HydraForge/build/debug/pdk/llama_engine/libhydraforge_llama_engine.so",
+      agenticdsl::test::plugin_so("llama_engine", "libhydraforge_llama_engine.so"),
+      "build/debug/pdk/llama_engine/libhydraforge_llama_engine.so",
+      "build/release/pdk/llama_engine/libhydraforge_llama_engine.so",
   };
   for (const auto& path : candidate_paths) {
     if (loader.load_so(path, registry)) return true;

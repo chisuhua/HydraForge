@@ -92,7 +92,9 @@ HttpLLMAdapter::available_models() const {
 std::vector<std::pair<std::string, std::string>>
 HttpLLMAdapter::build_headers() const {
     std::vector<std::pair<std::string, std::string>> headers;
-    headers.emplace_back("Content-Type", "application/json");
+    // ⚠️ NOT redundant: Content-Type 由 httplib 的 content_type 参数写入；
+    // 这里再写一条会让请求带**两条** Content-Type → 服务端 415
+    // （与 cloud_adapter.cpp 同因，见那里的说明）。
     headers.emplace_back("Accept", "application/json");
     return headers;
 }

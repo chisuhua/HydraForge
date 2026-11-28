@@ -10,6 +10,7 @@
 // 最后修改日期：2026-07-15
 
 #include "catch_amalgamated.hpp"
+#include "test_helpers/repo_paths.h"  // 仓库内路径解析（替代硬编码绝对路径）
 
 #include "core/engine.h"
 
@@ -81,11 +82,13 @@ struct G1Fixture {
   ResetFn     reset_state    = nullptr;
 
   bool load() {
-    setenv("HYDRAFORGE_PLUGIN_PATH",
-           "/workspace/project/HydraForge/build/pdk/g1_coding_assistant/", 1);
+    // ⚠️ 路径必须存进 std::string 再取 c_str()（避免临时对象悬垂）。
+    const std::string plugin_path = agenticdsl::test::plugin_dir("g1_coding_assistant");
+    setenv("HYDRAFORGE_PLUGIN_PATH", plugin_path.c_str(), 1);
 
-    const char* so_path = "/workspace/project/HydraForge/build/pdk/g1_coding_assistant/"
-                          "libhydraforge_g1_coding_assistant.so";
+    const std::string so_path_storage = agenticdsl::test::plugin_so(
+        "g1_coding_assistant", "libhydraforge_g1_coding_assistant.so");
+    const char* so_path = so_path_storage.c_str();
 
     if (!loader.load_so(so_path, registry)) {
       WARN("G1 .so not found — skipping tests");

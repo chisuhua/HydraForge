@@ -36,6 +36,11 @@ function(add_catch_test TEST_NAME)
     )
 
     target_link_libraries(${TEST_NAME} PRIVATE agenticdsl agenticdsl_modules_parser yaml-cpp::yaml-cpp)
+
+    # 仓库根 / 构建根（供测试定位仓库内文件与 PDK .so，避免硬编码绝对路径）
+    target_compile_definitions(${TEST_NAME} PRIVATE
+        HYDRAFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+        HYDRAFORGE_BUILD_DIR="${CMAKE_BINARY_DIR}")
     # Plugin 模块 (Sprint 5): dlopen/dlsym 实现的 PluginLoader
     target_link_libraries(${TEST_NAME} PRIVATE agenticdsl_modules_plugin)
     # Sprint 16 (B.5): test_system_nodes 需要 EndNode 定义 (来自 agenticdsl_modules_system)

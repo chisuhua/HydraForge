@@ -512,6 +512,9 @@ TEST_CASE("CognitiveWorker ReAct JSON contract with real LLM",
               << "\n[diag] meta=" << captured.meta.dump()
               << "\n[diag] data=" << captured.data.dump()
               << "\n[diag] ok=" << captured.ok << std::endl;
+    // 环境阻断（余额不足 / 鉴权 / 网络）→ 留痕但不让 CI 红；产品缺陷仍然失败。
+    const std::string err_msg = captured.meta.value("error_message", "");
+    REAL_LLM_ENV_BLOCKED_SKIP_MSG(err_msg);
   }
   REQUIRE(captured.ok);
   REQUIRE(captured.meta["tool_name"] == "echo");
@@ -624,6 +627,19 @@ TEST_CASE("CognitiveWorker 5 sequential real LLM tasks consistent",
       }
     }
     // 系统级可用性: 至少 1 个任务真实 LLM 成功走完链路
+    if (!std::any_of(results.begin(), results.end(),
+                     [](const ToolResult& r) { return r.ok; })) {
+      // 全部失败 → 先判定是否环境阻断（余额/鉴权/网络）；是则留痕跳过，
+      // 否则是产品缺陷，必须失败。
+      std::string first_err;
+      for (const auto& r : results) {
+        if (!r.ok && r.meta.contains("error_message")) {
+          first_err = r.meta.value("error_message", "");
+          break;
+        }
+      }
+      REAL_LLM_ENV_BLOCKED_SKIP_MSG(first_err);
+    }
     REQUIRE(std::any_of(results.begin(), results.end(),
                         [](const ToolResult& r) { return r.ok; }));
   }
