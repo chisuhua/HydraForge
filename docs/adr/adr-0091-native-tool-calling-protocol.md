@@ -226,7 +226,7 @@
 |---|---|---|
 | ADR-0058 校验执行点与模式 | `docs/adr/adr-0058-tool-schema-validation.md:44-87`（执行点）、`:89-105`（`ValidationLevel`） | 修订适用范围：执行点以 ADR-0073 D3 为准；协议路径固定 Strict（§二.2.3） |
 | ADR-0073 D3 的「未接线」事实 | `docs/adr/adr-0073-tool-json-schema-contract.md:165-201` | 登记：ToolCoordinator 生产零实例化，本期不接线 |
-| ADR-0068 附录 A（事件 payload + 失败路径） | `docs/adr/adr-0068-event-emission-contract.md:192-193`（`tool.execution.end` payload） | 增补：`error_code` 字段 + 「失败路径也发 end」语义 |
+| ADR-0068 附录 A（事件 payload + 失败路径） | `docs/adr/adr-0068-event-emission-contract.md:196-197`（`tool.execution.start/end` payload） | 增补：`error_code` 字段 + 「失败路径也发 end」语义 |
 | ADR-0087 决策 3（串行化 OPT-IN） | `docs/adr/adr-0087-cloud-adapter-threading-model.md:49-53` | 无需修订；本 ADR §二.3 与之一致（**默认不串行**） |
 | ADR-0074 D7 重试阶梯边界 | `docs/adr/adr-0074-prompt-evidence-gate.md:405-421` | 登记：协议层「一次重试」不叠加该阶梯，且不发 `llm.dsl.schema_validation_failed`（§二.3） |
 

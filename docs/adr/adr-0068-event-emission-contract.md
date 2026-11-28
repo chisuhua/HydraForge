@@ -62,9 +62,11 @@ demo 渲染管线为永不发射的事件接线；测试伪造生产行为——
 | ADR | 管辖范围 | 本 ADR 关系 |
 |-----|---------|------------|
 | ADR-0019 | 总线**机制**（emit/subscribe（通配符支持）/CausalClock 接口与实现） | 不重复管辖；本 ADR 只定义"在何处必须调用 emit" |
-| **ADR-0068** (本) | **运行时生命周期事件**：`loop.*` / `llm.*` / `tool.execution.*` / `session.*` / `context.compact.*` / `user.input` / `app.*`（L0/L1 运行时 → L4 应用） | — |
+| **ADR-0068** (本) | **运行时生命周期事件**：`harness.*` / `llm.*` / `tool.execution.*` / `session.*` / `context.compact.*` / `user.input` / `app.*`（L0/L1 运行时 → L4 应用） | — |
 | ADR-0046 | **插件域事件**：`inference.*` / `temporal.*` / 未来插件自定义域（L2 插件 ↔ L2 插件 / L4） | 其命名约定 (`<module>.<verb>` dot 分隔) 与频率策略 (严禁高频指标推送) 被本 ADR **引用沿用**，不重新定义 |
 | ADR-0037 | 因果排序 (causal_time 填充) | 正交，本 ADR 不涉及 |
+
+> **注（2026-11-29 补齐，无决策变更）**：`loop.*` 已于 ADR-0090 **整族退役**（其中 `loop.decision` 改派登记为 `harness.turn.decision`），域列表以 `harness.*` **取代**之（不与 `loop.*` 并列列示，§决策 5「7 个 domain」的计数不变）。
 
 **边界条款**：ADR-0046 下次修订时应在其 Event Layer 节添加反向指针："运行时生命周期主题以 ADR-0068 为准"。两份 ADR 禁止各自维护对方域内的主题规范（单一事实源原则，docs/GOVERNANCE.md §一.5）。
 
@@ -86,7 +88,7 @@ demo 渲染管线为永不发射的事件接线；测试伪造生产行为——
 | `llm.request` | L1 LLM Decorator 链 | `ILLMProvider::generate()` 调用前 | 新增 `TracingDecorator`（或复用现有链）：天然拦截点，零新管道；`ComplianceDecorator` emit `compliance.log` 已验证此模式可行 |
 | `llm.response` | L1 LLM Decorator 链 | `generate()` 返回后（含 error 路径） | 同上；payload 含 `tokens`/`duration_ms`/`error_code` |
 | `harness.turn.start` / `harness.turn.end` | **harness (L4 内部结构)** | 每次 provider 响应开始/结束 | **修订 by ADR-0090**：原 `loop.turn.start/end`（loop_agent 发射）退役；turn 事件由 harness 单点发射 |
-| `harness.decision` | harness (L4 内部结构) | 每次决策点（tool_call / respond / give_up） | **修订 by ADR-0090**：原 `loop.decision` 迁至 harness；payload 含 `decision` + 关联 `tool` |
+| `harness.turn.decision` | harness (L4 内部结构) | 每次决策点（tool_call / respond / give_up） | **修订 by ADR-0090**：原 `loop.decision` 迁至 harness；payload 含 `decision` + 关联 `tool`（主题名按 §决策 5 `<domain>.<entity>.<verb>` 三段式；原登记的 `harness.decision` 为两段式笔误，2026-11-29 更正，无决策变更） |
 | `tool.execution.start` / `tool.execution.end` | L1 ToolCoordinator | `call_tool` 线性流首尾（与 `tool.audit.*` 同源点） | 现有 audit emit 同源位置补齐，成本极低 |
 | `session.persisted` | session_agent (L2) / ChatSession | 持久化写盘成功后 | 与已有 `session.persist_request` 配对成闭环 |
 
@@ -182,7 +184,7 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | `app.shutdown` | main / 应用入口 | 退出流程开始 | — | ✅ |
 | `harness.turn.start` | harness (L4 内部结构) | 每次 provider 响应开始 | `turn`, `step` | ✅ (ADR-0090 登记; 取代 `loop.turn.start`) |
 | `harness.turn.end` | harness (L4 内部结构) | 每次 provider 响应结束 | `turn`, `decision` | ✅ (ADR-0090; 取代 `loop.turn.end`) |
-| `harness.decision` | harness (L4 内部结构) | 决策点 | `decision`, `tool?` | ✅ (ADR-0090; 取代 `loop.decision`) |
+| `harness.turn.decision` | harness (L4 内部结构) | 决策点 | `decision`, `tool?` | ✅ (ADR-0090; 取代 `loop.decision`; 2026-11-29 更正为三段式主题名，无决策变更) |
 | `harness.run.done` | harness (L4 内部结构) | run 完成 | `session_id`, `stop_reason` | ✅ (ADR-0090; 取代 `loop.done`) |
 | `harness.run.error` | harness (L4 内部结构) | run 异常 | `error_code`, `message` | ✅ (ADR-0090; 取代 `loop.error`) |
 | `loop.turn.start` / `loop.turn.end` / `loop.decision` / `loop.done` / `loop.error` | loop_agent (L4) / ChatSession | — | — | ⛔ **退役 (ADR-0090, 豁免双发过渡)** |
