@@ -36,8 +36,10 @@ class MockToolRegistry : public ::agenticdsl::IToolRegistry {
   }
 
   std::vector<std::string> list_tools() const override {
+
     return std::vector<std::string>(registered_.begin(), registered_.end());
   }
+  std::vector<std::pair<std::string, ::agenticdsl::ToolMetadata>> list_metadata() const override { return {}; }
 
   void register_tool_function(std::string, ::agenticdsl::ToolMetadata,
                               ToolFunc) override {}

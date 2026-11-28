@@ -114,6 +114,13 @@ class IToolRegistry {
   }
   virtual std::vector<std::string> list_tools() const = 0;
 
+  /// 返回所有已注册工具的元数据（name + ToolMetadata，含 input_schema）。顺序不作保证。
+  ///
+  /// ADR-0091 §二.6：必须是**纯虚** —— 不用默认 no-op，否则未 override 的实现会
+  /// 静默返回空声明集（模型看不到任何工具，正是要消灭的症状）。调用方在拿不到
+  /// metadata 时必须**显式降级**（仅名字 + 一句话描述），不得静默下发空 tools。
+  virtual std::vector<std::pair<std::string, ToolMetadata>> list_metadata() const = 0;
+
   // === 函数工具注册 (1, 模板桥接) ===
 
   /**

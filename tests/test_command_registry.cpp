@@ -51,8 +51,10 @@ class SpyRegistry final : public IToolRegistry {
     return nlohmann::json{{"ok", true}, {"data", "spy_result"}};
   }
   std::vector<std::string> list_tools() const override {
+
     return {"session/compact"};
   }
+  std::vector<std::pair<std::string, ::agenticdsl::ToolMetadata>> list_metadata() const override { return {}; }
   void register_tool_function(std::string, ToolMetadata,
                               IToolRegistry::ToolFunc) override {}
   void unregister_tool_function(const std::string&) override {}

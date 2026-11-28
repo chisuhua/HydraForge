@@ -79,9 +79,15 @@
 - `MockLLMProvider::enqueue_tool_calls()`：让「模型返回 tool_calls」（content 空）在无 key 的 CI 上可测
   —— V-F1 / V1 的前置。`test_llm_tool_protocol` 增至 5 cases / 43 assertions。
 
-**未完成（P0 剩余 + 后续）**:
-- `IToolRegistry` 的 metadata 通路（`list_tools()` 只返回名字；需新增**纯虚**访问器；实测 25 个实现者
-  —— 生产 2 + 测试 stub 23，需逐个 override）
+**2026-11-28 追加 —— `IToolRegistry::list_metadata()` 纯虚通路（已完成）**:
+- 契约新增 **纯虚** `list_metadata()`（返回 `vector<pair<string, ToolMetadata>>`），
+  按 ADR-0091 §二.6 不做默认 no-op（避免「未 override ⇒ 静默空声明集」）。
+- 实现：`ToolRegistry`（原有实现加 `override`）、`SecureToolRegistry`（委托 wrapped registry）+ **23 个测试 stub**
+  逐个 override（纯虚的必然代价；stub 返回空集可接受，它们不是模型侧数据源）。
+- 测试：`test_llm_tool_protocol` 增至 **7 cases / 49 assertions** —— 覆盖「经 `IToolRegistry&`
+  取到带 `input_schema` 的元数据」与「`SecureToolRegistry` 委托」。
+
+**未完成（P0 剩余 + 后续）**
 - fs / shell 两族的 `input_schema` 补齐（coding agent 真正要用的工具）
 - `MockLLMProvider` 的 `enqueue_tool_calls()`（阶段 F/A 的 mock 判据 V-F1/V1 的前置）
 - harness 侧的 tool-call 执行回路（协议层一次重试 / 并行 / 结果回填顺序）

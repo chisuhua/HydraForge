@@ -81,7 +81,7 @@ void register_tool(std::string name, ToolMetadata meta, Func&& func) {
     bool has_cost_callback() const { return static_cast<bool>(cost_callback_); }
 
     // 元数据访问
-    [[nodiscard]] std::vector<std::pair<std::string, ToolMetadata>> list_metadata() const;
+    [[nodiscard]] std::vector<std::pair<std::string, ToolMetadata>> list_metadata() const override;
 
 private:
     void register_default_tools();

@@ -55,6 +55,7 @@ class MockToolRegistry : public ::agenticdsl::IToolRegistry {
   }
 
   std::vector<std::string> list_tools() const override { return registered_tools; }
+  std::vector<std::pair<std::string, ::agenticdsl::ToolMetadata>> list_metadata() const override { return {}; }
   void register_llm_tool(std::string, std::unique_ptr<::agenticdsl::ILLMTool>,
                          const ::agenticdsl::LLMParams&) override {}
   bool is_llm_tool(const std::string&) const override { return false; }

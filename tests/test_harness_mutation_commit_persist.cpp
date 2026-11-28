@@ -169,6 +169,7 @@ class StubToolRegistry : public agenticdsl::IToolRegistry {
     return nlohmann::json{};
   }
   std::vector<std::string> list_tools() const override { return registered; }
+  std::vector<std::pair<std::string, ::agenticdsl::ToolMetadata>> list_metadata() const override { return {}; }
   void register_tool_function(std::string name, agenticdsl::ToolMetadata,
                               ToolFunc) override {
     registered.push_back(std::move(name));

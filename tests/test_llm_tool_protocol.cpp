@@ -16,6 +16,9 @@
 #include "common/llm/http_adapter.h"
 #include "common/llm/llm_types.h"
 #include "common/llm/mock_provider.h"
+#include "common/tools/registry.h"
+#include "agenticdsl/tools/secure_tool_registry.h"
+#include "agenticdsl/contract/itool_registry.h"
 
 #include <atomic>
 #include <mutex>
@@ -225,4 +228,65 @@ TEST_CASE("mock provider can emit tool_calls (protocol shape without a real LLM)
   REQUIRE(result->tool_calls[1].name == "fs/list");
   REQUIRE(result->finish_reason == "tool_calls");
   REQUIRE(mock.call_count() == 1);
+}
+
+// ── 元数据通路（ADR-0091 §二.6）：模型侧声明集的唯一来源 ────────────────────
+TEST_CASE("ToolRegistry exposes metadata with input_schema through the contract",
+          "[llm][tool-protocol][metadata]") {
+  agenticdsl::ToolRegistry registry;
+  agenticdsl::ToolMetadata meta{
+      .name = "fs/read",
+      .description = "Read file content",
+      .domain = "fs",
+      .category = agenticdsl::ToolCategory::ReadOnly,
+      .min_layer = agenticdsl::LayerProfile::Workflow,
+      .approval = agenticdsl::ApprovalPolicy{},
+  };
+  meta.input_schema = nlohmann::json{
+      {"type", "object"},
+      {"properties", {{"path", {{"type", "string"}}}}},
+      {"required", nlohmann::json::array({"path"})}};
+  registry.register_tool_function(
+      "fs/read", meta,
+      [](const std::unordered_map<std::string, std::string>&) { return nlohmann::json{{"ok", true}}; });
+
+  // 通过**契约接口**取（模型侧拿到的就是 IToolRegistry&）
+  agenticdsl::IToolRegistry& iface = registry;
+  // ToolRegistry 构造时会注册默认工具 ⇒ 按名字查找，不断言总量
+  auto metas = iface.list_metadata();
+  const agenticdsl::ToolMetadata* found = nullptr;
+  for (const auto& [name, m] : metas) {
+    if (name == "fs/read") found = &m;
+  }
+  REQUIRE(found != nullptr);
+  REQUIRE(found->input_schema.has_value());
+  REQUIRE(found->input_schema->at("required")[0] == "path");
+  REQUIRE(found->description == "Read file content");
+}
+
+TEST_CASE("SecureToolRegistry delegates metadata to the wrapped registry",
+          "[llm][tool-protocol][metadata]") {
+  agenticdsl::ToolRegistry inner;
+  agenticdsl::ToolMetadata meta{
+      .name = "shell/exec",
+      .description = "Run a command",
+      .domain = "shell",
+      .category = agenticdsl::ToolCategory::Execute,
+      .min_layer = agenticdsl::LayerProfile::Workflow,
+      .approval = agenticdsl::ApprovalPolicy{},
+  };
+  meta.input_schema = nlohmann::json{{"type", "object"}};
+  inner.register_tool_function(
+      "shell/exec", meta,
+      [](const std::unordered_map<std::string, std::string>&) { return nlohmann::json{{"ok", true}}; });
+
+  agenticdsl::SecureToolRegistry secure(inner);
+  agenticdsl::IToolRegistry& iface = secure;
+  auto metas = iface.list_metadata();
+  const agenticdsl::ToolMetadata* found = nullptr;
+  for (const auto& [name, m] : metas) {
+    if (name == "shell/exec") found = &m;
+  }
+  REQUIRE(found != nullptr);
+  REQUIRE(found->input_schema.has_value());
 }

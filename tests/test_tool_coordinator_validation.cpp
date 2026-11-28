@@ -34,6 +34,7 @@ class StubRegistry : public IToolRegistry {
   }
 
   std::vector<std::string> list_tools() const override { return {"stub"}; }
+  std::vector<std::pair<std::string, ToolMetadata>> list_metadata() const override { return {}; }
 
   void register_tool_function(std::string, ToolMetadata, ToolFunc) override {}
   void unregister_tool_function(const std::string&) override {}

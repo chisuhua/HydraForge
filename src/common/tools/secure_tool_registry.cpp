@@ -255,6 +255,14 @@ std::vector<std::string> SecureToolRegistry::list_tools() const {
   return {};
 }
 
+std::vector<std::pair<std::string, ToolMetadata>>
+SecureToolRegistry::list_metadata() const {
+  if (registry_ref_) {
+    return registry_ref_->list_metadata();
+  }
+  return {};
+}
+
 // 函数工具注册 (1, 模板桥接 — 委托到 wrapped ToolRegistry)
 
 void SecureToolRegistry::register_tool_function(std::string name, ToolMetadata meta, ToolFunc fn) {
