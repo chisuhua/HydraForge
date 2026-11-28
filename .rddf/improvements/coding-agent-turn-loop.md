@@ -8,6 +8,7 @@
 ## Status: 🔴 OPEN（ADR-0090 已签批 2026-11-28，❌ Not Implemented；可立项）
 
 > **决策载体**: `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md`（D1 turn 循环归属）。
+> **实施期裁决请求（2026-11-29，builder）**: `.rddf/state/decisions/2026-11-29-harness-turn-body-placement.md`（Q1–Q6：harness 落点 / 与 DSL 分工 / provider 获取 / 开关形态 / 事件名 / AC 回填）。**未裁决前不进入实施**；本文件的 AC 表述与 ADR-0090 V1/V3 的冲突点已在该文件登记（**由 planner 按 ADR 回填**）。
 > **前置依赖**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）—— 两 ADR 同批签批。
 > ⚠️ ADR-0090 §五 V1 的 turn 数（1/2/4）依赖 ADR-0091 的协议语义，**签批后才定稿**；
 > ⚠️ ADR-0090 §七 列出 7 处必须同步的既有契约（ADR-0089 v1.4 canonical surface、DESIGN.md:337 不变量等）——
