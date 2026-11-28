@@ -59,6 +59,15 @@ void MockLLMProvider::enqueue_response(GenerationResult result) {
   response_queue_.push(std::move(result));
 }
 
+void MockLLMProvider::enqueue_tool_calls(std::vector<ToolCall> calls,
+                                        std::string finish_reason) {
+  GenerationResult result;
+  result.text.clear();  // 模型选择调工具 ⇒ 无正文（provider 实际返回 content:null）
+  result.tool_calls = std::move(calls);
+  result.finish_reason = std::move(finish_reason);
+  response_queue_.push(std::move(result));
+}
+
 void MockLLMProvider::set_fixed_response(const std::string& content) {
   GenerationResult r;
   r.text = content;

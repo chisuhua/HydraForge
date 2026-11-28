@@ -73,8 +73,15 @@
 | 两个 adapter | `build_request_body` 改为 messages 数组（含 `role:"tool"` + `tool_call_id` 回填）；`tools` 按 OpenAI/DeepSeek 兼容格式下发；响应解析 `tool_calls[]` | `cloud_adapter.cpp` / `http_adapter.cpp` |
 | 测试 | `tests/test_llm_tool_protocol.cpp`（label `tool-protocol`）：① messages+tools 真实 HTTP 请求体断言（含 tool 消息回填、prompt 不被注入）② 无 messages 时保持旧单条 user 形态 ③ `content:null` + 2 个 tool_calls 正常解析 | 3 cases / 31 assertions |
 
+**2026-11-28 追加 —— fs/shell 的 input_schema + mock tool_calls（已完成）**:
+- `pdk/fs_tools`（4 个工具：read/write/list/exists）与 `pdk/shell_tools`（2 个：exec/which）的
+  `ToolMetadata.input_schema` 已补齐（各含 properties/required），即 ADR-0091 §二.7 的「真实缺口 2」。
+- `MockLLMProvider::enqueue_tool_calls()`：让「模型返回 tool_calls」（content 空）在无 key 的 CI 上可测
+  —— V-F1 / V1 的前置。`test_llm_tool_protocol` 增至 5 cases / 43 assertions。
+
 **未完成（P0 剩余 + 后续）**:
-- `IToolRegistry` 的 metadata 通路（`list_tools()` 只返回名字；需新增**纯虚**访问器 + 生产 2 / 测试 stub 23 个实现者）
+- `IToolRegistry` 的 metadata 通路（`list_tools()` 只返回名字；需新增**纯虚**访问器；实测 25 个实现者
+  —— 生产 2 + 测试 stub 23，需逐个 override）
 - fs / shell 两族的 `input_schema` 补齐（coding agent 真正要用的工具）
 - `MockLLMProvider` 的 `enqueue_tool_calls()`（阶段 F/A 的 mock 判据 V-F1/V1 的前置）
 - harness 侧的 tool-call 执行回路（协议层一次重试 / 并行 / 结果回填顺序）

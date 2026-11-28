@@ -15,6 +15,7 @@
 #include "common/llm/cloud_adapter.h"
 #include "common/llm/http_adapter.h"
 #include "common/llm/llm_types.h"
+#include "common/llm/mock_provider.h"
 
 #include <atomic>
 #include <mutex>
@@ -202,4 +203,26 @@ TEST_CASE("cloud adapter works when the test TU also includes httplib.h (ODR gua
   auto body = nlohmann::json::parse(cap.get());
   REQUIRE(body["messages"][0]["role"] == "user");
   REQUIRE(body["tools"][0]["function"]["name"] == "fs/read");
+}
+
+TEST_CASE("mock provider can emit tool_calls (protocol shape without a real LLM)",
+          "[llm][tool-protocol][mock]") {
+  // V-F1 / V1 类判据的前置：无 key 的 CI 上也要能测「模型返回 tool_calls」。
+  agenticdsl::MockLLMProvider mock;
+  mock.enqueue_tool_calls({
+      ToolCall{"call_1", "fs/read", R"({"path":"a.txt"})"},
+      ToolCall{"call_2", "fs/list", R"({"path":"."})"},
+  });
+
+  GenerationRequest req;
+  req.prompt = "read a.txt and list .";
+  auto result = mock.generate(req, std::stop_token{});
+
+  REQUIRE(result.has_value());
+  REQUIRE(result->text.empty());
+  REQUIRE(result->tool_calls.size() == 2);
+  REQUIRE(result->tool_calls[0].id == "call_1");
+  REQUIRE(result->tool_calls[1].name == "fs/list");
+  REQUIRE(result->finish_reason == "tool_calls");
+  REQUIRE(mock.call_count() == 1);
 }

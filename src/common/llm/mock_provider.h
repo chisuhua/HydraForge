@@ -56,6 +56,19 @@ public:
   void enqueue_response(GenerationResult result);
 
   /**
+   * @brief 入队一次「工具调用」响应（text 为空 + tool_calls 非空）
+   *
+   * ADR-0091 §二.1：原生工具协议下「模型选择调工具」是**正常**响应形态
+   * （content 为 null/空、tool_calls 非空）。mock 必须能表达它，否则
+   * V-F1 / V1 这类判据无法在无 key 的 CI 上运行。
+   *
+   * @param calls 本次响应携带的 tool_calls（按调用顺序）
+   * @param finish_reason 默认 "tool_calls"
+   */
+  void enqueue_tool_calls(std::vector<ToolCall> calls,
+                          std::string finish_reason = "tool_calls");
+
+  /**
    * @brief 设置固定响应（所有未匹配的 generate() 返回此响应）
    */
   void set_fixed_response(const std::string& content);
