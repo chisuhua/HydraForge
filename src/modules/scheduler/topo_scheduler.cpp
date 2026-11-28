@@ -463,6 +463,11 @@ std::pair<Context, NodePath> TopoScheduler::execute_single_branch(const NodePath
         }
         current_ctx = std::move(session_result.new_context);
         branch_executed.insert(current_path);
+        // 分支内每个节点都要写进**成员** executed_：finalize_execution 用
+        // all_nodes_ - executed_ 算未执行集合，只记 last_node_path 会让多节点分支的
+        // 中间节点被判未执行 → 整轮 "Unmet dependencies or cycles" 失败
+        // （known-defect fork-branch-multi-node，见 .rddf/improvements/dsl-runtime-semantics-defects.md）。
+        executed_.insert(current_path);
         last_node_path = current_path;  // D2: 每次 execute_node 成功后更新
 
         if (process_branch_end_node(node, current_path, branch_path, current_ctx)) {

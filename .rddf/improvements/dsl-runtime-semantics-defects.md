@@ -5,7 +5,7 @@
 **主题**: 两处「规格/契约说支持、实现静默失效」的 DSL 运行时缺陷
 **Baseline items**: （无；DSL 运行时缺陷）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED (2026-11-28，两处缺陷均已修 + known-defect 已翻转)
 
 ## Why
 
@@ -57,3 +57,46 @@ Phase 0.7 的语义矩阵在写「期望行为」断言时，实测暴露两处�
 - **估时**：0.5–1 天（含回归）。
 - **依赖**：无；建议在 `dsl-generator-loop-hardening` 之前或同批做（两者都改 END/调度语义，同批可一起验证）。
 - **不替代**：D1/D2/D3/D5（`generate_subgraph` 元循环）由 `dsl-generator-loop-hardening` 负责。
+
+
+---
+
+## 实施记录（2026-11-28）
+
+**修复 1 — parser 顶层字段透传**（`src/modules/parser/node_factory.cpp`）:
+
+```cpp
+// 顶层字段透传（docs/specs/dsl.md §5.6：termination_mode 是 end 的顶层字段）
+if (json.contains("termination_mode")) {
+  ctx.metadata["termination_mode"] = json["termination_mode"];
+}
+```
+
+- 优先级：**顶层覆盖 metadata**（顶层是更显式写法），已加用例锁定。
+- 影响面核查：`lib/**` / `examples/**` 用到的 `termination_mode` 全是 `hard`（= 缺省值）⇒ 行为不变；
+  `lib/utils/noop.md` 用的是 `metadata:` 形式 ⇒ 本就生效。**唯一行为变化**是顶层 `soft`（此前被忽略）。
+
+**修复 2 — fork 分支 `executed_` 记账**（`src/modules/scheduler/topo_scheduler.cpp`）:
+
+```cpp
+branch_executed.insert(current_path);
+executed_.insert(current_path);   // 新增：分支内每个节点写进成员集合
+```
+
+- `finalize_execution` 用 `all_nodes_ - executed_` 算未执行集合，此前只记 `last_node_path`
+  ⇒ 多节点分支的中间节点被判未执行 → 整轮 `Unmet dependencies` 失败。
+- 副作用核查：分支节点在主 ready_queue 里不会被 seed（`build_dag` 显式建 fork→branch 边，
+  in_degree > 0），因此写入 `executed_` 不会造成"被跳过"。
+
+**新增用例**（`tests/test_dsl_semantics.cpp`，现 30 cases）:
+- "top-level termination_mode: soft is honored as documented"（去掉 known-defect 标记）
+- "top-level termination_mode wins over the metadata form"（新，锁优先级）
+- "multi-node fork branch still reports success"（去掉标记，改为规范 fork/join 形状：
+  `fork.next → join`，分支 `task → mid → join`，`join.wait_for` 指向分支**末端**节点）
+
+**注意（实测发现，写给后续维护者）**: `join.wait_for` 必须指向分支的**末端**节点
+（`mid_a`），不能指向分支根（`task_a`）——分支内节点不经主循环的 `update_successors`，
+只有分支**最后**执行的节点会触发 `update_successors`，`wait_for` 的 in_degree 才会被抵消。
+
+**验证**: `test_dsl_semantics` 30 cases → 28 passed + 2 failed as expected（D1/assert-jump 属其他提案）；
+`tests/DSL_KNOWN_DEFECTS.md` 两个 id 移入「已修复」；`scripts/check-known-defects.py` 两侧一致（5 个 id 仍登记）。

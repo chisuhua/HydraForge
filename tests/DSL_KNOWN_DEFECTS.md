@@ -16,13 +16,13 @@
 | `D2` | `test_generate_subgraph_e2e.cpp` · D | `dsl-generator-loop-hardening` | `/dynamic/**` 的硬 `end` 只结束本图，不终止调度器 |
 | `D3` | `test_generate_subgraph_e2e.cpp` · E | `dsl-generator-loop-hardening` | 达到 `max_subgraph_depth` 时返回 success + `terminated_by_budget`，无 Unmet 报错 |
 | `D5` | `test_generate_subgraph_e2e.cpp` · F | `dsl-generator-loop-hardening` | 重复 `/dynamic/` 路径在注册阶段被拒绝：错误信息含该路径、含 `duplicate`（或等价文案），且**不再**伪装成 `Unmet dependencies` |
-| `termination-mode-top-level` | `test_dsl_semantics.cpp` · "top-level termination_mode: soft is honored as documented" | `dsl-runtime-semantics-defects`（parser 顶层字段透传；`node_factory.cpp:36` 只读 `metadata`） | 顶层 `termination_mode: soft` 生效（不再按 hard 抛 `HardEndException`），与 `docs/specs/dsl.md` §5.6 一致 |
-| `fork-branch-multi-node` | `test_dsl_semantics.cpp` · "multi-node fork branch still reports success" | `dsl-runtime-semantics-defects` | 多节点 fork 分支的每个节点都写入 `executed_`，`finalize_execution` 不再报 Unmet（当前只写 `last_node_path`，`topo_scheduler.cpp:406-426`） |
 
 ## 已修复（保留记录，不再打标）
 
 | id | 修复 | 证据 |
 |----|------|------|
+| `termination-mode-top-level` | 顶层 `termination_mode` 被 parser 丢弃 → 分支内 soft END 按 hard 抛 `HardEndException` | `src/modules/parser/node_factory.cpp`：`parse_context` 把顶层 `termination_mode` 透传进 `metadata`（顶层覆盖 metadata）· 用例 `test_dsl_semantics.cpp` · "top-level termination_mode: soft is honored as documented" / "top-level termination_mode wins over the metadata form" · 提案 `dsl-runtime-semantics-defects` |
+| `fork-branch-multi-node` | 多节点 fork 分支的中间节点不进 `executed_` → 整轮 `Unmet dependencies` 失败 | `src/modules/scheduler/topo_scheduler.cpp`：`execute_single_branch` 把分支内每个节点写入成员 `executed_` · 用例 `test_dsl_semantics.cpp` · "multi-node fork branch still reports success" · 提案 `dsl-runtime-semantics-defects` |
 | `agent_loop-mock` | `examples/agent_loop` 两处缺陷：① provider 未解 `CostTrackingDecorator`；② llm_call 节点找不到 `llama-default` LLM tool | 修 `agent_loop.cpp`（解装饰层 + 注册 `ProviderLLMTool`）+ `examples_agent_loop_smoke` 冒烟断言 `Steps executed: 3` |
 
 ## 新增 known-defect 的流程

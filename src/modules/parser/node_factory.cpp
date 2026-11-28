@@ -34,6 +34,13 @@ NodeContext parse_context(const nlohmann::json& json) {
     }
   }
   ctx.metadata = json.value("metadata", nlohmann::json::object());
+  // 顶层字段透传（docs/specs/dsl.md §5.6：termination_mode 是 end 的顶层字段）。
+  // 此前只读 metadata 子对象 → 顶层写法被静默丢弃，soft 语义对用户不可达
+  // （known-defect termination-mode-top-level，见 .rddf/improvements/dsl-runtime-semantics-defects.md）。
+  // 优先级：顶层覆盖 metadata（顶层是 DSL 文档里更显式的写法）。
+  if (json.contains("termination_mode")) {
+    ctx.metadata["termination_mode"] = json["termination_mode"];
+  }
   // ADR-0072 D4: backend: 字段接入 (per ADR-0075 EnvBackend) — 节点声明执行环境
   if (json.contains("backend")) {
     ctx.metadata["backend"] = json["backend"];

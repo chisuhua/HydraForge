@@ -326,40 +326,61 @@ TEST_CASE("soft END inside a fork branch ends only that branch",
 }
 
 // ── fork 分支：多节点分支的中间节点未记入 executed_ ──────────────────────────
-TEST_CASE("multi-node fork branch still reports success",
-          "[dsl-runtime][fork]" KNOWN_DEFECT("fork-branch-multi-node")) {
-  // 现状: execute_single_branch 只把 branch 内节点记入**局部** branch_executed，
-  // caller 只把 last_node_path 写进成员 executed_（topo_scheduler.cpp:406-426）→
-  // 中间节点在 finalize_execution 里被判未执行 → 整轮失败（本次实测：Unexecuted b1,b2）。
-  // 修好后（每个 branch 节点都写 executed_）本用例会 unexpected pass。
+TEST_CASE("multi-node fork branch still reports success", "[dsl-runtime][fork]") {
+  // execute_single_branch 现在把分支内**每个**节点写进成员 executed_
+  // （topo_scheduler.cpp），finalize_execution 不再把中间节点判为未执行。
+  // 分支形状照 lib/loop/fork_join.agent.md 的规范：fork.next → join，
+  // 分支节点 → 中间节点 → join（中间节点即「多节点分支」的关键）。
   auto md = graph(R"(
-    - {id: start, type: start, next: ["/main/f"]}
-    - {id: f, type: fork, branches: ["/main/b1", "/main/b2"], join_strategy: "all"}
-    - {id: b1, type: assign, assign: {b1_ran: "yes"}, next: ["/main/e1"]}
-    - {id: e1, type: end, metadata: {termination_mode: soft}}
-    - {id: b2, type: assign, assign: {b2_ran: "yes"}, next: ["/main/e2"]}
-    - {id: e2, type: end, metadata: {termination_mode: soft}}
+    - {id: start, type: start, next: ["/main/fork_tasks"]}
+    - {id: fork_tasks, type: fork, branches: ["/main/task_a", "/main/task_b"], next: ["/main/join_results"]}
+    - {id: task_a, type: assign, assign: {result_a: "A"}, next: ["/main/mid_a"]}
+    - {id: mid_a, type: assign, assign: {mid_a: "1"}, next: ["/main/join_results"]}
+    - {id: task_b, type: assign, assign: {result_b: "B"}, next: ["/main/mid_b"]}
+    - {id: mid_b, type: assign, assign: {mid_b: "1"}, next: ["/main/join_results"]}
+    - {id: join_results, type: join, wait_for: ["/main/mid_a", "/main/mid_b"], next: ["/main/end"]}
+    - {id: end, type: end}
   )");
   Harness h(md);
   auto r = h.run();
 
   dsl::require_ok(r);
-  REQUIRE(r.final_context.value("b1_ran", "") == "yes");
-  REQUIRE(r.final_context.value("b2_ran", "") == "yes");
+  dsl::expect_trace_has(h, "/main/task_a");
+  dsl::expect_trace_has(h, "/main/mid_a");
+  dsl::expect_trace_has(h, "/main/task_b");
+  dsl::expect_trace_has(h, "/main/mid_b");
+  // JOIN 是调度语义（主循环前移路由），不经 NodeExecutor → 不产生 trace；
+  // 它推进的 next 边落到 /main/end。
+  dsl::expect_trace_has(h, "/main/end");
 }
 
 // ── 解析：顶层 termination_mode 目前被丢弃 ─────────────────────────────────
 TEST_CASE("top-level termination_mode: soft is honored as documented",
-          "[dsl-runtime][parser]" KNOWN_DEFECT("termination-mode-top-level")) {
-  // docs/specs/dsl.md §5.6 把 termination_mode 列为 end 的顶层字段，但
-  // parse_context 只读 metadata 子对象（node_factory.cpp:36），顶层写法被静默丢弃
-  // → 分支内按 hard 处理 → 抛 HardEndException。
-  // 修好（顶层字段透传进 metadata）后本用例会 unexpected pass。
+          "[dsl-runtime][parser]") {
+  // docs/specs/dsl.md §5.6 把 termination_mode 列为 end 的顶层字段；
+  // parse_context 现已把顶层写法透传进 metadata（node_factory.cpp）。
   auto md = graph(R"(
     - {id: start, type: start, next: ["/main/f"]}
     - {id: f, type: fork, branches: ["/main/b1"], join_strategy: "all"}
     - {id: b1, type: assign, assign: {b1_ran: "yes"}, next: ["/main/e1"]}
     - {id: e1, type: end, termination_mode: soft}
+  )");
+  Harness h(md);
+
+  agenticdsl::ExecutionResult r;
+  REQUIRE_NOTHROW(r = h.run());
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/b1");
+}
+
+TEST_CASE("top-level termination_mode wins over the metadata form", "[dsl-runtime][parser]") {
+  // 优先级：顶层覆盖 metadata（顶层是更显式的写法，docs/specs/dsl.md §5.6）。
+  // 本例顶层 soft + metadata hard → 若顶层优先则按 soft 收尾，不抛 HardEndException。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/f"]}
+    - {id: f, type: fork, branches: ["/main/b1"], join_strategy: "all"}
+    - {id: b1, type: assign, assign: {b1_ran: "yes"}, next: ["/main/e1"]}
+    - {id: e1, type: end, termination_mode: soft, metadata: {termination_mode: hard}}
   )");
   Harness h(md);
 
