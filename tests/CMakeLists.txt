@@ -203,6 +203,16 @@ function(add_catch_test TEST_NAME)
         set_tests_properties(${TEST_NAME} PROPERTIES LABELS "must_realllm")
     endif()
 
+    # DSL runtime / meta-loop labels (Phase 0.7 测试先行):
+    #   ctest -L dsl-runtime   → 语义契约套件（无 token）
+    #   ctest -L meta-loop     → generate_subgraph 元循环矩阵（mock，无 token）
+    if(TEST_NAME STREQUAL "test_dsl_semantics")
+        set_tests_properties(${TEST_NAME} PROPERTIES LABELS "dsl-runtime" TIMEOUT 60)
+    endif()
+    if(TEST_NAME STREQUAL "test_generate_subgraph_e2e")
+        set_tests_properties(${TEST_NAME} PROPERTIES LABELS "meta-loop" TIMEOUT 60)
+    endif()
+
     # Real LLM stress test: 8 workers × 20 deepseek tasks = 160 API calls
     # SerializingDecorator 串行化 → 需 300s+ (单次 API 1-2s × 160 = 160-320s + 重试开销)
     if(TEST_NAME STREQUAL "test_cloud_adapter_multithread")
@@ -365,3 +375,27 @@ add_test(NAME housekeeping_no_nested_configure
 
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
          COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-no-nested-configure.sh)
+
+# ─────────────────────────────────────────────────────────────
+# Phase 0.7 — known-defect 登记表与源码标记必须一致（双向前置守卫）。
+# 关联: tests/DSL_KNOWN_DEFECTS.md / .rddf/improvements/dsl-test-first-harness.md
+# ─────────────────────────────────────────────────────────────
+add_test(NAME housekeeping_known_defects
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/check-known-defects.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
+# ─────────────────────────────────────────────────────────────
+# Phase 0.7 — 示例冒烟：examples/agent_loop 必须可运行（退出码 0）。
+# 背景: 该示例曾因未解 CostTrackingDecorator 而必然失败（无测试发现）。
+# 关联: .rddf/improvements/dsl-test-first-harness.md（第 4 部分）
+# ─────────────────────────────────────────────────────────────
+if(TARGET agent_loop)
+    add_test(NAME examples_agent_loop_smoke
+             COMMAND $<TARGET_FILE:agent_loop> ${PROJECT_SOURCE_DIR}/examples/agent_loop/initial.md)
+    set_tests_properties(examples_agent_loop_smoke PROPERTIES
+        LABELS "smoke" TIMEOUT 60
+        # 退出码 0 还不够：示例曾在中途失败但走到 return 0 的路径上。
+        # 断言汇总行，确保 3 轮迭代真的跑完。
+        PASS_REGULAR_EXPRESSION "Steps executed: 3"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endif()

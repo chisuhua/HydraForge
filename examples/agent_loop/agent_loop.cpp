@@ -13,6 +13,8 @@
 
 #include "core/engine.h"
 #include "common/llm/mock_provider.h"
+#include "agenticdsl/contract/i_llm_provider_decorator.h"
+#include "common/llm/llm_tool.h"
 #include "common/llm/llm_types.h"
 #include "core/types/context.h"
 
@@ -37,6 +39,38 @@ std::string build_prompt(const std::string& base, const agenticdsl::Context& ctx
     return result;
 }
 
+// 桥接：把 ILLMProvider 暴露成 llm_call 节点需要的 ILLMTool。
+// 背景：core 只内置 LlamaTool（依赖 llama.cpp 权重），而 llm_call 节点默认在
+// tool registry 里查 "llama-default" —— 未注册时节点直接失败
+// （"LLM generation failed: LLM tool not found: llama-default"）。
+class ProviderLLMTool : public agenticdsl::ILLMTool {
+public:
+    explicit ProviderLLMTool(agenticdsl::ILLMProvider* provider) : provider_(provider) {}
+
+    agenticdsl::LLMResult generate(const std::string& prompt,
+                                   const agenticdsl::LLMParams& /*params*/) override {
+        agenticdsl::GenerationRequest req;
+        req.prompt = prompt;
+        auto r = provider_->generate(req, std::stop_token{});
+
+        agenticdsl::LLMResult out;
+        if (r.has_value()) {
+            out.success = true;
+            out.text = r.value().text;
+            out.tokens_generated = r.value().completion_tokens;
+        } else {
+            out.error = r.error().message;
+        }
+        return out;
+    }
+
+    bool is_available() const override { return provider_ != nullptr; }
+    std::string name() const override { return "llama-default"; }
+
+private:
+    agenticdsl::ILLMProvider* provider_;
+};
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -53,12 +87,25 @@ int main(int argc, char** argv) {
         }
 
         // 2) 配置 MockLLMProvider 队列响应 — 每次 llm_call 消耗一个
-        auto* mock = dynamic_cast<agenticdsl::MockLLMProvider*>(
-            engine->get_llm_provider());
+        // set_llm_provider 必然用 CostTrackingDecorator 包装 (engine.cpp:106)，
+        // 因此必须先解装饰层再取 mock。直接 dynamic_cast 到 MockLLMProvider 会永久失败。
+        auto* provider = engine->get_llm_provider();
+        auto* mock = dynamic_cast<agenticdsl::MockLLMProvider*>(provider);
+        if (!mock) {
+            if (auto* deco = dynamic_cast<agenticdsl::ILLMProviderDecorator*>(provider)) {
+                mock = dynamic_cast<agenticdsl::MockLLMProvider*>(deco->inner());
+            }
+        }
         if (!mock) {
             std::cerr << "[ERROR] engine is not using MockLLMProvider\n";
             return 1;
         }
+
+        // llm_call 节点通过 tool registry 查 "llama-default"，必须显式注册；
+        // 这里用把当前 provider 桥接成 LLMTool（mock 或真实 provider 均可）。
+        engine->register_llm_tool(
+            "llama-default",
+            std::make_unique<ProviderLLMTool>(engine->get_llm_provider()));
         // 轮次 1: 演示 "15 + 27" 计算
         mock->enqueue_response(
             std::string("The answer to 15 + 27 is 42."));

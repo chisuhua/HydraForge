@@ -171,3 +171,81 @@ helper 自测中"无 key + 无 skip → FAIL"是 1 行直接调 Catch2 `FAIL()`�
 测试目录专属设计/工程模式见本文件 §REAL-LLM TEST PATTERNS.
 LLM 模块专属 (provider/adapter) 模式见 `src/common/llm/AGENTS.md` §LLM ADAPTER PATTERNS.
 项目级决策/治理模式见根 `AGENTS.md` §ENGINEERING PATTERNS.
+
+---
+
+## DSL 测试矩阵 + known-defect 登记（Phase 0.7）
+
+**来源**: `.rddf/improvements/dsl-test-first-harness.md`（Phase 0.7 测试门）。
+**目的**: 把 DSL 运行时的**调度语义**（图形态 / 单趟 / END 作用域 / 预算 / 跳转 / 动态图就绪序）
+固化成可回归的契约，而不是散在 10 个测试文件里的零散断言。
+
+### 1. 套件与标签
+
+| 文件 | label | 用途 |
+|------|-------|------|
+| `tests/test_helpers/dsl_harness.h` | — | 共享脚手架：`graph()` / `graph_multi()` / `dynamic_graph()` / `Harness`（自动解装饰层取 mock）/ 语义断言 / `KNOWN_DEFECT()` / `TempDir` |
+| `tests/test_dsl_semantics.cpp` | `dsl-runtime` | 语义矩阵 29 cases（下表逐条映射） |
+| `tests/test_generate_subgraph_e2e.cpp` | `meta-loop` | `generate_subgraph` 元循环 A–I 9 cases |
+| `examples/agent_loop`（经 ctest） | `smoke` | 示例冒烟：断言 `Steps executed: 3`（需 `-DAGENTICDSL_BUILD_EXAMPLES=ON`，否则该 target 不存在、测试不注册） |
+
+两阶段执行（无 token → 有 token）:
+
+```bash
+ctest -LE must_realllm --output-on-failure      # 含 dsl-runtime / meta-loop / smoke
+ctest -L "dsl-runtime|meta-loop|smoke"          # 只跑这三个（最快）
+ctest -L must_realllm --output-on-failure       # 通过后才烧 token
+```
+
+### 2. 语义矩阵（`test_dsl_semantics.cpp`，29 cases）
+
+| 组 | case 名 | 锁定什么 |
+|----|---------|----------|
+| 图形态 | `linear graph executes and writes context` | 线性 DAG 全跑通 + assign 写上下文 |
+| 图形态 | `diamond converges once at the join node` | 汇合点 in_degree=2 只执行一次 |
+| 图形态 | `wait_for gates a node until its dependency ran` | 静态依赖用 `wait_for: {all_of: [...]}`；字符串形式是**动态表达式** |
+| 图形态 | `edge can cross graph boundaries and come back` | 跨图边 `/main → /sub/x → /main/end` |
+| 单趟 | `each node executes at most once per run` | `executed_` 单趟语义 |
+| 单趟 | `duplicate entries in next execute the target only once` | next 里重复路径不导致重复执行 |
+| 环 | `back edge fails the whole run and names unexecuted nodes` | 回边 → 失败 + 未执行集合（断言结构不断言文案顺序） |
+| 环 | `self-loop is rejected as a cycle` | 自环同样被拒 |
+| END 作用域 | `hard END stops the run and leaves siblings unexecuted` | 主图 hard END 全局终止（characterization） |
+| END 作用域 | `END in the system graph does not terminate the run` | `/__system__/*` 的 END 不终止 |
+| END 作用域 | `soft END inside a fork branch ends only that branch` | 分支内 `metadata: {termination_mode: soft}` |
+| END 作用域 | `hard END inside a fork branch aborts the whole run` | 分支内 hard END **抛异常**（characterization） |
+| fork | `multi-node fork branch still reports success` | `fork-branch-multi-node`（known-defect） |
+| 预算 | `max_nodes budget rejects the node that would exceed it` | `max_nodes` 触发点 |
+| 预算 | `max_nodes 0 rejects the first node` | 预算 0 的边界 |
+| 预算 | `max_llm_calls rejects a dsl_call node that would exceed it` | `max_llm_calls` 拦 dsl_call |
+| 预算 | `max_llm_calls also rejects llm_call nodes` | llm_call 与 dsl_call 同构（都建 `DSLNode`） |
+| YIELD | `yield node pauses the run with a YIELDED result` | 暂停语义 + trace 只一次 |
+| YIELD | `resume_yield re-executes the paused node` | 经 `TopoScheduler::resume_yield` 续跑（`IScheduler` 未暴露） |
+| 跳转 | `assert on_failure jumps forward to the target` | `assert-jump`（known-defect） |
+| 跳转 | `assert that passes follows its next edge` | 正例对照：通过时走 next |
+| 跳转 | `assert on_failure with an unknown target fails readably` | 目标不存在 → 可读失败 |
+| 引擎 | `engine can run the same DSL three times (fresh scheduler each run)` | 每次 run 新调度器 |
+| 引擎 | `graphs appended after construction are executable` | `continue_with_generated_dsl` 后新根可执行 |
+| 解析 | `multi-node block without graph_type is rejected readably` | 缺 `graph_type: subgraph` 不静默吞节点 |
+| 解析 | `top-level termination_mode: soft is honored as documented` | `termination-mode-top-level`（known-defect） |
+| 就绪序 | `generate_subgraph still runs when the node has a next edge` | `D1`（known-defect） |
+| 元循环 | `generate_subgraph runs the generated graph when the node has no next` | 正例基线 |
+| 元循环 | `dynamic graphs can reproduce themselves across two hops` | 自繁殖回归守卫 |
+
+元循环 E2E（`test_generate_subgraph_e2e.cpp`）: A(D1) / B / C 自繁殖 / D(D2) / E(D3) / F(D5) / G / H / I 重复 5 次。
+
+### 3. known-defect 机制（可翻转）
+
+```cpp
+TEST_CASE("...", "[dsl-runtime]" KNOWN_DEFECT("D1")) { REQUIRE(<修好后的期望>); }
+```
+
+- `KNOWN_DEFECT(id)` 展开为 `[!shouldfail][known-defect:id]`。
+- 缺陷存在 → 失败 → 记为 "failed as expected"（ctest 绿）。
+- 缺陷修好 → **unexpected pass** → ctest 非零 → 强制更新 `tests/DSL_KNOWN_DEFECTS.md` 并去掉标记。
+- **事前守卫**：`ctest -R housekeeping_known_defects`（`scripts/check-known-defects.py`）校验
+  登记表 id 集合 == 源码标记 id 集合，两侧任一漂移即失败。
+
+**写新 known-defect 的顺序**: ① 先写期望断言并确认当前失败；② 加标记；③ 登记表加行（id / 用例 / 修复提案 / 翻转条件）；
+④ 修该缺陷的 change 的 AC 必须包含「本表对应行移除」。
+
+**不要**用注释或 `[.]` 标签隐藏已知缺陷，也不要对缺陷行为写"现状契约"（除非明确标 `[characterization]`）。

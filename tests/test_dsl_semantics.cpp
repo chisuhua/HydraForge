@@ -1,0 +1,554 @@
+// tests/test_dsl_semantics.cpp
+// DSL 运行时语义契约套件（Phase 0.7 测试先行）。
+// 设计依据: .rddf/improvements/dsl-test-first-harness.md；条目映射见 roadmap §9.1。
+// 注: 标 KNOWN_DEFECT 的用例"必须失败" —— 缺陷修好后 Catch2 报 unexpected pass，
+//     强制更新 tests/DSL_KNOWN_DEFECTS.md 并移除标记。
+#include "test_helpers/dsl_harness.h"
+
+// YIELD resume 只能经具体 TopoScheduler 触发（IScheduler 未暴露 resume_yield），
+// 因此这一组用例直接用调度器 + 节点构造。
+#include "modules/scheduler/topo_scheduler.h"
+#include "modules/scheduler/resource_manager.h"
+#include "common/tools/registry.h"
+#include "core/types/node.h"
+#include <taskflow/taskflow.hpp>
+
+using namespace agenticdsl;
+using dsl::Harness;
+using dsl::graph;
+using dsl::dynamic_graph;
+
+// ── 图形态 ──────────────────────────────────────────────────────────────────
+TEST_CASE("linear graph executes and writes context", "[dsl-runtime][shape][linear]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/mid"]}
+    - {id: mid, type: assign, assign: {k: "v"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/start");
+  dsl::expect_trace_has(h, "/main/mid");
+  dsl::expect_trace_has(h, "/main/end");
+  REQUIRE(r.final_context.value("k", "") == "v");
+}
+
+TEST_CASE("diamond converges once at the join node", "[dsl-runtime][shape][diamond]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/x", "/main/y"]}
+    - {id: x, type: assign, assign: {x: "1"}, next: ["/main/join"]}
+    - {id: y, type: assign, assign: {y: "2"}, next: ["/main/join"]}
+    - {id: join, type: assign, assign: {joined: "yes"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_count(h, "/main/x", 1);
+  dsl::expect_trace_count(h, "/main/y", 1);
+  dsl::expect_trace_count(h, "/main/join", 1);  // in_degree=2 → 只执行一次
+  REQUIRE(r.final_context.value("joined", "") == "yes");
+}
+
+TEST_CASE("wait_for gates a node until its dependency ran", "[dsl-runtime][shape][wait_for]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/a"]}
+    - {id: a, type: assign, assign: {a: "done"}}
+    # 注意: wait_for 写字符串 = 动态表达式（会被模板渲染后按 JSON 解析）；
+    # 静态依赖必须用对象形式 {all_of: [...]}。
+    - {id: b, type: assign, assign: {b: "after"}, wait_for: {all_of: ["/main/a"]}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  const auto paths = h.trace_paths();
+  auto ia = std::find(paths.begin(), paths.end(), "/main/a") - paths.begin();
+  auto ib = std::find(paths.begin(), paths.end(), "/main/b") - paths.begin();
+  INFO(dsl::join_paths(paths));
+  REQUIRE(ia < ib);
+}
+
+// ── 单趟语义 ────────────────────────────────────────────────────────────────
+TEST_CASE("each node executes at most once per run", "[dsl-runtime][single-pass]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/a"]}
+    - {id: a, type: assign, assign: {a: "1"}, next: ["/main/b"]}
+    - {id: b, type: assign, assign: {b: "2"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  REQUIRE(h.run().success);
+  for (const char* p : {"/main/start", "/main/a", "/main/b", "/main/end"}) {
+    dsl::expect_trace_count(h, p, 1);
+  }
+}
+
+TEST_CASE("back edge fails the whole run and names unexecuted nodes",
+          "[dsl-runtime][single-pass][cycle]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/a"]}
+    - {id: a, type: assign, assign: {ping: "pong"}, next: ["/main/b"]}
+    - {id: b, type: assign, assign: {pong: "ping"}, next: ["/main/a"]}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "Unmet dependencies or cycles");
+  dsl::expect_unexecuted(r, {"/main/a", "/main/b"});
+}
+
+TEST_CASE("hard END stops the run and leaves siblings unexecuted",
+          "[dsl-runtime][end-scope][characterization]") {
+  // 这条锁定"主图 END 全局终止"的现状（D2 的根因）。若引入 END 作用域改动，
+  // 本用例必须同步更新为新的语义，而不是被删除。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/e", "/main/slow"]}
+    - {id: e, type: end}
+    - {id: slow, type: assign, assign: {slow: "1"}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  REQUIRE_FALSE(r.success);
+  dsl::expect_unexecuted(r, {"/main/slow"});
+}
+
+// ── 预算 ────────────────────────────────────────────────────────────────────
+TEST_CASE("max_nodes budget rejects the node that would exceed it", "[dsl-runtime][budget]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/a"]}
+    - {id: a, type: assign, assign: {a: "1"}}
+  )", "execution_budget:\n  max_nodes: 1");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "Node limit reached");
+}
+
+// ── 控制流跳转 ──────────────────────────────────────────────────────────────
+TEST_CASE("assert on_failure jumps forward to the target",
+          "[dsl-runtime][jump]" KNOWN_DEFECT("assert-jump")) {
+  // 现状: 跳转目标带前导空格 → "Node not found"。修好后本用例会 unexpected pass。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/end", next: ["/main/never"]}
+    - {id: never, type: assign, assign: {never: "1"}}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/end");
+  dsl::expect_trace_missing(h, "/main/never");
+}
+
+// ── 引擎重复执行 ────────────────────────────────────────────────────────────
+TEST_CASE("engine can run the same DSL three times (fresh scheduler each run)",
+          "[dsl-runtime][engine][rerun]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/inc"]}
+    - {id: inc, type: assign, assign: {inc: "1"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  for (int i = 0; i < 3; ++i) {
+    auto r = h.run();
+    INFO("run " << i);
+    dsl::require_ok(r);
+    dsl::expect_trace_has(h, "/main/start");
+    dsl::expect_trace_has(h, "/main/end");
+  }
+}
+
+// ── 动态子图（generate_subgraph）───────────────────────────────────────────
+TEST_CASE("generate_subgraph runs the generated graph when the node has no next",
+          "[dsl-runtime][meta-loop][dynamic]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["paths"]}
+  )");
+  Harness h(md);
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a"]}
+    - {id: a, type: assign, assign: {from_dynamic: "yes"}}
+  )"));
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/start");
+  dsl::expect_trace_has(h, "/dynamic/d1/a");
+  REQUIRE(r.final_context.value("from_dynamic", "") == "yes");
+}
+
+TEST_CASE("generate_subgraph still runs when the node has a next edge",
+          "[dsl-runtime][meta-loop][dynamic]" KNOWN_DEFECT("D1")) {
+  // 现状: rebuild 把新根追加到 ready queue 尾部，/main/end 先出队硬终止，
+  // 动态图未执行 → Unmet dependencies。修好 D1 后本用例 unexpected pass。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["paths"], next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a"]}
+    - {id: a, type: assign, assign: {from_dynamic: "yes"}}
+  )"));
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/a");
+}
+
+TEST_CASE("dynamic graphs can reproduce themselves across two hops",
+          "[dsl-runtime][meta-loop][dynamic][self-reproduction]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "hop1", output_keys: ["paths"]}
+  )");
+  Harness h(md);
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "hop2", output_keys: ["p"]}
+  )"));
+  h.mock().enqueue_response(dynamic_graph("d2", R"(
+    - {id: start, type: start, next: ["/dynamic/d2/c"]}
+    - {id: c, type: assign, assign: {hop2: "done"}}
+  )"));
+  h.mock().set_fixed_response("");  // 第三轮：不再生成
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/start");
+  dsl::expect_trace_has(h, "/dynamic/d1/gen2");
+  dsl::expect_trace_has(h, "/dynamic/d2/start");
+  dsl::expect_trace_has(h, "/dynamic/d2/c");
+  REQUIRE(r.final_context.value("hop2", "") == "done");
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 以下为矩阵补齐段（图形态 / 单趟 / 环 / END 作用域 / 预算 / YIELD / 跳转 /
+// 引擎 append / 解析）。每条注释说明「锁定的是什么语义」以及「改语义时该改哪里」。
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── 图形态：跨图边 ──────────────────────────────────────────────────────────
+TEST_CASE("edge can cross graph boundaries and come back", "[dsl-runtime][shape][cross-graph]") {
+  auto md = dsl::graph_multi({
+      {"/main", R"(
+    - {id: start, type: start, next: ["/sub/x"]}
+    - {id: end, type: end}
+  )"},
+      {"/sub", R"(
+    - {id: x, type: assign, assign: {sub_ran: "yes"}, next: ["/main/end"]}
+  )"},
+  });
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/sub/x");
+  dsl::expect_trace_has(h, "/main/end");
+  REQUIRE(r.final_context.value("sub_ran", "") == "yes");
+}
+
+// ── 单趟：同一目标被重复写进 next ───────────────────────────────────────────
+TEST_CASE("duplicate entries in next execute the target only once", "[dsl-runtime][single-pass]") {
+  // 语义: next 里重复路径只增加 in_degree 计数，目标仍只执行一次。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/a", "/main/a"]}
+    - {id: a, type: assign, assign: {a: "1"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  dsl::require_ok(h.run());
+  dsl::expect_trace_count(h, "/main/a", 1);
+}
+
+// ── 环：自环 ────────────────────────────────────────────────────────────────
+TEST_CASE("self-loop is rejected as a cycle", "[dsl-runtime][single-pass][cycle]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/a"]}
+    - {id: a, type: assign, assign: {a: "1"}, next: ["/main/a"]}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  REQUIRE_FALSE(r.success);
+  REQUIRE(r.message.find("/main/a") != std::string::npos);
+}
+
+// ── END 作用域：系统图 END 不终止主图 ───────────────────────────────────────
+TEST_CASE("END in the system graph does not terminate the run",
+          "[dsl-runtime][end-scope]") {
+  // check_end_termination: path 以 /__system__/ 开头时不算终止（topo_scheduler.cpp）。
+  auto md = dsl::graph_multi({
+      {"/main", R"(
+    - {id: start, type: start, next: ["/__system__/end", "/main/slow"]}
+    - {id: slow, type: assign, assign: {slow_ran: "yes"}}
+  )"},
+      {"/__system__", R"(
+    - {id: end, type: end}
+  )"},
+  });
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/slow");
+  REQUIRE(r.final_context.value("slow_ran", "") == "yes");
+}
+
+// ── END 作用域：fork 分支内 soft END 只结束该分支（metadata 形式）───────────
+TEST_CASE("soft END inside a fork branch ends only that branch",
+          "[dsl-runtime][end-scope][fork]") {
+  // 语义: 分支内 termination_mode=soft → process_branch_end_node 返回 true（只收尾分支）。
+  // 注: 这里必须写成 metadata 形式 —— 顶层 termination_mode 目前被 parser 丢弃
+  //     （见下方 termination-mode-top-level 用例）。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/f"]}
+    - {id: f, type: fork, branches: ["/main/e1", "/main/e2"], join_strategy: "all"}
+    - {id: e1, type: end, metadata: {termination_mode: soft}}
+    - {id: e2, type: end, metadata: {termination_mode: soft}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/e1");
+  dsl::expect_trace_has(h, "/main/e2");
+}
+
+// ── fork 分支：多节点分支的中间节点未记入 executed_ ──────────────────────────
+TEST_CASE("multi-node fork branch still reports success",
+          "[dsl-runtime][fork]" KNOWN_DEFECT("fork-branch-multi-node")) {
+  // 现状: execute_single_branch 只把 branch 内节点记入**局部** branch_executed，
+  // caller 只把 last_node_path 写进成员 executed_（topo_scheduler.cpp:406-426）→
+  // 中间节点在 finalize_execution 里被判未执行 → 整轮失败（本次实测：Unexecuted b1,b2）。
+  // 修好后（每个 branch 节点都写 executed_）本用例会 unexpected pass。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/f"]}
+    - {id: f, type: fork, branches: ["/main/b1", "/main/b2"], join_strategy: "all"}
+    - {id: b1, type: assign, assign: {b1_ran: "yes"}, next: ["/main/e1"]}
+    - {id: e1, type: end, metadata: {termination_mode: soft}}
+    - {id: b2, type: assign, assign: {b2_ran: "yes"}, next: ["/main/e2"]}
+    - {id: e2, type: end, metadata: {termination_mode: soft}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(r.final_context.value("b1_ran", "") == "yes");
+  REQUIRE(r.final_context.value("b2_ran", "") == "yes");
+}
+
+// ── 解析：顶层 termination_mode 目前被丢弃 ─────────────────────────────────
+TEST_CASE("top-level termination_mode: soft is honored as documented",
+          "[dsl-runtime][parser]" KNOWN_DEFECT("termination-mode-top-level")) {
+  // docs/specs/dsl.md §5.6 把 termination_mode 列为 end 的顶层字段，但
+  // parse_context 只读 metadata 子对象（node_factory.cpp:36），顶层写法被静默丢弃
+  // → 分支内按 hard 处理 → 抛 HardEndException。
+  // 修好（顶层字段透传进 metadata）后本用例会 unexpected pass。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/f"]}
+    - {id: f, type: fork, branches: ["/main/b1"], join_strategy: "all"}
+    - {id: b1, type: assign, assign: {b1_ran: "yes"}, next: ["/main/e1"]}
+    - {id: e1, type: end, termination_mode: soft}
+  )");
+  Harness h(md);
+
+  agenticdsl::ExecutionResult r;
+  REQUIRE_NOTHROW(r = h.run());
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/b1");
+}
+
+// ── END 作用域：fork 分支内 hard END 终止整轮（characterization）────────────
+TEST_CASE("hard END inside a fork branch aborts the whole run (characterization)",
+          "[dsl-runtime][end-scope][fork][characterization]") {
+  // 现状: process_branch_end_node 对 hard END **抛异常**（不是返回 ExecutionResult），
+  // 异常穿出 DSLEngine::run。若将来改成返回失败结果，本用例必须同步更新。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/f"]}
+    - {id: f, type: fork, branches: ["/main/b1"], join_strategy: "all"}
+    - {id: b1, type: assign, assign: {b1_ran: "yes"}, next: ["/main/e1"]}
+    - {id: e1, type: end}
+  )");
+  Harness h(md);
+  REQUIRE_THROWS_WITH(h.run(),
+                      "Hard end node encountered in branch, terminating main execution.");
+}
+
+// ── 预算：max_llm_calls 只拦 DSL_CALL ───────────────────────────────────────
+TEST_CASE("max_llm_calls rejects a dsl_call node that would exceed it",
+          "[dsl-runtime][budget][llm-calls]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/call"]}
+    - {id: call, type: dsl_call, prompt_template: "hi", output_keys: ["out"]}
+  )", "execution_budget:\n  max_llm_calls: 0");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "LLM call limit reached");
+}
+
+TEST_CASE("max_llm_calls also rejects llm_call nodes", "[dsl-runtime][budget][llm-calls]") {
+  // llm_call 与 dsl_call 都由 make_dsl_or_llm_call 构造成 DSLNode（NodeType::DSL_CALL），
+  // 因此共用同一段预算检查（execution_session.cpp:182-188）。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: llm_call, prompt_template: "hi", output_keys: ["out"], next: ["/main/end"]}
+    - {id: end, type: end}
+  )", "execution_budget:\n  max_llm_calls: 0");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "LLM call limit reached");
+}
+
+// ── YIELD：暂停语义 ─────────────────────────────────────────────────────────
+TEST_CASE("yield node pauses the run with a YIELDED result", "[dsl-runtime][yield]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/y"]}
+    - {id: y, type: yield, yield_value: "hello", mode: NEXT}
+  )");
+  Harness h(md);
+  h.mock().set_stream_tokens({"Hel", "lo"});
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  REQUIRE(r.success);
+  REQUIRE(r.message.find("YIELDED") != std::string::npos);
+  dsl::expect_trace_count(h, "/main/y", 1);
+}
+
+// ── 预算：max_nodes = 0 ─────────────────────────────────────────────────────
+TEST_CASE("max_nodes 0 rejects the first node", "[dsl-runtime][budget]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/a"]}
+    - {id: a, type: assign, assign: {a: "1"}}
+  )", "execution_budget:\n  max_nodes: 0");
+  Harness h(md);
+  dsl::expect_failed_with(h.run(), "Node limit reached");
+}
+
+// ── 跳转：assert 通过时按 next 前进（正例对照）──────────────────────────────
+TEST_CASE("assert that passes follows its next edge", "[dsl-runtime][jump]") {
+  // 注意: on_failure 目标若没有入边会被 build_dag 当成独立根节点 seed，
+  // 所以这里只看「通过后确实走了 next」，不引入无入边节点。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 1 }}", on_failure: "/main/end", next: ["/main/ok"]}
+    - {id: ok, type: assign, assign: {ok: "1"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_count(h, "/main/ok", 1);
+}
+
+// ── 跳转：on_failure 目标不存在 → 可读失败 ──────────────────────────────────
+TEST_CASE("assert on_failure with an unknown target fails readably", "[dsl-runtime][jump]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/nope", next: ["/main/never"]}
+    - {id: never, type: assign, assign: {never: "1"}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  REQUIRE_FALSE(r.success);
+  REQUIRE(r.message.find("/main/nope") != std::string::npos);
+}
+
+// ── 引擎：append 后的图节点可执行 ───────────────────────────────────────────
+TEST_CASE("graphs appended after construction are executable", "[dsl-runtime][engine][append]") {
+  Harness h(graph(R"(
+    - {id: start, type: start, next: ["/main/end"]}
+    - {id: end, type: end}
+  )"));
+  dsl::require_ok(h.run());
+
+  // 追加一个独立的根节点图：无前驱 → 下次 run 时被 seed 执行。
+  h.engine().continue_with_generated_dsl(dsl::graph_multi({
+      {"/extra", R"(
+    - {id: x, type: assign, assign: {extra_ran: "yes"}}
+  )"},
+  }));
+
+  auto r2 = h.run();
+  dsl::require_ok(r2);
+  dsl::expect_trace_has(h, "/extra/x");
+  REQUIRE(r2.final_context.value("extra_ran", "") == "yes");
+}
+
+// ── 解析：多节点块缺 graph_type ─────────────────────────────────────────────
+TEST_CASE("multi-node block without graph_type is rejected readably", "[dsl-runtime][parser]") {
+  // 只声明 nodes、不声明 graph_type: subgraph —— 解析器应拒绝而不是猜。
+  const std::string md =
+      "### AgenticDSL `/main`\n```yaml\n# --- BEGIN AgenticDSL ---\nnodes:\n"
+      "  - {id: a, type: assign, assign: {a: \"1\"}}\n"
+      "  - {id: b, type: assign, assign: {b: \"1\"}}\n"
+      "# --- END AgenticDSL ---\n```\n";
+
+  std::unique_ptr<DSLEngine> engine;
+  std::string err;
+  try {
+    engine = DSLEngine::from_markdown(md);
+  } catch (const std::exception& e) {
+    err = e.what();
+  }
+  INFO("threw: " << err);
+  if (engine) {
+    // 若解析器接受（宽松模式），至少要能跑完而不是静默丢节点。
+    auto r = engine->run(Context{});
+    INFO("message: " << r.message);
+    dsl::require_ok(r);
+  } else {
+    REQUIRE_FALSE(err.empty());
+  }
+}
+
+// ── YIELD：resume 后同一节点可再执行 ────────────────────────────────────────
+TEST_CASE("resume_yield re-executes the paused node", "[dsl-runtime][yield][resume]") {
+  ToolRegistry tools;
+  auto provider = std::make_unique<MockLLMProvider>();
+  MockLLMProvider* raw = provider.get();
+  raw->set_stream_tokens({"tok1"});
+
+  TopoScheduler::Config cfg;
+  TopoScheduler sched(std::move(cfg), tools, provider.get(), nullptr);
+  sched.register_node(std::make_unique<AssignNode>(
+      "/main/start", std::unordered_map<std::string, std::string>{{"s", "1"}},
+      std::vector<NodePath>{"/main/y"}));
+  sched.register_node(std::make_unique<YieldNode>(
+      "/main/y", std::vector<NodePath>{}, nlohmann::json::object(),
+      std::nullopt, std::vector<std::string>{}, "hello", YieldMode::NEXT, ""));
+  sched.build_dag();
+
+  auto r1 = sched.execute(Context{});
+  INFO("r1: " << r1.message);
+  REQUIRE(r1.success);
+  REQUIRE(sched.is_yielded());
+  REQUIRE(r1.message.find("YIELDED") != std::string::npos);
+
+  raw->set_stream_tokens({"tok2"});
+  auto r2 = sched.resume_yield(Context{});
+  INFO("r2: " << r2.message);
+  REQUIRE(r2.success);
+
+  int count = 0;
+  for (const auto& t : sched.get_last_traces()) {
+    if (t.node_path == "/main/y") ++count;
+  }
+  REQUIRE(count == 2);  // 暂停一次 + resume 后重跑一次
+}

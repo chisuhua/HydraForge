@@ -1,0 +1,191 @@
+// tests/test_generate_subgraph_e2e.cpp
+// generate_subgraph 元循环端到端矩阵（A–I）。
+// 依据: docs/research/2026-11-27-generate-subgraph-loop-capability.md（9 个运行时实验）
+//       .rddf/improvements/dsl-generator-loop-hardening.md（D1/D2/D3/D5 修复提案）
+// 约定: 标 KNOWN_DEFECT 的用例断言"修复后的期望行为"，当前失败属预期；
+//       缺陷修好后 Catch2 报 unexpected pass → 更新 tests/DSL_KNOWN_DEFECTS.md 并移除标记。
+#include "test_helpers/dsl_harness.h"
+
+using namespace agenticdsl;
+using dsl::Harness;
+using dsl::graph;
+using dsl::dynamic_graph;
+
+namespace {
+
+// 主图：start → gen（可带 next）
+std::string main_with_gen(bool gen_has_next, const std::string& meta = "") {
+  const std::string tail = gen_has_next ? R"(, next: ["/main/end"])" : "";
+  const std::string end_node = gen_has_next ? "\n    - {id: end, type: end}" : "";
+  return graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["paths"])" + tail + "}" + end_node,
+               meta);
+}
+
+// 动态图：start → assign(leaf)
+std::string dyn_leaf(const std::string& id, const std::string& key) {
+  return dynamic_graph(id, "    - {id: start, type: start, next: [\"/dynamic/" + id +
+                                "/a\"]}\n    - {id: a, type: assign, assign: {" + key +
+                                ": \"yes\"}}");
+}
+
+}  // namespace
+
+// A: 生成节点有 next → 动态图仍应执行（现状: 主图 end 抢跑并硬终止）
+TEST_CASE("A: dynamic graph runs even when the generator has a next edge",
+          "[meta-loop][e2e]" KNOWN_DEFECT("D1")) {
+  Harness h(main_with_gen(/*gen_has_next=*/true));
+  h.mock().set_fixed_response(dyn_leaf("d1", "a_ran"));
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/a");
+}
+
+// B: 生成节点无 next → 动态图执行
+TEST_CASE("B: dynamic graph runs when the generator is terminal", "[meta-loop][e2e]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dyn_leaf("d1", "a_ran"));
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/start");
+  dsl::expect_trace_has(h, "/dynamic/d1/a");
+  REQUIRE(r.final_context.value("a_ran", "") == "yes");
+}
+
+// C: 两层自繁殖（本文件的核心断言：元循环成立）
+TEST_CASE("C: meta-loop self-reproduces across two generated graphs", "[meta-loop][e2e]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "hop2", output_keys: ["p"]}
+  )"));
+  h.mock().enqueue_response(dyn_leaf("d2", "hop2_done"));
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/gen2");
+  dsl::expect_trace_has(h, "/dynamic/d2/a");
+  REQUIRE(r.final_context.value("hop2_done", "") == "yes");
+}
+
+// D: 动态图内含硬 end → 后续动态图仍应执行（现状: end 终止整个调度器）
+TEST_CASE("D: a hard END inside a dynamic graph must not kill later graphs",
+          "[meta-loop][e2e]" KNOWN_DEFECT("D2")) {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "hop2", output_keys: ["p"], next: ["/dynamic/d1/end"]}
+    - {id: end, type: end}
+  )"));
+  h.mock().enqueue_response(dyn_leaf("d2", "d2_ran"));
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d2/a");
+}
+
+// E: 达到 max_subgraph_depth → 应优雅收尾（现状: Budget exceeded 硬失败）
+TEST_CASE("E: hitting max_subgraph_depth ends the run gracefully",
+          "[meta-loop][e2e]" KNOWN_DEFECT("D3")) {
+  Harness h(main_with_gen(/*gen_has_next=*/false,
+                          "execution_budget:\n  max_subgraph_depth: 1"));
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "hop2", output_keys: ["p"]}
+  )"));
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+
+  dsl::require_ok(r);  // 期望: terminated_by_budget 语义，而非失败
+}
+
+// F: 重复生成同一路径 → 应被拒绝并给出可读错误（现状: 静默注册）
+TEST_CASE("F: duplicate dynamic path is rejected", "[meta-loop][e2e]" KNOWN_DEFECT("D5")) {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "again", output_keys: ["p"]}
+  )"));
+  h.mock().enqueue_response(dyn_leaf("d1", "dup"));  // 同路径第二次
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+  INFO("message: " << r.message);
+
+  // 现状: 重复路径被静默注册，之后靠 executed_ 跳过 start 派生出一个**误导性**的
+  // "Unmet dependencies or cycles" —— 用户无法据此判断是生成器重复了路径。
+  // 期望: 注册阶段就拒绝，错误信息点名重复路径且不伪装成 DAG 环/依赖问题。
+  REQUIRE_FALSE(r.success);
+  REQUIRE(r.message.find("/dynamic/d1") != std::string::npos);
+  REQUIRE(r.message.find("Unmet dependencies") == std::string::npos);
+  REQUIRE(r.message.find("uplicate") != std::string::npos);
+}
+
+// G: 动态图内有未执行的兄弟节点 → 仍应全部完成
+TEST_CASE("G: unexecuted sibling in a dynamic graph still runs", "[meta-loop][e2e]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2", "/dynamic/d1/b"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "hop2", output_keys: ["p"]}
+    - {id: b, type: assign, assign: {b_ran: "yes"}}
+  )"));
+  h.mock().enqueue_response(dyn_leaf("d2", "c_ran"));
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/b");
+  REQUIRE(r.final_context.value("b_ran", "") == "yes");
+  REQUIRE(r.final_context.value("c_ran", "") == "yes");
+}
+
+// H: 动态图内 fork/join
+TEST_CASE("H: dynamic graph can carry a fork/join fan-out", "[meta-loop][e2e]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/f"]}
+    - {id: f, type: fork, branches: ["/dynamic/d1/x", "/dynamic/d1/y"], next: ["/dynamic/d1/j"]}
+    - {id: x, type: assign, assign: {x_ran: "yes"}}
+    - {id: y, type: assign, assign: {y_ran: "yes"}}
+    - {id: j, type: join, join_strategy: "all"}
+  )"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/x");
+  dsl::expect_trace_has(h, "/dynamic/d1/y");
+  REQUIRE(r.final_context.value("x_ran", "") == "yes");
+  REQUIRE(r.final_context.value("y_ran", "") == "yes");
+}
+
+// I: 未执行前驱 + 重复 5 次 → 不得出现 in_degree 重复计数卡死
+TEST_CASE("I: unexecuted predecessor does not corrupt the DAG across repeats",
+          "[meta-loop][e2e][regression]") {
+  for (int trial = 0; trial < 5; ++trial) {
+    INFO("trial " << trial);
+    Harness h(main_with_gen(/*gen_has_next=*/false));
+    h.mock().enqueue_response(dynamic_graph("d1", R"(
+      - {id: start, type: start, next: ["/dynamic/d1/gen2", "/dynamic/d1/p1"]}
+      - {id: gen2, type: generate_subgraph, prompt_template: "hop2", output_keys: ["p"]}
+      - {id: p1, type: assign, assign: {p1_ran: "yes"}, next: ["/dynamic/d1/q"]}
+      - {id: q, type: assign, assign: {q_ran: "yes"}}
+    )"));
+    h.mock().enqueue_response(dyn_leaf("d2", "c_ran"));
+    h.mock().set_fixed_response("");
+
+    auto r = h.run();
+    dsl::require_ok(r);
+    dsl::expect_trace_has(h, "/dynamic/d1/q");
+    REQUIRE(r.final_context.value("q_ran", "") == "yes");
+  }
+}
