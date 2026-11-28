@@ -93,6 +93,7 @@ public:
         std::string message;
         std::optional<NodePath> snapshot_key; // 如果触发了快照
         std::optional<NodePath> paused_at; // 如果暂停在 LLM 调用
+        bool terminated_by_budget = false; // D3: max_subgraph_depth 耗尽 → 优雅收尾
     };
 
     ExecutionResult execute_node(Node* node, const Context& initial_context);

@@ -20,7 +20,7 @@ namespace dsl {
 
 // 已知缺陷标记：测试"必须失败"。缺陷修好后 Catch2 会报 unexpected pass → 强制更新
 // tests/DSL_KNOWN_DEFECTS.md 并移除标记。
-// 用法: TEST_CASE("...", "[dsl-runtime]" KNOWN_DEFECT("D1"))
+// 用法: TEST_CASE("...", "[dsl-runtime]" KNOWN_DEFECT("<id>"))
 #define KNOWN_DEFECT(id) "[!shouldfail][known-defect:" id "]"
 
 // ── DSL 构造 ────────────────────────────────────────────────────────────────

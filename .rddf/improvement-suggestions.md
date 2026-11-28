@@ -78,6 +78,7 @@
 | [session-manager-jsonl](session-manager-jsonl.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-2 | PDK开发者指南 |
 | [tf-integration-coverage](tf-integration-coverage.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | default | canonical topic registry |
 | [wave-3-phase-2-d4-lora-pipeline](wave-3-phase-2-d4-lora-pipeline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 |  |  |
+| [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 4 个缺陷 D1/D2/D3/D5 已修 + E2E 9 cases 全绿；剩第一阶段第 4 项 `max_llm_calls` 计生成调用，第二阶段未启动） | 🟠 P1（D1/D2 缺陷修复）/ 🟢 P2（协议与产品化） | post-pi-alignment（不进 13 周主计划；D1/D2 可提前） | 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点 |
 | [l2-release-metrics-real-llm-drop-ratio](l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL-SHIPPED (2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [adr-0042-state-alignment](adr-0042-state-alignment.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P2 | post-6c | ADR-0042 状态翻转 🔍 Proposed → 🟡 Partial；C16 部分实施已 ship |
 | [adr-0070-declare-command](adr-0070-declare-command.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | wave-1 | PlanExecute循环；ForkJoin循环 |
@@ -100,7 +101,6 @@
 | [coding-agent-tool-discovery-tiering](coding-agent-tool-discovery-tiering.md) | 🔴 OPEN | 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | pi-alignment P1（1.4） | 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现 |
 | [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🔴 OPEN（ADR-0091 已签批 2026-11-28，❌ Not Implemented；可立项） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
 | [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🔴 OPEN（ADR-0090 已签批 2026-11-28，❌ Not Implemented；可立项） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
-| [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | 🔴 OPEN | 🟠 P1（D1/D2 缺陷修复）/ 🟢 P2（协议与产品化） | post-pi-alignment（不进 13 周主计划；D1/D2 可提前） | 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点 |
 | [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [h-d-m-transition-guard](h-d-m-transition-guard.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
 | [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
@@ -134,7 +134,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 94 份** — SHIPPED 39 · PARTIAL-SHIPPED 1 · PARTIAL 10 · OPEN 17 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 94 份** — SHIPPED 39 · PARTIAL-SHIPPED 2 · PARTIAL 10 · OPEN 16 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

@@ -186,9 +186,9 @@ TEST_CASE("generate_subgraph runs the generated graph when the node has no next"
 }
 
 TEST_CASE("generate_subgraph still runs when the node has a next edge",
-          "[dsl-runtime][meta-loop][dynamic]" KNOWN_DEFECT("D1")) {
-  // 现状: rebuild 把新根追加到 ready queue 尾部，/main/end 先出队硬终止，
-  // 动态图未执行 → Unmet dependencies。修好 D1 后本用例 unexpected pass。
+          "[dsl-runtime][meta-loop][dynamic]") {
+  // D1 已修（2026-11-28, dsl-generator-loop-hardening）：END 在有未执行 `/dynamic/**`
+  // 节点时延后终止 ⇒ 生成节点带 next 时动态图仍会跑完。
   auto md = graph(R"(
     - {id: start, type: start, next: ["/main/gen"]}
     - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["paths"], next: ["/main/end"]}

@@ -459,13 +459,18 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
                 }
                 dynamic_paths.push_back(graph.path);
                 if (append_graphs_callback_) {
+                    // 保存 path：graph 会被 move 进 to_register，move 后 path 已空（日志会打空串）
+                    const std::string reg_path = graph.path;
                     try {
                         std::vector<agenticdsl::ParsedGraph> to_register;
                         to_register.push_back(std::move(graph));
                         append_graphs_callback_(std::move(to_register));
                     } catch (const std::exception& cb_err) {
+                        // D5（dsl-generator-loop-hardening）：注册失败（如重复路径）必须让节点失败，
+                        // 不能只 LOG 后继续 —— 否则用户看到的是下游误导性的 "Unmet dependencies"。
                         LOG_ERROR("GenerateSubGraphNode: append_graphs_callback_ threw for graph '"
-                                  << graph.path << "': " << cb_err.what());
+                                  << reg_path << "': " << cb_err.what());
+                        throw;
                     }
                 } else {
                     LOG_WARN("GenerateSubGraphNode: append_graphs_callback_ not set, graph '"

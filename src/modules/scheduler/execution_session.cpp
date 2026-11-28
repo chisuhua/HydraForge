@@ -187,9 +187,13 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
         }
     }
     if (node->type == NodeType::GENERATE_SUBGRAPH) {
-        if (!budget_controller_->try_consume_subgraph_depth()) { // Assume BudgetController has this method
-            result.success = false;
-            result.message = "Budget exceeded: Subgraph depth limit reached";
+        if (!budget_controller_->try_consume_subgraph_depth()) {
+            // D3（dsl-generator-loop-hardening）：深度上限是「循环边界」，不是故障 ⇒
+            // 优雅收尾（success=true + terminated_by_budget），让元循环以预算耗尽自然结束，
+            // 而不是整个 run 失败（旧行为 = "Budget exceeded: Subgraph depth limit reached" + Unmet）。
+            result.success = true;
+            result.terminated_by_budget = true;
+            result.message = "Budget exhausted: subgraph depth limit reached (terminated_by_budget)";
             return result;
         }
     }

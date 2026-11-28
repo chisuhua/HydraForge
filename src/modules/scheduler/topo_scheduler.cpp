@@ -240,6 +240,15 @@ ExecutionResult TopoScheduler::run_main_loop(DagState& state, Context& context) 
         }
 
         auto session_result = session_.execute_node(found.node, context);
+        // D3（dsl-generator-loop-hardening）：预算深度耗尽 = 优雅收尾。
+        // 不执行 Unmet 检查（剩余动态节点本就不会再跑），直接返回 success + 标志位。
+        if (session_result.terminated_by_budget) {
+            executed_.insert(found.path);
+            ExecutionResult r{true, session_result.message, context,
+                              std::nullopt, ErrorCode::BudgetExhausted};
+            r.terminated_by_budget = true;
+            return r;
+        }
         if (!session_result.success) {
             if (process_jump(session_result.message, found.path)) continue;
             return {false, session_result.message, context, session_result.paused_at};
@@ -361,6 +370,24 @@ ExecutionResult TopoScheduler::execute_dag_loop(DagState& state, const Context& 
 
 
 void TopoScheduler::append_dynamic_graphs(std::vector<ParsedGraph> new_graphs) {
+    // D5（dsl-generator-loop-hardening）：重复路径在**注册阶段**拒绝，给出可读错误。
+    // 旧行为：同一 `/dynamic/x` 二次注册被静默接受，之后靠 executed_ 跳过其 start 节点，
+    // 派生出一个误导性的 "Unmet dependencies or cycles"（用户无法判断是生成器重复了路径）。
+    for (const auto& g : new_graphs) {
+        if (registered_dynamic_paths_.count(g.path) > 0) {
+            throw std::runtime_error(
+                "Duplicate dynamic graph path: " + g.path +
+                " (already registered by an earlier generate_subgraph turn)");
+        }
+        if (node_map_.count(g.path) > 0) {
+            throw std::runtime_error(
+                "Duplicate dynamic graph path: " + g.path +
+                " (conflicts with an existing node/graph path)");
+        }
+    }
+    for (const auto& g : new_graphs) {
+        registered_dynamic_paths_.insert(g.path);
+    }
     dynamic_graphs_.insert(dynamic_graphs_.end(), std::make_move_iterator(new_graphs.begin()), std::make_move_iterator(new_graphs.end()));
     // 主 execute 循环会检查此列表并在需要时重建 DAG (rebuild_dynamic_graph)
 }
@@ -750,6 +777,18 @@ void TopoScheduler::process_fork_join(Node* current_node, Context& context) {
 
 void TopoScheduler::rebuild_dynamic_graph(DagState& state) {
     if (dynamic_graphs_.empty()) return;
+
+    // D1（dsl-generator-loop-hardening）：重建后新动态图的根节点必须**先于**主图下游执行。
+    // 旧行为：build_dag → seed_initial_ready_queue 把新根**追加**到旧队列尾部，主图下游
+    // （如 /main/end）先出队并硬终止 → 动态图从未运行（实验 A 的 Unmet）。
+    // 修法：先保存旧队列（不清空 —— 里面可能有合法的兄弟节点，实验 G），重建后按
+    // 「新动态根 → 旧队列 → 其它新 seed」的顺序重排。
+    std::vector<NodePath> pending_old_queue;
+    while (!ready_queue_.empty()) {
+        pending_old_queue.push_back(ready_queue_.front());
+        ready_queue_.pop();
+    }
+
     state.dynamic_graphs.assign(
         std::make_move_iterator(dynamic_graphs_.begin()),
         std::make_move_iterator(dynamic_graphs_.end())
@@ -774,6 +813,29 @@ void TopoScheduler::rebuild_dynamic_graph(DagState& state) {
         register_node(std::move(n));
     }
     build_dag();
+    // build_dag 已把 in_degree==0 的节点（含已执行过的与新的动态根）压入 ready_queue_
+    std::vector<NodePath> seeded;
+    while (!ready_queue_.empty()) {
+        seeded.push_back(ready_queue_.front());
+        ready_queue_.pop();
+    }
+    auto is_dynamic_root = [](const NodePath& p) { return p.rfind("/dynamic/", 0) == 0; };
+    std::unordered_set<NodePath> pushed;
+    auto push_once = [&](const NodePath& p) {
+        if (executed_.count(p) > 0) return;
+        if (!pushed.insert(p).second) return;
+        ready_queue_.push(p);
+    };
+    // 1) 新动态根优先
+    for (const auto& p : seeded) {
+        if (is_dynamic_root(p)) push_once(p);
+    }
+    // 2) 旧队列（保持原相对顺序）
+    for (const auto& p : pending_old_queue) push_once(p);
+    // 3) 其它新 seed（主图 in_degree==0 的孤立节点等）
+    for (const auto& p : seeded) {
+        if (!is_dynamic_root(p)) push_once(p);
+    }
     // Sprint 18 D-5: 复用 copy_dag_state_to helper (替代原 7 行内联迁移)
     copy_dag_state_to(state);
 }
@@ -799,7 +861,20 @@ bool TopoScheduler::check_end_termination(Node* current_node, const NodePath& cu
     if (current_node->type != NodeType::END) return false;
     std::string mode = current_node->metadata.value("termination_mode", "hard");
     bool is_system_node = current_path.rfind("/__system__/", 0) == 0;
-    if (mode == "hard" && !is_executing_fork_branches_ && !is_system_node) {
+    // D2（dsl-generator-loop-hardening）：`/dynamic/**` 的 END 只结束本图，不触发全局终止。
+    // 旧行为：动态图里的硬 end 直接 break 主循环 → 后续生成的动态图永不执行（实验 D）。
+    // 语义边界：动态图内的 END = 「这张生成的图跑完了」；主图 END 仍是全局终止。
+    bool is_dynamic_node = current_path.rfind("/dynamic/", 0) == 0;
+    if (mode == "hard" && !is_executing_fork_branches_ && !is_system_node && !is_dynamic_node) {
+        // D1（dsl-generator-loop-hardening）：若还有未执行的动态图节点，主图 END 必须**延后**终止。
+        // 仅靠 ready_queue 排序不够：动态图的内部节点是在其根节点执行后才入队的（排在 END 之后），
+        // 所以 END 一出队就会 break，动态图永远跑不完（实验 A 的 Unmet）。
+        // 语义边界：只有存在未执行的 `/dynamic/**` 节点时才延后；纯主图里的 END 行为不变。
+        for (const auto& n : all_nodes_) {
+            if (n->path.rfind("/dynamic/", 0) == 0 && executed_.count(n->path) == 0) {
+                return false;
+            }
+        }
         return true;
     }
     return false;

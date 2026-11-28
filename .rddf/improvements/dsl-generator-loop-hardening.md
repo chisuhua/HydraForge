@@ -5,7 +5,7 @@
 **主题**: 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点
 **Baseline items**: （无；DSL 元循环；#41 codemode 视为 DSL 等价物）
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 4 个缺陷 D1/D2/D3/D5 已修 + E2E 9 cases 全绿；剩第一阶段第 4 项 `max_llm_calls` 计生成调用，第二阶段未启动）
 
 ## Why
 
@@ -65,3 +65,28 @@
 - **估时**：第一阶段 2-3 天；第二阶段 5-8 天。
 - **依赖**：usage 账本（`coding-agent-turn-loop`）用于成本统计；与 `coding-agent-turn-loop` 不冲突。
 - **定位**：**不替代 turn/run**；路线图 §未来扩展点。
+
+
+---
+
+## 实施记录（2026-11-28）
+
+**已完成 —— 第一阶段 D1/D2/D3/D5 + E2E（4 个 known-defect 全部翻转）**:
+
+| 缺陷 | 修复 | 落点 |
+|------|------|------|
+| **D1** 就绪序 | `check_end_termination` 在**存在未执行 `/dynamic/**` 节点**时延后终止（仅排序不够：动态图内部节点在其根执行后才入队，排在主图 END 之后）；`rebuild_dynamic_graph` 同时把新动态根排到队首（旧队列保留，不清空） | `src/modules/scheduler/topo_scheduler.cpp` |
+| **D2** 动态 END | `/dynamic/` 前缀的 END 不返回全局终止（只结束本图）；主图 END 语义不变 | 同上 `check_end_termination` |
+| **D3** 预算硬失败 | `max_subgraph_depth` 耗尽改为**优雅收尾**：`ExecutionSession::ExecutionResult` 增 `terminated_by_budget`，`run_main_loop` 在该标志下直接返回 `success=true` + `ErrorCode::BudgetExhausted`（跳过 Unmet 检查）；公开 `ExecutionResult` 增 `terminated_by_budget`（additive） | `execution_session.{h,cpp}` + `topo_scheduler.cpp` + `src/core/types/execution_result.h` |
+| **D5** 重复路径 | `append_dynamic_graphs` 在**注册阶段**抛可读错误（含路径 + `Duplicate`）；新增成员 `registered_dynamic_paths_`（`dynamic_graphs_` 会被 rebuild 的 `assign(move)` 掏空，不能用来判重）；`node_executor` 不再吞掉注册异常（否则只是 LOG 后继续 → 下游误导性 `Unmet`） | `topo_scheduler.{h,cpp}` + `src/modules/executor/node_executor.cpp` |
+
+**验证**: `tests/test_generate_subgraph_e2e.cpp` **9/9 cases、118 assertions 全绿**（A/D/E/F 从 `KNOWN_DEFECT` 转为普通 `[regression]` 守卫）；
+`tests/test_dsl_semantics.cpp` 30 cases → 29 passed + 1 failed-as-expected（仅剩 `assert-jump`）；
+`tests/DSL_KNOWN_DEFECTS.md` 的 D1/D2/D3/D5 移入「已修复」，登记表只剩 `assert-jump`；
+全量 `ctest -LE must_realllm` **271/271 PASS**。
+
+**未完成（诚实边界）**:
+- 第一阶段第 4 项：`max_llm_calls` 统计 `generate_subgraph` 的生成调用（今天只消耗 `max_subgraph_depth`）；
+- AC「缺 `graph_type: subgraph` 时返回可读格式错误」（修 parser 侧，不在本批）；
+- AC「长链 ≥20 轮无崩溃/内存暴涨」（性能验证）；
+- 第二阶段（迭代协议 / prompt 注入工具 schema / 事件 / 成本账本）全部未启动。

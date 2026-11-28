@@ -107,6 +107,8 @@ private:
     void collect_wait_for_deps(const nlohmann::json& wf, std::vector<NodePath>& deps) const;
 
     std::vector<ParsedGraph> dynamic_graphs_; // Store newly generated graphs
+    // D5: 已注册动态图路径（永不清空 —— dynamic_graphs_ 的元素会被 rebuild 的 assign(move) 掏空）
+    std::unordered_set<NodePath> registered_dynamic_paths_;
     //
     void load_graphs(const std::vector<std::unique_ptr<Node>>& nodes); // Helper for registration/building
     // Sprint 18 D-3: load_graphs 单节点处理 helper (注: 当前 load_graphs 仅 clone+register,

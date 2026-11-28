@@ -2,8 +2,9 @@
 // generate_subgraph 元循环端到端矩阵（A–I）。
 // 依据: docs/research/2026-11-27-generate-subgraph-loop-capability.md（9 个运行时实验）
 //       .rddf/improvements/dsl-generator-loop-hardening.md（D1/D2/D3/D5 修复提案）
-// 约定: 标 KNOWN_DEFECT 的用例断言"修复后的期望行为"，当前失败属预期；
-//       缺陷修好后 Catch2 报 unexpected pass → 更新 tests/DSL_KNOWN_DEFECTS.md 并移除标记。
+// 2026-11-28: D1/D2/D3/D5 已修（dsl-generator-loop-hardening 第一阶段），4 个用例转为普通
+// 回归守卫（A/D/E/F 均带 [regression]）。历史: 这 4 条最初以 KNOWN_DEFECT 形式登记，
+// 修复后 Catch2 报 unexpected pass → 标记已移除、登记表已移入「已修复」。
 #include "test_helpers/dsl_harness.h"
 
 using namespace agenticdsl;
@@ -32,9 +33,9 @@ std::string dyn_leaf(const std::string& id, const std::string& key) {
 
 }  // namespace
 
-// A: 生成节点有 next → 动态图仍应执行（现状: 主图 end 抢跑并硬终止）
+// A: 生成节点有 next → 动态图仍应执行（D1 已修: END 在有未执行动态节点时延后终止）
 TEST_CASE("A: dynamic graph runs even when the generator has a next edge",
-          "[meta-loop][e2e]" KNOWN_DEFECT("D1")) {
+          "[meta-loop][e2e][regression]") {
   Harness h(main_with_gen(/*gen_has_next=*/true));
   h.mock().set_fixed_response(dyn_leaf("d1", "a_ran"));
   auto r = h.run();
@@ -73,9 +74,9 @@ TEST_CASE("C: meta-loop self-reproduces across two generated graphs", "[meta-loo
   REQUIRE(r.final_context.value("hop2_done", "") == "yes");
 }
 
-// D: 动态图内含硬 end → 后续动态图仍应执行（现状: end 终止整个调度器）
+// D: 动态图内含硬 end → 后续动态图仍应执行（D2 已修: /dynamic/** 的 END 只结束本图）
 TEST_CASE("D: a hard END inside a dynamic graph must not kill later graphs",
-          "[meta-loop][e2e]" KNOWN_DEFECT("D2")) {
+          "[meta-loop][e2e][regression]") {
   Harness h(main_with_gen(/*gen_has_next=*/false));
   h.mock().enqueue_response(dynamic_graph("d1", R"(
     - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
@@ -91,9 +92,9 @@ TEST_CASE("D: a hard END inside a dynamic graph must not kill later graphs",
   dsl::expect_trace_has(h, "/dynamic/d2/a");
 }
 
-// E: 达到 max_subgraph_depth → 应优雅收尾（现状: Budget exceeded 硬失败）
+// E: 达到 max_subgraph_depth → 优雅收尾（D3 已修: success + terminated_by_budget）
 TEST_CASE("E: hitting max_subgraph_depth ends the run gracefully",
-          "[meta-loop][e2e]" KNOWN_DEFECT("D3")) {
+          "[meta-loop][e2e][regression]") {
   Harness h(main_with_gen(/*gen_has_next=*/false,
                           "execution_budget:\n  max_subgraph_depth: 1"));
   h.mock().enqueue_response(dynamic_graph("d1", R"(
@@ -107,8 +108,8 @@ TEST_CASE("E: hitting max_subgraph_depth ends the run gracefully",
   dsl::require_ok(r);  // 期望: terminated_by_budget 语义，而非失败
 }
 
-// F: 重复生成同一路径 → 应被拒绝并给出可读错误（现状: 静默注册）
-TEST_CASE("F: duplicate dynamic path is rejected", "[meta-loop][e2e]" KNOWN_DEFECT("D5")) {
+// F: 重复生成同一路径 → 注册阶段拒绝并给出可读错误（D5 已修）
+TEST_CASE("F: duplicate dynamic path is rejected", "[meta-loop][e2e][regression]") {
   Harness h(main_with_gen(/*gen_has_next=*/false));
   h.mock().enqueue_response(dynamic_graph("d1", R"(
     - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
