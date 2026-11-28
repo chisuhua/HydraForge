@@ -20,6 +20,8 @@
 #include "agenticdsl/tools/secure_tool_registry.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/tools/tool_specs.h"
+#include "agenticdsl/tools/tool_call_executor.h"
+#include "agenticdsl/contract/inmemory_bus.h"
 
 #include <atomic>
 #include <mutex>
@@ -343,4 +345,82 @@ TEST_CASE("build_tool_specs assembles declaration set from registry metadata",
     REQUIRE(has_with);
     REQUIRE(has_no);
   }
+}
+
+// ── 工具执行回路（ADR-0091 §二.4）──────────────────────────────────────────
+TEST_CASE("execute_tool_calls: order preserved, failures are results not exceptions",
+          "[llm][tool-protocol][execution]") {
+  agenticdsl::ToolRegistry registry;
+  registry.register_tool_function(
+      "t/ok", agenticdsl::ToolMetadata{.name = "t/ok", .description = "ok", .domain = "t",
+                                       .category = agenticdsl::ToolCategory::ReadOnly,
+                                       .min_layer = agenticdsl::LayerProfile::Workflow,
+                                       .approval = agenticdsl::ApprovalPolicy{}},
+      [](const std::unordered_map<std::string, std::string>&) {
+        return nlohmann::json{{"value", 42}};
+      });
+  registry.register_tool_function(
+      "t/throws", agenticdsl::ToolMetadata{.name = "t/throws", .description = "throws", .domain = "t",
+                                           .category = agenticdsl::ToolCategory::ReadOnly,
+                                           .min_layer = agenticdsl::LayerProfile::Workflow,
+                                           .approval = agenticdsl::ApprovalPolicy{}},
+      [](const std::unordered_map<std::string, std::string>&) -> nlohmann::json {
+        throw std::runtime_error("boom");
+      });
+
+  std::vector<ToolCall> calls = {
+      ToolCall{"c1", "t/ok", R"({"x":1})"},
+      ToolCall{"c2", "t/not_registered", "{}"},
+      ToolCall{"c3", "t/throws", "{}"},
+  };
+
+  auto batch = agenticdsl::execute_tool_calls(registry, calls);
+
+  REQUIRE(batch.outcomes.size() == 3);
+  REQUIRE(batch.outcomes[0].ok());
+  REQUIRE(batch.outcomes[1].result.error_code == agenticdsl::ErrorCode::ToolNotRegistered);
+  REQUIRE(batch.outcomes[2].result.error_code == agenticdsl::ErrorCode::Unknown);
+  REQUIRE(batch.outcomes[2].result.meta["error_message"].get<std::string>().find("boom") !=
+          std::string::npos);
+  REQUIRE_FALSE(batch.all_ok());
+
+  // 回填消息：顺序 = 调用顺序，tool_call_id 原样带回（协议闭环）
+  REQUIRE(batch.tool_messages.size() == 3);
+  for (size_t i = 0; i < 3; ++i) {
+    REQUIRE(batch.tool_messages[i].role == "tool");
+    REQUIRE(batch.tool_messages[i].tool_call_id == calls[i].id);
+    REQUIRE(batch.tool_messages[i].tool_name == calls[i].name);
+  }
+  // 错误也要能回给模型（可读）
+  auto err_msg = nlohmann::json::parse(batch.tool_messages[1].content);
+  REQUIRE(err_msg["ok"] == false);
+  REQUIRE(err_msg["meta"]["error_message"].get<std::string>().find("not registered") !=
+          std::string::npos);
+}
+
+TEST_CASE("execute_tool_calls emits tool.execution events including failures",
+          "[llm][tool-protocol][execution][events]") {
+  auto bus = std::make_shared<agenticdsl::InMemoryBus>();
+  std::vector<std::pair<std::string, nlohmann::json>> seen;
+  std::mutex seen_mu;
+  bus->subscribe("tool.execution.start", [&](const agenticdsl::BusEvent& e) {
+    std::lock_guard<std::mutex> lk(seen_mu);
+    seen.push_back({e.topic, e.payload.data});
+  });
+  bus->subscribe("tool.execution.end", [&](const agenticdsl::BusEvent& e) {
+    std::lock_guard<std::mutex> lk(seen_mu);
+    seen.push_back({e.topic, e.payload.data});
+  });
+
+  agenticdsl::ToolRegistry registry;  // 默认工具集；未注册名走失败路径
+  std::vector<ToolCall> calls = {ToolCall{"c1", "t/nope", "{}"}};
+  auto batch = agenticdsl::execute_tool_calls(registry, calls, "sess-1", bus.get());
+  REQUIRE_FALSE(batch.all_ok());
+
+  bus->wait_for_drain();
+  std::lock_guard<std::mutex> lk(seen_mu);
+  REQUIRE(seen.size() == 2);  // start + end（失败也发 end）
+  REQUIRE(seen[0].first == "tool.execution.start");
+  REQUIRE(seen[1].first == "tool.execution.end");
+  REQUIRE(seen[1].second["ok"] == false);
 }

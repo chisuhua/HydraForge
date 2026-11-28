@@ -98,6 +98,18 @@
   按名取 / 缺失 / 全部）；`test_loop_agent_plugin` 新增 **V-F1** 用例——断言 `loop/run` 之后
   mock provider 的 `call_history()` 里真的带 `tools`（含 schema）与 `messages`。
 
+**2026-11-29 追加 —— 工具执行回路（已完成，可被 1.1 的 turn 体直接复用）**:
+- 新增 `include/agenticdsl/tools/tool_call_executor.h`：`execute_tool_calls(registry, calls, session_id, bus)`
+  * 按**调用顺序**执行；回填 `role:"tool"` 消息，`tool_call_id` 原样带回（协议闭环）
+  * **未注册工具 ⇒ `ToolResult{ok=false, error_code=ToolNotRegistered}`，不抛**
+  * **工具抛异常 ⇒ `ok=false` + `error_code=Unknown` + 可读 `error_message`，不抛**
+  * 发 `tool.execution.start` / `tool.execution.end`（**失败也发 end**），走 ADR-0068 已登记主题
+  * 顺序回填天然满足 ADR-0091 §二.3；并行化只需改本文件（接口不变）
+- 实测踩坑：`ToolRegistry::call_tool` 失败时返回 `{"error": ...}`（**不抛**），
+  旧逻辑用 `json.value("ok", true)` 会把失败当成功 ⇒ 现在同时检查 `error` 键。
+- 测试：`test_llm_tool_protocol` 增至 **10 cases / 83 assertions**
+  （顺序/三类失败/回填消息/事件含失败路径）。
+
 **未完成（P0 剩余 + 后续）**
 - fs / shell 两族的 `input_schema` 补齐（coding agent 真正要用的工具）
 - `MockLLMProvider` 的 `enqueue_tool_calls()`（阶段 F/A 的 mock 判据 V-F1/V1 的前置）
