@@ -110,8 +110,31 @@ std::string HttpLLMAdapter::build_request_body(const GenerationRequest& req) con
 
     nlohmann::json j;
     j["model"] = model;
-    j["messages"] = nlohmann::json::array(
-        {{{"role", "user"}, {"content", req.prompt}}});
+    // ADR-0091 §二.1：messages 数组优先（原生工具协议承载），否则回落单条 user 消息。
+    if (!req.messages.empty()) {
+        nlohmann::json msgs = nlohmann::json::array();
+        for (const auto& m : req.messages) {
+            nlohmann::json msg = {{"role", m.role}, {"content", m.content}};
+            if (!m.tool_call_id.empty()) msg["tool_call_id"] = m.tool_call_id;
+            if (!m.tool_name.empty()) msg["name"] = m.tool_name;
+            msgs.push_back(std::move(msg));
+        }
+        j["messages"] = std::move(msgs);
+    } else {
+        j["messages"] = nlohmann::json::array(
+            {{{"role", "user"}, {"content", req.prompt}}});
+    }
+    if (!req.tools.empty()) {
+        nlohmann::json tools = nlohmann::json::array();
+        for (const auto& t : req.tools) {
+            nlohmann::json fn = {{"name", t.name}, {"description", t.description}};
+            fn["parameters"] = (t.input_schema.is_object() && !t.input_schema.empty())
+                                   ? t.input_schema
+                                   : nlohmann::json{{"type", "object"}, {"properties", nlohmann::json::object()}};
+            tools.push_back(nlohmann::json{{"type", "function"}, {"function", std::move(fn)}});
+        }
+        j["tools"] = std::move(tools);
+    }
     j["temperature"] = temperature;
     j["max_tokens"] = max_tokens;
     return j.dump();
@@ -226,11 +249,32 @@ HttpLLMAdapter::generate(const GenerationRequest& req, std::stop_token token) {
         if (j.contains("choices") && j["choices"].is_array() &&
             !j["choices"].empty()) {
             const auto& choice = j["choices"][0];
-            if (choice.contains("message") && choice["message"].is_object() &&
-                choice["message"].contains("content")) {
-                result.text = choice["message"]["content"].get<std::string>();
+            if (choice.contains("message") && choice["message"].is_object()) {
+                const auto& message = choice["message"];
+                // content 可能为 null（原生 tool-calling 响应）—— 不得据此报解析错误。
+                if (message.contains("content") && !message["content"].is_null()) {
+                    result.text = message["content"].is_string()
+                                      ? message["content"].get<std::string>()
+                                      : message["content"].dump();
+                }
+                if (message.contains("tool_calls") && message["tool_calls"].is_array()) {
+                    for (const auto& tc : message["tool_calls"]) {
+                        ToolCall call;
+                        if (tc.contains("id") && tc["id"].is_string()) call.id = tc["id"].get<std::string>();
+                        if (tc.contains("function") && tc["function"].is_object()) {
+                            const auto& fn = tc["function"];
+                            if (fn.contains("name") && fn["name"].is_string()) call.name = fn["name"].get<std::string>();
+                            if (fn.contains("arguments")) {
+                                call.arguments = fn["arguments"].is_string()
+                                                     ? fn["arguments"].get<std::string>()
+                                                     : fn["arguments"].dump();
+                            }
+                        }
+                        result.tool_calls.push_back(std::move(call));
+                    }
+                }
             }
-            if (choice.contains("finish_reason")) {
+            if (choice.contains("finish_reason") && choice["finish_reason"].is_string()) {
                 result.finish_reason = choice["finish_reason"].get<std::string>();
             }
         }

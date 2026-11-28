@@ -1,0 +1,174 @@
+// tests/test_llm_tool_protocol.cpp
+// ADR-0091 §二.1 的落地守卫：provider 抽象必须能承载 messages 数组 / tools 声明集 /
+// tool_calls 响应（这是原生 function calling 的**协议必需**承载，不是可选增强）。
+//
+// 用 HttpMockServer 捕获真实请求体（不经私有 build_request_body），确保「实际发出去的
+// HTTP 请求」符合协议，而不只是结构体能构造。
+//
+// ⚠️ 用 HttpLLMAdapter 而非 CloudLLMAdapter：cloud_adapter.cpp 在**单个 TU 内**
+//    `#define CPPHTTPLIB_OPENSSL_SUPPORT`（第 12-13 行），而测试 TU 不定义该宏 ⇒
+//    同一 inline 符号（httplib 的 create_client_socket 等）在两 TU 里是不同实现，
+//    链接期择一 ⇒ ODR 违例，实测在 ClientImpl 析构里 SIGSEGV。
+//    该 ODR 问题**先于本 change 存在**（任何「测试 TU include httplib.h + 链接 cloud_adapter」
+//    的组合都会踩）；根治方式是把它改成全局编译定义（CMake），另案处理。
+#include "catch_amalgamated.hpp"
+#include "test_helpers/http_mock_server.h"
+
+#include "common/llm/http_adapter.h"
+#include "common/llm/llm_types.h"
+
+#include <atomic>
+#include <mutex>
+#include <string>
+
+using agenticdsl::ChatMessage;
+using agenticdsl::GenerationRequest;
+using agenticdsl::ToolCall;
+using agenticdsl::ToolSpec;
+using agenticdsl::test::HttpMockServer;
+
+namespace {
+
+agenticdsl::LLMConfig make_cfg(int port) {
+  agenticdsl::LLMConfig cfg;
+  cfg.api_url = "127.0.0.1:" + std::to_string(port);  // httplib 期望 host:port（scheme 由 SSL 开关决定）
+  cfg.api_endpoint = "/chat/completions";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.provider = "openai";
+  return cfg;
+}
+
+// 捕获最后一次请求体
+struct Captured {
+  std::mutex mu;
+  std::string body;
+  void set(const std::string& b) {
+    std::lock_guard<std::mutex> lk(mu);
+    body = b;
+  }
+  std::string get() {
+    std::lock_guard<std::mutex> lk(mu);
+    return body;
+  }
+};
+
+}  // namespace
+
+TEST_CASE("request carries messages array and tools declaration set",
+          "[llm][tool-protocol]") {
+  HttpMockServer mock;
+  Captured cap;
+  mock.server().Post("/chat/completions", [&cap](const httplib::Request& req,
+                                                 httplib::Response& res) {
+    cap.set(req.body);
+    res.set_content(
+        R"({"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],)"
+        R"("usage":{"prompt_tokens":3,"completion_tokens":1}})",
+        "application/json");
+  });
+
+  agenticdsl::HttpLLMAdapter adapter(make_cfg(mock.port()));
+
+  GenerationRequest req;
+  req.prompt = "SHOULD_BE_IGNORED";  // messages 非空 ⇒ prompt 不参与组装
+  req.messages = {
+      ChatMessage{"system", "you are a coding agent"},
+      ChatMessage{"user", "read a.txt"},
+      ChatMessage{"assistant", ""},
+      ChatMessage{"tool", "file content", "call_1", "fs/read"},
+  };
+  req.tools.push_back(ToolSpec{
+      "fs/read", "Read file content",
+      nlohmann::json{{"type", "object"},
+                     {"properties", {{"path", {{"type", "string"}}}}},
+                     {"required", nlohmann::json::array({"path"})}}});
+
+  auto result = adapter.generate(req, std::stop_token{});
+  if (!result.has_value()) INFO("llm error: " << result.error().message);
+  REQUIRE(result.has_value());
+
+  auto body = nlohmann::json::parse(cap.get());
+  REQUIRE(body.contains("messages"));
+  REQUIRE(body["messages"].is_array());
+  REQUIRE(body["messages"].size() == 4);
+  REQUIRE(body["messages"][0]["role"] == "system");
+  REQUIRE(body["messages"][1]["role"] == "user");
+  // role:"tool" 回填必须带 tool_call_id（协议闭环）
+  REQUIRE(body["messages"][3]["role"] == "tool");
+  REQUIRE(body["messages"][3]["tool_call_id"] == "call_1");
+  // prompt 不应在 messages 模式下被当成第二条 user 消息注入
+  for (const auto& m : body["messages"]) {
+    REQUIRE(m["content"].get<std::string>().find("SHOULD_BE_IGNORED") ==
+            std::string::npos);
+  }
+  // tools 声明集：OpenAI/DeepSeek 兼容格式
+  REQUIRE(body.contains("tools"));
+  REQUIRE(body["tools"].is_array());
+  REQUIRE(body["tools"].size() == 1);
+  REQUIRE(body["tools"][0]["type"] == "function");
+  REQUIRE(body["tools"][0]["function"]["name"] == "fs/read");
+  REQUIRE(body["tools"][0]["function"]["parameters"]["required"][0] == "path");
+}
+
+TEST_CASE("request without messages keeps the legacy single-user-message shape",
+          "[llm][tool-protocol]") {
+  HttpMockServer mock;
+  Captured cap;
+  mock.server().Post("/chat/completions", [&cap](const httplib::Request& req,
+                                                 httplib::Response& res) {
+    cap.set(req.body);
+    res.set_content(
+        R"({"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]})",
+        "application/json");
+  });
+
+  agenticdsl::HttpLLMAdapter adapter(make_cfg(mock.port()));
+  GenerationRequest req;
+  req.prompt = "legacy prompt";
+
+  auto result = adapter.generate(req, std::stop_token{});
+  REQUIRE(result.has_value());
+
+  auto body = nlohmann::json::parse(cap.get());
+  REQUIRE(body["messages"].size() == 1);
+  REQUIRE(body["messages"][0]["role"] == "user");
+  REQUIRE(body["messages"][0]["content"] == "legacy prompt");
+  REQUIRE_FALSE(body.contains("tools"));  // 无声明集 ⇒ 不下发
+}
+
+TEST_CASE("response with content:null and tool_calls parses without error",
+          "[llm][tool-protocol]") {
+  // ADR-0091 §一.1：原生 tool-calling 响应的 content 是 null。旧实现无条件
+  // get<std::string>() → type_error → 误报 InvalidRequest（真机实测的断点）。
+  HttpMockServer mock;
+  mock.server().Post("/chat/completions", [](const httplib::Request&,
+                                             httplib::Response& res) {
+    res.set_content(
+        R"({"choices":[{"message":{"role":"assistant","content":null,)"
+        R"("tool_calls":[{"id":"call_a","type":"function",)"
+        R"("function":{"name":"fs/read","arguments":"{\"path\":\"a.txt\"}"}},)"
+        R"({"id":"call_b","type":"function",)"
+        R"("function":{"name":"fs/list","arguments":"{}"}}]},)"
+        R"("finish_reason":"tool_calls"}],)"
+        R"("usage":{"prompt_tokens":10,"completion_tokens":5}})",
+        "application/json");
+  });
+
+  agenticdsl::HttpLLMAdapter adapter(make_cfg(mock.port()));
+  GenerationRequest req;
+  req.prompt = "read a.txt";
+
+  auto result = adapter.generate(req, std::stop_token{});
+  if (!result.has_value()) INFO("llm error: " << result.error().message);
+  REQUIRE(result.has_value());
+
+  const auto& r = result.value();
+  REQUIRE(r.text.empty());  // 模型选择调工具 ⇒ 空 text 是正常情况
+  REQUIRE(r.tool_calls.size() == 2);
+  REQUIRE(r.tool_calls[0].id == "call_a");
+  REQUIRE(r.tool_calls[0].name == "fs/read");
+  REQUIRE(nlohmann::json::parse(r.tool_calls[0].arguments)["path"] == "a.txt");
+  REQUIRE(r.tool_calls[1].name == "fs/list");
+  REQUIRE(r.finish_reason == "tool_calls");
+}

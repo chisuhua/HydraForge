@@ -12,6 +12,8 @@
 
 #include "llm_config.h"
 
+#include <nlohmann/json.hpp>
+
 #include <string>
 #include <vector>
 #include <optional>
@@ -66,9 +68,48 @@ public:
 // 注意：LLMConfig 字段集是 LLMParams 的超集
 using LLMParams = LLMConfig;
 
+// ===== 原生工具协议承载（ADR-0091 §二.1，2026-11-28）=====
+// 背景：旧抽象只有 `prompt` + `text`，无法表达 role/tool 消息与 tool_calls，
+// 原生 function calling 因此结构上不可达（ADR-0091 §一.1）。
+
+// 一条对话消息。role ∈ {system, user, assistant, tool}。
+struct ChatMessage {
+  std::string role;
+  std::string content;
+  std::string tool_call_id;  // role == "tool" 时必填（回填对应调用）
+  std::string tool_name;     // role == "tool" 时可选（部分 provider 需要）
+
+  ChatMessage() = default;
+  ChatMessage(std::string r, std::string c)
+      : role(std::move(r)), content(std::move(c)) {}
+  // 工具回填便捷构造：role="tool", content, tool_call_id, (可选) tool_name
+  ChatMessage(std::string r, std::string c, std::string call_id, std::string name)
+      : role(std::move(r)), content(std::move(c)),
+        tool_call_id(std::move(call_id)), tool_name(std::move(name)) {}
+};
+
+// 模型返回的一次工具调用。
+struct ToolCall {
+  std::string id;         // provider 给的调用 ID（回填 role:"tool" 时必须原样带回）
+  std::string name;       // 工具名
+  std::string arguments;  // JSON 字符串（provider 原样返回，不做二次编码）
+};
+
+// 下发给模型的工具声明（声明集条目）。
+struct ToolSpec {
+  std::string name;
+  std::string description;
+  nlohmann::json input_schema = nlohmann::json::object();  // JSON Schema object
+};
+
 struct GenerationRequest {
-  std::string prompt;
+  std::string prompt;                 // 兼容旧路径：单条 user 消息
   LLMParams params;
+  // 非空时**优先于** prompt（原生协议路径用 messages 表达完整对话，
+  // 含 role:"assistant" + role:"tool" 的回填）。
+  std::vector<ChatMessage> messages;
+  // 工具声明集；空 = 不下发 tools 字段（= 旧行为）。
+  std::vector<ToolSpec> tools;
 
   GenerationRequest() = default;
   explicit GenerationRequest(std::string p) : prompt(std::move(p)) {}
@@ -79,6 +120,9 @@ struct GenerationResult {
   int prompt_tokens = 0;
   int completion_tokens = 0;
   std::string finish_reason;
+  // 原生 tool_calls（可能为空）。text 为空而 tool_calls 非空是**正常**情况
+  // （模型选择调工具而非回答），调用方不得把空 text 当成错误。
+  std::vector<ToolCall> tool_calls;
 };
 
 class ILLMProvider {

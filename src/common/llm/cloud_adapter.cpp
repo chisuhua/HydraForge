@@ -167,9 +167,35 @@ std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
   // OpenAI /v1/chat/completions 请求体格式（兼容 DeepSeek/Qwen/月之暗面）
   nlohmann::json j;
   j["model"] = req.params.model.empty() ? config_.model : req.params.model;
-  // 简化：仅支持单条 user 消息
-  nlohmann::json user_msg = {{"role", "user"}, {"content", req.prompt}};
-  j["messages"] = nlohmann::json::array({user_msg});
+  // ADR-0091 §二.1：messages 数组是原生工具协议的**必需承载**。
+  // 有 messages（原生路径）时逐条下发；否则回落到旧的单条 user 消息。
+  if (!req.messages.empty()) {
+    nlohmann::json msgs = nlohmann::json::array();
+    for (const auto& m : req.messages) {
+      nlohmann::json msg = {{"role", m.role}, {"content", m.content}};
+      if (!m.tool_call_id.empty()) msg["tool_call_id"] = m.tool_call_id;
+      if (!m.tool_name.empty()) msg["name"] = m.tool_name;
+      msgs.push_back(std::move(msg));
+    }
+    j["messages"] = std::move(msgs);
+  } else {
+    nlohmann::json user_msg = {{"role", "user"}, {"content", req.prompt}};
+    j["messages"] = nlohmann::json::array({user_msg});
+  }
+  // 工具声明集（OpenAI / DeepSeek 兼容格式）；空则不下发。
+  if (!req.tools.empty()) {
+    nlohmann::json tools = nlohmann::json::array();
+    for (const auto& t : req.tools) {
+      nlohmann::json fn = {{"name", t.name}, {"description", t.description}};
+      if (t.input_schema.is_object() && !t.input_schema.empty()) {
+        fn["parameters"] = t.input_schema;
+      } else {
+        fn["parameters"] = nlohmann::json{{"type", "object"}, {"properties", nlohmann::json::object()}};
+      }
+      tools.push_back(nlohmann::json{{"type", "function"}, {"function", std::move(fn)}});
+    }
+    j["tools"] = std::move(tools);
+  }
   j["temperature"] = req.params.temperature;
   j["max_tokens"] = req.params.max_tokens;
   j["stream"] = stream;
@@ -338,11 +364,36 @@ CloudLLMAdapter::generate(const GenerationRequest& req, std::stop_token token) {
     if (j.contains("choices") && j["choices"].is_array() &&
         !j["choices"].empty()) {
       const auto& choice = j["choices"][0];
-      if (choice.contains("message") && choice["message"].is_object() &&
-          choice["message"].contains("content")) {
-        result.text = choice["message"]["content"].get<std::string>();
+      if (choice.contains("message") && choice["message"].is_object()) {
+        const auto& message = choice["message"];
+        // ADR-0091 §一.1：原生 tool-calling 响应里 content 为 **null** ——
+        // 旧代码无条件 get<std::string>() 会抛 type_error 并误报 InvalidRequest。
+        if (message.contains("content") && !message["content"].is_null()) {
+          if (message["content"].is_string()) {
+            result.text = message["content"].get<std::string>();
+          } else {
+            result.text = message["content"].dump();
+          }
+        }
+        // 原生 tool_calls（数组）逐条解析；arguments 保持 provider 给的 JSON 字符串。
+        if (message.contains("tool_calls") && message["tool_calls"].is_array()) {
+          for (const auto& tc : message["tool_calls"]) {
+            ToolCall call;
+            if (tc.contains("id") && tc["id"].is_string()) call.id = tc["id"].get<std::string>();
+            if (tc.contains("function") && tc["function"].is_object()) {
+              const auto& fn = tc["function"];
+              if (fn.contains("name") && fn["name"].is_string()) call.name = fn["name"].get<std::string>();
+              if (fn.contains("arguments")) {
+                call.arguments = fn["arguments"].is_string()
+                                     ? fn["arguments"].get<std::string>()
+                                     : fn["arguments"].dump();
+              }
+            }
+            result.tool_calls.push_back(std::move(call));
+          }
+        }
       }
-      if (choice.contains("finish_reason")) {
+      if (choice.contains("finish_reason") && choice["finish_reason"].is_string()) {
         result.finish_reason = choice["finish_reason"].get<std::string>();
       }
     }

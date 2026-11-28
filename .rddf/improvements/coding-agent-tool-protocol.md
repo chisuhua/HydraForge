@@ -57,3 +57,31 @@
 - **兼容性**：`cloud_adapter` 现在只发单条 user message，需扩为 messages 数组；这是行为变更，需回归全部 provider 测试。
 - **估时**：7 天。
 - **依赖**：`coding-agent-turn-loop`（循环要先存在）。
+
+
+---
+
+## 实施记录（2026-11-28 起，1.2 第一条 P0 前置）
+
+**已完成 —— provider 抽象承载（ADR-0091 §二.1）**:
+
+| 项 | 内容 | 落点 |
+|----|------|------|
+| 类型网格 | `ChatMessage{role,content,tool_call_id,tool_name}` / `ToolCall{id,name,arguments}` / `ToolSpec{name,description,input_schema}` | `src/common/llm/llm_types.h` |
+| 请求 | `GenerationRequest.messages`（非空时**优先于** `prompt`）+ `GenerationRequest.tools`（空 = 不下发） | 同上 |
+| 响应 | `GenerationResult.tool_calls`；**`content:null` 不再被当成解析错误**（旧代码无条件 `get<std::string>()` → 误报 `InvalidRequest`） | 同上 + `cloud_adapter.cpp` / `http_adapter.cpp` |
+| 两个 adapter | `build_request_body` 改为 messages 数组（含 `role:"tool"` + `tool_call_id` 回填）；`tools` 按 OpenAI/DeepSeek 兼容格式下发；响应解析 `tool_calls[]` | `cloud_adapter.cpp` / `http_adapter.cpp` |
+| 测试 | `tests/test_llm_tool_protocol.cpp`（label `tool-protocol`）：① messages+tools 真实 HTTP 请求体断言（含 tool 消息回填、prompt 不被注入）② 无 messages 时保持旧单条 user 形态 ③ `content:null` + 2 个 tool_calls 正常解析 | 3 cases / 31 assertions |
+
+**未完成（P0 剩余 + 后续）**:
+- `IToolRegistry` 的 metadata 通路（`list_tools()` 只返回名字；需新增**纯虚**访问器 + 生产 2 / 测试 stub 23 个实现者）
+- fs / shell 两族的 `input_schema` 补齐（coding agent 真正要用的工具）
+- `MockLLMProvider` 的 `enqueue_tool_calls()`（阶段 F/A 的 mock 判据 V-F1/V1 的前置）
+- harness 侧的 tool-call 执行回路（协议层一次重试 / 并行 / 结果回填顺序）
+- 输出截断（50KB / 2000 行 + 落盘受 PathPolicy）
+
+**顺带发现（已立 P1 提案 `fix-httplib-ssl-macro-odr`）**: `cloud_adapter.cpp` 在 TU 内
+`#define CPPHTTPLIB_OPENSSL_SUPPORT`，而 httplib 是 header-only ⇒ 与其他 include httplib 的 TU
+构成 **ODR 违例**。实测：测试 TU include `httplib.h` + 链接 `cloud_adapter` 后调用
+`CloudLLMAdapter::generate` 在 `ClientImpl` 析构里 SIGSEGV。因此本批测试用 `HttpLLMAdapter`
+做协议断言（协议逻辑两个 adapter 都已实现），云 adapter 版本的回归守卫留到 ODR 根因修复后补。

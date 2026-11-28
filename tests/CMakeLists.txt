@@ -217,6 +217,9 @@ function(add_catch_test TEST_NAME)
     if(TEST_NAME STREQUAL "test_generate_subgraph_e2e")
         set_tests_properties(${TEST_NAME} PROPERTIES LABELS "meta-loop" TIMEOUT 60)
     endif()
+    if(TEST_NAME STREQUAL "test_llm_tool_protocol")
+        set_tests_properties(${TEST_NAME} PROPERTIES LABELS "tool-protocol" TIMEOUT 60)
+    endif()
 
     # Real LLM stress test: 8 workers × 20 deepseek tasks = 160 API calls
     # SerializingDecorator 串行化 → 需 300s+ (单次 API 1-2s × 160 = 160-320s + 重试开销)
