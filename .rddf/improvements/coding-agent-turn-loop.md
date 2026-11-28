@@ -5,7 +5,13 @@
 **主题**: 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状
 **Baseline items**: #1 #2 #3 #4 #5 #6（turn/run）+ #18（usage entry）+ #38（嵌套调用链/usage）
 
-## Status: 🟡 DRAFT — 待 ADR（D1 循环归属）签批后转 OPEN
+## Status: 🟡 DRAFT — ADR-0090 已起草（🔍 Proposed，oracle+critic 评审），**签批后**本提案转 OPEN 并立项
+
+> **决策载体**: `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md`（D1 turn 循环归属）。
+> **前置依赖**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）—— 两 ADR 同批签批。
+> ⚠️ ADR-0090 §五 V1 的 turn 数（1/2/4）依赖 ADR-0091 的协议语义，**签批后才定稿**；
+> ⚠️ ADR-0090 §七 列出 7 处必须同步的既有契约（ADR-0089 v1.4 canonical surface、DESIGN.md:337 不变量等）——
+> 签批前这些同步尚未执行，实施 change 的 AC 必须包含它们。
 
 ## Why
 

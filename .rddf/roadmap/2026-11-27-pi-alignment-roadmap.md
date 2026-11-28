@@ -9,6 +9,12 @@
 
 ## 一、总览
 
+> **术语消歧（2026-11-28）**: 本文件里 `D1`/`D2`/`D3` 出现在两套语境 ——
+> **决策点**（objective §五：turn 循环归属 / 工具协议 / 扩展模型 / 安全默认值 / 接口优先级）
+> 与 **缺陷编号**（`generate_subgraph` 元循环缺陷，见 `docs/research/2026-11-27-generate-subgraph-loop-capability.md`
+> 与 `tests/DSL_KNOWN_DEFECTS.md`）。**引用时必须带上下文**；本文件 §九 附近出现的 D1/D2/D3 指缺陷，
+> §五 附近的 D1/D2 指决策点。ADR-0090 = 决策 D1，ADR-0091 = 决策 D2。
+
 ```
 Phase 0  决策与收口        2.2 周（11 人日） ADR×2 + rddf 状态收口 + 验收任务 + 测试门
 Phase 1  可用的 Agent 循环  3.5 周           turn/run · 工具协议 · 用量账本 · 工具暴露度 · 持久化统一
@@ -47,8 +53,8 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 
 | # | 工作 | 产出 | 验收 |
 |---|------|------|------|
-| 0.1 | **ADR：turn 循环归属**（C++ Harness vs DSL 图） | `docs/adr/ADR-00xx-coding-agent-harness-loop.md` | 决策含 ≥3 备选方案 + 回滚路径；oracle → critic 双审 |
-| 0.2 | **ADR：原生工具协议**（function calling 为默认，文本解析 fallback） | `docs/adr/ADR-00xx-native-tool-protocol.md` | 同上 |
+| 0.1 | **ADR：turn 循环归属**（C++ Harness vs DSL 图） | `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md` | 决策含 ≥3 备选方案 + 回滚路径；oracle → critic 双审 |
+| 0.2 | **ADR：原生工具协议**（function calling 为默认，文本解析 fallback） | `docs/adr/adr-0091-native-tool-calling-protocol.md` | 同上 |
 | 0.3 | RDDF 状态收口（执行 `.rddf/audits/2026-11-27-rddf-status-review.md` §三 A/B/C） | 状态修正提交 | `grep -c '^## Status'` 每文件 = 1；active change ≤ 1 |
 | 0.4 | 固化验收任务（写成一个可重跑脚本 + fixture 仓库） | `scripts/acceptance/coding-agent-task.sh`（草案） | 在**当前**能力上跑一遍，记录基线失败点 |
 | 0.5 | 冻结旧路线图（D2/D3/D4） | 3 个文档标 COMPLETED / 更新状态表 | 新路线图是唯一「下一步」来源 |
@@ -415,7 +421,7 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 
 | Phase | 状态 | 加权 | ✅ 累计 | 验收任务 | 备注 |
 |-------|------|------|--------|----------|------|
-| 0 | 🟡 部分完成 | 26.4% | 3 | 基线记录 | 0.3 收口 ✅（3 个 active change 已处置）；0.1/0.2 ADR 待起草 |
+| 0 | 🟡 部分完成 | 26.4% | 3 | 基线记录 | 0.3 收口 ✅；0.7 测试门 ✅；0.1/0.2 ADR **已起草**（🔍 Proposed，oracle 已评审，critic 复审中）→ 待签批 |
 | 0.7 | ✅ 完成 | 26.4% | 3 | `dsl-test-first-harness` | 29 语义 + 9 元循环 + 冒烟 + 7 个 known-defect；矩阵见 `tests/AGENTS.md` |
 | 1 | ⚪ 未开始 | 41.4%（目标 ≥39） | 19 | objective §六.1 | 1.1–1.5 完成 |
 | 2 | ⚪ 未开始 | 63.6%（目标 ≥61） | 39 | objective §六.1 | 2.0–2.3 完成 |

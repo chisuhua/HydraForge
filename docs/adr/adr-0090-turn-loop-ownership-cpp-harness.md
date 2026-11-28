@@ -1,0 +1,243 @@
+# ADR-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排
+
+**日期**: 2026-11-28
+**状态**: 🔍 **Proposed**（待评审签批；签批前 Phase 1 的 1.1/1.3 不得开工）
+**作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0090.md`）
+**父决策**: [adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md](adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md)、[adr-0021-pdk-design.md](adr-0021-pdk-design.md) §3.2（Agent Loop 模板）
+**法律关系**: 本 ADR **修订** ADR-0089 v1.4 的 canonical surface 结论（`:35`）与 must_realllm 镜像前置（`:100` / `:199` / `:290`），**其余条款（含 D6/D7 的 class 停用）不变**；载体 = 本 ADR 签批 commit 内同批改写 ADR-0089 v1.4 相应行，并在 ADR-0089 加「修订 by ADR-0090」指针（走 ADR-0089 v1.5 amendment 是等价替代，二选一，但 §七.1 统一按「签批时同批修订」执行）。
+**关联 change**: `coding-agent-turn-loop`（`.rddf/improvements/coding-agent-turn-loop.md`，🟡 DRAFT，签批后转 OPEN 并立项）
+**AC 映射**: `coding-agent-turn-loop` 的 AC-1…AC-7 ↔ 本 ADR §五 Verification 的 V1…V9（V8/V9 为本 ADR 追加的契约同步判据，无对应 AC）
+**前置依赖**: [ADR-0091](adr-0091-native-tool-calling-protocol.md)（工具协议）—— **两 ADR 须同批评审、同批签批**
+
+---
+
+## 状态
+
+🔍 Proposed（2026-11-28 起草；oracle 评审 + critic 第 1 轮已并入；待 critic 复审闭合）
+
+---
+
+## 一、背景与问题
+
+### 1.1 现象
+
+一次 `ChatSession::chat()` 只调用一次 `loop/run`；`lib/loop/react.agent.md` 的 `observe` 节点直接 `next: [/main/end]`，整张图**单趟**结束。后果：
+
+- 模型不能「调用工具 → 看结果 → 再决定」，只能一次性输出一个动作；
+- `max_steps` 被传入但 `loop/run` 从不读取（`pdk/chat_session/src/chat_session.cpp:492-493` 传入，`pdk/loop_agent/src/pdk_entry.cpp:700-859` 的 `str_arg` 列表中无此项）⇒ `max_steps` 今天是**死参数**；
+- `tokens_used` / `cost_usd` 不是真实账本：真实路径硬编码 0（`pdk_entry.cpp:851-852`），mock 路径写死 `42` / `0.001`（`pdk_entry.cpp:751-752`）；
+- steering / follow-up 队列的消费者是「下一条输入」（`chat_session.cpp:880-922`），不是「当前 turn 结束后注入」。
+
+### 1.2 为什么不能把循环放进 DSL（运行时证据）
+
+| 尝试 | 实测结果 | 证据 |
+|---|---|---|
+| DSL 回边（`a → b → a`） | `Execution stopped: Unmet dependencies or cycles. Unexecuted nodes: ["/main/a","/main/b"]` | `topo_scheduler.cpp:205` 的 `executed_` 单趟拦截 + `build_dag`（`:71-135`）只统计 in_degree、无环检测 |
+| 同一 `run()` 内多次执行节点 | 不可能（`executed_` 拦截重复入队，`:205`/`:266`） | 同上 |
+| 跨 `run()` 迭代 | 可行，但**循环在调用方** | `examples/agent_loop/agent_loop.cpp:128-132`（外驱 `for` 循环） |
+| DSL 内递归调用 `loop/run` | 不可行（子引擎只注册 4 个工具，`loop/run` 不在其中） | `pdk_entry.cpp:130-212` |
+
+结论：**DAG 无环是本项目的硬约束，循环无法在 DSL 内表达**。这不是实现缺陷，是表达力边界。
+
+### 1.3 本 ADR 的决策范围（收窄后可判定）
+
+本 ADR 只决定 **turn/run 循环的归属**。以下三项**必须在同批评齐**，否则 Phase 1 不得开工：**事件面归属**（§二.6）、**上下文/历史归属**（§二.7）、**层级归属**（§二.4）。
+
+---
+
+## 二、决策
+
+**turn/run 循环由 C++ Harness 持有；DSL 降级为「单 turn 推理 + 结构化编排」。**
+
+### 2.1 三态定义与计数口径
+
+- **step**：一次工具调用。
+- **turn**：**一次 provider 响应** + 其派生的全部工具调用与结果（Pi 定义）。
+- **run**：从用户输入到 `agent_settled`（无待办、无待执行工具、模型不再请求工具）为止的全部 turn。
+- **计数口径（唯一定义）**：**turn 数 = provider 响应次数**；**一次响应内的 N 个并行 tool call 仍计 1 turn**。`max_turns`、V1 的轮次、V6 的 `total_tokens` 对比全部以此为准。
+- **循环体**（Harness 持有）：`prompt → assemble → provider → tool calls → 执行 → 观察 → 判断继续`。
+- **强制要求：harness turn loop 必须提供运行时开关**（可关闭并回落到「一次 chat 一次 DSL 执行」）——§四 回滚路径第 1 步依赖它；该开关与 §二.7 的「消息折叠」开关是**两个不同开关**。
+
+### 2.2 DSL 是单趟编排器
+
+DSL 图负责「这一轮要做什么」（多步推理、工具编排、结构化子图），**不负责「要不要再来一轮」**。`lib/loop/*.agent.md` 保持单趟拓扑不变。
+
+### 2.3 与 ADR-0089 v1.4 的关系
+
+ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / `DEFINE_AGENT`）；本 ADR 新增的是 **layer 形态**（harness turn loop）。因此：
+
+- **不复活** `ReactLoop` / `PlanExecuteLoop` / `DEFINE_AGENT`（仍软停用）；
+- **显式承认存在第二个未被废弃的 loop 实现**：ADR-0089 v1.3 沉淀的共享 phase helper（`include/agenticdsl/pdk/agent_loops/loop_phases.h` 的 `run_plan_phase:39` / `run_execute_phase:82` / `run_verify_phase:107`，经 `loop/run_plan` / `loop/run_verify` 工具暴露）——它**不是** turn 循环持有者（单趟内的一个 phase，无跨轮次状态），故不违反 §二.9 不变量 3；
+- **与 ADR-0089 的 class 停用决策（D6/D7）不冲突**；但其 **canonical surface 结论**（`:35`「公开 API canonical surface 收敛到 `lib/loop/*.agent.md` + `loop/run` 工具」）与 **must_realllm 镜像前置**（`:100` / `:199` / `:290`「镜像到 DSL 路径」）**按 §七 修订为「镜像到 harness 路径」**。
+
+### 2.4 层级归属与物理落点
+
+- **Harness = L4 内部结构**（`docs/specs/architecture.md` §2.2 的 L4 示例里已有 Loop Agent）⇒ **不新增 L3.5**，不动五层模型，不触发 §2.4 R1–R5 的层间依赖硬约束修订。objective 文档「新增 L3.5（**或视为 L4 内部结构**）」的两种读法定案为后者。
+- **物理落点**：优先 `pdk/chat_session`（会话/预算/事件面齐全）；若抽出 `src/core/agent_session`，其位置按 L0/L4 判定，**不得**造成 L4 反向依赖 L2。
+- **头文件依赖判定**：ADR-0021 §3.5「PDK 头文件仅依赖 `agenticdsl/contract/*.h`」——`ILLMProvider` 实际定义在 `src/common/llm/llm_types.h:84`（不在 contract/ 下）⇒ **harness 若落在 `pdk/chat_session` 内，必须经 contract 间接持有 provider，不得在 PDK 公开头里直接 include `common/llm/*`**；该约束不因本 ADR 放宽。
+
+### 2.5 用量与预算口径
+
+- 用量账本**复用既有机制**：`CostTracker::tokens_consumed` / `get_total_cost_usd()`（`src/modules/budget/budget_controller.h:56`）——**不必把 usage 穿过 `loop/run` 工具边界**。
+- **前提**：harness 注入的 provider 仍经 `CostTrackingDecorator` 链（`src/common/llm/cost_tracking_decorator.cpp:40-42` 是唯一写入点）⇒ harness 不得绕过装饰器直连裸 provider。
+- 口径 = **harness 直连 provider 的调用 + DSL 内部调用（`llm_call` / `generate_subgraph`）**。只取 harness 侧会让 `tokens_used>0` 变成假绿。
+- harness 直连 provider 的调用**不进** DSL 的 `max_llm_calls`（`src/core/types/budget.h:31,83`）⇒ 必须复用 `BudgetController::try_consume_llm_call()`（`budget_controller.h:63`）。
+- provider 不给 usage 时估算并标 `estimated=true`，不得写死常量。
+
+### 2.6 事件面归属（单点发射 + 命名规范）
+
+- **turn 事件由 harness 单点发射**，命名沿用本仓**点分**风格（ADR-0068 附录 A 登记的 `loop.*` 同风格）：**`harness.turn.start` / `harness.turn.end`**。
+- **`loop.decision`**（今天由 `pdk_entry.cpp:741`/`:810` 与 turn 事件同源同组件）→ **迁至 harness，与 turn 事件同点发射**。
+- **run 边界事件**：新增 **`harness.run.done` / `harness.run.error`**，取代今天由 ChatSession 发射的 `loop.done`（`chat_session.cpp:543`）/ `loop.error`（`:594` 主路径 / `:628` catch 路径，两处）。
+- **`loop.turn.*` / `loop.done` / `loop.error` 状态 = 退役**（不是改派发射方）——避免同一 session 出现两套 turn 事件源。
+  - **ADR-0068 §决策 5（`:113`「破坏性变更需新主题名 + 双发过渡期，旧主题标 `deprecated` 至少 1 个 Sprint」）的处置：本类变更豁免双发过渡**。理由：turn/run 事件整体搬迁到 harness，双发本身即「两套 turn 事件源」（同一 session 出现两份 `turn=1`），与单点发射纪律直接冲突；旧主题在此不是「订阅方待迁移」，而是「发射方消失」。该豁免随签批同批记入 ADR-0068 §决策 5（§七.1）。
+  - **退役必须同批更新订阅方**：`examples/pdk_chat_demo/event_handler.cpp:102-115`（`:104-105` = `loop.turn.start`/`end`，`:108` = `loop.decision`，`:111-112` = `loop.done`/`loop.error`）与 5 个事件断言用例（`examples/pdk_chat_demo/tests/test_e2e_mock.cpp:246`/`:290`/`:334`、`tests/test_event_handler_rendering.cpp:54`/`:86`）——否则「退役」与 V6「零回归」之间没有义务闭环（V6 已列）。
+- 新增/退役/改派的事件**必须修订 ADR-0068 附录 A**（`:88` 发射方列 + `:182-186` 主题表；`:80` 明文要求「新增/修改主题必须 PR 修订本附录」）。
+  - **不要动 `session_writer` 白名单**：`src/core/session_writer.cpp:31-48`（ADR-0079 v1.1 D6 的 13 主题表）**不含任何 `loop.*`**（`:42-43` 是 `tool.execution.*`）⇒ 退役 `loop.*` 无需改它；`harness.turn.*` / `harness.run.*` 是否落盘 transcript **另行裁决**（本 ADR 不要求）。
+
+### 2.7 上下文/历史归属
+
+- 一次 `chat()` 若产生 N 个 turn，会 push N 条 assistant 消息（今天 `chat_session.cpp:531-540` 每次调用追加一条）⇒ `SessionManager` / compaction 的「user/assistant 成对」假设被打破。
+- **harness 拥有消息序列**：一次 chat 内的多 turn 折叠为「一条 assistant 消息 + 工具结果」；DSL 只读写 working context。
+- **兼容开关（chat 级语义）**：开关打开时，**一次 chat 内的全部 turn 折叠为一条 assistant 消息**（= 今天的语义）；关闭时保留逐 turn 消息。默认 = **打开**（保持今天语义，避免破坏既有会话格式）。`role:"tool"` 消息在 `SessionManager` JSONL 的落盘形态随开关一致（折叠时不落 tool 消息）。
+
+### 2.8 与 demo 级不变量的关系
+
+`examples/pdk_chat_demo/DESIGN.md:337` 与 `:540` 两处写着「不存在绕过 DSL 的 direct-LLM 路径」。harness turn 体（assemble → provider）**就是** direct-LLM 路径 ⇒ 本 ADR **取代该不变量**，且必须在签批时同步改写这两处（不得留空）。
+
+### 2.9 不变量（防止实现期从 turn 层复活「双循环」）
+
+1. **meta-loop 只能在单 turn 内发生**：`generate_subgraph` 产生的动态图其轮次**不计入 turn 计数**，且**每 turn 复位**。⚠️ 该复位在当前代码下**不成立**（D1/D2 跨 turn 污染未修）⇒ 列为**实施前置**（§六）：D1/D2 修复先于 harness 多 turn 验收。
+2. **YIELD / `resume_yield` 不作为 turn 边界**：续跑点只在 turn 内部，harness **不感知** `resume_yield`（`topo_scheduler.cpp:250-263`、`:884-906`）。注意 `paused_at` 在生产路径**已被关闭**（`execution_session.cpp:248-253`「Autonomous 模式跳过 paused_at」，而 `loop/run` 正以 `ExecutionFlag::Autonomous` 运行，`pdk_entry.cpp:815`）——ADR 不得依赖 `paused_at`。
+3. **DSL 内不得出现「决定是否再来一轮」的表达**（回边/自环/静态展开 N 段均禁止）。
+4. **共存期最多一个循环持有者**：选项 F 形态存在期间，`loop/run` 内的 `while` 与 harness turn loop **不得同时持有一轮决策权**（见 §三 F 行与 §四 回滚顺序）。
+
+### 2.10 `max_turns` 与 `max_steps`
+
+- `max_turns`（harness 轮次上限）用尽**不是失败**：返回可区分的 `stop_reason=max_turns` + 已完成的部分结果，**不置 `ok=false`**（今天 ChatSession 的错误路径不追加 assistant 消息（`chat_session.cpp:582-600`）⇒ 用户看不到已完成的工作）。
+- **`max_steps` 废弃**：今天**无语义消费者**（`loop/run` 从不读取），但**仍被解析、校验并透传**——载体：`include/agenticdsl/pdk/chat_session.h:125`（`int max_steps = 50`，公开 API）、`pdk/loop_agent/pdk_manifest.json:22`（工具输入契约）、`pdk/chat_session/src/chat_session.cpp:132` / `:200-201`（`<=0` 抛异常）/ `:493`（透传）。其语义**并入 `max_turns`**；上述载体与 `pdk/loop_agent/README.md:47` 同批删除，并按 ADR-0021 §7 同步 PDK 双仓。DSL 内的「单趟步数」若需要，由 DSL 自身的节点结构表达，不复用该名。
+
+### 2.11 `manifest.entry_tool` 契约
+
+若 harness 成为 agent 入口，「agent = 一个 entry_tool」的描述符语义（`include/agenticdsl/pdk/manifest.h:38` + `manifest_validator.cpp:227-236`；demo 侧 `DESIGN.md:423-430` 的 `desc.entry_tool = "loop/run"`）需要修订（ADR-0082 目前搁置，暂不构成硬冲突，但需登记）。
+
+---
+
+## 三、选项对比表
+
+| 选项 | 结论 | 理由 |
+|---|---|---|
+| **A. C++ Harness 持有循环（选中）** | ✅ 采纳 | turn/run 边界、事件面、用量账本、steering 注入时机四处有唯一归属；turn 边界能**跨越一次 DSL run**（chat 语义）；不动 `topo_scheduler` 单趟语义，回归面小 |
+| B. DSL 图持有循环（回边 / 自环 / 静态展开） | ❌ 否决 | 三种表达方式运行时全部失败（§1.2）；要支持就得把调度器改成图灵机，破坏「拓扑调度 + 预算 + 快照」整套设计 |
+| C. 两者并存（DSL 可选开环 + harness 也开环） | ❌ 否决 | 双循环语义重叠，`max_turns` 与 `max_steps` 谁说了算不可判定；ADR-0089 v1.4 刚把 loop 语义收敛到一处，立刻引入第二处是倒退 |
+| D. 纯外驱循环（保持今天形态） | 🟡 采纳为 fallback | 成本最低（`examples/agent_loop` 已是该形态，Phase 0.7 已修好可运行）；但生产 chat 路径拿不到 turn 边界、用量账本与 steering 注入时机 |
+| E. 引入外部 agent 框架做循环 | ❌ 否决 | 两套会话模型 + 新运行时依赖，与现有 `ChatSession`/`SessionManager`/事件面重复造轮子 |
+| **F. turn 循环放进现有 `loop/run` 工具内部** | 🟡 采纳为**harness 落地前的临时形态**（不作主线） | **不等价**：turn 形状被 `react.agent.md` 的 decide/act/observe 绑死；循环生命周期被包在一次 DSL 执行内，**无法承载跨 run 的 chat 语义与 steering 注入**；且把 agent core 放进 loop plugin ⇒ 层次倒挂（ADR-0021 §3.5）。**时序**：Phase 0 可先落 F（拿到最小可用的多轮），Phase 1 harness 落地时**移除 F**（`loop/run` 恢复单 turn、不持循环），退出期间不得与 harness 并存（§二.9 不变量 4） |
+| G. ChatSession 内循环（不新增层） | ❌ 否决（成本最低但定位冲突） | ChatSession 会同时是 agent core + session 前端 + CLI 输入源三者合一，与其「会话层」定位冲突；作为 F 的同族备选记录在案 |
+
+---
+
+## 四、后果 / 代价
+
+### 正面
+
+- turn/run 边界、`max_turns` 强制、steering 注入时机、用量账本四件事有唯一归属；
+- `topo_scheduler` 单趟语义不变 ⇒ Phase 1 不触碰最敏感的调度内核；
+- DSL 保留全部编排能力（多步推理、子图、fork/join），不丢既有资产；
+- 与 ADR-0089 的 **class 停用决策（D6/D7）不冲突**；其 canonical surface 结论按 §七 修订。
+
+### 负面 / 代价
+
+- 新增 Harness 结构（落在 L4 内部），`ChatSession::chat()` 语义从「一次 DSL 执行」变「一次会话轮次」⇒ **公开行为变化**，需迁移说明；
+- 一次 chat 可能 push N 条 assistant 消息（§二.7）⇒ 历史结构变化，影响 `SessionManager` / compaction / 回放；
+- ADR-0089 v1.4 的 canonical surface 结论 + `DESIGN.md:337`/`:540` 不变量需要**同步修订**（§七）；
+- `lib/loop/*.agent.md` 的 `agent_loop:` 字段是惰性元数据（parser/engine 零引用）⇒ 必须删除或标注「仅标签」；
+- 用量语义变化：`tokens_used` 从常量变成真实值 ⇒ 依赖旧行为的预算/压缩逻辑需复核。
+
+### 风险
+
+| 风险 | 缓解 |
+|---|---|
+| 事件面双发（harness 与 `loop/run` 各发一份 turn 事件） | §二.6：turn 事件单点发射；`loop.decision` 迁至 harness；`loop.turn.*`/`loop.done`/`loop.error` **退役**；ADR-0068 附录 A 修订 + session_writer 白名单同步 |
+| 违反 demo 级「无 direct-LLM 旁路」不变量 | §二.8：本 ADR 显式取代该不变量并同步 `DESIGN.md:337`/`:540`（不留空） |
+| 历史结构被多 turn 破坏（成对假设） | §二.7：harness 拥有消息序列 + chat 级兼容开关默认打开 |
+| Harness 循环放大 token 消耗 | §二.5 用量真实化 + `max_turns` 强制 + `try_consume_llm_call()` 计入 harness 侧调用 |
+| 与 ADR-0091 的协议切换耦合 | 两 ADR 同批评审、同批签批；ADR-0091 未签批前不写协议相关代码 |
+| meta-loop 残留跨 turn 污染 | §二.9 不变量 1 + **实施前置**：D1/D2 修复先于多 turn 验收 |
+| YIELD/续跑点被当成 turn 边界 | §二.9 不变量 2（`paused_at` 生产路径已关闭，不可依赖） |
+| 「双循环」从 turn 层复活 | §二.9 不变量 3/4 + §三 选项 C/F 的裁决写进实现评审清单 |
+| 选项 F 与 harness 并存导致两套 turn 事件源 | §二.9 不变量 4 + F 的退出路径（Phase 1 移除 F） |
+
+### 回滚路径
+
+**触发条件**（任一）：Phase 1 多 turn 验收连续 2 轮不过；用量账本无法闭合（harness 侧与 DSL 侧对不上）；事件面无法在单点收敛（同一 session 仍见两套 turn 事件源）。
+
+**回滚粒度与顺序**（从后往前，先停新机制再还原旧机制）：
+1. 关闭 harness turn loop（配置开关）⇒ 回到「一次 chat 一次 DSL 执行」；
+2. `loop/run` 恢复发射 `loop.turn.start/end` + `loop.decision`；`loop.done`/`loop.error` 回到 ChatSession；
+3. ADR-0068 附录 A 还原（移除 `harness.*` 登记，恢复 `loop.*` 发射方）；
+4. ADR-0089 canonical surface + 3 处 `[[deprecated]]` 消息还原（§七「签批时同批修订」栏）；
+5. `examples/pdk_chat_demo/DESIGN.md:337`/`:540` 还原；
+6. 选项 F：**先关 F、再关 harness**（顺序固定，见 §二.9 不变量 4）；若 F 未落则跳过本步。
+
+**不可回滚项**：**默认路径下无持久化差异**（§二.7 兼容开关默认打开 ⇒ 一次 chat 折叠为一条 assistant 消息，与今天一致）；仅当开关被关闭时产生的逐 turn 历史**不可回折**为一条。provider 协议层已切换的 `GenerationRequest` / `GenerationResult` 新字段为 **additive**，不回滚 ABI 即可关停。
+
+**回滚后状态** = §二.7 兼容开关默认语义（一次 chat = 一条 assistant 消息）⇒ 天然可逆。
+
+---
+
+## 五、Verification（可勾选验收判据）
+
+> 前瞻判据（签批后由实施 change 逐条兑现），不是实测日志。
+
+- [ ] **V1**（AC-1）：mock provider 脚本「无工具 / 1 工具 / 3 工具串行」⇒ 按 §2.1 计数口径，**3 工具串行 = 3 次 assistant 响应 = 3 turn**；断言结构性性质——工具结果进入下一轮上下文、轮次计数单调递增、`agent_settled` 正确触发。
+- [ ] **V2**（AC-2）：同一 mock 会话中，第 2 轮 LLM 请求的上下文**包含**第 1 轮的工具结果。
+- [ ] **V3**（AC-3）：`max_turns=2` 时第 3 轮不发起，返回 `stop_reason=max_turns` + 部分结果，且 **`ok` 不为 false**。⚠️ 与提案 `coding-agent-turn-loop.md` 的 AC-1（固定 turn 数 1/2/4）/ AC-3（「返回明确错误码」）**表述不同** ⇒ 立项时按本 ADR 回填提案。
+- [ ] **V4a**（新增，mock 判据，不依赖工具装载路径）：mock 工具注册表 + 3 次调用 ⇒ 3 turn + 上下文累积 + 退出码 0。
+- [ ] **V4**（AC-4）：真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn 且 `tokens_used > 0`。⚠️ **当前物理不可达**：工具装载路径尚不存在（`agent_cfg.tools` 透传后被丢弃，`chat_session.cpp:492` → `pdk_entry.cpp` 无消费）⇒ 前置归属见 §六；并按 AGENTS.md §5 配 **Recording Provider 守卫**（CI `HYDRAFORGE_SKIP_REAL_LLM=1` 下也能守护契约）。
+- [ ] **V5**（AC-5）：中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
+- [ ] **V6**（AC-6）：`lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 零回归；`tests/test_dsl_semantics.cpp`（30 cases）全绿；**5 个事件断言用例**（`test_e2e_mock.cpp:246`/`:290`/`:334`、`test_event_handler_rendering.cpp:54`/`:86`）与退役**同批**更新。**加数值断言**：多 turn 下 `total_tokens` ≥ 单 turn 的 `total_tokens`。
+- [ ] **V7**（AC-7）：迁移期 fallback 形态 `examples/agent_loop` 退出码 0 且输出含固定标记 **`EXTERNAL_DRIVEN_LOOP`**；该标记**不得**出现在 harness 路径输出中。可直接挂在既有 `examples_agent_loop_smoke`（`tests/CMakeLists.txt`）。
+- [ ] **V8**（契约同步，随签批 commit 落地）：ADR-0089 v1.4 `:35`/`:100`/`:199`/`:290`、3 处 `[[deprecated]]` 消息、`ADR-0021 §3.2`、`DESIGN.md:337`/`:540`、`pdk/loop_agent/README.md:35`/`:47`、`docs/specs/architecture.md:84-85`/`:153-161`/`:461`、objective `:53`/`:57`/`:64`、ADR-0068 附录 A、`session_writer` 白名单 —— 逐条核对 §七 两栏。
+- [ ] **V9**（事件单点，可机判）：`grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` 的命中数必须为 **0**；`tests/` 内仅允许标注 `[retired-topic]` 的守护用例；`docs/` 不计。harness 路径下同一 session 只出现 `harness.turn.*` / `harness.run.*`。
+
+---
+
+## 六、关联、前置与后续
+
+- **实施前置**（未完成则多 turn 验收不成立）：
+  1. `generate_subgraph` 的 D1/D2 修复（`dsl-generator-loop-hardening`）——「每 turn 复位」不变量的前提；
+  2. **工具装载路径**（`agent_cfg.tools` 不再被丢弃）——V4 的前提；
+  3. ADR-0091 签批（协议语义）——V1 的 turn 计数依赖它。
+- 本 ADR 只决策**归属**；接口形状、事件面细节、预算接入属 `coding-agent-turn-loop` 的 change 范围（`max_steps` 的废弃已在 §二.10 定案，不留给 change）。
+- 与 [ADR-0091](adr-0091-native-tool-calling-protocol.md) 互为前置、同批签批。
+- `generate_subgraph` 元循环与本决策正交（模型写程序 ≠ 模型选动作），但共享轮次/预算/终止判据 ⇒ 不变量见 §二.9。
+
+---
+
+## 七、被本 ADR 触及的既有契约
+
+### 7.1 签批时同批修订（随翻牌 commit）
+
+| 契约 | 位置 | 处置 |
+|---|---|---|
+| ADR-0089 v1.4 canonical surface | `adr-0089-v1-4-...md:35` | 修订：harness 路径并列，不再是唯一 |
+| ADR-0089 v1.4 must_realllm 镜像前置 | 同上 `:100` / `:199` / `:290`（D9 相关） | 修订：镜像目标改为 harness 路径 |
+| 已 ship 的 `[[deprecated]]` 引导消息 | `include/agenticdsl/pdk/agent_loops/react_loop.h:47-49`、`plan_execute_loop.h:69`、`include/agenticdsl/pdk/agent_macros.h:145-147` | 修订：与新 canonical surface 一致（否则编译器仍引导用户去用被降级的 `loop/run`） |
+| ADR-0021 §3.2 Agent Loop 模板 | `docs/adr/adr-0021-pdk-design.md:212-228`（`:220` 仍写 `React, // 思考 → 行动 → 观察 → 重复`） | 修订：改为「单趟」 |
+| demo 级「无 direct-LLM 旁路」不变量 | `examples/pdk_chat_demo/DESIGN.md:337`、`:540` | **取代**并改写 |
+| ADR-0068 事件契约附录 A | `docs/adr/adr-0068-event-emission-contract.md:88`（发射方列）、`:182-186`（主题表） | 修订：退役 `loop.turn.*`/`loop.done`/`loop.error`，登记 `harness.turn.*`/`harness.run.*`，`loop.decision` 改派 |
+| ADR-0068 §决策 5（双发过渡） | 同上 `:113` | **修订：turn/run 事件整体搬迁豁免双发过渡**（双发即两套 turn 源） |
+| 事件订阅方（demo + 测试） | `examples/pdk_chat_demo/event_handler.cpp:102-115`；`examples/pdk_chat_demo/tests/test_e2e_mock.cpp:246`/`:290`/`:334`；`tests/test_event_handler_rendering.cpp:54`/`:86` | 同批改为新主题（否则「退役」与 V6「零回归」之间无义务闭环） |
+
+### 7.2 实施期同步（V8 核验）
+
+| 契约 | 位置 | 处置 |
+|---|---|---|
+| 「`loop/run` 是顶层循环执行器」 | `pdk/loop_agent/README.md:35` | 改为「单 turn 执行器」 |
+| 事件时序说明 | `pdk/loop_agent/README.md:221-222`（`loop.turn.start → loop.decision → loop.turn.end`） | 改为 `harness.*` 时序 |
+| 输入契约（`max_steps`） | `pdk/loop_agent/README.md:47` | 删除 `max_steps`（语义并入 `max_turns`） |
+| 架构层级图与 ReAct 措辞 | `docs/specs/architecture.md:84-85`、`:153-161`、`:461` | 不新增层；`:461` 的「循环」改为「单趟 ReAct 步骤」 |
+| objective 的层级读法 | `docs/architecture/2026-11-27-coding-agent-objective.md:53`、`:57`、`:64` | 改为「L4 内部结构」（不再写「新增一层 L3.5」） |
+| session transcript topic 白名单 | `src/core/session_writer.cpp:42-43` | 同步新 topic |
+| 描述符 entry_tool 语义 | `include/agenticdsl/pdk/manifest.h:38`、`src/modules/pdk/manifest_validator.cpp:227-236` | 登记（ADR-0082 搁置中） |

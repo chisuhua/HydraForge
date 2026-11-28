@@ -1,0 +1,233 @@
+# ADR-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback
+
+**日期**: 2026-11-28
+**状态**: 🔍 **Proposed**（待评审签批；签批前 Phase 1 的 1.2 不得开工）
+**作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0091.md`）
+**父决策**: [adr-0090-turn-loop-ownership-cpp-harness.md](adr-0090-turn-loop-ownership-cpp-harness.md)（turn 循环归属；本 ADR 定义 turn 体内的「模型 → 工具」协议）
+**法律关系**: 本 ADR **登记并裁决** ADR-0058（✅ Approved，校验执行点 = `call_tool` 入口）与 ADR-0073 D3（✅ Approved，执行点 = ToolCoordinator pipeline）之间**既有的不一致**（§二.2.3）；与 ADR-0087 决策 3（`SerializingDecorator` 为 OPT-IN）一致；与 ADR-0074 D7 的重试阶梯边界见 §二.3。
+**关联 change**: `coding-agent-tool-protocol`（`.rddf/improvements/coding-agent-tool-protocol.md`，🟡 DRAFT，签批后转 OPEN 并立项）
+**AC 映射**: `coding-agent-tool-protocol` 的 AC-1…AC-6 ↔ 本 ADR §五 Verification 的 **A 阶段**判据（V1/V2/V3/V5/V9/V10）；**F 阶段**判据见 §五阶段映射表（V-F1）。
+**同批签批**: 与 ADR-0090 同批评审、同批签批（两 ADR 互为前置）
+
+---
+
+## 状态
+
+🔍 Proposed（2026-11-28 起草；oracle 评审 + critic 第 1 轮已并入；待 critic 复审闭合）
+
+---
+
+## 一、背景与问题
+
+### 1.1 现象（**已按 oracle 取证修正**）
+
+今天**不是**「只取 `tool_calls[0]`」——代码里根本没有 `tool_calls` 这个概念。真实断点有三层：
+
+1. **provider 抽象层零承载**：`GenerationRequest{prompt, params}`（`src/common/llm/llm_types.h:69-75`）与 `GenerationResult{text, prompt_tokens, completion_tokens, finish_reason}`（`:77-82`）**都没有** `tools` / `tool_calls` 字段；`LLMConfig`（`llm_config.h:28-116`）也没有能力开关。
+2. **请求侧从不发工具清单**：`cloud_adapter.cpp:165-183` / `http_adapter.cpp:102-118` 的 `build_request_body` 只发 model/messages/temperature/max_tokens/stream/top_p/stop——**无 `tools`**。`loop/run` 的 `tools` 参数被传入却从不使用（`pdk/chat_session/src/chat_session.cpp:492` 传入，`pdk/loop_agent/src/pdk_entry.cpp:701-802` 的 `str_arg` 列表中无此项）。
+3. **响应侧根本不识别原生信封**：`cloud_adapter.cpp:341-344` 读 `choice["message"]["content"].get<std::string>()`；原生 tool-calling 响应里 `content` 为 `null` ⇒ nlohmann `type_error` ⇒ `:358-362` 转成 `LLMError{InvalidRequest, "Response parse error: …"}`。即使绕过它，`parse_react_decision`（`pdk_entry.cpp:220-301`）的 L1 分支要求**顶层单对象**且含 `name`+`arguments`（或 `tool`+`args`）——**`tool_calls` 信封不匹配**，L2 正则也不匹配 ⇒ L3 输出 `final=true` + `action_tool="finish"`（`:295-300`），整包被当成最终答案。
+
+结论：**多工具调用丢失的根因是「整包不识别」，不是「只取第 0 个」**；且今天连一次原生工具调用都发不出去。
+
+### 1.2 后果
+
+| 现象 | 影响 |
+|---|---|
+| 模型不知道有哪些工具、参数长什么样 | 不可能可靠调用；真实 LLM 经常「幻觉」出不存在的工具名 |
+| 原生响应整包被静默当作 final answer | 模型想调工具却被当成「已回答」 |
+| 只有一条 `role:"user"` 消息（`cloud_adapter.cpp:171-172`） | 原生 function calling 是**协议级闭环**：必须回填 `{"role":"assistant","tool_calls":[…]}` + `{"role":"tool","tool_call_id":…}`，单条 user 消息结构上做不到 |
+| 自由文本解析 | 工具名拼写、参数格式靠模型自觉；解析失败没有可诊断契约 |
+| 无参数校验 | 缺必填 / 类型错 → 工具侧才炸，模型拿不到可读反馈 |
+| 无输出截断契约 | 大输出直接进上下文，撑爆窗口 |
+
+### 1.3 决策要解决的问题
+
+选一个默认的工具调用协议，并写清：承载结构（messages 数组）、fallback 判定机制、参数校验执行点与模式、并行边界、事件与错误语义、退出路径。
+
+---
+
+## 二、决策
+
+**原生 function calling（provider 的 `tools` / `tool_calls`）为默认协议（阶段 A）；自由文本解析保留为 fallback，仅在 provider 能力表判定为「不支持」时启用；两者之间允许一个「临时形态」（阶段 F，见 §三 F）。**
+
+### 2.1 请求/响应承载：messages 数组是**协议必需**
+
+- `GenerationRequest` 增 `std::vector<ChatMessage>`（`ChatMessage{role ∈ {system,user,assistant,tool}, content, tool_call_id?}`）与 `tools`（声明集）；`GenerationResult` 增 `tool_calls`。
+- `cloud_adapter.cpp` / `http_adapter.cpp` 的 `build_request_body` 从「单 user 消息」改为「messages 数组」⇒ **公开行为变更，需回归全部 provider 测试**（`tests/test_http_adapter.cpp`、`test_cloud_adapter*`、`test_llm_provider_factory*`）。
+- 工具结果以 `role:"tool"` + `tool_call_id` 回填，模型才看得到结果。**没有这一条，§二.5 与 V1/V2/V5/V9 全部不可达。**
+- **turn 计数映射（供 ADR-0090 V1 使用）**：**同一响应内的 N 个 tool call 属同一 turn**（turn = provider 响应次数，见 ADR-0090 §2.1）；「3 工具串行」在 ADR-0090 的 mock 脚本中定义为 **3 次 assistant 响应 = 3 turn**。
+
+### 2.2 默认路径（阶段 A）的行为
+
+1. **声明集随请求下发**：工具清单（名称 + 描述 + JSON Schema）随请求发给 provider；模型返回的 `tool_calls` **全部**执行。
+2. **参数校验在类型擦除之前**：`IToolRegistry::ToolFunc` 是 `unordered_map<string,string>`（`include/agenticdsl/contract/itool_registry.h:70-71`），**擦除发生在 `call_tool_json` 默认实现**（`itool_registry.h:108-114`；`ToolFuncJson` 路径本身不擦除，`:141-145` 自述 v1 不单独存储）⇒ schema 校验必须在 stringify 之前用 JSON 原生参数完成。
+3. **校验层归属裁决**（登记两份已签批 ADR 的既有不一致）：
+   - **既有不一致**：ADR-0058（✅ Approved，`:44-87`）把执行点定在 `IToolRegistry::call_tool` 入口、用 `ValidationLevel{Off,Warn,Strict}`（默认 Warn）；ADR-0073 D3（✅ Approved，`:165-201`）把执行点定在 **ToolCoordinator 4 步 sanitization pipeline**（Schema validate → Layer check → Approval → call_tool）、用 `ValidationMode{Strict,Warn,Ignore}`（`src/common/policy/execution_policy.h:85`）。两者从未被调和，且 ADR-0058 描述的实现**从未落地**（实际 pipeline 在 `src/common/tools/tool_coordinator.h:103-148`，而 `ToolCoordinator` **生产零实例化**，grep 仅命中 `tests/`）。
+   - **本 ADR 裁决**：**原生协议路径的校验执行点 = ToolCoordinator 4 步 pipeline（ADR-0073 D3）**；协议路径**固定 Strict**（校验失败 ⇒ 可读错误回模型 + 允许一次重试）；旧路径维持 ADR-0058 的 Warn 默认。⇒ 两份已签批 ADR 的**执行点分歧以 ADR-0073 D3 为准**，ADR-0058 需按 §七 修订或标注适用范围。
+   - **强制转换（coercion）**：基线 #34 含「宽松强制转换」⇒ **协议路径开启 coercion**（int/bool/数字字符串按 schema 转换）；coercion 失败 ⇒ deny（`InvalidParams`）并回模型。
+4. **执行结果终态事件**：每个工具调用都有终态事件 `tool.execution.end`（本仓**点分**命名，`src/common/tools/tool_coordinator.cpp:574,709`），未知工具也必须发（`ToolResult{ok=false, error_code=ToolNotRegistered}`，`src/core/types/tool_result.h:75-97`）。
+   - **单点发射纪律**：工具事件的生产者**二选一** —— harness **或** `ToolCoordinator`，另一方不得发（否则同一 session 两份 tool 事件）。本 ADR 选择 **harness**（与 ADR-0090 §二.6 的 turn 事件纪律一致）；`ToolCoordinator` 若被接线进 chat 主路径，则由它发、harness 不发（须二选一并写进实现 change）。
+   - **附录 A 需增补**：`tool.execution.end` 的 payload 现登记为 `tool`/`ok`/`duration_ms`（ADR-0068 `:192-193`），**无 `error_code`**；且 `tool_coordinator.cpp:709` **仅成功路径发 end**，失败走 `tool.audit.denied` ⇒ 需扩展为「失败路径也发 end + 增 `error_code`」。
+5. **输出截断**：**阈值 = 50KB 或 2000 行（先到者），均可配**；超限则截断并落盘，**落盘根目录受 ADR-0004 PathPolicy 约束**（会话/scratch 目录，不得任意写），文件名规则 `<session_id>/tool-<seq>-<tool_name>.txt`。⚠️ 现状：全仓**没有** 50KB 常量（`docker_backend.cpp:234-240` 默认 64KB，`local_backend.cpp:166-174` 仅 shell 后端有 `max_output_bytes`），落盘机制也**不存在** ⇒ 阈值与落盘契约是本 ADR 需要**新建**的。切点白名单由 compaction v2（Phase 2）后续补齐。
+
+### 2.3 并行执行边界
+
+- 同一响应里的多个工具调用允许并行，**结果回填顺序必须与调用顺序一致**。
+- **provider 层默认不串行**：ADR-0087 决策 3（✅ Approved，`:49-53`）已把 `SerializingDecorator` 降为 **OPT-IN fail-safe**，`src/common/llm/llm_provider_factory.cpp:122-127` 默认**不注入**（仅 `opts.serializer=true` 时注入并 WARNING）⇒ 并行收益同时存在于 provider 调用与工具执行两层。
+- **预算预扣粒度**：现有原语只有 `try_consume_node()` / `try_consume_llm_call()`（计数）与 `record_llm_call(tokens, model)`（事后记录）（`src/modules/budget/budget_controller.h:23-46`），**没有按 token 预扣的原语** ⇒ **未决期间默认 = call-count 粒度**（复用 `try_consume_llm_call()`）；「新增按 token 预扣 API」的决策责任在 `coding-agent-tool-protocol` 的立项 change，**在 ADR 签批时给出结论**。
+- **工具级 USD 预算无落点**：`ToolMetadata.cost_estimate`（`src/common/policy/execution_policy.h:79`）存在，但 `IToolRegistry::set_cost_callback`（`itool_registry.h:178`）签名是 `(int tokens, const std::string& model)`——**LLM 工具专用** ⇒ 本期**不覆盖**工具级 USD 预算（登记为缺口）。
+- **不复用 `DomainWorkerPool`**（ADR-0087 的 4-worker）：worker-pool + queue 语义不保证「按调用顺序归并」（需额外 index 映射），且它是 cognitive 域组件 ⇒ 并行在 harness 侧用轻量 `std::jthread` + 结果槽位（index）实现。
+- **与 ADR-0074 D7 的重试阶梯边界**：ADR-0074（✅ Approved，`:405-421`）的失败事件码含 `ERR_SCHEMA_VALIDATION` + `hint`，回收策略 = 自动 retry 最多 3 次 → fallback model → 人工标注。**本 ADR 的「一次重试」属协议层的一次纠正**，走 harness 的 tool-call 回路，**不叠加** ADR-0074 的 retry 阶梯；且协议路径**不发** `llm.dsl.schema_validation_failed`（避免同一次失败被两套机制各重试一次）。
+
+### 2.4 fallback 判定机制（唯一触发源 = 能力表）
+
+- **能力表按 backend 判定**，不放在 per-request 的 `LLMConfig` 里。
+- 必须先**修正 `CloudLLMAdapter::available_models()` 的撒谎**（`cloud_adapter.cpp:365-370` 对所有 cloud backend 无条件宣告 `{Chat, ToolUse}`，而该 adapter 遇到 tool-calling 响应会 `InvalidRequest`）⇒ 能力标签必须与真实支持一致。
+- **llama / 本地路径永久不支持**：`llama_adapter_provider.cpp:103` 是裸 completion（无 chat template、无 tool grammar），`pdk/llama_engine` 是 `EXCLUDE_FROM_ALL` 的骨架 ⇒ fallback 对本地推理是**一等公民**。
+- **不存在运行期自动降级**：只有能力表判定为「不支持」才走 fallback；`InvalidRequest`（含 415/400）一律上报，**不静默降级**（否则「上下文超长」与「协议不支持」不可区分）。
+- **fallback 路径的实现位置**：`loop/run` 内的 `parse_react_decision` 保留为**自由文本 fallback 路径**（仅能力表判定不支持时走）；**阶段 F 的实现位置 = harness turn 体**（ADR-0090 §二.1），不放在 plugin 内（避免与 harness 路径形成两套协议实现）。
+
+### 2.5 声明集来源：本 ADR 消费暴露度策略的**输出**，不定义其来源
+
+- 「暴露哪些工具」由 `coding-agent-tool-discovery-tiering` 决定 ⇒ **依赖关系，不是正交**。
+- `AgentConfig::tools` 今天只是 `std::vector<std::string>`（仅名字，`include/agenticdsl/pdk/chat_session.h:124`），且 `chat_session.cpp:492` 已把它当 `loop_args["tools"]` 传下去（被丢弃）⇒ 落地原生协议时该结构必须能表达「暴露哪些 + deferred/hidden」，与 tiering 的活动集是**同一个数据结构** ⇒ 实施 change 需与 tiering 协同设计。
+
+### 2.6 工具元数据的真实缺口
+
+- ✅ 已有：`ToolMetadata.input_schema` / `output_schema`（`src/common/policy/execution_policy.h:83-84`，ADR-0073 D2 已 ship）+ schema 生成器（`include/agenticdsl/tools/schema_generation.h`，`DECLARE_TOOL_V3` 自动生成）。
+- ❌ 缺口 1：**contract 层无 metadata 通路** —— `IToolRegistry::list_tools()` 只返回名字（`itool_registry.h:115`），`ToolRegistry::list_metadata()`（`src/common/tools/registry.h:84`）**不在 contract 上**；而 `chat_session.cpp:502` 与 `pdk_entry.cpp` 拿到的都是 `IToolRegistry&`。
+  - **改法**：在 contract 上新增**纯虚**方法（生产实现 2 个：`ToolRegistry` / `SecureToolRegistry`；测试 stub 23 个——本仓有 25 文件批量 override 先例）⇒ **不用默认 no-op**：默认 no-op 会让未 override 的实现**静默返回空声明集**，正是本 ADR 要消灭的症状（#1「模型不知道有哪些工具」）。
+  - **兜底纪律**：调用方在「实现不支持 metadata」时**必须显式降级**为「仅名字 + 一句话描述」，**禁止静默发送空 `tools`**。
+- ❌ 缺口 2：**coding agent 要用的工具零 schema** —— `pdk/fs_tools/src/pdk_entry.cpp:61-95`（`fs/read`）、`pdk/shell_tools/src/pdk_entry.cpp:46+` 均无 `input_schema`。
+- ⚠️ chat 主路径今天就绕过 `ToolCoordinator`（`src/modules/executor/node_executor.cpp:511-532` 只有注入 coordinator 才走审批/校验/审计）⇒ 原生调用若由 harness 直调 registry，将**继承**「无 ApprovalHandler 门 + 无 ADR-0073 D3 校验 + 无 ADR-0069 审计」的既有缺口。本 ADR **不承担**该缺口（另立 change），但必须显式承认（§七登记）。
+
+---
+
+## 三、选项对比表
+
+| 选项 | 结论 | 理由 |
+|---|---|---|
+| **A. 原生 function calling 为默认 + 文本解析 fallback（阶段 A，签名）** | ✅ 采纳 | 主流 provider 全部支持 `tools`/`tool_calls`；模型能看见工具清单与参数 schema ⇒ 可靠调用、并行、参数校验成为可能；文本解析保留为兼容路径 |
+| B. 纯自由文本解析（保持今天） | ❌ 否决 | 工具清单不发 ⇒ 模型只能猜；原生响应整包被当 final answer |
+| C. 纯原生 function calling（不留 fallback） | ❌ 否决 | llama / 本地模型是**裸 completion**，结构上不可能支持原生调用 ⇒ fallback 是本地推理的唯一路径，必须按一等公民维护 |
+| D. 自研 DSL 指令协议 | ❌ 否决 | 本仓已有 DSL 编排层（parser + topo_scheduler），baseline #41 判定「DSL 图即等价物（结构化、可预算、可审计）」；自研协议与 DSL 重复，且丢掉模型的工具调用训练分布 |
+| E. 用 MCP 作为唯一工具协议 | 🟡 后置（Phase 4） | MCP 是**跨进程**工具发现/调用机制，不是模型侧协议；引入 MCP 的真正前置是「工具声明集」抽象（§二.6 缺口 1） |
+| **F. 阶段 F（临时形态）：provider 侧发 `tools`，响应侧把原生 `tool_calls` 序列化进 `GenerationResult.text`，复用 `parse_react_decision` 的 L1 分支** | 🟡 采纳为**阶段 A 之前的临时形态** | 省掉 `GenerationResult` 加字段与 `role:"tool"` 回填即可让模型「看得见工具清单 + schema + 可靠调用」。**明确不是等价替代**：丢掉真正的 `tool_calls` 语义与 `tool_call_id`；**且 L1 分支一次响应只承载 1 个 tool call**（`pdk_entry.cpp:220-256` 的 L1 命中即 `return` 单个 action）⇒ **F 阶段不满足 V1/V5/V9**；F 阶段的 `protocol` 取值须单列（既非 native 也非 free_text）。**落点 = harness turn 体**（不放在 plugin 内）；**退出条件** = 阶段 A 落地 |
+
+---
+
+## 四、后果 / 代价
+
+### 正面
+
+- 模型看得见工具清单与参数 schema ⇒ 工具调用从「猜」变成「声明」；
+- 支持并行调用 + 参数校验 + 可读错误反馈；
+- 工具执行事件面统一（未知工具也有终态、不再 throw 崩 turn），可观测；
+- 输出截断契约让大工具输出不再撑爆上下文。
+
+### 负面 / 代价
+
+- **provider 抽象层要改**（`GenerationRequest` / `GenerationResult` / `LLMConfig` / 两个 adapter）⇒ 公开 API 变更 + provider 测试回归面；
+- `messages` 数组改造是公开行为变更（今天永远一条 user 消息）；
+- provider 差异（`strict`、`tool_choice` 等各家子集不同）⇒ 需要一层能力适配；
+- contract 层要加 metadata 访问器（**纯虚** ⇒ 生产 2 个 + 测试 stub 23 个实现者需改）；
+- fs/shell 两族工具要补 `input_schema` 与参数文档；
+- fallback 路径必须长期维护（本地推理的唯一路径）；
+- 工具级 USD 预算本期不覆盖（§二.3）。
+
+### 风险
+
+| 风险 | 缓解 |
+|---|---|
+| 模型返回未注册工具名 | §二.2.4：发 `tool.execution.end` + `ToolResult{ok=false, error_code=ToolNotRegistered}`，错误回模型，允许一次重试；**不再 throw**（今天 `node_executor.cpp:297` 直接 `throw std::runtime_error("Tool 'X' not registered for node: /path")`，且发生在 emit 之前） |
+| 并行调用导致 budget 扣费顺序不确定 | §二.3：预扣粒度未决期间默认 call-count；结果回填按调用顺序；并发度受预算与资源管理器限制 |
+| fallback 掩盖原生协议失败 | §二.4：fallback 触发源唯一 = 能力表，无运行期自动降级；`InvalidRequest` 一律上报 |
+| schema 暴露泄露内部实现 | §二.5：schema 由暴露度策略过滤后生成；未暴露的工具不出现在 schema 里 |
+| 参数校验过严导致模型反复失败 | 错误信息必须可读（含期望类型与实际值）；一次重试仍失败则终止并诊断；不与 ADR-0074 阶梯叠加（§二.3） |
+| 校验层归属与两份已签批 ADR 分歧 | §二.2.3 已裁决（执行点 = ToolCoordinator pipeline / 协议路径固定 Strict），§七 登记 ADR-0058 的修订义务 |
+| 事件双发（harness 与 ToolCoordinator 各发一份 tool 事件） | §二.2.4 单点发射纪律：生产者二选一 |
+| `GenerationRequest` 加字段破坏既有测试 | `mock_provider.h:117` 的 `call_history()` 断言需回归；provider 测试全量回归 |
+| 阶段 F 与阶段 A 判据混用 | §五「阶段 → 判据」映射表：F 阶段只 gate V-F1 |
+
+### 回滚 / 退出路径
+
+- **能力表整体（或按 backend）关闭** ⇒ 回退自由文本路径（`parse_react_decision`），不需要回滚任何代码路径。
+- `GenerationRequest` / `GenerationResult` 新字段为 **additive** ⇒ **不回滚 ABI 即可关停**原生路径。
+- **阶段 F 的退出条件**：阶段 A 落地（F 的全部收益被 A 覆盖）⇒ 移除 F 的序列化分支；F 与 A **不得并存**（否则同一响应有两种解析路径）。
+- 不可回滚项：已按原生协议写入 provider 侧的消息历史（`role:"assistant"` + `tool_calls`）在切换回文本路径后需丢弃或转换（登记为迁移注意事项）。
+
+---
+
+## 五、Verification（可勾选验收判据）
+
+> 前瞻判据（签批后由实施 change 逐条兑现），不是实测日志。
+
+### 5.1 阶段 → 判据映射
+
+| 阶段 | 生效判据 | 备注 |
+|------|----------|------|
+| **F（临时形态）** | **V-F1** | F 一次响应只承载 1 个 tool call ⇒ V1/V5/V9 **不适用**；F 的 `protocol` 取值单列 |
+| **A（签名形态）** | V1、V2、V3、V4a/V4b、V5、V6、V7、V8、V9、V10 | 全量生效 |
+
+- [ ] **V-F1**（F 阶段唯一判据，CI 无 key 可跑）：provider 请求体含 `tools`，且每项含 `name` / `description` / `input_schema` —— 用 **Recording Provider** 断言请求体 JSON。
+- [ ] **V1**（AC-1，A 阶段）：mock provider 返回 2 个 `tool_calls` ⇒ 2 个都执行，且结果回填顺序与调用顺序一致。
+      *子前置*：`GenerationResult` 增 `tool_calls` 字段 + `MockLLMProvider` 增 `enqueue_tool_calls()`。
+- [ ] **V2**（AC-2，A 阶段）：非法参数（缺必填 / 类型错）⇒ 模型收到可读错误；重试一次可成功。
+      *子前置*：校验发生在 stringify 之前（§二.2.2）；协议路径固定 **Strict**（§二.2.3）；coercion 失败 ⇒ deny + 回模型。
+- [ ] **V3**（AC-3，A 阶段）：未知工具 ⇒ `tool.execution.end` 仍发出，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不再 throw**。
+- [ ] **V4a**（A 阶段）：截断阈值常量已定义且可配（50KB / 2000 行，先到者）。
+- [ ] **V4b**（A 阶段）：落盘文件内容完整，路径落在 PathPolicy 允许的会话/scratch 目录内，文件名符合 §二.2.5 规则。
+- [ ] **V5**（AC-5，A 阶段）：并行两个工具 ⇒ 总耗时显著小于串行。**阈值取「并行组 < 串行组的 60%」或绝对值 < 150ms**（原 180ms 只留 20ms 余量，CI 并行抖动下必然假红，AGENTS.md 模式 #7）。
+- [ ] **V6**（AC-6，A 阶段，**改为可区分的确定性判据**）：provider 请求体含 `tools` 且每项含 `name` / `description` / `input_schema`（Recording Provider 断言请求体 JSON，CI 无 key 可跑）。真实 LLM 的「未知工具错误率下降」降级为**非阻断的人工观察记录**（无 key / 无余额时不可执行，且自由文本基线≈100% 无区分度）。
+- [ ] **V7**（A 阶段，协议标注粒度）：fallback 路径的事件里 `protocol=free_text` 落在 `ToolResult.meta` 的**哪个键**必须写死；provider 支持但调用失败时**不得**降级；F 阶段的 `protocol` 取值单列且**不得**与 `free_text` 混用。
+- [ ] **V8**（A 阶段，fallback 正向可用性）：能力表判定为不支持的 provider ⇒ 走文本解析路径且模型仍能成功调用一次工具。
+- [ ] **V9**（A 阶段，混合并行）：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，且回填顺序 = 调用顺序。
+- [ ] **V10**（A 阶段，声明集来源）：`AgentConfig::tools` 能表达「暴露哪些 + deferred/hidden」（与 `coding-agent-tool-discovery-tiering` 协同），且未暴露的工具不出现在 provider 的 `tools` 字段里；实现不支持 metadata 时**显式降级**为「仅名字 + 一句话描述」，**不得静默发送空 `tools`**。
+
+---
+
+## 六、关联与后续
+
+- 本 ADR 只决策**协议**；schema 生成、暴露度过滤、并行执行的具体实现属 `coding-agent-tool-protocol` 的 change 范围。
+- 与 [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md) 互为前置、同批签批；**turn 计数映射**见 §二.1 末条。
+- 工具「暴露给模型」的策略由 `coding-agent-tool-discovery-tiering` 决定（§二.5 是依赖关系）。
+- MCP（Phase 4）在本协议之上；引入 MCP 的真正前置是「工具声明集」抽象（§二.6 缺口 1）。
+
+### 6.1 Pi baseline §E（#32–#43）覆盖表
+
+| 条目 | 本 ADR 覆盖 | 说明 |
+|---|---|---|
+| #32 声明集（工具清单下发） | ✅ | §二.2.1（部分随 tiering） |
+| #34 参数校验 + 宽松强制转换 + 错误回给模型 | ✅ | §二.2.2/§二.2.3（执行点裁决 + coercion 开启） |
+| #35 生命周期事件 start/**update**/end | 🟡 | start/end 覆盖（§二.2.4）；**`update` 事件未覆盖** → 需新提案 |
+| #36 调用前 block / 改参 | ❌ | 未覆盖（与 ToolCoordinator 接线相关）→ 需新提案 |
+| #37 错误结果（isError / content blocks / details / usage / nestedCalls） | 🟡 | 只覆盖错误语义（`ok` + `error_code`）；content blocks / details / usage / nestedCalls 未覆盖 → 需新提案 |
+| #38 嵌套调用链 ID / usage 累加 | ❌ | 未覆盖 → 需新提案（与 ADR-0090 §二.5 用量口径相邻） |
+| #39 大输出截断 | ✅ | §二.2.5（阈值 + 落盘需新建） |
+| #40 工具搜索（发现未声明工具并激活） | 不适用 | 归 **1.4** `coding-agent-tool-discovery-tiering`（roadmap:111/383） |
+| #41 脚本化调用层（codemode） | 不适用 | baseline 判定「DSL 图即等价物」 |
+| #42 MCP | 🟡 | Phase 4 后置 |
+| #43 工具注解（readOnly / destructive / idempotent / openWorld） | 🟡 **本 ADR 裁决：并入本项** | roadmap:294 明确归 1.2；本 ADR 在阶段 A 的声明集里一并下发注解字段（schema 扩展），具体清单需新提案细化 |
+
+---
+
+## 七、被本 ADR 触及的既有契约
+
+### 7.1 签批时同批修订
+
+| 契约 | 位置 | 处置 |
+|---|---|---|
+| ADR-0058 校验执行点与模式 | `docs/adr/adr-0058-tool-schema-validation.md:44-87`（执行点）、`:89-105`（`ValidationLevel`） | 修订适用范围：执行点以 ADR-0073 D3 为准；协议路径固定 Strict（§二.2.3） |
+| ADR-0073 D3 的「未接线」事实 | `docs/adr/adr-0073-tool-json-schema-contract.md:165-201` | 登记：ToolCoordinator 生产零实例化，本期不接线 |
+| ADR-0068 附录 A（事件 payload + 失败路径） | `docs/adr/adr-0068-event-emission-contract.md:192-193`（`tool.execution.end` payload） | 增补：`error_code` 字段 + 「失败路径也发 end」语义 |
+| ADR-0087 决策 3（串行化 OPT-IN） | `docs/adr/adr-0087-cloud-adapter-threading-model.md:49-53` | 无需修订；本 ADR §二.3 与之一致（**默认不串行**） |
+| ADR-0074 D7 重试阶梯边界 | `docs/adr/adr-0074-prompt-evidence-gate.md:405-421` | 登记：协议层「一次重试」不叠加该阶梯，且不发 `llm.dsl.schema_validation_failed`（§二.3） |
+
+### 7.2 实施期同步
+
+| 契约 | 位置 | 处置 |
+|---|---|---|
+| chat 主路径绕过 ToolCoordinator（审批/校验/审计缺口） | `src/modules/executor/node_executor.cpp:511-532`；baseline #36 | 登记（另立 change），本 ADR 不承担 |
+| 工具级 USD 预算无落点 | `include/agenticdsl/contract/itool_registry.h:178` | 登记为缺口，本期不覆盖 |
+| 下游提案的旧 AC / Baseline items | `.rddf/improvements/coding-agent-tool-protocol.md:6`、`:32`、`:36`、`:43`、`:45` | 立项前按本文重写（`isError` → `ok`+`error_code`；事件名 → 点分；180ms → 60%/150ms；Baseline items 编号对齐 §6.1） |
+| ADR-0090 V1 的 turn 数与 mock 脚本定义 | `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md` §五 V1 | 与 §二.1 末条的计数映射对齐 |

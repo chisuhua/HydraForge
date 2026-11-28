@@ -5,7 +5,16 @@
 **主题**: 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件）
 **Baseline items**: #32（声明集部分）#34 #35 #37 #39 #43（#32 的活动集在 `coding-agent-tool-discovery-tiering`）
 
-## Status: 🟡 DRAFT — 待 ADR（D2 工具协议）签批后转 OPEN
+## Status: 🟡 DRAFT — ADR-0091 已起草（🔍 Proposed，oracle+critic 评审），签批后转 OPEN 并立项
+
+> **决策载体**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）。
+> **前置依赖**: `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md`（D1 循环归属）—— 同批签批。
+> ⚠️ oracle 取证发现三项**签批前必须知道的现状**（ADR-0091 §一.1/§二.1/§二.7）：
+> ① provider 抽象层零承载 `tools`/`tool_calls`（`GenerationRequest`/`GenerationResult` 都要改）；
+> ② `messages` 数组 + `role:"tool"` 回填是**协议必需**，不是可选增强（今天永远只发一条 `role:user`）；
+> ③ `ToolMetadata.input_schema` 已存在（ADR-0073 D2）+ schema 生成器已 ship —— 真实缺口是
+>    `IToolRegistry` 无 metadata 通路 + fs/shell 两族工具零 schema。
+> ⚠️ 本提案把 #40（工具注解）列入范围，但 ADR-0091 §6.1 标注为**未覆盖** ⇒ 归属需裁决。
 
 ## Why
 

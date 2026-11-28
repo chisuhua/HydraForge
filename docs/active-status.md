@@ -2,12 +2,12 @@
 
 > **焦点**: 当前活跃的 OpenSpec changes | **更新**: 每日
 > **Master Plan**: [`docs/superpowers/plans/2026-07-24-sprint-24-25-demo-driven-plan.md`](superpowers/plans/2026-07-24-sprint-24-25-demo-driven-plan.md)
-> **架构决策**: [`docs/adr/`](adr/) — 86 ADR, 62 Approved (`tools/doc_metrics.py` 实测 2026-10-17, post Wave 3 ADR-0078 ✅ Approved + ADR-0086 v1.1 + ADR-0088 v1.0 + ADR-0068 v2.2 等累计), adr_lint 零错误 (warning 级非阻断; **2026-09-29 update**: 实测 30 个 ADR-TRACKING-01 warnings, 主要是 adr_lint 扫描范围不含 `openspec/changes/archive/` 导致已 ship+archive 的 ADR 仍报 24h+ 无 tracking, 待本行 commit 后批量加 `⏳ tracking: shipped` 标记归零). **2026-09-02 新增**: ADR-0072 🔍 Proposed → 🟡 Partial 翻牌 tracker 已在 `.rddf/improvements/adr-0072-flip-to-partial.md` 注册 (此条订正前一版本"待建"误述)
+> **架构决策**: [`docs/adr/`](adr/) — 88 ADR, 63 Approved (`tools/doc_metrics.py` 实测 2026-11-28, +ADR-0090/0091 两份 🔍 Proposed 草稿, post Wave 3 ADR-0078 ✅ Approved + ADR-0086 v1.1 + ADR-0088 v1.0 + ADR-0068 v2.2 等累计), adr_lint 零错误 (warning 级非阻断; **2026-09-29 update**: 实测 30 个 ADR-TRACKING-01 warnings, 主要是 adr_lint 扫描范围不含 `openspec/changes/archive/` 导致已 ship+archive 的 ADR 仍报 24h+ 无 tracking, 待本行 commit 后批量加 `⏳ tracking: shipped` 标记归零). **2026-09-02 新增**: ADR-0072 🔍 Proposed → 🟡 Partial 翻牌 tracker 已在 `.rddf/improvements/adr-0072-flip-to-partial.md` 注册 (此条订正前一版本"待建"误述)
 > **Phase**: 6 — Agent-as-Plugin (2026-07-15 ~ 至今, Phase 5 ✅ 收官)
 
 > **ADR 状态唯一事实源声明**（2026-09-02 同步，per Q3 α 修订）：**ADR 状态权威 = 各 `docs/adr/*.md` 自身 `## 状态` 字段 + `tools/adr_lint.py` 输出**。本表状态计数与 ADR 文件冲突时以 ADR 文件为准；视图层滚动更新延迟 ≤ 1 Sprint。
 > 
-> **本表计数口径**（2026-10-17 订正）："86 ADR" = `docs/adr/` 活跃目录计数（含 `plugin/` 与 `skill/` 子目录）**不含** `docs/archive/adr/` 19 个归档 ADR；"62 Approved" = ✅ Approved 状态 ADR 计数。**注意**: 计数会随每次 ship 漂移, 权威值以 `tools/doc_metrics.py` 实测为准, 视图层滚动更新延迟 ≤ 1 Sprint (per 文件头声明)。如需全量计数（含归档），见 [`docs/architecture/adr-implementation-status-gap-analysis.md`](architecture/adr-implementation-status-gap-analysis.md) §一（口径差异已显式注释）。
+> **本表计数口径**（2026-10-17 订正，2026-11-28 更新计数）："88 ADR" = `docs/adr/` 活跃目录计数（含 `plugin/` 与 `skill/` 子目录）**不含** `docs/archive/adr/` 19 个归档 ADR；"63 Approved" = ✅ Approved 状态 ADR 计数。**注意**: 计数会随每次 ship 漂移, 权威值以 `tools/doc_metrics.py` 实测为准, 视图层滚动更新延迟 ≤ 1 Sprint (per 文件头声明)。如需全量计数（含归档），见 [`docs/architecture/adr-implementation-status-gap-analysis.md`](architecture/adr-implementation-status-gap-analysis.md) §一（口径差异已显式注释）。
 
 ---
 

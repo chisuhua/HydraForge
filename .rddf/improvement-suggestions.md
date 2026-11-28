@@ -89,8 +89,8 @@
 | [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 DRAFT — 待 ADR（D2 工具协议）签批后转 OPEN | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
-| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 DRAFT — 待 ADR（D1 循环归属）签批后转 OPEN | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
+| [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 DRAFT — ADR-0091 已起草（🔍 Proposed，oracle+critic 评审），签批后转 OPEN 并立项 | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
+| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 DRAFT — ADR-0090 已起草（🔍 Proposed，oracle+critic 评审），**签批后**本提案转 OPEN 并立项 | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
 | [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.2） | 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要 |
 | [coding-agent-context-assembly](coding-agent-context-assembly.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.1） | 请求组装：system prompt 分段 + AGENTS.md 发现 + 技能按需加载 + 上下文编辑 |
 | [coding-agent-extension-surface](coding-agent-extension-surface.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.2） | 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容 |

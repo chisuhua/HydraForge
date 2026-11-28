@@ -1,8 +1,9 @@
-✓ 已写入 docs/adr-management/relationships.md（102 个 ADR，15123 字节）
-` 自动生成，**请勿手动编辑**。
+# ADR 关联性分析（自动生成）
+
+> 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 102
+> ADR 总数: 109
 
 ---
 
@@ -87,7 +88,7 @@
 | adr-0070 | PDK Plugin 命令/快捷键注册 (DECLARE_COMMAND) | 🟡 Partial | Unknown |  |
 | adr-0071 | ADR-0071 LLM-native AgenticDSL Architecture 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0071 | LLM-native AgenticDSL 架构 (LLM as DSL Author) | ✅ Approved | 2026-08-02 |  |
-| adr-0072 | DSL 节点扩展 (stream: / $var / declarative style / backend:) | 🔍 Proposed | 2026-08-03 |  |
+| adr-0072 | DSL 节点扩展 (stream: / $var / declarative style / backend:) | 🔍 Proposed | 2026-09-03 |  |
 | adr-0073 | ADR-0073 实现范围审计 (Implementation Scope Audit) | 🟡 Partial | 2026-08-13 |  |
 | adr-0073 | ADR-0073 Tool JSON Schema Contract 实施范围审计 | 🟡 Partial | Unknown |  |
 | adr-0073 | Tool JSON Schema 契约 (JSON Schema 2020-12) | ✅ Approved | 2026-08-02 |  |
@@ -96,7 +97,8 @@
 | adr-0075 | EnvBackend 多环境执行 (Local + Docker) | ✅ Approved | 2026-08-03 |  |
 | adr-0076 | DSL Engine as MCP Server (控制面, MCP 2025-11-25) | 🔍 Proposed | 2026-08-03 |  |
 | adr-0077 | gRPC Data Plane (High-Throughput Channels) | 🔍 Proposed | 2026-08-03 |  |
-| adr-0078 | Fine-tune 基模选型与训练管线 | 🔍 Proposed | 2026-08-03 |  |
+| adr-0078 | ADR-0078 实现范围审计 (Implementation Scope Audit) | 🟡 Partial | 2026-10-17 |  |
+| adr-0078 | Fine-tune 基模选型与训练管线 | ✅ Approved | 2026-08-03 |  |
 | adr-0079 | ADR-0079 Unified Session 4-Scope 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0079 | 统一会话模型与 4-Scope 存储 | ✅ Approved | Unknown |  |
 | adr-0080 | ADR-0080 AppendOnly Event Log 实施范围审计 | ✅ Approved | Unknown |  |
@@ -111,7 +113,13 @@
 | adr-0084 | Mutation Governance 契约 (变异治理 / 授权契约) | ✅ Approved | 2026-08-26 |  |
 | adr-0085 | Cross-Cutting Pattern PDK (横切功能 PDK 模式) | 🔍 Proposed | Unknown |  |
 | adr-0086 | ADR-0086 Credit Assignment Contract 实施范围审计 | 🔍 Proposed | Unknown |  |
-| adr-0086 | 信用分配契约 (Credit Assignment Contract) | ✅ Approved | Unknown |  |
+| adr-0086 | 信用分配契约 (Credit Assignment Contract) | 🔍 Proposed | Unknown |  |
+| adr-0087 | Cloud Adapter Threading Model (多线程SIGSEGV 根因修复路径) | ✅ Approved | Unknown |  |
+| adr-0088 | H→D→M Transition Guard 架构 — MetaRSI-v1 关键规则强制 | 🔍 Proposed | Unknown |  |
+| adr-0089 | ADR-0089 v1.3 amendment: Loop Phase Consolidation to Shared C++ Helpers | 🔍 Proposed | Unknown |  |
+| adr-0089 | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (Single-Dev Path) | ✅ Approved | Unknown |  |
+| adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | 🔍 Proposed | Unknown |  |
+| adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | 🔍 Proposed | Unknown |  |
 
 ---
 
@@ -205,6 +213,7 @@ graph TD
     adr_0075["adr-0075: EnvBackend 多环境执行 (Local + Docker)"]
     adr_0076["adr-0076: DSL Engine as MCP Server (控制面, MCP 2025-"]
     adr_0077["adr-0077: gRPC Data Plane (High-Throughput Channel"]
+    adr_0078["adr-0078: ADR-0078 实现范围审计 (Implementation Scope Au"]
     adr_0078["adr-0078: Fine-tune 基模选型与训练管线"]
     adr_0079["adr-0079: ADR-0079 Unified Session 4-Scope 实施范围审计"]
     adr_0079["adr-0079: 统一会话模型与 4-Scope 存储"]
@@ -221,6 +230,12 @@ graph TD
     adr_0085["adr-0085: Cross-Cutting Pattern PDK (横切功能 PDK 模式)"]
     adr_0086["adr-0086: ADR-0086 Credit Assignment Contract 实施范围"]
     adr_0086["adr-0086: 信用分配契约 (Credit Assignment Contract)"]
+    adr_0087["adr-0087: Cloud Adapter Threading Model (多线程SIGSEG"]
+    adr_0088["adr-0088: H→D→M Transition Guard 架构 — MetaRSI-v1 关"]
+    adr_0089["adr-0089: ADR-0089 v1.3 amendment: Loop Phase Cons"]
+    adr_0089["adr-0089: ADR-0089 v1.4 amendment: Soft-Deprecate "]
+    adr_0090["adr-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 tur"]
+    adr_0091["adr-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为"]
 
     adr_0031 --> adr_0002
     adr_0031 --> adr_0019
@@ -229,15 +244,17 @@ graph TD
     adr_0062 --> adr_0059
     adr_0064 --> adr_0062
     adr_0071 --> adr_0076
+    adr_0078 --> adr_0076
     adr_0080 --> adr_0081
     adr_0080 --> adr_0081
     adr_0081 --> adr_0079
     adr_0085 --> adr_0031
+    adr_0090 --> adr_0091
     adr_0019 -.->|supersedes| adr_0006
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 102 个节点、11 条依赖边、2 条替代边。
+> 图中包含 109 个节点、13 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -253,10 +270,11 @@ graph TD
 | adr-0059 | adr-0062 (depends-on) |
 | adr-0061 | adr-0056 (depends-on) |
 | adr-0062 | adr-0064 (depends-on) |
-| adr-0076 | adr-0071 (depends-on) |
+| adr-0076 | adr-0071 (depends-on), adr-0078 (depends-on) |
 | adr-0077 | adr-0059 (depends-on) |
 | adr-0079 | adr-0081 (depends-on) |
 | adr-0081 | adr-0080 (depends-on), adr-0080 (depends-on) |
+| adr-0091 | adr-0090 (depends-on) |
 
 ---
 
@@ -264,11 +282,11 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 75 |
-| 🟡 Partial | 11 |
+| ✅ Approved | 77 |
+| 🟡 Partial | 12 |
 | ❌ Not Implemented | 2 |
 | ⛔ Superseded | 1 |
-| 🔍 Proposed | 10 |
+| 🔍 Proposed | 14 |
 | 📋 Reserved | 2 |
 | ❓ Unknown | 1 |
 
