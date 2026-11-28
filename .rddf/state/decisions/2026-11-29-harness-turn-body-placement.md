@@ -45,7 +45,7 @@ ADR-0090 §二.1 把循环体逐字定义为 `prompt → assemble → provider �
 | E18 | demo 今天的 provider 注入路径：构造 provider → `loop/set_parent_provider`（指针字符串）→ **插件** | `examples/pdk_chat_demo/main.cpp:305`/`:339`/`:358-360`；`pdk/loop_agent/src/pdk_entry.cpp:536-561` |
 | E19 | `list_metadata()` 已是**纯虚**（ADR-0091 的「禁止静默空声明集」教训） | `include/agenticdsl/contract/itool_registry.h:122` |
 | E20 | 提案 AC 与 ADR-0090 判据**表述冲突**（ADR 已注明需回填） | `.rddf/improvements/coding-agent-turn-loop.md:49`（turn 数 1/2/**4**）vs ADR-0090 V1（3 工具串行 = **3** turn）；`:51`（「返回明确错误码」）vs V3（`stop_reason=max_turns` + **ok 不为 false**） |
-| E21 | **事件名冲突（签批时引入）**：ADR-0090 用 `harness.turn.decision`（三段式），ADR-0068 附录 A 登记的是 `harness.decision`（两段式） | `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md:96` / `:205` vs `docs/adr/adr-0068-event-emission-contract.md:89` / `:185`；命名规则见 ADR-0068 `:115`（`<domain>.<entity>.<verb>` **三段式**）⇒ 两段式 `harness.decision` **违反**该规则 |
+| E21 | **事件名冲突（签批时引入）**：ADR-0090 用 `harness.turn.decision`（三段式），ADR-0068 附录 A 登记的是 `harness.decision`（两段式） | `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md:96` / `:205` vs `docs/adr/adr-0068-event-emission-contract.md:91`（发射方列）/ `:187`（主题表）；命名规则见 ADR-0068 `:117`（`<domain>.<entity>.<verb>` **三段式**）⇒ 两段式 `harness.decision` **违反**该规则。**已于 2026-11-29 修正**（commit `6789ac7`） |
 
 ---
 
@@ -103,7 +103,7 @@ ADR-0090 §2.1 硬要求「harness turn loop **必须**提供运行时开关（�
 
 - 退役：`loop.turn.start` / `loop.turn.end` / `loop.decision` / `loop.done` / `loop.error`（**豁免 ADR-0068 §决策 5 双发过渡**，理由见 ADR-0090 §2.6）。
 - 新增：`harness.turn.start` / `harness.turn.end` / `harness.turn.decision` / `harness.run.done` / `harness.run.error`，由 **harness 单点发射**。
-- ⚠️ **Q5b（事件名冲突，E21）**：ADR-0068 附录 A 在签批 commit 里把决策点主题登记成 **`harness.decision`**（两段式），而 ADR-0090 §2.6/:205 写的是 **`harness.turn.decision`**（三段式）。
+- ✅ **Q5b（事件名冲突，E21）—— 已闭合（2026-11-29，commit `6789ac7`，architect 轮次）**：ADR-0068 附录 A 在签批 commit 里把决策点主题登记成 **`harness.decision`**（两段式），而 ADR-0090 §2.6/:205 写的是 **`harness.turn.decision`**（三段式）。
   - ADR-0068 `:115` 的命名规则要求 `<domain>.<entity>.<verb>` **三段式** ⇒ `harness.decision` 不合规，**ADR-0090 的名字正确，ADR-0068 附录 A 的是签批时的登记笔误**。
   - 处置建议：以 `harness.turn.decision` 为准，**由 architect 修订 ADR-0068 附录 A `:89`/`:185`**（builder 不单方面改已签批 ADR 正文）。
   - 影响面小但必须在 B1.4 之前定：5 个新主题名一旦被 5 个订阅方用例写死，事后改名 = 又一轮 72 处同批改。
@@ -120,6 +120,10 @@ ADR-0090 §2.1 硬要求「harness turn loop **必须**提供运行时开关（�
 - `:51`「返回明确错误码」→ ADR V3「返回 `stop_reason=max_turns` + 已完成的部分结果，**且 `ok` 不为 false**」。
 
 ---
+
+> **实施期前置项（N1–N10）**：Q5b 的 architect 审查产出（oracle 3 轮 + critic 2 轮）的全部登记项，
+> 权威载体 = `.rddf/reviews/adr-0068-harness-decision-topic.md`（含 4 轮判定行 + finding 逐条处置 + N1–N10）；
+> 实施 change（B1.1–B1.6）立项时须写入其 tasks.md 前置清单。
 
 ## 四、推荐组合与落地顺序（若采纳推荐）
 

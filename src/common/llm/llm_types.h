@@ -12,6 +12,10 @@
 
 #include "llm_config.h"
 
+// 原生工具协议的数据形状已下沉到 L3 契约层（ADR-0090 §二.4）。
+// 位置必须在 namespace 之外，否则内层 `namespace agenticdsl` 会嵌套成 agenticdsl::agenticdsl。
+#include "agenticdsl/contract/llm_protocol.h"
+
 #include <nlohmann/json.hpp>
 
 #include <string>
@@ -71,36 +75,11 @@ using LLMParams = LLMConfig;
 // ===== 原生工具协议承载（ADR-0091 §二.1，2026-11-28）=====
 // 背景：旧抽象只有 `prompt` + `text`，无法表达 role/tool 消息与 tool_calls，
 // 原生 function calling 因此结构上不可达（ADR-0091 §一.1）。
-
-// 一条对话消息。role ∈ {system, user, assistant, tool}。
-struct ChatMessage {
-  std::string role;
-  std::string content;
-  std::string tool_call_id;  // role == "tool" 时必填（回填对应调用）
-  std::string tool_name;     // role == "tool" 时可选（部分 provider 需要）
-
-  ChatMessage() = default;
-  ChatMessage(std::string r, std::string c)
-      : role(std::move(r)), content(std::move(c)) {}
-  // 工具回填便捷构造：role="tool", content, tool_call_id, (可选) tool_name
-  ChatMessage(std::string r, std::string c, std::string call_id, std::string name)
-      : role(std::move(r)), content(std::move(c)),
-        tool_call_id(std::move(call_id)), tool_name(std::move(name)) {}
-};
-
-// 模型返回的一次工具调用。
-struct ToolCall {
-  std::string id;         // provider 给的调用 ID（回填 role:"tool" 时必须原样带回）
-  std::string name;       // 工具名
-  std::string arguments;  // JSON 字符串（provider 原样返回，不做二次编码）
-};
-
-// 下发给模型的工具声明（声明集条目）。
-struct ToolSpec {
-  std::string name;
-  std::string description;
-  nlohmann::json input_schema = nlohmann::json::object();  // JSON Schema object
-};
+//
+// 2026-11-29（ADR-0090 §二.4）：`ChatMessage` / `ToolCall` / `ToolSpec` 三个**纯数据
+// 结构**已下沉到 L3 契约层 `agenticdsl/contract/llm_protocol.h`（harness 需要它们，
+// 而 PDK 公开头不得直接 include common/llm/*）。此处反向 include 以保持既有
+// includer（92 个 TU）零改动；本文件所有历史用法不变。
 
 struct GenerationRequest {
   std::string prompt;                 // 兼容旧路径：单条 user 消息

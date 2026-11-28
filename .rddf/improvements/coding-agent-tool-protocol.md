@@ -110,6 +110,22 @@
 - 测试：`test_llm_tool_protocol` 增至 **10 cases / 83 assertions**
   （顺序/三类失败/回填消息/事件含失败路径）。
 
+**2026-11-29 追加 —— B1.1 协议类型入 contract + ITurnProvider + 适配器（已完成）**:
+- 新增 `include/agenticdsl/contract/llm_protocol.h`（L3）：`ChatMessage` / `ToolCall` / `ToolSpec`
+  三个**纯数据结构**下沉到契约层；`src/common/llm/llm_types.h` **反向 include** ⇒ 既有
+  92 个 TU 的 includer **零改动**（逐字搬迁，不改字段/默认值/构造函数）。
+- 新增 `include/agenticdsl/contract/illm_turn.h`（L3）：`ITurnProvider` + `TurnRequest` /
+  `TurnResponse` / `TurnUsage`。**不暴露 `LLMError`**（它在 L1 ⇒ 契约层会反向依赖 L1，
+  违反 ADR-0021 §3.5 / ADR-0090 §二.4）⇒ 用 `ok` + `error_message` 保持契约自足。
+- 新增 `src/common/llm/turn_provider_adapter.{h,cpp}`（L1）：`ILLMProvider` → `ITurnProvider`
+  适配器，是**唯一的跨层点**。语义：失败**不抛**（provider error / 异常 / 空 messages
+  ⇒ ok=false + 可读 message）；provider 给 token 则直传，全 0 时按字符数估算并标
+  `estimated=true`（ADR-0090 §二.5「禁止写死常量」）；金额恒 0（由 CostTrackingDecorator
+  记入 BudgetController，不穿过本契约）。
+- 测试：`test_llm_tool_protocol` 增至 **13 cases / 108 assertions**（新增 3 case：
+  请求侧 messages/tools/model 真的进了 `GenerationRequest` + 响应侧 tool_calls/usage 回填 +
+  text 为空不算错误 / 失败不抛 / 空 messages 拒绝 / 零 token ⇒ estimated）。
+
 **未完成（P0 剩余 + 后续）**
 - fs / shell 两族的 `input_schema` 补齐（coding agent 真正要用的工具）
 - `MockLLMProvider` 的 `enqueue_tool_calls()`（阶段 F/A 的 mock 判据 V-F1/V1 的前置）

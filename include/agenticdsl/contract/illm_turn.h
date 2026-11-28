@@ -1,0 +1,61 @@
+// include/agenticdsl/contract/illm_turn.h
+// harness turn 体的 provider 契约（L3）：ITurnProvider + TurnRequest / TurnResponse。
+//
+// 设计依据：ADR-0090 §二.4（harness = L4 内部结构，provider 必须经契约层持有）、
+//           §二.5（用量口径：provider 不给 usage 时估算并标 `estimated=true`，禁止写死常量）、
+//           ADR-0091 §二.1（messages 数组是协议必需）。
+//
+// 为什么不用 `std::expected<GenerationResult, LLMError>` 直接暴露：
+//   `LLMError` 定义在 `src/common/llm/llm_types.h`（L1）⇒ 契约层会反向依赖 L1，
+//   违反 ADR-0021 §3.5 / ADR-0090 §二.4。此处用 `ok` + `error_message` 保持契约自足；
+//   错误码映射由 L1 适配器（`src/common/llm/turn_provider_adapter.h`）负责。
+#pragma once
+
+#include "agenticdsl/contract/llm_protocol.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace agenticdsl {
+
+/// 一次 turn 的 provider 请求：完整的消息序列 + 工具声明集。
+struct TurnRequest {
+  std::vector<ChatMessage> messages;  // 必须非空（含 system/user/assistant/tool 的完整对话）
+  std::vector<ToolSpec> tools;        // 空 = 不下发 tools 字段（= 旧行为）
+  std::string model;                  // 空 = 使用 provider 默认模型
+};
+
+/// 一次 turn 的用量。
+struct TurnUsage {
+  std::uint64_t prompt_tokens = 0;
+  std::uint64_t completion_tokens = 0;
+  /// 金额恒 0：USD 由 `CostTrackingDecorator` 记入 `BudgetController`（ADR-0090 §二.5：
+  /// 用量账本复用既有机制，不穿过本契约）。本层不臆造金额。
+  double cost_usd = 0.0;
+  /// provider 未返回 usage、由适配器**估算**得到时为 true（§二.5 禁止写死常量）。
+  bool estimated = false;
+};
+
+/// 一次 turn 的 provider 响应。
+struct TurnResponse {
+  bool ok = false;
+  /// 文本回复。**可为空**：模型选择调用工具而非回答时 text 为空是正常情况，
+  /// 调用方不得把空 text 当成错误（见 `tool_calls`）。
+  std::string text;
+  std::vector<ToolCall> tool_calls;
+  TurnUsage usage;
+  /// `ok == false` 时非空（可读原因，供模型/用户修复）。
+  std::string error_message;
+};
+
+/// harness turn 体所需的最小 provider 契约。
+class ITurnProvider {
+ public:
+  virtual ~ITurnProvider() = default;
+
+  /// 同步生成一次响应。实现**不得**抛异常：失败以 `ok=false` + `error_message` 表达。
+  virtual TurnResponse generate(const TurnRequest& request) = 0;
+};
+
+}  // namespace agenticdsl

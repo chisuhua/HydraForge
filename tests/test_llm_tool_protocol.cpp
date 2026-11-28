@@ -16,6 +16,7 @@
 #include "common/llm/http_adapter.h"
 #include "common/llm/llm_types.h"
 #include "common/llm/mock_provider.h"
+#include "common/llm/turn_provider_adapter.h"
 #include "common/tools/registry.h"
 #include "agenticdsl/tools/secure_tool_registry.h"
 #include "agenticdsl/contract/itool_registry.h"
@@ -423,4 +424,121 @@ TEST_CASE("execute_tool_calls emits tool.execution events including failures",
   REQUIRE(seen[0].first == "tool.execution.start");
   REQUIRE(seen[1].first == "tool.execution.end");
   REQUIRE(seen[1].second["ok"] == false);
+}
+
+// ── harness turn 契约适配（ADR-0090 §二.4 / §二.5）─────────────────────────
+namespace {
+
+/// 极简 recording provider：记录最后一次请求，返回脚本化响应。
+class TurnRecordingProvider : public agenticdsl::ILLMProvider {
+ public:
+  agenticdsl::GenerationRequest last_request;
+  int call_count = 0;
+  agenticdsl::GenerationResult canned;
+  bool fail = false;
+
+  std::expected<agenticdsl::GenerationResult, agenticdsl::LLMError>
+  generate(const agenticdsl::GenerationRequest& req, std::stop_token) override {
+    last_request = req;
+    ++call_count;
+    if (fail) {
+      return std::unexpected(agenticdsl::LLMError(
+          agenticdsl::LLMError::Code::ServerError, "upstream 500"));
+    }
+    return canned;
+  }
+
+  std::unique_ptr<agenticdsl::IGenerationStream> generate_stream(
+      const agenticdsl::GenerationRequest&, std::stop_token) override {
+    return nullptr;
+  }
+
+  std::vector<ModelInfo> available_models() const override { return {}; }
+};
+
+}  // namespace
+
+TEST_CASE("TurnProviderAdapter forwards messages/tools and maps tool_calls + usage back",
+          "[llm][tool-protocol][turn-contract]") {
+  TurnRecordingProvider provider;
+  provider.canned.text = "";
+  provider.canned.prompt_tokens = 120;
+  provider.canned.completion_tokens = 30;
+  provider.canned.tool_calls = {agenticdsl::ToolCall{"call-1", "fs/read", R"({"path":"a.txt"})"}};
+
+  agenticdsl::TurnProviderAdapter adapter(provider);
+
+  agenticdsl::TurnRequest req;
+  req.model = "deepseek-chat";
+  req.messages = {agenticdsl::ChatMessage{"system", "be brief"},
+                  agenticdsl::ChatMessage{"user", "read a.txt"}};
+  agenticdsl::ToolSpec spec;
+  spec.name = "fs/read";
+  spec.description = "Read a file";
+  spec.input_schema = nlohmann::json{{"type", "object"}};
+  req.tools = {spec};
+
+  auto resp = adapter.generate(req);
+
+  // 请求侧：messages / tools / model 真的进了 GenerationRequest
+  REQUIRE(provider.call_count == 1);
+  REQUIRE(provider.last_request.messages.size() == 2);
+  REQUIRE(provider.last_request.messages[0].role == "system");
+  REQUIRE(provider.last_request.messages[1].content == "read a.txt");
+  REQUIRE(provider.last_request.tools.size() == 1);
+  REQUIRE(provider.last_request.tools[0].name == "fs/read");
+  REQUIRE(provider.last_request.params.model == "deepseek-chat");
+
+  // 响应侧：text 为空 + tool_calls 非空 = 正常（不是错误）
+  REQUIRE(resp.ok);
+  REQUIRE(resp.text.empty());
+  REQUIRE(resp.tool_calls.size() == 1);
+  REQUIRE(resp.tool_calls[0].id == "call-1");
+  REQUIRE(resp.tool_calls[0].name == "fs/read");
+  REQUIRE(resp.usage.prompt_tokens == 120);
+  REQUIRE(resp.usage.completion_tokens == 30);
+  REQUIRE_FALSE(resp.usage.estimated);
+  REQUIRE(resp.usage.cost_usd == 0.0);  // 金额记在 BudgetController，不在本契约
+}
+
+TEST_CASE("TurnProviderAdapter reports failures as ok=false without throwing",
+          "[llm][tool-protocol][turn-contract]") {
+  TurnRecordingProvider provider;
+  agenticdsl::TurnProviderAdapter adapter(provider);
+
+  SECTION("空 messages 直接拒绝（不发请求）") {
+    agenticdsl::TurnRequest req;  // messages 为空
+    auto resp = adapter.generate(req);
+    REQUIRE_FALSE(resp.ok);
+    REQUIRE(resp.error_message.find("must not be empty") != std::string::npos);
+    REQUIRE(provider.call_count == 0);
+  }
+
+  SECTION("provider 返回 error ⇒ ok=false + 可读 message") {
+    provider.fail = true;
+    agenticdsl::TurnRequest req;
+    req.messages = {agenticdsl::ChatMessage{"user", "hi"}};
+    auto resp = adapter.generate(req);
+    REQUIRE_FALSE(resp.ok);
+    REQUIRE(resp.error_message == "upstream 500");
+  }
+}
+
+TEST_CASE("TurnProviderAdapter estimates usage when provider reports zero tokens",
+          "[llm][tool-protocol][turn-contract][usage]") {
+  TurnRecordingProvider provider;
+  provider.canned.text = std::string(40, 'x');  // 40 字符
+  provider.canned.prompt_tokens = 0;
+  provider.canned.completion_tokens = 0;
+  agenticdsl::TurnProviderAdapter adapter(provider);
+
+  agenticdsl::TurnRequest req;
+  req.messages = {agenticdsl::ChatMessage{"user", std::string(80, 'y')}};
+  auto resp = adapter.generate(req);
+
+  REQUIRE(resp.ok);
+  // ADR-0090 §二.5：provider 不给 usage ⇒ 估算并标 estimated=true，不得写死常量
+  REQUIRE(resp.usage.estimated);
+  REQUIRE(resp.usage.prompt_tokens == 20);      // 80 字符 / 4
+  REQUIRE(resp.usage.completion_tokens == 10);  // 40 字符 / 4
 }
