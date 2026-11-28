@@ -388,6 +388,11 @@ add_test(NAME housekeeping_no_nested_configure
 # Phase 0.7 — known-defect 登记表与源码标记必须一致（双向前置守卫）。
 # 关联: tests/DSL_KNOWN_DEFECTS.md / .rddf/improvements/dsl-test-first-harness.md
 # ─────────────────────────────────────────────────────────────
+# httplib SSL 宏必须全局定义（禁止 TU 内 #define）—— ODR 守卫
+add_test(NAME housekeeping_httplib_macro
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-httplib-macro.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 add_test(NAME housekeeping_known_defects
          COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/check-known-defects.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})

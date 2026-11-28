@@ -4,7 +4,7 @@
 **阶段**: 非路线图（构建正确性修复） | **分类**: build-correctness | **类型**: bugfix
 **主题**: `CPPHTTPLIB_OPENSSL_SUPPORT` 只在单个 TU 内定义 ⇒ httplib inline 符号 ODR 违例（含 SIGSEGV 复现）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED (2026-11-28：宏改为全局编译定义 + 守卫脚本 + 云 adapter 回归用例)
 
 ## Why
 
@@ -58,3 +58,26 @@
 - **风险**：低（编译定义，不改运行逻辑）；需确认 OpenSSL 在所有构建配置下可用（`CMakePresets.json` 已有 asan/tsan/release）。
 - **估时**：0.5 天（含全量回归）。
 - **依赖**：无。
+
+
+---
+
+## 实施记录（2026-11-28）
+
+**修复**：
+- `CMakeLists.txt`（`find_package(OpenSSL)` 之后）新增 `add_compile_definitions(CPPHTTPLIB_OPENSSL_SUPPORT)`
+  —— 全项目单一来源，所有 TU（含 tests / examples / pdk）一致。
+- `src/common/llm/cloud_adapter.cpp` 删除 TU 内的 `#ifndef/#define` 块，改为指向全局定义的注释。
+- 新增守卫 `scripts/check-httplib-macro.sh`（注册为 ctest `housekeeping_httplib_macro`）：
+  ① 源码/测试/示例内出现 `#define CPPHTTPLIB_OPENSSL_SUPPORT` ⇒ exit 1；
+  ② `CMakeLists.txt` 缺少该全局定义 ⇒ exit 1。
+
+**回归守卫**：`tests/test_llm_tool_protocol.cpp` 新增用例
+"cloud adapter works when the test TU also includes httplib.h (ODR guard)" —— 精确复现原崩溃组合
+（测试 TU include `httplib.h` + 链接 `cloud_adapter` + 调 `CloudLLMAdapter::generate` 打本地 mock server），
+修复前 SIGSEGV，修复后通过（同时断言 messages/tools 真的进了请求体）。
+
+**代价（一次性）**：宏进全局编译定义 ⇒ 首次全量重建（~280 test binaries 全部重编）。之后增量正常。
+
+**验证**：`bash scripts/check-httplib-macro.sh` OK；`test_llm_tool_protocol` 4 cases / 36 assertions PASS；
+全量构建 + `ctest -LE must_realllm`（结果见下条 commit message）。

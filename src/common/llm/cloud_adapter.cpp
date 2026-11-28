@@ -8,10 +8,9 @@
 #include "cloud_adapter.h"
 #include "sse_stream.h"
 
-// 启用 cpp-httplib 的 HTTPS 支持（需要 -lssl -lcrypto）
-#ifndef CPPHTTPLIB_OPENSSL_SUPPORT
-#define CPPHTTPLIB_OPENSSL_SUPPORT
-#endif
+// HTTPS 支持由**全局编译定义** CPPHTTPLIB_OPENSSL_SUPPORT 提供（见根 CMakeLists）。
+// ⚠️ 不要在本 TU 里 #define：httplib 是 header-only，宏只在一个 TU 生效会造成
+//    inline 符号的 ODR 违例（实测 ClientImpl 析构 SIGSEGV，2026-11-28）。
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 

@@ -5,15 +5,14 @@
 // 用 HttpMockServer 捕获真实请求体（不经私有 build_request_body），确保「实际发出去的
 // HTTP 请求」符合协议，而不只是结构体能构造。
 //
-// ⚠️ 用 HttpLLMAdapter 而非 CloudLLMAdapter：cloud_adapter.cpp 在**单个 TU 内**
-//    `#define CPPHTTPLIB_OPENSSL_SUPPORT`（第 12-13 行），而测试 TU 不定义该宏 ⇒
-//    同一 inline 符号（httplib 的 create_client_socket 等）在两 TU 里是不同实现，
-//    链接期择一 ⇒ ODR 违例，实测在 ClientImpl 析构里 SIGSEGV。
-//    该 ODR 问题**先于本 change 存在**（任何「测试 TU include httplib.h + 链接 cloud_adapter」
-//    的组合都会踩）；根治方式是把它改成全局编译定义（CMake），另案处理。
+// 本文件同时 include httplib.h（HttpMockServer）并链接 cloud_adapter —— 这是曾经触发
+// ODR 崩溃（ClientImpl 析构 SIGSEGV）的组合。2026-11-28 已把 CPPHTTPLIB_OPENSSL_SUPPORT
+// 改为**全局编译定义**（根 CMakeLists + scripts/check-httplib-macro.sh 守卫），
+// 下面的 "cloud adapter" 用例就是该修复的回归守卫。
 #include "catch_amalgamated.hpp"
 #include "test_helpers/http_mock_server.h"
 
+#include "common/llm/cloud_adapter.h"
 #include "common/llm/http_adapter.h"
 #include "common/llm/llm_types.h"
 
@@ -171,4 +170,36 @@ TEST_CASE("response with content:null and tool_calls parses without error",
   REQUIRE(nlohmann::json::parse(r.tool_calls[0].arguments)["path"] == "a.txt");
   REQUIRE(r.tool_calls[1].name == "fs/list");
   REQUIRE(r.finish_reason == "tool_calls");
+}
+
+TEST_CASE("cloud adapter works when the test TU also includes httplib.h (ODR guard)",
+          "[llm][tool-protocol][odr-guard]") {
+  // 回归守卫：CPPHTTPLIB_OPENSSL_SUPPORT 曾是 TU 内 define ⇒ 本组合（测试 TU include
+  // httplib.h + 链接 cloud_adapter）在 ClientImpl 析构里 SIGSEGV。
+  HttpMockServer mock;
+  Captured cap;
+  mock.server().Post("/chat/completions", [&cap](const httplib::Request& req,
+                                                 httplib::Response& res) {
+    cap.set(req.body);
+    res.set_content(
+        R"({"choices":[{"message":{"content":null,)"
+        R"("tool_calls":[{"id":"c1","type":"function","function":{"name":"fs/read","arguments":"{}"}}]},)"
+        R"("finish_reason":"tool_calls"}]})",
+        "application/json");
+  });
+
+  agenticdsl::CloudLLMAdapter adapter(make_cfg(mock.port()));
+  GenerationRequest req;
+  req.messages = {ChatMessage{"user", "read a.txt"}};
+  req.tools.push_back(ToolSpec{"fs/read", "Read file content", nlohmann::json::object()});
+
+  auto result = adapter.generate(req, std::stop_token{});
+  if (!result.has_value()) INFO("llm error: " << result.error().message);
+  REQUIRE(result.has_value());
+  REQUIRE(result->tool_calls.size() == 1);
+  REQUIRE(result->tool_calls[0].name == "fs/read");
+  // 请求体确实带上了 messages + tools（与 HTTP 层一致）
+  auto body = nlohmann::json::parse(cap.get());
+  REQUIRE(body["messages"][0]["role"] == "user");
+  REQUIRE(body["tools"][0]["function"]["name"] == "fs/read");
 }

@@ -24,6 +24,14 @@ find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 find_package(OpenSSL REQUIRED)
 
+# cpp-httplib 是 header-only：CPPHTTPLIB_OPENSSL_SUPPORT 会改变 Client/SSLClient 的
+# 类布局与 inline 函数体。**必须在所有 TU 里一致定义** —— 否则链接器对同名 inline 符号
+# 只保留一份，不同 TU 对同一对象的布局认知不一致 ⇒ ODR 违例。
+# 实测（2026-11-28）：测试 TU include httplib.h + 链接 cloud_adapter 后调用
+# CloudLLMAdapter::generate，在 httplib::ClientImpl 析构里 SIGSEGV。
+# 统一在此定义；禁止任何 TU 内 #define（守卫: scripts/check-httplib-macro.sh）。
+add_compile_definitions(CPPHTTPLIB_OPENSSL_SUPPORT)
+
 # cpp-httplib (header-only)
 set(HTTPLIB_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/external/cpp-httplib")
 
