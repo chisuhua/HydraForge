@@ -70,4 +70,6 @@ _lib
 .rddf/state/roadmap-state.json
 # 角色租约（运行时状态，per-machine；机器相关，不入库）
 .rddf/state/role-claims.json
+# commit-gate 通知日志（per-machine 运行时记录）
+.rddf/state/commit-gate-notices.jsonl
 build-cxx23/

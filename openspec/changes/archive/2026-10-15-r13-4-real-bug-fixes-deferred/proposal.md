@@ -1,3 +1,5 @@
+> **已归档（deferred，2026-11-27）**: **未实施**。24h cooling-off 已过，但未排入 Pi 对齐路线图（与 coding agent 对齐正交）。重新激活：`git mv` 回 `openspec/changes/` 后按 tasks.md 立项。
+
 # R13.4 confidential redaction 2 真 bug 修复
 
 ## Why

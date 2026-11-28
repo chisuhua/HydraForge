@@ -1,3 +1,5 @@
+> **已归档（2026-11-27，CLOSED）**: 对应提案 `adr-0072-d4-env-vars-redaction` 已 ⛔ CLOSED（生产代码零消费者，双 agent 评审 5+7 BLOCKER）；本 change 未实施，归档保留。重新激活条件见提案文件。
+
 # ADR-0072 D4 env_vars 字段 secrets redaction 协议
 
 > **来源**: dual-agent 调研 (2026-10-14) — Metis 意图 D 隐藏缺口识别 + 提案 `.rddf/improvements/adr-0072-d4-env-vars-redaction.md`

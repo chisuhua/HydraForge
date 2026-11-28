@@ -1,5 +1,8 @@
 # Master Plan: pdk-chat-demo Evolution & Self-Evolution Agent Framework
 
+> **STATUS: ✅ COMPLETED（Sprint 34-36 完结）** — 本 Master Plan 覆盖范围已全部 ship 或交接。后续目标由 `docs/architecture/2026-11-27-coding-agent-objective.md` + `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md` 接管；本文件仅作历史。
+
+
 > **驱动诊断**: pdk_chat_demo 跑真实 LLM 模式返回 0 步 + 空 Assistant
 > **驱动愿景**: 在 HydraForge "DSL 执行引擎" 核心使命内搭建 Harness-RSI 闭环骨架
 > **覆盖**: Sprint 34-36 + Pre-Wave3 收口 4-Gate + Wave 3 Phase 1 Pilot (~5-6 周)

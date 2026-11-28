@@ -1,3 +1,5 @@
+> **已归档（2026-11-27，范围缩减）**: 实际 ship = 1 处 refactor（`cost_tracking_decorator` 用 `.and_then`）+ 1 处 rename（`context_engine::Result` → `SnapshotResult`）；其余 monadic ops 迁移经 review 判定改善边际过小，未实施。归档保留记录，后续扩展另立 change。
+
 # std::expected Monadic Ops 链式重构
 
 **Change ID**: `2026-10-09-std-expected-monadic-ops`
