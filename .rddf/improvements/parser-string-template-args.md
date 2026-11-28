@@ -56,7 +56,7 @@ Discovered during `2026-09-30-fix-lib-loop-args-parsing` (V2 fix ship + parser b
 - Oracle review: `ses_ef3975c6effea6vvoN59WSD26k` M3 minor + 此 gap 登记
 - Metis review: `ses_ef433ad8bffewxBioiEktPFcFM` 附带发现 #2
 
-## Status
+### Status 说明（历史）
 
 📋 ~~**登记但未立项**. 待 `2026-09-30-fix-lib-loop-args-parsing` ship 后, 独立 OpenSpec change 立项实施.~~
 

@@ -1,5 +1,8 @@
 # Pre-Wave3 to Wave3 Execution Plan (2026-09-21 → ?)
 
+> **STATUS: ✅ COMPLETED（2026-09-23）** — 4-Gate（G1/G2/G3/G4）全部 SHIPPED + Wave 3 Phase 1 已 ship。本文件仅作历史记录，**不是**「下一步」来源；当前唯一 objective 路线图是 `2026-11-27-pi-alignment-roadmap.md`。
+
+
 > **来源**: 综合 Oracle `bg_3c06ae5b` (闭环第 7 环断裂) + `bg_6a8e4397` (roadmap drift 12 项) + Metis `bg_687a5662` + Oracle `bg_534a2541` (genome-wiring dual-review) 输出。
 > **状态**: Wave 3 Phase 1 SHIPPED (2026-09-23). Pre-Wave3 4-Gate 序列全部 closed; ADR-0078 Model-RSI pilot Phase 1 (D1/D3/D7 最小版) 已完成; Wave 3 cooling-off 自本 change merge 起算.
 > **维护**: Single-Dev 模式，每次 sprint 收官需更新状态。

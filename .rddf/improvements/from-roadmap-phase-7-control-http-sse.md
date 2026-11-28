@@ -1,6 +1,8 @@
 # from-roadmap-phase-7-control-http-sse
 
-> **status: GATED by Phase 7c descoped (2026-09-02)** — 2026-09-02 cleanup.
+## Status: ⛔ DESCOPED (2026-09-02, Phase 7c)
+
+> 历史说明：GATED by Phase 7c descoped (2026-09-02) — 2026-09-02 cleanup.
 > Phase 7c 已被 descoped per Phase 6c 评估. 不复评, 保留作历史.
 > 详见 `proposal-suggestions.md` §3.3.
 

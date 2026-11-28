@@ -11,7 +11,7 @@ per 2026-10-14 dual-agent 调研 (`ses_ec5f36ffaffeT3KEsoFqAUPq43`):
 - **V1 ship (2026-09-04)**: `i_stream_handle.h` (5 虚函数) + `stream_handle.{h,cpp}` (`BufferedStreamHandle` pull + `CallbackStreamHandle` push+pull)
 - **V1 切片逻辑**: `kStreamChunkSize=64` 字节切片 (per 提案原文 + 已 ship 代码)
 
-## Status: 🔴 OPEN (2026-10-15 audit verification, 真待 ship)
+## Status: ⛔ SUPERSEDED by coding-agent-streaming-real (2026-11-27, roadmap §九)
 
 **Status 段补全** (per Pattern #10 hygiene):
 
@@ -103,6 +103,6 @@ per 2026-10-14 dual-agent 调研 (`ses_ec5f36ffaffeT3KEsoFqAUPq43`):
 - UTF-8 spec: RFC 3629 (multi-byte sequence 0xC0-0xFD + continuation 0x80-0xBF)
 - Dual-agent 调研: `.rddf/audits/2026-10-14-p0-proposals-dual-agent-review.md`
 
-## Status
+### Status 说明（历史）
 
 📋 **登记但未立项** (per 2026-10-14 dual-agent 调研, Metis 失败模式 5 隐藏 bug 发现). 待独立 OpenSpec change 立项实施.

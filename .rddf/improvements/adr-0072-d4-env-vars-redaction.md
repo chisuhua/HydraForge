@@ -150,6 +150,6 @@ ctx.metadata["env_vars"] = {"API_TOKEN": "secret_abc123"};  // 原样存储
 - `test_dsl_extensions.cpp:410-509`: W5 测试 (含 API_TOKEN fixture)
 - Dual-agent 调研: `.rddf/audits/2026-10-14-p0-proposals-dual-agent-review.md`
 
-## Status
+### Status 说明（历史）
 
 📋 **登记但未立项** (per 2026-10-14 dual-agent 调研, Metis 意图 D 隐藏缺口发现). 待 ADR-0068 后续 amendment ship 或独立 OpenSpec change 立项实施.

@@ -154,11 +154,11 @@ LLM 生成 prompt_delta
 
 **Override 机制**: 若用户判断紧急 (本次 R3 元指标需求), 可走 HARD pause override (per Wave 3 G2 precedent), 风险由用户承担, 审计记录在 builder-handoff-v1.5.json.
 
-## Status
+### Status 说明（历史）
 
 📋 **rdd-builder P0 case 4 revise → 2026-10-15 5-segment 格式重写完成**. 待 rdd-builder P0 重决策 case 1 (approve) → P1 plan gen → P1.5 deps → P2 execute (in worktree per ADR-0048) → P2.5 Oracle SHIP-with-fixes review → P3 archive + verifier.
 
-## Status: 🔴 OPEN (2026-10-15 audit verification, P2 实施待 24h cooling-off 满)
+## Status: ✅ SHIPPED (2026-10-15, archive 已存在)
 
 **Status 段补全** (per Pattern #10 hygiene):
 

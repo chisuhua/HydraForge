@@ -3,18 +3,139 @@
 > Project improvement tracking index. New improvements are registered in the table below; each entry links to its detailed proposal file under `.rddf/improvements/<name>.md`.
 >
 > See AGENTS.md §SINGLE-DEVELOPER MODE for governance flow.
+>
+> **状态来源（2026-11-27 起）**: 全量索引由 `python3 tools/gen-improvement-index.py` 从每个提案的 `## Status:` 行生成（唯一写入口）。
+> 手工维护的只有上面的「当前路线图工作流」表（Phase/优先级以路线图为准）；状态一律看下方生成段或提案文件本身。
+> 校验：`python3 tools/gen-improvement-index.py --check`（漂移 exit 1）；任何提案缺/多 `## Status` 行 → exit 2。
 
-## Index
+## 当前路线图工作流（手写；Phase/优先级以路线图为准）
 
-| Name | Priority | Status | Source | Created | Last Update |
-|------|----------|--------|--------|---------|-------------|
-| [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | P2 | pending | pdk-chat-demo-deduplicate change 审查 | 2026-09-24 | — |
-| [l2-evolution-real-llm-provider](l2-evolution-real-llm-provider.md) | 🔴 P0 | ✅ shipped (commit 7fc6d46, 2026-10-07) | 2026-10-06 全量回归测试完备性审查 (G1) | 2026-10-06 | 2026-10-07 |
-| [harness-mutation-commit-real-llm](harness-mutation-commit-real-llm.md) | 🔴 P0 | ⚪ pending (待立项) | 2026-10-06 全量回归测试完备性审查 (G4) | 2026-10-06 | — |
-| [rsi-anti-cheat-real-llm](rsi-anti-cheat-real-llm.md) | 🟠 P1 | ⚪ pending (待立项) | 2026-10-06 全量回归测试完备性审查 (G5) | 2026-10-06 | — |
-| [r13-4-confidential-redaction-real-llm](r13-4-confidential-redaction-real-llm.md) | 🟠 P1 | ⚪ pending (待立项) | 2026-10-06 全量回归测试完备性审查 (G6) | 2026-10-06 | — |
-| [l2-release-metrics-real-llm-drop-ratio](l2-release-metrics-real-llm-drop-ratio.md) | 🟠 P1 | ⚪ pending (partial resolution 2026-10-07 per Oracle post-impl verdict) | 2026-10-06 全量回归测试完备性审查 (G7) | 2026-10-06 | 2026-10-07 |
-| [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟢 P2 | 🚫 blocked (依赖 G1+G4+G7) | 2026-10-06 全量回归测试完备性审查 (G8) | 2026-10-06 | — |
+> 目标与路线图: `docs/architecture/2026-11-27-coding-agent-objective.md` · `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md`
+> 能力词典: `docs/research/2026-11-27-pi-capability-baseline.md`（70 条，当前 26.4%）
+
+| Name | Phase | Priority | Status | 主题 |
+|------|-------|----------|--------|------|
+| [rddf-status-governance](rddf-status-governance.md) | 0 | 🔴 P0 | 🟡 draft | 状态词表/索引/active change 出口 |
+| [dsl-test-first-harness](dsl-test-first-harness.md) | 0.7 | 🔴 P0 | 🔴 open | DSL 语义 + 元循环测试先行（known-defect 可翻转） |
+| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 1 | 🔴 P0 | 🟡 draft（待 ADR D1） | harness turn/run 循环 + 用量账本 |
+| [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 1 | 🔴 P0 | 🟡 draft（待 ADR D2） | 原生 tool calling + 并行 + 校验 + 截断 |
+| [coding-agent-tool-discovery-tiering](coding-agent-tool-discovery-tiering.md) | 1.4 | 🟠 P1 | 🔴 open | 暴露度分层 + 活动集 + 工具搜索（#32/33/40） |
+| [coding-agent-context-assembly](coding-agent-context-assembly.md) | 2 | 🟠 P1 | 🔴 open | system prompt 分段 + AGENTS.md + 技能按需 |
+| [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | 2 | 🟠 P1 | 🔴 open | 压缩 entry 化 + 切点白名单 + overflow |
+| [coding-agent-streaming-real](coding-agent-streaming-real.md) | 2 | 🟠 P1 | 🔴 open | 真流式 + UTF-8 + sink 生命周期 |
+| [coding-agent-interfaces](coding-agent-interfaces.md) | 3 | 🟠 P1 | 🔴 open | print / JSON / RPC / SDK |
+| [coding-agent-extension-surface](coding-agent-extension-surface.md) | 3 | 🟠 P1 | 🔴 open | 事件面 + 门控 + 模板 + Skills |
+| [coding-agent-mcp-client](coding-agent-mcp-client.md) | 4 | 🟢 P2 | 🔴 open | MCP client（stdio + HTTP） |
+| [coding-agent-model-metadata](coding-agent-model-metadata.md) | 2/4 | 🟢 P2 | 🔴 open | 模型目录 + thinking level + 路由 |
+| [coding-agent-session-ux-trust](coding-agent-session-ux-trust.md) | 4 | 🟢 P2 | 🔴 open | 会话树 UX + 审批 + 项目信任 |
+| [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 0/1 | 🟠 P1 | 🔴 open | assert 跳转前导空格 + 跳过节点语义 |
+| [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | post-4 | 🟢 P2（D1/D2 为 P1） | 🔴 open | generate_subgraph 元循环：ready queue/end/预算/测试 |
+
+## 全量索引（脚本生成，唯一 Status 来源）
+
+> 生成命令：`python3 tools/gen-improvement-index.py`；校验：`--check`；分布：`--stats`。
+> 词表（闭合）：SHIPPED / PARTIAL(-SHIPPED) / DRAFT / OPEN / BLOCKED / GATED / SUPERSEDED / DESCOPED / CLOSED / CANCELLED / FUTURE-CHANGE-TRACKER。
+
+<!-- BEGIN GENERATED INDEX -->
+| 提案 | 状态 | 优先级 | 阶段 | 主题 |
+|------|------|--------|------|------|
+| [adr-0002-busevent-contract](adr-0002-busevent-contract.md) | ✅ SHIPPED (2026-07-29) | P1 | phase-6a | canonical topic registry |
+| [adr-0019-subscribe-glob](adr-0019-subscribe-glob.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | phase-6a | canonical topic registry |
+| [adr-0037-causal-clock](adr-0037-causal-clock.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | phase-6a | ADR-0042状态对齐；服务化评估 |
+| [adr-0068-event-emission-contract](adr-0068-event-emission-contract.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 | wave-1 | canonical topic registry；Evidence Gate准备 |
+| [adr-0069-tool-coordinator-hooks](adr-0069-tool-coordinator-hooks.md) | ✅ SHIPPED as 🟡 Partial (2026-08-04) | P0 | wave-1 | canonical topic registry |
+| [adr-0072-d1-stream-runtime-semantics](adr-0072-d1-stream-runtime-semantics.md) | ✅ SHIPPED (2026-09-04, Sprint 26 W4 阶段 B) | P0 | post-6c | IStreamHandle L1 契约层 + tool_call/dsl_call 流式行为 + set_stream_sink 注入点 + stop_token 传播交互 |
+| [adr-0072-d1-stream-true-parser](adr-0072-d1-stream-true-parser.md) | ✅ SHIPPED (2026-09-03, commit c61a6d0) | P0 | post-6c | stream: true 字段解析；节点 metadata 透传；阶段 B (IStreamHandle 语义) 留 Sprint 26 |
+| [adr-0072-d4-backend-parser](adr-0072-d4-backend-parser.md) | ✅ SHIPPED (2026-09-03) | P0 | post-6c | backend: 字段解析；env:→env_vars: 别名；ADR-0075 EnvBackend 闭环 |
+| [adr-0086-v1-1-harness-change-confounder](adr-0086-v1-1-harness-change-confounder.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 | phase-6c | HarnessChange confounder 检测 + baseline sampling + data-freshness 判定算法 |
+| [baseline-retest-wait-condition](baseline-retest-wait-condition.md) | ✅ SHIPPED (2026-09-04, Sprint 25 Change #5) | P1 | post-6c | 真实 3 模型 baseline 重测 interrupt-driven 契约文档;Evidence Gate 重跑 runbook |
+| [chat-async-io-cancellation-chain](chat-async-io-cancellation-chain.md) | ✅ SHIPPED (2026-08-09, Wave 3-A Phase B) | P0 | chat-async-io Phase B | PlanExecute循环；ForkJoin循环；SkillInterpreter隔离 |
+| [chat-async-io-model-switching](chat-async-io-model-switching.md) | ✅ SHIPPED (2026-08-09, Wave 3-A Phase C FINAL) | P2 | chat-async-io Phase C | PlanExecute循环 |
+| [chat-async-io-queue-infra](chat-async-io-queue-infra.md) | ✅ SHIPPED (2026-08-09, Wave 3-A Phase A) | P1 | chat-async-io Phase A | PlanExecute循环 |
+| [chat-slash-commands-migration](chat-slash-commands-migration.md) | ✅ SHIPPED (2026-08-09, Wave 1 + 间接 ship) | P1 | wave-1 | PlanExecute循环 |
+| [chat-streaming-slash-tui](chat-streaming-slash-tui.md) | ✅ SHIPPED (2026-08-07, Wave 2-B) | P1 | wave-2 | PlanExecute循环 |
+| [cli-args-cxxopts](cli-args-cxxopts.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | wave-3 | PlanExecute循环 |
+| [consolidate-loop-phases-to-shared-helpers](consolidate-loop-phases-to-shared-helpers.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
+| [context-compactor](context-compactor.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-4 (re-activated 2026-08-12，原 wave-2 延迟至前置条件 ship) | canonical topic registry |
+| [control-plane-eval-c2-alignment](control-plane-eval-c2-alignment.md) | ✅ SHIPPED (2026-09-03, Sprint 25 Change #2) | P0 | post-6c | scripts/control-plane-eval.py C2 脚本与决策树对齐;--relaxed 模式;保住复评机制信号价值 |
+| [dsl-test-first-harness](dsl-test-first-harness.md) | ✅ SHIPPED (2026-11-27，Phase 0.7 测试门已建；见文末「实施记录」的验证与偏差) | 🔴 P0（Phase 1 之前的测试门） | pi-alignment Phase 0.7（Phase 0 决策之后、Phase 1 实施之前） | 先把 DSL 运行时语义与被证伪的缺陷固化为「可自动翻转」的测试矩阵，再改实现 |
+| [fix-loop-agent-bypass](fix-loop-agent-bypass.md) | ✅ SHIPPED (2026-08-03) | P0 | wave-1 | canonical topic registry；Evidence Gate准备 |
+| [fix-markdown-parser-yaml](fix-markdown-parser-yaml.md) | ✅ SHIPPED (2026-08-05, Wave 2 P1) | P1 | wave-2 | Schema校验基础；YAML frontmatter解析 |
+| [fix-tool-registry-signal-handler-shutdown](fix-tool-registry-signal-handler-shutdown.md) | ✅ SHIPPED (2026-08-08) | P0 | chat-async-io Phase 0 (precondition) | Schema校验基础 |
+| [from-roadmap-phase-6c-evidence-gate](from-roadmap-phase-6c-evidence-gate.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 | phase-6c | Evidence Gate决议；parse-valid阈值；task-success阈值 |
+| [from-roadmap-phase-6c-execution-baseline](from-roadmap-phase-6c-execution-baseline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 | phase-6c | few-shot examples；golden suite；V1/V2/V3 prompt |
+| [from-roadmap-phase-6c-validation-refinements](from-roadmap-phase-6c-validation-refinements.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-1-followup | ADR-0073 D3 ToolCoordinator validation semantics |
+| [harness-mutation-commit-real-llm](harness-mutation-commit-real-llm.md) | ✅ SHIPPED (2026-10-15, archive 已存在) | 🔴 P0 |  | Harness mutation commit + IGenomeRegistry persist 真实 LLM 端到端 (Genome wiring 闭环第 7 环实证) |
+| [harness-rsi-remove-governance](harness-rsi-remove-governance.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
+| [l2-evolution-real-llm-provider](l2-evolution-real-llm-provider.md) | ✅ SHIPPED (2026-10-14 audit verification) | ✅ shipped (commit 7fc6d46, 2026-10-07) |  |  |
+| [parser-string-template-args](parser-string-template-args.md) | ✅ SHIPPED (2026-10-15 audit verification, per 早 session 2026-10-14 审计) |  |  |  |
+| [pdk-chat-demo-evolution-reference-example](pdk-chat-demo-evolution-reference-example.md) | ✅ SHIPPED (2026-10-15 audit verification, per L2 reference example 完整 ship) | P1 | phase-6c | 端到端 6 段 pipeline reference example: ContextRequest → ChatSession → apply_harness_mutation → load(genome@N) → 重建 ChatSession → IEvaluator V2 → trace JSONL;消费 C2/C3/C4/G1/G2/G3/G4/Wave 3 Phase 1 全部 ship 接口,零新增公共 API。 |
+| [pdk-chat-demo-v1-recap](pdk-chat-demo-v1-recap.md) | ✅ SHIPPED (2026-07-27, Phase 6a T1+T2) | P0 | phase-6a | Session持久化；Budget告警；Schema校验基础；CI集成；根CMake更新；proposals清理；active-status同步 |
+| [pkm-temporal-demo-scaffold](pkm-temporal-demo-scaffold.md) | ✅ SHIPPED (2026-07-28, Phase 6a T3+T4+T5) | P0 | phase-6a | ITemporalClient接口；MockBackend；CLI入口；4场景演示；测试覆盖 |
+| [provider-dynamic-discovery](provider-dynamic-discovery.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | wave-3 | PDK开发者指南；AgentForge第二领域agent |
+| [react-loop-final-decision-tooling](react-loop-final-decision-tooling.md) | ✅ SHIPPED via `2026-09-30-react-loop-final-decision-tooling` (2026-09-30) |  |  |  |
+| [session-manager-jsonl](session-manager-jsonl.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-2 | PDK开发者指南 |
+| [tf-integration-coverage](tf-integration-coverage.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | default | canonical topic registry |
+| [wave-3-phase-2-d4-lora-pipeline](wave-3-phase-2-d4-lora-pipeline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 |  |  |
+| [l2-release-metrics-real-llm-drop-ratio](l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL-SHIPPED (2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
+| [adr-0042-state-alignment](adr-0042-state-alignment.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P2 | post-6c | ADR-0042 状态翻转 🔍 Proposed → 🟡 Partial；C16 部分实施已 ship |
+| [adr-0070-declare-command](adr-0070-declare-command.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | wave-1 | PlanExecute循环；ForkJoin循环 |
+| [adr-0072-flip-to-partial](adr-0072-flip-to-partial.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | post-6c | ADR-0072 翻牌治理证据链补建;实施先于翻牌异常关闭 |
+| [adr-0073-partial-flip](adr-0073-partial-flip.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | phase-6b | ADR-0073 状态同步 + 实施范围审计 |
+| [from-roadmap-phase-6c-control-plane-eval](from-roadmap-phase-6c-control-plane-eval.md) | 🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology) | P1 | phase-6c | 启动条件评估；Control Plane决策树 |
+| [from-roadmap-phase-6c-execution-dsl](from-roadmap-phase-6c-execution-dsl.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0* | phase-6c | $var变量；declarative语法糖；双语法共存 |
+| [from-roadmap-phase-6c-execution-envbackend](from-roadmap-phase-6c-execution-envbackend.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | LocalBackend；DockerBackend；EnvValidationHook |
+| [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
+| [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
+| [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 DRAFT — 待 ADR（D2 工具协议）签批后转 OPEN | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
+| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 DRAFT — 待 ADR（D1 循环归属）签批后转 OPEN | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
+| [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.2） | 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要 |
+| [coding-agent-context-assembly](coding-agent-context-assembly.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.1） | 请求组装：system prompt 分段 + AGENTS.md 发现 + 技能按需加载 + 上下文编辑 |
+| [coding-agent-extension-surface](coding-agent-extension-surface.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.2） | 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容 |
+| [coding-agent-interfaces](coding-agent-interfaces.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
+| [coding-agent-mcp-client](coding-agent-mcp-client.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.1 + 4.4） | MCP client（stdio + Streamable HTTP），工具进入统一工具管道 |
+| [coding-agent-model-metadata](coding-agent-model-metadata.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P2（2.0 切片）+ P4（4.2） | 模型目录（contextWindow/价格/模态）+ thinking level + 虚拟模型路由 |
+| [coding-agent-session-ux-trust](coding-agent-session-ux-trust.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.3） | 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明 |
+| [coding-agent-streaming-real](coding-agent-streaming-real.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.3） | 真增量流式（网络层 delta）、UTF-8 安全切分、sink 生命周期 |
+| [coding-agent-tool-discovery-tiering](coding-agent-tool-discovery-tiering.md) | 🔴 OPEN | 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | pi-alignment P1（1.4） | 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现 |
+| [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | 🔴 OPEN | 🟠 P1（D1/D2 缺陷修复）/ 🟢 P2（协议与产品化） | post-pi-alignment（不进 13 周主计划；D1/D2 可提前） | 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点 |
+| [dsl-runtime-semantics-defects](dsl-runtime-semantics-defects.md) | 🔴 OPEN | 🟠 P1（DSL 语义缺陷，非阻塞 Phase 1 开工） | pi-alignment Phase 0.7 产出（不占路线图工时；与 `dsl-test-first-harness` 同批发现） | 两处「规格/契约说支持、实现静默失效」的 DSL 运行时缺陷 |
+| [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
+| [h-d-m-transition-guard](h-d-m-transition-guard.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
+| [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
+| [session-tree-commands](session-tree-commands.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P2 | wave-1 | PlanExecute循环 |
+| [wave-3-finetune-base-model](wave-3-finetune-base-model.md) | 🔴 OPEN (2026-10-15 audit verification, Wave 3 cooling-off 中) |  |  |  |
+| [session-tree-tui](session-tree-tui.md) | ⛔ BLOCKED by session-tree-commands (2026-10-15 audit verification) | P2 | wave-2 | PlanExecute循环 |
+| [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
+| [from-roadmap-phase-7-control-prompts](from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
+| [from-roadmap-phase-7-control-resources](from-roadmap-phase-7-control-resources.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | MCP resources；stdlib subgraph URI |
+| [from-roadmap-phase-7-control-stdio](from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
+| [from-roadmap-phase-7-control-token](from-roadmap-phase-7-control-token.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | 静态token；Bearer鉴权；0600权限 |
+| [from-roadmap-phase-7-control-tools](from-roadmap-phase-7-control-tools.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | tools/list；tools/call；inputSchema零转换 |
+| [adr-0072-d1-stream-v2-true-streaming](adr-0072-d1-stream-v2-true-streaming.md) | ⛔ SUPERSEDED by coding-agent-streaming-real (2026-11-27, roadmap §九) | 🟠 P1 | post-6c | 真正增量流式输出 (非切片回放); 满足用户原始诉求 "长输出实时显示" |
+| [fix-stream-handle-sink-lifecycle](fix-stream-handle-sink-lifecycle.md) | ⛔ SUPERSEDED by coding-agent-streaming-real (2026-11-27, roadmap §九) | P2 | post-6c | NodeExecutor 持有 stream_sink_ raw pointer, sink owner 未明确定义, 可能 UAF |
+| [fix-stream-handle-utf8-chunk-boundary](fix-stream-handle-utf8-chunk-boundary.md) | ⛔ SUPERSEDED by coding-agent-streaming-real (2026-11-27, roadmap §九) | P2 | post-6c | kStreamChunkSize=64 字节切片在 UTF-8 多字节字符中间截断, 产生无效 UTF-8 chunk |
+| [from-roadmap-phase-6b-evidence-gate](from-roadmap-phase-6b-evidence-gate.md) | ⛔ SUPERSEDED by from-roadmap-phase-6c-evidence-gate (2026-09-02) | P0 | phase-6b | Evidence Gate决议；parse-valid阈值；task-success阈值 |
+| [from-roadmap-phase-6b-execution-baseline](from-roadmap-phase-6b-execution-baseline.md) | ⛔ SUPERSEDED by from-roadmap-phase-6c-execution-baseline (2026-09-02) | P0 | phase-6b | few-shot examples；golden suite；V1/V2/V3 prompt |
+| [from-roadmap-phase-6b-execution-dsl](from-roadmap-phase-6b-execution-dsl.md) | ⛔ SUPERSEDED by from-roadmap-phase-6c-execution-dsl (2026-09-02) | P0 | phase-6b | $var变量；declarative语法糖；双语法共存 |
+| [from-roadmap-phase-6b-execution-envbackend](from-roadmap-phase-6b-execution-envbackend.md) | ⛔ SUPERSEDED by from-roadmap-phase-6c-execution-envbackend (2026-09-02) | P0 | phase-6b | LocalBackend；DockerBackend；EnvValidationHook |
+| [from-roadmap-phase-6b-governance-rituals](from-roadmap-phase-6b-governance-rituals.md) | ⛔ SUPERSEDED by 2026-07-10-phase5-sprint22-drift-strategic-gate ship (2026-09-02) | P1 | phase-6b | Sprint Review；Drift Gate；ADR与spec对齐 |
+| [from-roadmap-phase-6b-platform](from-roadmap-phase-6b-platform.md) | ⛔ SUPERSEDED (2026-09-02 cleanup, dual ship 替代) | P1 | phase-6b | .agent.md schema 校验 |
+| [from-roadmap-phase-6b-schema-complete](from-roadmap-phase-6b-schema-complete.md) | ⛔ SUPERSEDED by from-roadmap-phase-6c-schema-complete (2026-09-02) | P0 | phase-6b | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
+| [r13-4-confidential-redaction-real-llm](r13-4-confidential-redaction-real-llm.md) | ⛔ SUPERSEDED (2026-10-15, Oracle 路径 1 + dual-agent 调研阻断) | 🟠 P1 |  |  |
+| [rsi-anti-cheat-real-llm](rsi-anti-cheat-real-llm.md) | ⛔ SUPERSEDED (2026-10-15, dual-agent 调研阻断) | 🟠 P1 |  |  |
+| [from-roadmap-phase-7-control-http-sse](from-roadmap-phase-7-control-http-sse.md) | ⛔ DESCOPED (2026-09-02, Phase 7c) | P2 | phase-7 | HTTP+SSE；SSE transport |
+| [adr-0072-d4-env-vars-redaction](adr-0072-d4-env-vars-redaction.md) | ⛔ CLOSED (2026-10-16 dual-agent review, per Pattern #10 hygiene) | 🟠 P1 | post-6c | env_vars 字段 secrets redaction 协议 (与 ADR-0068 §3.1 api_key 同类) |
+| [real-llm-loop-level-e2e-followup](real-llm-loop-level-e2e-followup.md) | ✅ CLOSED (2026-10-09 by consolidate-loop-phases-to-shared-helpers) | ✅ CLOSED |  |  |
+| [chat-async-io-steering](chat-async-io-steering.md) | ⛔ CANCELLED (DECOMPOSED 2026-08-08) (2026-10-14 audit verification) | P2 | wave-3 | PlanExecute循环；ForkJoin循环 |
+| [fix-flatten-layers-comment-drift](fix-flatten-layers-comment-drift.md) | ⛔ CANCELLED (placeholder-archived 2026-09-25) (2026-10-14 audit verification) | P3 (cosmetic docs drift) |  |  |
+| [fix-generate-subgraph-static-next](fix-generate-subgraph-static-next.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred from F1) |  |  |
+| [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
+| [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
+
+**共 94 份** — SHIPPED 38 · PARTIAL-SHIPPED 1 · PARTIAL 10 · DRAFT 2 · OPEN 16 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+<!-- END GENERATED INDEX -->
 
 ## Status Legend
 
@@ -34,5 +155,6 @@
 
 ## 关联 Roadmap
 
-- **Pre-Wave3** (2026-09-21 → Wave 3 shipped): `.rddf/roadmap/2026-09-21-pre-wave3-to-wave3-execution-plan.md`
-- **Post-L2-RealLLM** (2026-10-07 → ?): `.rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md`
+- **Pi Alignment** (2026-11-27 → 2027-02): `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md`（**当前唯一 objective 路线图**）
+- **Pre-Wave3** (2026-09-21 → Wave 3 shipped): `.rddf/roadmap/2026-09-21-pre-wave3-to-wave3-execution-plan.md`（已完成，历史）
+- **Post-L2-RealLLM** (2026-10-07 → ?): `.rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md`（G1 已 ship；G4 archive 已存在；G5/G6 superseded）

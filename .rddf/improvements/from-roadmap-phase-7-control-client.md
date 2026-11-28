@@ -1,6 +1,8 @@
 # from-roadmap-phase-7-control-client
 
-> **status: GATED by Phase 7a + 7b (2026-09-02, 3/6 FAIL)** — 2026-09-02 cleanup.
+## Status: ⏸ GATED by Phase 7a/7b (2026-09-02)
+
+> 历史说明：GATED by Phase 7a + 7b (2026-09-02, 3/6 FAIL) — 2026-09-02 cleanup.
 > Phase 7b 本身 gated by Phase 7a 不启动. 外部 MCP client 依赖 7a 启动.
 > 复评时机: 7a 完成后才评估 7b.
 > 详见 `proposal-suggestions.md` §3.3.

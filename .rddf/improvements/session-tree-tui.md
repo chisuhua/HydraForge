@@ -10,7 +10,7 @@
 > 拆分理由：session-manager-jsonl ✅ ship + adr-0070 ✅ ship 已解锁 Wave 1 主体；CLI flag 实现依赖 cli-args-cxxopts（Wave 2）。
 > 本提案 blocked-by：`cli-args-cxxopts` + `session-tree-commands`。
 
-## Status: ⛔ BLOCKED by cli-args-cxxopts + session-tree-commands (2026-10-15 audit verification)
+## Status: ⛔ BLOCKED by session-tree-commands (2026-10-15 audit verification)
 
 **Status 段补全** (per Pattern #10 hygiene):
 

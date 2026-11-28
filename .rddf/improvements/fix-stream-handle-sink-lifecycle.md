@@ -11,7 +11,7 @@ per 2026-10-14 dual-agent 调研 (`ses_ec5f38a92ffeLuZb4aIXmev0j3`):
 - **V1 ship (2026-09-04)**: `node_executor.h:82,108` `set_stream_sink()` 注入点 (raw pointer, 与 `set_tool_coordinator` 模式一致)
 - **Oracle C2 风险**: sink 的 owner 谁负责销毁?
 
-## Status: 🔴 OPEN (2026-10-15 audit verification, 真待 ship)
+## Status: ⛔ SUPERSEDED by coding-agent-streaming-real (2026-11-27, roadmap §九)
 
 **Status 段补全** (per Pattern #10 hygiene):
 
@@ -123,6 +123,6 @@ public:
 - ADR-0001 (raw pointer 治理)
 - Dual-agent 调研: `.rddf/audits/2026-10-14-p0-proposals-dual-agent-review.md`
 
-## Status
+### Status 说明（历史）
 
 📋 **登记但未立项** (per 2026-10-14 dual-agent 调研, Oracle C2 UAF 风险发现). 待独立 OpenSpec change 立项实施.

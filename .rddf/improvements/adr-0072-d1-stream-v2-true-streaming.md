@@ -29,7 +29,7 @@ per 2026-10-14 dual-agent 调研 (`ses_ec5f36ffaffeT3KEsoFqAUPq43`):
 - **依赖 ToolMetadata V3 (ADR-0073)**: 工具需要声明 streaming capability, 否则无法用 V2
 - **流式回写至 bus/event_log** (per ADR-0068 留 Sprint 27+): 跨消费者可见
 
-## Status: 🔴 OPEN (2026-10-15 audit verification, 真待 ship)
+## Status: ⛔ SUPERSEDED by coding-agent-streaming-real (2026-11-27, roadmap §九)
 
 **Status 段补全** (per Pattern #10 hygiene):
 
@@ -97,6 +97,6 @@ per 2026-10-14 dual-agent 调研 (`ses_ec5f36ffaffeT3KEsoFqAUPq43`):
 - ToolMetadata V3: `docs/adr/adr-0073-tool-json-schema-contract.md`
 - Dual-agent 调研: `.rddf/audits/2026-10-14-p0-proposals-dual-agent-review.md`
 
-## Status
+### Status 说明（历史）
 
 📋 **登记但未立项** (per 2026-10-14 dual-agent 调研, Metis 意图 B 隐藏需求发现). 待 ADR-0073 V3 + 4 known-limitation fix ship 后, 独立 OpenSpec change 立项实施.

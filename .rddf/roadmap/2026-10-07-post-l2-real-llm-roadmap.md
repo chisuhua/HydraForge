@@ -1,5 +1,8 @@
 # Post-L2-RealLLM Roadmap (2026-10-07 → ?)
 
+> **STATUS: 🟡 PARTIAL / 已交接（2026-11-27）** — G1 ✅ ship；G4 ✅ ship（archive 存在）；G5/G6 ⛔ SUPERSEDED；G8 ⛔ blocked。**不再作为「下一步」来源**；与 coding agent 正交的部分保持原状态，其余由 Pi 对齐路线图接管。
+
+
 > **来源**: 2026-10-06 全量回归测试完备性审查 (识别 8 个盲点 G1-G8) + 2026-10-07 G1 (`l2-evolution-real-llm-provider`) SHIP 完成 + Oracle post-impl SHIP-with-fixes verdict `ses_eebfb88baffeFJaY5Z9S3Q1UtT`.
 > **状态**: G1 ✅ shipped (commit `7fc6d46` + `842791e` merge). 5 个 follow-up OpenSpec changes (G4/G5/G6/G7/G8) 待立项.
 > **维护**: Single-Dev 模式，每次 ship commit 后需更新状态 + §10.
