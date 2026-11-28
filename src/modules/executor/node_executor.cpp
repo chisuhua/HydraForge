@@ -479,6 +479,18 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
             }
         }
 
+        // A2（dsl-generator-loop-hardening）：区分「模型主动停止」与「格式错误」。
+        // parser 对缺 `graph_type: subgraph` 的块是**静默跳过**的（markdown_parser.cpp 的
+        // `if (json_doc["graph_type"] == "subgraph")` 守卫），结果就是「跑完了但什么也没注册」。
+        // 判据：响应里出现了 `### AgenticDSL` 块却产不出任何 `/dynamic/**` 图 ⇒ 格式错误，回错给模型；
+        // 响应里完全没有 DSL 块 ⇒ 视为模型主动停止（no-op，沿用旧行为）。
+        if (dynamic_paths.empty() && generated_dsl.find("### AgenticDSL") != std::string::npos) {
+            throw std::runtime_error(
+                "Generated DSL contains AgenticDSL block(s) but no `/dynamic/...` subgraph was "
+                "registered (each block must declare `graph_type: subgraph` and a `/dynamic/<id>` "
+                "path; blocks without graph_type are silently skipped by the parser)");
+        }
+
         // 6. Store generated graph path(s) in context
         if (!node->output_keys.empty()) {
             if (dynamic_paths.size() == 1) {

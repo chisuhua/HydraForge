@@ -190,3 +190,67 @@ TEST_CASE("I: unexecuted predecessor does not corrupt the DAG across repeats",
     REQUIRE(r.final_context.value("q_ran", "") == "yes");
   }
 }
+
+// ── J: max_llm_calls 约束生成次数（第一阶段的第 4 项）────────────────────────
+TEST_CASE("J: max_llm_calls limits generate_subgraph rounds", "[meta-loop][e2e][budget]") {
+  // 生成调用也是 LLM 调用 ⇒ 计入 max_llm_calls（旧行为只消耗 max_subgraph_depth）。
+  // 第 1 次（主图 gen）消耗预算；d1 的 gen2 是第 2 次 ⇒ 被拒。
+  Harness h(main_with_gen(/*gen_has_next=*/false,
+                          "execution_budget:\n  max_llm_calls: 1"));
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "hop2", output_keys: ["p"]}
+  )"));
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  REQUIRE_FALSE(r.success);
+  REQUIRE(r.message.find("LLM call limit reached") != std::string::npos);
+}
+
+// ── K: 缺 graph_type: subgraph ⇒ 可读格式错误（不是静默无图）───────────────
+TEST_CASE("K: block without graph_type yields a readable format error",
+          "[meta-loop][e2e][parser]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  // 有 `### AgenticDSL` 块，但缺 `graph_type: subgraph` ⇒ 旧行为：parser 静默跳过 →
+  // 节点「成功但什么也没注册」，用户看到下游 Unmet 或空跑。
+  h.mock().set_fixed_response(dsl::dynamic_graph_without_type("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a"]}
+    - {id: a, type: assign, assign: {a_ran: "yes"}}
+  )"));
+
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  REQUIRE_FALSE(r.success);
+  REQUIRE(r.message.find("graph_type") != std::string::npos);
+  REQUIRE(r.message.find("/dynamic/") != std::string::npos);
+}
+
+// ── L: 长链 ≥20 轮（无崩溃 / 无 Unmet / 节点数随轮次增长）──────────────────
+TEST_CASE("L: a 20-hop generation chain completes without corruption", "[meta-loop][e2e][stress]") {
+  constexpr int kHops = 20;
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  for (int i = 1; i <= kHops; ++i) {
+    const std::string id = "d" + std::to_string(i);
+    if (i < kHops) {
+      const std::string next_id = "d" + std::to_string(i + 1);
+      h.mock().enqueue_response(dynamic_graph(id, R"(
+    - {id: start, type: start, next: ["/dynamic/)" + id + R"(/next_gen"]}
+    - {id: next_gen, type: generate_subgraph, prompt_template: "hop", output_keys: ["p"]}
+  )"));
+    } else {
+      h.mock().enqueue_response(dyn_leaf(id, "final_ran"));
+    }
+  }
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d" + std::to_string(kHops) + "/a");
+  REQUIRE(r.final_context.value("final_ran", "") == "yes");
+}

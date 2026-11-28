@@ -5,7 +5,7 @@
 **主题**: 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点
 **Baseline items**: （无；DSL 元循环；#41 codemode 视为 DSL 等价物）
 
-## Status: 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 4 个缺陷 D1/D2/D3/D5 已修 + E2E 9 cases 全绿；剩第一阶段第 4 项 `max_llm_calls` 计生成调用，第二阶段未启动）
+## Status: 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 6/6 项完成 + E2E 12 cases 全绿；仅剩长链性能的定量记录与第二阶段）
 
 ## Why
 
@@ -42,15 +42,15 @@
 
 ## Acceptance Criteria
 
-- [ ] 实验 A 拓扑（gen 有 next）下，动态图执行且整体 success。
-- [ ] 实验 D 拓扑（动态图含硬 end）下，后续动态图仍执行（end 只结束本图）。
-- [ ] 实验 E 拓扑（`max_subgraph_depth` 达上限）下，返回 success + `terminated_by_budget=true`，无未执行节点报错。
-- [ ] `max_llm_calls: N` 能限制生成次数（第 N+1 次被拒）。
-- [ ] 重复路径被拒绝，错误信息含路径。
-- [ ] 新增 E2E 测试 6 cases 全绿；既有 `test_generate_subgraph_callback` 不回归。
-- [ ] 动态图内 `fork → x,y → join` 保持可用（实验 H 回归守卫）。
-- [ ] 模型输出缺 `graph_type: subgraph` 时，返回可读的格式错误（不是静默无图）。
-- [ ] 长链（≥20 轮）无崩溃、无内存暴涨（记录耗时/节点数）。
+- [x] 实验 A 拓扑（gen 有 next）下，动态图执行且整体 success。（D1，2026-11-28）
+- [x] 实验 D 拓扑（动态图含硬 end）下，后续动态图仍执行（end 只结束本图）。（D2）
+- [x] 实验 E 拓扑（`max_subgraph_depth` 达上限）下，返回 success + `terminated_by_budget=true`，无未执行节点报错。（D3）
+- [x] `max_llm_calls: N` 能限制生成次数（第 N+1 次被拒）。（e2e J，2026-11-28）
+- [x] 重复路径被拒绝，错误信息含路径。（D5）
+- [x] 新增 E2E 测试全绿（现 **12 cases**：A–L）；既有 `test_generate_subgraph_callback` 不回归。
+- [x] 动态图内 `fork → x,y → join` 保持可用（实验 H 回归守卫）。
+- [x] 模型输出缺 `graph_type: subgraph` 时，返回可读的格式错误（不是静默无图）。（e2e K）
+- [x] 长链（≥20 轮）无崩溃（e2e L，20 hops 全绿）；⚠️ **未做定量记录**（耗时/内存未采集）。
 
 ## Capabilities
 
@@ -90,3 +90,17 @@
 - AC「缺 `graph_type: subgraph` 时返回可读格式错误」（修 parser 侧，不在本批）；
 - AC「长链 ≥20 轮无崩溃/内存暴涨」（性能验证）；
 - 第二阶段（迭代协议 / prompt 注入工具 schema / 事件 / 成本账本）全部未启动。
+
+**补完记录（2026-11-28，第一阶段 6/6）**:
+- 第 4 项 `max_llm_calls` 计生成调用：`execution_session.cpp` 的 GENERATE_SUBGRAPH 分支在消耗
+  `max_subgraph_depth` 之前先 `try_consume_llm_call()`（耗尽 → `LLM call limit reached (generate_subgraph)`）。
+- 可读格式错误（A2）：`execute_generate_subgraph` 在「响应含 `### AgenticDSL` 块但未注册任何
+  `/dynamic/**` 图」时抛可读错误（点名 `graph_type: subgraph` + `/dynamic/<id>`）；响应完全无 DSL 块
+  则视为模型主动停止（沿用旧行为，不报错）。
+- 长链验证（e2e L）：20 hops 生成链全绿（`/dynamic/d20/a` 执行 + 上下文落地）。
+  ⚠️ 仅验证「不崩溃、不 Unmet」；**耗时/内存未定量记录**（AC 的定量部分仍缺）。
+  ⚠️ 观察：长链中 snapshot 预算会先耗尽（WARN `Cannot save snapshot, budget exceeded`），
+     即 >~15 跳后不再保存快照（省内存，但失去回放点）—— 留作 caller 侧调 `max_snapshots` 的注意项。
+
+**E2E 用例清单（12）**: A(D1) / B / C 自繁殖 / D(D2) / E(D3) / F(D5) / G / H fork-join / I 重复 5 次 /
+J `max_llm_calls` / K 缺 `graph_type` / L 20-hop 长链。

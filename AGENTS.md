@@ -1030,6 +1030,13 @@ git status --short  # 应该干净或只含本次 ship 范围
 - **禁止 `cmake -B build/<subdir>` 嵌套 configure**: 只允许顶层 `cmake -S . -B build` + 子 build 目录 `cmake -S <example> -B build/<example>`。嵌套 configure 会污染 CTestTestfile 致 `ctest` 从 project root 报 `No tests were found!!!`。守卫脚本 `scripts/check-no-nested-configure.sh` (注册为 ctest `housekeeping_no_nested_configure`，per L2 finalization T0.1)。污染时 fix: `rm -rf build/tests build/examples-tests` (CI/CD 应始终从 clean start)。
 ## Recent Changes
 
+- **2026-11-28 (dsl-generator-loop-hardening 第一阶段补完: max_llm_calls 计生成 + 可读格式错误 + 20-hop 长链, builder role)**: 第一阶段的 6/6 项全部落地，E2E 由 9 → **12 cases（177 assertions）全绿**。
+  **① `max_llm_calls` 统计生成调用**（`execution_session.cpp`）：GENERATE_SUBGRAPH 分支在消耗 `max_subgraph_depth` 之前先 `try_consume_llm_call()`，耗尽即 `LLM call limit reached (generate_subgraph)`。此前生成循环只受 depth/nodes 约束，成本失控。
+  **② 缺 `graph_type` 的可读错误**（`node_executor.cpp::execute_generate_subgraph`）：`markdown_parser.cpp` 对 `graph_type != subgraph` 的块是**静默跳过**的 ⇒ 旧行为「跑完了但什么也没注册」。判据：响应含 `### AgenticDSL` 块却产不出任何 `/dynamic/**` 图 ⇒ 抛可读错误（点名 `graph_type: subgraph` + `/dynamic/<id>`）；完全无 DSL 块 ⇒ 视为模型主动停止（不报错）。
+  **③ 20-hop 长链**（e2e L）：`/dynamic/d1…d20` 逐跳生成，全绿（无崩溃、无 Unmet）。⚠️ 定量记录（耗时/内存）**未做**；另观察到 >~15 跳后 snapshot 预算先耗尽（`WARN Cannot save snapshot, budget exceeded`）⇒ 长链默认会丢回放点，调用方需调 `max_snapshots`。
+  **验证**: `cmake --build build-test -j4` exit 0 / 0 error；`ctest -LE must_realllm -j2 -E test_skill_interpreter` **270/270 PASS**。⚠️ 全量 `-j2` 下 `test_skill_interpreter`（7.8c / 7.S29-1）失败 = **既有 flaky**，同环境 `load average 10.3`（4 核）；该 binary 单跑 **28/28 PASS**，与本改动无交集（不涉及 generate_subgraph / 预算分支）。
+  [Reverse Indicator] `+ new_up`: 生成调用计入 LLM 预算 + 缺 graph_type 从静默变可诊断 + 20 跳长链回归守卫. `- old_down`: drop_ratio=0%（270/270 PASS；除既有 flaky 外零回归）. `failure_traces`: 长链 snapshot 预算耗尽（WARN，非失败）+ 机器高负载下 7.8c/7.S29-1 抖动（既有）. `ablation`: N/A（未改 Harness）. `context_ids`: N/A.
+
 - **2026-11-28 (dsl-generator-loop-hardening 第一阶段: D1/D2/D3/D5 四个 known-defect 修复, builder role)**: Phase 0.7 登记的 4 个元循环缺陷全部修掉，`test_generate_subgraph_e2e` 由「5 passed + 4 failed-as-expected」转为 **9/9 全绿（118 assertions）**。
   **D1 就绪序**：仅给 `ready_queue_` 排序**不够**——动态图内部节点是在其根执行后才入队的（排在主图 `/main/end` 之后），END 一出队就 break。正确修法是 `check_end_termination` 在**存在未执行 `/dynamic/**` 节点**时延后终止；同时 `rebuild_dynamic_graph` 把新动态根排到队首（旧队列保留，不清空 —— 实验 G 的兄弟节点不能丢）。
   **D2 动态 END**：`check_end_termination` 对 `/dynamic/` 前缀的 END 返回 false（只结束本图）；主图 END 语义不变（`test_dsl_semantics` 的「hard END 终止 + 兄弟不执行」用例仍绿）。

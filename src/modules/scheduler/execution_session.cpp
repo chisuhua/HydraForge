@@ -187,6 +187,13 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
         }
     }
     if (node->type == NodeType::GENERATE_SUBGRAPH) {
+        // dsl-generator-loop-hardening 第一阶段第 4 项：生成调用也是 LLM 调用 ⇒ 计入 max_llm_calls。
+        // 旧行为：GENERATE_SUBGRAPH 只消耗 subgraph depth，生成循环不受 max_llm_calls 约束（成本失控）。
+        if (!budget_controller_->try_consume_llm_call()) {
+            result.success = false;
+            result.message = "Budget exceeded: LLM call limit reached (generate_subgraph)";
+            return result;
+        }
         if (!budget_controller_->try_consume_subgraph_depth()) {
             // D3（dsl-generator-loop-hardening）：深度上限是「循环边界」，不是故障 ⇒
             // 优雅收尾（success=true + terminated_by_budget），让元循环以预算耗尽自然结束，
