@@ -21,6 +21,7 @@
 #include "agenticdsl/tools/secure_tool_registry.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/tools/tool_specs.h"
+#include "agenticdsl/tools/tool_activity_set.h"
 #include "agenticdsl/tools/tool_call_executor.h"
 #include "agenticdsl/contract/inmemory_bus.h"
 
@@ -541,4 +542,76 @@ TEST_CASE("TurnProviderAdapter estimates usage when provider reports zero tokens
   REQUIRE(resp.usage.estimated);
   REQUIRE(resp.usage.prompt_tokens == 20);      // 80 字符 / 4
   REQUIRE(resp.usage.completion_tokens == 10);  // 40 字符 / 4
+}
+
+// ── 工具活动集解析（B1.2：唯一入口 + 显式错误语义）──────────────────────────
+TEST_CASE("resolve_tool_activity_set resolves the requested set and reports gaps explicitly",
+          "[llm][tool-protocol][activity-set]") {
+  agenticdsl::ToolRegistry registry;
+  auto add = [&registry](const std::string& name, bool with_schema) {
+    agenticdsl::ToolMetadata meta{
+        .name = name, .description = "desc " + name, .domain = "t",
+        .category = agenticdsl::ToolCategory::ReadOnly,
+        .min_layer = agenticdsl::LayerProfile::Workflow,
+        .approval = agenticdsl::ApprovalPolicy{}};
+    if (with_schema) {
+      meta.input_schema = nlohmann::json{{"type", "object"},
+                                         {"properties", {{"path", {{"type", "string"}}}}},
+                                         {"required", nlohmann::json::array({"path"})}};
+    }
+    registry.register_tool_function(
+        name, meta, [](const std::unordered_map<std::string, std::string>&) {
+          return nlohmann::json{{"ok", true}};
+        });
+  };
+  add("t/a", true);
+  add("t/b", true);
+  add("t/no_schema", false);
+
+  SECTION("按名取：声明集含 schema，且保持请求顺序") {
+    auto set = agenticdsl::resolve_tool_activity_set(registry, {"t/b", "t/a"});
+    REQUIRE(set.ok());
+    REQUIRE(set.missing.empty());
+    REQUIRE(set.specs.size() == 2);
+    REQUIRE(set.specs[0].name == "t/b");
+    REQUIRE(set.specs[1].name == "t/a");
+    REQUIRE(set.specs[0].input_schema.at("required")[0] == "path");
+  }
+
+  SECTION("重复名去重（不重复下发）") {
+    auto set = agenticdsl::resolve_tool_activity_set(registry, {"t/a", "t/a"});
+    REQUIRE(set.ok());
+    REQUIRE(set.specs.size() == 1);
+  }
+
+  SECTION("未注册工具名 ⇒ strict 下显式报错，缺失名可读") {
+    auto set = agenticdsl::resolve_tool_activity_set(registry, {"t/a", "t/nope"});
+    REQUIRE_FALSE(set.ok());
+    REQUIRE(set.missing == std::vector<std::string>{"t/nope"});
+    REQUIRE(set.error_message().find("t/nope") != std::string::npos);
+    // 不伪造 spec：未注册的工具不进声明集
+    REQUIRE(set.specs.size() == 1);
+    REQUIRE(set.specs[0].name == "t/a");
+  }
+
+  SECTION("non-strict：缺失仍被回报，但不算失败（legacy 路径语义）") {
+    auto set = agenticdsl::resolve_tool_activity_set(registry, {"t/nope"}, /*strict=*/false);
+    REQUIRE(set.ok());
+    REQUIRE(set.missing == std::vector<std::string>{"t/nope"});
+    REQUIRE_FALSE(set.error_message().empty());
+  }
+
+  SECTION("无 schema 工具 ⇒ 显式降级（仍下发 + 标记）") {
+    auto set = agenticdsl::resolve_tool_activity_set(registry, {"t/no_schema"});
+    REQUIRE(set.ok());
+    REQUIRE(set.degraded == std::vector<std::string>{"t/no_schema"});
+    REQUIRE(set.specs.size() == 1);
+    REQUIRE(set.specs[0].description.find("no schema available") != std::string::npos);
+  }
+
+  SECTION("空名单 = 全部工具") {
+    auto set = agenticdsl::resolve_tool_activity_set(registry, {});
+    REQUIRE(set.ok());
+    REQUIRE(set.specs.size() >= 3);
+  }
 }

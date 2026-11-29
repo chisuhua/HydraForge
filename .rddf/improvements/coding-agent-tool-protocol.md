@@ -126,6 +126,18 @@
   请求侧 messages/tools/model 真的进了 `GenerationRequest` + 响应侧 tool_calls/usage 回填 +
   text 为空不算错误 / 失败不抛 / 空 messages 拒绝 / 零 token ⇒ estimated）。
 
+**2026-11-29 追加 —— B1.2 工具活动集（唯一入口 + 显式错误语义）**:
+- 新增 `include/agenticdsl/tools/tool_activity_set.h`：`resolve_tool_activity_set(registry, wanted, strict)`
+  * 复用 `build_tool_specs`（声明集组装仍是唯一来源），在其上补两件调用方必须显式表态的事：
+    - **未注册工具名 ⇒ 进 `missing`**（不伪造 spec、不静默丢弃）；`strict=true` 时
+      `ok()==false` + `error_message()` 可读（列出缺失名）—— 供 harness 路径的显式错误用
+    - **请求列表重复名 ⇒ 去重**（保持首次出现顺序），避免同一工具重复下发
+  * `strict=false` ⇒ 缺失仍被回报但不算失败（legacy 路径语义）
+- `pdk/loop_agent` 的 `loop/run` 已改走该入口（`strict=false`）⇒ 声明集解析**语义单源**，
+  既有 WARN 行为不变（零回归）
+- 测试：`test_llm_tool_protocol` 增至 **14 cases / 130 assertions**（按名取 + 顺序 /
+  去重 / strict 报错 / non-strict 回报 / 无 schema 降级 / 空名单=全部）
+
 **未完成（P0 剩余 + 后续）**
 - fs / shell 两族的 `input_schema` 补齐（coding agent 真正要用的工具）
 - `MockLLMProvider` 的 `enqueue_tool_calls()`（阶段 F/A 的 mock 判据 V-F1/V1 的前置）

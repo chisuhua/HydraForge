@@ -28,6 +28,7 @@
 #include <agenticdsl/types/layered_context.h>
 #include <core/engine.h>
 #include "agenticdsl/tools/tool_specs.h"
+#include "agenticdsl/tools/tool_activity_set.h"
 
 // §4.0.4 chat-async-io-consumer-loop: use SHARED CancellationRegistry from hydraforge::pdk
 // (was: file-static g_loop_registry; now: g_cancellation_registry global, same identity as ChatSession)
@@ -813,13 +814,17 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                             wanted.clear();
                         }
                     }
-                    auto built = ::agenticdsl::build_tool_specs(registry, wanted);
-                    tool_specs = std::move(built.specs);
-                    for (const auto& d : built.degraded) {
+                    // 活动集解析的唯一入口（ADR-0091 §二.6）：缺失工具**显式回报**，
+                    // 由调用方决定报错还是降级 —— 此处保持 legacy 行为（strict=false + WARN），
+                    // harness 路径（ADR-0090）走 strict=true 的显式错误语义。
+                    auto activity =
+                        ::agenticdsl::resolve_tool_activity_set(registry, wanted, /*strict=*/false);
+                    tool_specs = std::move(activity.specs);
+                    for (const auto& d : activity.degraded) {
                         LOG_WARN("loop/run: tool '" << d
                                  << "' has no input_schema; declaration degraded");
                     }
-                    for (const auto& m : built.missing) {
+                    for (const auto& m : activity.missing) {
                         LOG_WARN("loop/run: requested tool '" << m
                                  << "' is not registered; omitted from declaration set");
                     }
