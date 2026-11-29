@@ -33,7 +33,6 @@
     "model": "deepseek-v4-flash",
     "system_prompt": "You are a helpful coding assistant with access to tools.",
     "tools": ["fs/read", "fs/write", "shell/exec", "code_review/run"],
-    "max_steps": 50,
     "timeout_ms": 300000,
     "budget_limit_usd": 1.0
   },

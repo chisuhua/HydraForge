@@ -34,7 +34,7 @@ namespace hydraforge::pdk {
 
 /// harness run 的配置（由 AgentConfig 派生）。
 struct HarnessConfig {
-  int max_turns = 50;               ///< §二.10：max_steps 语义并入此处
+  int max_turns = 50;               ///< §二.10：旧的 agent 步数上限语义并入此处
   bool fold_turns = true;           ///< §二.7：多 turn 折叠为一条 assistant 消息
   std::vector<std::string> tools;   ///< 工具活动集（点名；空 = 全部已注册工具）
   std::string model;                ///< 空 = 使用 provider 默认模型

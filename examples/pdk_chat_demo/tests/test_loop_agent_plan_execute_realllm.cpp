@@ -69,7 +69,7 @@ TEST_CASE("loop/run plan_execute: real DeepSeek end-to-end",
             {"system_prompt", "You are a planning agent. Produce concise AgenticDSL markdown for a /main subgraph with exactly one llm_call node."},
             {"history", "[]"},
             {"tools", "[]"},
-            {"max_steps", "5"}
+            {"max_turns", "5"}
         });
 
     INFO("real LLM plan_execute result: " << run_ret.dump());

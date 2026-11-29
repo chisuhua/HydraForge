@@ -123,7 +123,6 @@ struct AgentConfig {
     std::string model = "test";
     std::string system_prompt;
     std::vector<std::string> tools;
-    int max_steps = 50;   // 废弃 (ADR-0090 §二.10): 语义并入 max_turns
     // === harness turn 体开关 (ADR-0090 §二.1 / §二.7 / §二.10) ===
     /// turn 循环总开关。默认 **false** —— 关闭时保持「一次 chat 一次 DSL 执行」的既有行为；
     /// §二.1 硬要求该开关存在（回滚路径第 1 步依赖它）。
@@ -131,7 +130,7 @@ struct AgentConfig {
     /// 消息折叠（§二.7）：一次 chat 内的全部 turn 折叠为一条 assistant 消息 = 今天的语义。
     /// 与 enable_turn_loop 是**两个不同开关**（§二.1 明确区分）。
     bool fold_turns = true;
-    /// harness turn 上限（§二.10：max_steps 的语义归宿）。用尽**不是失败**：
+    /// harness turn 上限（ADR-0090 §二.10：取代旧的 agent 步数上限）。用尽**不是失败**：
     /// 返回 stop_reason=max_turns + 已完成的部分结果。
     int max_turns = 50;
     int timeout_ms = 300000;

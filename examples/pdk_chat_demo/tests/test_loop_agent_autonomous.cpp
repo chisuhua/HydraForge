@@ -194,7 +194,7 @@ TEST_CASE("Autonomous mode: loop/run react loop end-to-end (mock)",
             {"system_prompt", ""},
             {"history", "[]"},
             {"tools", "[]"},
-            {"max_steps", "10"}
+            {"max_turns", "10"}
         });
 
     INFO("loop/run result: " << run_ret.dump());
@@ -238,7 +238,7 @@ TEST_CASE("Autonomous mode: real DeepSeek react loop",
             {"system_prompt", "You are a helpful assistant. Reply concisely."},
             {"history", "[]"},
             {"tools", "[]"},
-            {"max_steps", "5"}
+            {"max_turns", "5"}
         });
 
     INFO("real LLM result: " << run_ret.dump());
@@ -279,7 +279,7 @@ TEST_CASE("Autonomous mode: real DeepSeek with finish tool call",
             {"system_prompt", "When you know the answer, call the finish tool."},
             {"history", "[]"},
             {"tools", "[{\"name\":\"finish\",\"description\":\"finish task\"}]"},
-            {"max_steps", "3"}
+            {"max_turns", "3"}
         });
 
     INFO("real LLM tool test result: " << run_ret.dump());
@@ -315,7 +315,7 @@ TEST_CASE("Autonomous mode: plan_execute loop wrapper (mock)",
             {"system_prompt", ""},
             {"history", "[]"},
             {"tools", "[]"},
-            {"max_steps", "5"}
+            {"max_turns", "5"}
         });
 
     INFO("plan_execute mock result: " << run_ret.dump());

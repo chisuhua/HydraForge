@@ -152,3 +152,20 @@ Pi 的定义是：turn = 一次 assistant 响应 + 其派生工具；有工具�
 - **判据**：`ctest -LE must_realllm -j2 -E test_skill_interpreter` = **273/273 PASS**。
 - **未覆盖（诚实记录）**：真实 LLM 的 usage 口径（V4）仍被余额阻塞；`ChatResult` 无
   `estimated` 字段（估算标记止于 contract 边界，未上报到会话层）。
+
+**B1.6（2026-11-29，已完成）`max_steps` 退役（BREAKING）**
+
+- 删除载体（ADR-0090 §2.10 清单逐条）：`include/agenticdsl/pdk/chat_session.h` 的
+  `AgentConfig::max_steps`、`chat_session.cpp` 的解析 / 校验 / `loop/run` 透传、
+  `pdk/loop_agent/pdk_manifest.json` 的输入契约字段、`pdk/loop_agent/README.md` 示例参数。
+- 校验改为 `agent.max_turns > 0`（同一位置、同一语义）。
+- demo 侧：`config.json` 删该键；`DESIGN.md` 改为 `max_turns`；
+  4 个 example 测试传给 `loop/run` 的该键改名为 `max_turns`（`loop/run` 从不读取 ⇒ 行为不变）；
+  `examples/agent_loop` 的本地循环变量改名 `max_turns`（同一语义：turn = provider 响应次数）。
+- 测试：`test_chat_session` 断言默认值改为 `max_turns == 50`；`test_e2e_real_llm` 改为 `max_turns = 1`。
+- **判据**：`grep -rn "max_steps" pdk/ include/ examples/` → **仅剩 2 处**
+  （`include/agenticdsl/skill/skill_interpreter.h:41,134`，**不同概念**：SkillInterpreter 的 IPC
+  循环步数上限，与 agent 步数无关 ⇒ 不属本决策范围；ADR §六.2 的「= 0」字面判据据此收窄为
+  「agent 配置面 = 0」）。`ctest` 273/273 PASS。
+- **未完成**：ADR-0021 §7 的 PDK 双仓同步（`scripts/sync-pdk.sh` 推到 standalone repo）——
+  需要 `git push`，等用户确认后再执行；本批只保证 DRY_RUN 与 drift-guard 绿。

@@ -193,7 +193,7 @@ TEST_CASE("Real LLM: ChatSession with deepseek responds to user input", "[e2e][r
     agent_cfg.provider     = provider;
     agent_cfg.model        = model;
     agent_cfg.system_prompt = "You are a helpful assistant.";
-    agent_cfg.max_steps    = 1;
+    agent_cfg.max_turns    = 1;
     agent_cfg.timeout_ms   = 60000;
     agent_cfg.budget_limit_usd = 0.1;
 

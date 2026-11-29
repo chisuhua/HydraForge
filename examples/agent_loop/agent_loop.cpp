@@ -125,11 +125,11 @@ int main(int argc, char** argv) {
             "You are an AI agent that generates AgenticDSL code to continue the workflow.";
 
         // 4) 循环执行
-        const int max_steps = 3;
+        const int max_turns = 3;
         int step = 0;
         bool completed = false;
 
-        for (step = 0; step < max_steps; ++step) {
+        for (step = 0; step < max_turns; ++step) {
             std::cout << "\n=== Agent Step " << (step + 1) << " ===\n";
 
             // 4a) 执行当前 DAG
@@ -166,10 +166,10 @@ int main(int argc, char** argv) {
                 break;
             }
 
-            // 4d) 检查是否完成 — 演示目的，max_steps 后退出
-            if (step + 1 >= max_steps) {
+            // 4d) 检查是否完成 — 演示目的，max_turns 后退出
+            if (step + 1 >= max_turns) {
                 completed = true;
-                std::cout << "\n[INFO] Reached max_steps (" << max_steps << "). Terminating loop.\n";
+                std::cout << "\n[INFO] Reached max_turns (" << max_turns << "). Terminating loop.\n";
             }
         }
 

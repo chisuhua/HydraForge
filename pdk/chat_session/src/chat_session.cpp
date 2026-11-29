@@ -130,7 +130,6 @@ ChatConfig ChatConfig::from_json(const std::string& path) {
         if (a.contains("tools")) {
             for (auto& t : a["tools"]) cfg.agent.tools.push_back(t.get<std::string>());
         }
-        cfg.agent.max_steps = a.value("max_steps", 50);   // 废弃 (ADR-0090 §二.10)
         // harness turn 体开关 (ADR-0090 §二.1 / §二.7 / §二.10)
         cfg.agent.enable_turn_loop = a.value("enable_turn_loop", false);
         cfg.agent.fold_turns = a.value("fold_turns", true);
@@ -202,8 +201,8 @@ void ChatConfig::validate() const {
     if (agent.provider.empty() || agent.model.empty()) {
         throw std::runtime_error("agent.provider and agent.model are required");
     }
-    if (agent.max_steps <= 0) {
-        throw std::runtime_error("agent.max_steps must be > 0");
+    if (agent.max_turns <= 0) {
+        throw std::runtime_error("agent.max_turns must be > 0");
     }
     if (agent.timeout_ms <= 0) {
         throw std::runtime_error("agent.timeout_ms must be > 0");
@@ -584,7 +583,6 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         loop_args["system_prompt"] = impl_->agent_cfg.system_prompt;
         loop_args["history"] = nlohmann::json(impl_->messages).dump();
         loop_args["tools"] = nlohmann::json(impl_->agent_cfg.tools).dump();
-        loop_args["max_steps"] = std::to_string(impl_->agent_cfg.max_steps);
         // 将 bus 与会话 ID 透传给 loop_agent, 用于真实事件发射
         loop_args["bus_ptr"] = ptr_to_str(impl_->bus.get());  // AUDIT: ptr_to_str 唯一合法使用点, 禁止扩展
         loop_args["session_id"] = session_id_;

@@ -63,7 +63,7 @@ TEST_CASE("loop/run fork_join: mock fallback when no parent provider",
             {"system_prompt", ""},
             {"history", "[]"},
             {"tools", "[]"},
-            {"max_steps", "5"}
+            {"max_turns", "5"}
         });
 
     INFO("fork_join mock fallback result: " << run_ret.dump());
@@ -110,7 +110,7 @@ TEST_CASE("loop/run fork_join: loop/process_task registered in child engine",
             {"system_prompt", "You are a helpful assistant."},
             {"history", "[]"},
             {"tools", "[]"},
-            {"max_steps", "10"}
+            {"max_turns", "10"}
         });
 
     INFO("fork_join DSL e2e result: " << run_ret.dump());

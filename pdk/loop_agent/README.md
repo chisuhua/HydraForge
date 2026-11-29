@@ -44,7 +44,6 @@
   "system_prompt": "系统提示",
   "history": "[JSON history]",
   "tools": "[tool names]",
-  "max_steps": "50",
   "bus_ptr": "<uintptr_t>",
   "session_id": "session id",
   "cancellation_id": "cancellation id (optional)"

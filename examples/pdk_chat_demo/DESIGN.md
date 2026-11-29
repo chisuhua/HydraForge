@@ -172,7 +172,6 @@ skills/code_review/               # Code Review Skill（SKILL.md）
     "model": "test",
     "system_prompt": "You are a helpful coding assistant with access to tools.",
     "tools": ["fs/read", "fs/write", "shell/exec", "code_review/run"],
-    "max_steps": 50,
     "timeout_ms": 300000,
     "budget_limit_usd": 1.0
   },
@@ -345,7 +344,7 @@ int main(int argc, char* argv[]) {
 ## metadata
 - version: 0.1
 - loop_type: react
-- max_steps: 50
+- max_turns: 50   # harness turn 上限（ADR-0090 §2.10；旧的 agent 步数上限已删除）
 - budget_inheritance: strict
 
 ## nodes

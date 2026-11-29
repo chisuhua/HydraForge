@@ -528,7 +528,7 @@ TEST_CASE("loop/run forwards tool declaration set to the provider request",
         "loop/run",
         std::unordered_map<std::string, std::string>{
             {"loop_type", "react"}, {"prompt", "read a.txt"},
-            {"tools", tools_json}, {"max_steps", "1"}});
+            {"tools", tools_json}, {"max_turns", "1"}});
     INFO(result.dump());
     REQUIRE(result.value("success", false) == true);
 

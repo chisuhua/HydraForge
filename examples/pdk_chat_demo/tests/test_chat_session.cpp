@@ -21,7 +21,7 @@ TEST_CASE("ChatConfig::from_json parses valid config", "[chat_session]") {
     REQUIRE(cfg.agent.loop_type == "react");
     REQUIRE(cfg.agent.provider == "deepseek");
     REQUIRE(cfg.agent.model == "deepseek-v4-flash");
-    REQUIRE(cfg.agent.max_steps == 50);
+    REQUIRE(cfg.agent.max_turns == 50);
     REQUIRE(cfg.agent.timeout_ms == 300000);
     REQUIRE(cfg.agent.budget_limit_usd == 1.0);
 
