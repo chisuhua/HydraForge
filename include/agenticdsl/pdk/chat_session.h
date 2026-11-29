@@ -102,6 +102,7 @@
 #include <agenticdsl/contract/iinput_source.h>
 #include <agenticdsl/contract/iinteraction_bus.h>
 #include <agenticdsl/contract/itool_registry.h>
+#include <agenticdsl/contract/tool_exposure_policy.h>
 #include <agenticdsl/contract/illm_turn.h>   // harness turn 体的 provider 契约 (ADR-0090 §二.4)
 #include <agenticdsl/contract/resume_token.h>
 #include <agenticdsl/contract/timer_service.h>
@@ -133,6 +134,9 @@ struct AgentConfig {
     /// harness turn 上限（ADR-0090 §二.10：取代旧的 agent 步数上限）。用尽**不是失败**：
     /// 返回 stop_reason=max_turns + 已完成的部分结果。
     int max_turns = 50;
+    /// 运行时暴露度策略（1.4b2）：覆盖工具自身的 `ToolMetadata::exposure`，
+    /// 并支持排除名单（`excludes`）。nullptr = 纯用元数据默认。
+    std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
     int timeout_ms = 300000;
     double budget_limit_usd = 1.0;
 };

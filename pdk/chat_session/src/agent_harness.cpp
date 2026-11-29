@@ -7,6 +7,7 @@
 #include "agenticdsl/tools/tool_call_executor.h"
 
 #include <algorithm>
+#include <cctype>
 #include <utility>
 
 namespace hydraforge::pdk {
@@ -74,6 +75,93 @@ std::vector<ChatMessage> assemble_messages(
   return out;
 }
 
+/// 1.4b2a：`tool_search` —— harness 内建的**检索**能力（不注册进 engine registry：
+/// registry 是引擎级且被多会话共享，注册进去会跨会话泄漏）。
+/// 模型用它按「能做什么」检索尚未激活的 deferred 工具；返回**名字 + 一行描述**（不含 schema）。
+constexpr const char* kToolSearchName = "tool_search";
+
+/// 命中评分：名字精确 > 名字前缀 > 名字包含 > 描述包含（大小写不敏感）。
+int score_entry(const agenticdsl::ToolIndexEntry& entry, const std::string& lower_query,
+                const std::vector<std::string>& tokens) {
+  std::string lower_name = entry.name;
+  std::string lower_desc = entry.description;
+  for (auto& c : lower_name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  for (auto& c : lower_desc) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+  if (lower_name == lower_query) return 1000;
+  if (lower_name.rfind(lower_query, 0) == 0) return 500;
+  int score = 0;
+  for (const auto& t : tokens) {
+    if (lower_name.find(t) != std::string::npos) score += 200;
+    if (lower_desc.find(t) != std::string::npos) score += 50;
+  }
+  return score;
+}
+
+std::vector<std::string> split_query_tokens(const std::string& query) {
+  std::vector<std::string> tokens;
+  std::string current;
+  for (const char c : query) {
+    if (std::isspace(static_cast<unsigned char>(c))) {
+      if (!current.empty()) { tokens.push_back(current); current.clear(); }
+    } else {
+      current.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+  }
+  if (!current.empty()) tokens.push_back(current);
+  return tokens;
+}
+
+/// 检索 deferred 索引：按分数降序、同分按名字升序（确定性），最多返回 kMaxHits 条。
+std::vector<agenticdsl::ToolIndexEntry> search_deferred_index(
+    const std::vector<agenticdsl::ToolIndexEntry>& index, const std::string& query) {
+  constexpr size_t kMaxHits = 8;
+  std::string lower_query = query;
+  for (auto& c : lower_query) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  const auto tokens = split_query_tokens(query);
+
+  std::vector<std::pair<int, agenticdsl::ToolIndexEntry>> hits;
+  for (const auto& e : index) {
+    const int score = score_entry(e, lower_query, tokens);
+    if (score > 0) hits.emplace_back(score, e);
+  }
+  std::sort(hits.begin(), hits.end(),
+            [](const auto& a, const auto& b) {
+              if (a.first != b.first) return a.first > b.first;
+              return a.second.name < b.second.name;
+            });
+  std::vector<agenticdsl::ToolIndexEntry> out;
+  for (size_t i = 0; i < hits.size() && i < kMaxHits; ++i) out.push_back(hits[i].second);
+  return out;
+}
+
+/// `tool_search` 的声明（只在存在 deferred 工具时注入；它不是 registry 工具，是 harness 能力）。
+agenticdsl::ToolSpec make_tool_search_spec() {
+  agenticdsl::ToolSpec spec;
+  spec.name = kToolSearchName;
+  spec.description =
+      "按能力描述检索尚未激活的工具（返回名字与一行描述，不含参数说明）。"
+      "对返回的工具按名调用即可激活，激活后下一轮会提供完整参数说明。";
+  spec.input_schema = nlohmann::json{
+      {"type", "object"},
+      {"properties", {{"query", {{"type", "string"},
+                                  {"description", "要检索的能力描述，如「读文件」"}}}}},
+      {"required", nlohmann::json::array({"query"})}};
+  return spec;
+}
+
+/// 从 tool_call 的 arguments（JSON 字符串）里取一个字符串参数；解析失败返回空串。
+std::string extract_tool_argument(const std::string& arguments, const std::string& key) {
+  if (arguments.empty()) return {};
+  try {
+    const auto j = nlohmann::json::parse(arguments);
+    if (j.is_object()) return j.value(key, std::string{});
+  } catch (const std::exception&) {
+    // 参数不是合法 JSON ⇒ 按空串处理（模型侧会看到空结果，可自行重试）
+  }
+  return {};
+}
+
 bool is_declared(const agenticdsl::ToolDeclarationResult& decl, const std::string& name) {
   for (const auto& s : decl.declared) {
     if (s.name == name) return true;
@@ -130,7 +218,8 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
   // 未注册的工具名 ⇒ **显式错误**，不静默丢弃（预检：不等 provider 调用就失败）。
   {
     const auto pre = agenticdsl::build_tool_declarations(
-        registry_, config_.tools, /*strict=*/true, activated_);
+        registry_, config_.tools, /*strict=*/true, activated_,
+        config_.exposure_policy.get());
     if (!pre.ok()) {
       out.ok = false;
       out.stop_reason = "error";
@@ -175,7 +264,8 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
 
     // 每轮**重算**声明集（1.4b1）：上一轮按名激活的 deferred 工具 ⇒ 本轮进完整 schema。
     const auto decl = agenticdsl::build_tool_declarations(
-        registry_, config_.tools, /*strict=*/true, activated_);
+        registry_, config_.tools, /*strict=*/true, activated_,
+        config_.exposure_policy.get());
 
     const int turn = out.turns + 1;
     emit(bus_, "harness.turn.start",
@@ -190,6 +280,11 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     agenticdsl::TurnRequest req;
     req.messages = assemble_messages(history, user_input, conversation, decl.deferred);
     req.tools = decl.declared;
+    // 1.4b2a：存在尚未激活的 deferred 工具时，把 harness 内建的 `tool_search` 一起声明给模型
+    // （它是 harness 能力，不是 registry 工具 ⇒ 不进 registry，避免跨会话泄漏）。
+    if (!decl.deferred.empty()) {
+      req.tools.push_back(make_tool_search_spec());
+    }
     req.model = config_.model;
 
     const agenticdsl::TurnResponse resp = provider_->generate(req, token);
@@ -226,6 +321,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     // 1.4b1 按需激活：模型按名调用了一个「当前只在索引里（deferred）」的工具 ⇒ 激活它。
     // 激活是**会话级**状态（不进 registry，避免跨会话泄漏与未加锁的读路径竞争）。
     for (const auto& call : resp.tool_calls) {
+      if (call.name == kToolSearchName) continue;       // 检索能力，不是待激活的工具
       if (is_declared(decl, call.name)) continue;      // 已在声明集里
       if (!is_deferred(decl, call.name)) continue;      // 不在索引里 ⇒ 不是 deferred
       if (std::find(activated_.begin(), activated_.end(), call.name) == activated_.end()) {
@@ -233,11 +329,45 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       }
     }
 
+    // 1.4b2a：`tool_search` 由 harness 自己处理（不注册进 registry），其余调用走执行回路。
+    // 合并时保持**原始调用顺序**（回填消息与调用一一对应）。
+    std::vector<agenticdsl::ToolCall> exec_calls;
+    std::vector<agenticdsl::ToolCall> search_calls;
+    for (const auto& call : resp.tool_calls) {
+      if (call.name == kToolSearchName) {
+        search_calls.push_back(call);
+      } else {
+        exec_calls.push_back(call);
+      }
+    }
+
     auto batch = agenticdsl::execute_tool_calls(
-        registry_, resp.tool_calls, session_id, bus_,
+        registry_, exec_calls, session_id, bus_,
         [this](const std::string& name) { return is_hidden_tool(name); });
+
+    // 检索结果：名字 + 一行描述（**不含 schema**）；模型对返回的名字按名调用即可激活。
+    std::vector<agenticdsl::ChatMessage> search_messages;
+    for (const auto& call : search_calls) {
+      const std::string query = extract_tool_argument(call.arguments, "query");
+      const auto hits = search_deferred_index(decl.deferred, query);
+      std::string content;
+      if (hits.empty()) {
+        content = "未找到匹配的工具。可用工具名：";
+        for (const auto& e : decl.deferred) content += e.name + " ";
+      } else {
+        content = "找到 " + std::to_string(hits.size()) + " 个候选工具（按名调用即可激活）：\n";
+        for (const auto& e : hits) content += "- " + e.name + " — " + e.description + "\n";
+      }
+      search_messages.push_back(agenticdsl::ChatMessage{
+          "tool", content, call.id, kToolSearchName});
+      out.tool_calls += 1;
+    }
+
     out.tool_calls += static_cast<int>(batch.outcomes.size());
     for (auto& m : batch.tool_messages) {
+      conversation.push_back(std::move(m));
+    }
+    for (auto& m : search_messages) {
       conversation.push_back(std::move(m));
     }
 

@@ -692,3 +692,83 @@ TEST_CASE("harness does not activate an unknown tool", "[agent-harness][deferred
   REQUIRE_FALSE(has_tool(provider->requests[1].tools, "demo/later"));
   REQUIRE(has_tool(provider->requests[1].tools, "demo/echo"));
 }
+
+// ────────────────────────────────────────────────────────────────
+// 1.4b2a：`tool_search` —— harness 内建的检索能力
+//   - 有 deferred 时，`tool_search` 出现在 tools 声明里
+//   - 检索结果只含名字 + 描述（无 schema），回填给模型
+//   - 检索命中后按名调用即激活（闭环）
+// ────────────────────────────────────────────────────────────────
+TEST_CASE("harness exposes tool_search and returns name-only matches",
+          "[agent-harness][tool-search]") {
+  auto registry = make_registry();  // demo/echo（kDirect）
+  add_tiered_tool(registry, "demo/read_file", agenticdsl::ToolExposure::kDeferred);
+  add_tiered_tool(registry, "demo/write_file", agenticdsl::ToolExposure::kDeferred);
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {
+      tool_response("s1", "tool_search", R"({"query":"read file"})"),
+      text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/read_file", "demo/write_file"};
+  harness.set_config(cfg);
+
+  auto result = harness.run("find a tool that can read a file", {}, "sess-search");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  REQUIRE(provider->requests.size() == 2);
+
+  // 第 1 轮：tool_search 与 deferred 工具一起声明给模型
+  REQUIRE(has_tool(provider->requests[0].tools, "tool_search"));
+  REQUIRE_FALSE(has_tool(provider->requests[0].tools, "demo/read_file"));
+
+  // 检索结果回填：只含名字 + 描述（不含 schema），且命中 read_file
+  bool saw_result = false;
+  for (const auto& m : provider->requests[1].messages) {
+    if (m.role != "tool") continue;
+    if (m.tool_name != "tool_search") continue;
+    saw_result = true;
+    REQUIRE(m.content.find("demo/read_file") != std::string::npos);
+    // 关键词检索：分词命中即算命中（"file" 同时命中 write_file），但**按分数排序**
+    // ⇒ 更贴切的 read_file 必须排在前面。
+    const auto read_pos = m.content.find("demo/read_file");
+    const auto write_pos = m.content.find("demo/write_file");
+    REQUIRE(read_pos != std::string::npos);
+    if (write_pos != std::string::npos) REQUIRE(read_pos < write_pos);
+    REQUIRE(m.content.find("input_schema") == std::string::npos);
+  }
+  REQUIRE(saw_result);
+}
+
+TEST_CASE("harness tool_search hits can be activated by name afterwards",
+          "[agent-harness][tool-search][activation]") {
+  auto registry = make_registry();
+  add_tiered_tool(registry, "demo/read_file", agenticdsl::ToolExposure::kDeferred);
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {
+      tool_response("s1", "tool_search", R"({"query":"read_file"})"),
+      tool_response("c1", "demo/read_file", R"({"input":"x"})"),
+      text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/read_file"};
+  harness.set_config(cfg);
+
+  auto result = harness.run("find then use", {}, "sess-search-activate");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  REQUIRE(provider->requests.size() == 3);
+  // 第 2 轮（检索后）仍无 read_file 的 schema；第 3 轮（按名调用激活后）带 schema
+  REQUIRE_FALSE(has_tool(provider->requests[1].tools, "demo/read_file"));
+  REQUIRE(has_tool(provider->requests[2].tools, "demo/read_file"));
+}

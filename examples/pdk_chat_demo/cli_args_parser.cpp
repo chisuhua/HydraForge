@@ -18,6 +18,11 @@ const std::vector<CliFlagSpec>& cli_flag_declarations() {
     {"allow-training-capture", "", CliValueKind::flag, "",
      "Enable Training-mode distillation capture (requires real LLM provider, rejected in mock mode)",
      CliDestination::allow_training_capture},
+    // 1.4b2：追加在表尾，避免既有下标漂移
+    {"tools", "", CliValueKind::string, "LIST",
+     "Comma-separated tool whitelist (overrides agent.tools from config.json)", CliDestination::tools},
+    {"no-tools", "", CliValueKind::string, "LIST",
+     "Comma-separated tool exclusion list (names or prefixes ending with *)", CliDestination::no_tools},
   };
   return table;
 }
@@ -48,6 +53,8 @@ CliParseResult parse_cli_args(int argc, char* argv[]) {
       if (parsed.count("name")) result.options.session_name = parsed["name"].as<std::string>();
       if (parsed.count("system-prompt")) result.options.system_prompt = parsed["system-prompt"].as<std::string>();
       if (parsed.count("append-system-prompt")) result.options.append_system_prompt = parsed["append-system-prompt"].as<std::string>();
+      if (parsed.count("tools")) result.options.tools = parsed["tools"].as<std::string>();
+      if (parsed.count("no-tools")) result.options.no_tools = parsed["no-tools"].as<std::string>();
     }
     result.ok = true;
   } catch (const std::exception& error) {

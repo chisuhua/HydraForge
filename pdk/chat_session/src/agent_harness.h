@@ -20,6 +20,7 @@
 
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/contract/illm_turn.h"
+#include "agenticdsl/contract/tool_exposure_policy.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/llm_protocol.h"
 
@@ -38,6 +39,8 @@ struct HarnessConfig {
   bool fold_turns = true;           ///< §二.7：多 turn 折叠为一条 assistant 消息
   std::vector<std::string> tools;   ///< 工具活动集（点名；空 = 全部已注册工具）
   std::string model;                ///< 空 = 使用 provider 默认模型
+  /// 运行时暴露度策略（1.4b2，可为 nullptr）。
+  std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
 };
 
 /// 一次 run 的结果。

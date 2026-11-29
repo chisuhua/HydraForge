@@ -120,3 +120,24 @@ Pi 分五档：`direct`（直接进模型）、`model-only`（只在模型可见
 
 **1.4b2（未开始）**：`tool_search`（按能力语义检索）+ 策略来源（`~/.hydraforge/tools.json` / CLI
 `--tools`/`--no-tools`）+ `model_only` 档（依赖 ADR-0091 §七.2 的 Coordinator 接线）。
+
+**1.4b2（2026-11-30，已完成）工具发现闭环：`tool_search` + 宿主级策略来源**
+
+- **`tool_search`（harness 内建，不进 engine registry）**：有未激活的 deferred 工具时随声明集一起下发给模型；
+  模型调用 ⇒ harness 自己处理（关键词打分：名字精确 1000 / 前缀 500 / 名字含 token +200 / 描述含 token +50，
+  同分按名字升序，上限 8）⇒ 回填 **名字 + 一行描述（无 schema）**；命中后按名调用即激活（闭合 1.4b1 通道）。
+- **暴露度策略（contract 层）**：`ToolExposurePolicy` = 曝光度规则（名字或 `*` 前缀，**后出现者覆盖**先出现者）
+  + 排除名单（视同 hidden）。优先级：`ToolMetadata::exposure` < 策略规则 < 排除名单。
+- **策略文件**：`$HOME/.hydraforge/tools.json`
+  （`{"version":1,"tools":{"<名字|前缀>":{"exposure":"direct|deferred|hidden"}},"exclude":[...]}`）；
+  **非法 JSON / 非法 exposure / 不支持 version ⇒ fail-fast**（不静默忽略）；文件不存在 ⇒ 空策略（非错误）。
+- **CLI**：`--tools a,b`（白名单覆盖 `config.json` 的 `agent.tools`）、`--no-tools x,y`（追加到策略 excludes）。
+  两者都是**会话级收窄**，不覆盖 exposure 规则（策略与一次性运行意图分开）。
+- 接线：`AgentConfig::exposure_policy` → `HarnessConfig` → `build_tool_declarations(..., policy)`；
+  `PDK_CONTRACT_DEPS` 13 → 14（新增 `contract/tool_exposure_policy.h`，drift-guard 绿）。
+- 守卫：`tests/test_tool_exposure_policy.cpp`（5 cases / 28 assertions）+ `test_agent_harness` 检索 2 例
+  （18 cases / 120 assertions）+ `test_cli_args_parser` 2 例；回归 **275/275 PASS**。
+
+**1.4b3（未开始）** `model_only` 档（进声明集但执行前需审批）：审批门控的落点必须避开「把
+`ToolCoordinator` 接进 harness」（会与 `execute_tool_calls` 双发 `tool.execution.*`，违 ADR-0091 §二.2.4）；
+该接线已被 ADR-0091 §七.2 登记为独立 change。

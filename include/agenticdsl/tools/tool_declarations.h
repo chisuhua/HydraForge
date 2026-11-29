@@ -14,6 +14,7 @@
 #pragma once
 
 #include "agenticdsl/contract/itool_registry.h"
+#include "agenticdsl/contract/tool_exposure_policy.h"
 #include "agenticdsl/tools/tool_specs.h"
 
 #include <string>
@@ -55,9 +56,12 @@ struct ToolDeclarationResult {
 /// @param strict    缺失名是否算失败（legacy `loop/run` 传 false 以保持 WARN 语义）
 /// @param activated 已按需激活的工具名（1.4b1）：这些名字**按 kDirect 下发完整 schema**，
 ///        即便其元数据仍是 kDeferred —— 激活是**会话级**状态，由调用方（harness）持有。
+/// @param policy   运行时暴露度策略（1.4b2，可为 nullptr）：覆盖工具自身的 exposure；
+///        `excludes` 命中的工具视同 kHidden（不下发、不可按名调用）。
 inline ToolDeclarationResult build_tool_declarations(
     const IToolRegistry& registry, const std::vector<std::string>& wanted,
-    bool strict = true, const std::vector<std::string>& activated = {}) {
+    bool strict = true, const std::vector<std::string>& activated = {},
+    const ToolExposurePolicy* policy = nullptr) {
   ToolDeclarationResult out;
   out.strict = strict;
 
@@ -89,14 +93,21 @@ inline ToolDeclarationResult build_tool_declarations(
   };
 
   std::vector<std::string> direct_names;
-  auto classify = [&out, &direct_names, &is_activated](const std::string& name,
-                                                       const ToolMetadata& meta) {
+  auto classify = [&out, &direct_names, &is_activated, policy](const std::string& name,
+                                                                const ToolMetadata& meta) {
     if (is_activated(name)) {
       // 已激活 ⇒ 按 direct 下发（含完整 schema），不再进索引
       direct_names.push_back(name);
       return;
     }
-    switch (meta.exposure) {
+    if (policy != nullptr && policy->is_excluded(name)) {
+      // 排除名单 ⇒ 视同 hidden：不下发、不可按名调用（审计可见）
+      out.hidden.push_back(name);
+      return;
+    }
+    const ToolExposure exposure =
+        policy != nullptr ? policy->resolve(name, meta.exposure) : meta.exposure;
+    switch (exposure) {
       case ToolExposure::kDeferred:
         out.deferred.push_back(ToolIndexEntry{
             name, meta.description.empty() ? "(no description)" : meta.description});

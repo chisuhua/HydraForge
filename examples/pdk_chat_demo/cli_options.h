@@ -13,6 +13,10 @@ struct CliOptions {
   std::string session_name;
   std::string system_prompt;
   std::string append_system_prompt;
+  /// 1.4b2：--tools（白名单，逗号分隔）覆盖 config.json 的 agent.tools；
+  ///        --no-tools（排除名单，逗号分隔）追加到暴露度策略的 excludes。
+  std::string tools;
+  std::string no_tools;
 };
 struct CliParseResult {
   bool ok = false;

@@ -22,9 +22,9 @@ TEST_CASE("parser accepts mock mode", "[cli][stage3]") {
   CHECK_FALSE(result.options.offline);
 }
 
-TEST_CASE("declaration table contains exactly the ten flags", "[cli][stage3]") {
+TEST_CASE("declaration table contains exactly the twelve flags", "[cli][stage3]") {
   const auto& table = pdk_chat_demo::cli_flag_declarations();
-  REQUIRE(table.size() == 10);
+  REQUIRE(table.size() == 12);  // 1.4b2 增 --tools / --no-tools
   CHECK(table[0].long_name == "mock");
   CHECK(table[1].long_name == "session");
   CHECK(table[2].long_name == "print");
@@ -33,7 +33,18 @@ TEST_CASE("declaration table contains exactly the ten flags", "[cli][stage3]") {
   CHECK(table[4].long_name == "offline");
   CHECK(table[5].long_name == "fork");
   CHECK(table[6].long_name == "name");
+  CHECK(table[10].long_name == "tools");
+  CHECK(table[11].long_name == "no-tools");
   CHECK(table[9].long_name == "allow-training-capture");
+}
+
+TEST_CASE("--tools and --no-tools parse into the tool exposure options",
+          "[cli_parser][tools][stage3]") {
+  auto result = parse({"pdk_chat_demo", "--tools", "fs/read,shell/exec",
+                       "--no-tools", "internal/*"});
+  REQUIRE(result.ok);
+  CHECK(result.options.tools == "fs/read,shell/exec");
+  CHECK(result.options.no_tools == "internal/*");
 }
 
 TEST_CASE("all declarations map to CliOptions", "[cli][stage3]") {

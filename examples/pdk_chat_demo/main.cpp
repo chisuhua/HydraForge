@@ -2,6 +2,7 @@
 // 关联: docs/examples/pdk_chat_demo/DESIGN.md
 //      docs/adr/adr-0052 ~ adr-0065
 
+#include <cctype>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
@@ -28,6 +29,7 @@
 #include <core/types/budget.h>
 #include <common/llm/llm_types.h>
 #include <common/llm/turn_provider_adapter.h>   // harness turn 体的 provider 适配 (ADR-0090 §二.4)
+#include <common/tools/tool_exposure_policy_file.h>  // 1.4b2: 暴露度策略文件
 #include <common/llm/mock_provider.h>
 #include <common/llm/llm_config.h>
 #include <common/llm/llm_provider_factory.h>
@@ -109,6 +111,22 @@ struct StartupCleanupGuard {
 
 }  // namespace
 
+/// 逗号分隔列表 → 去空白项（空项忽略）。
+std::vector<std::string> split_csv(const std::string& text) {
+  std::vector<std::string> out;
+  std::string current;
+  for (const char c : text) {
+    if (c == ',') {
+      if (!current.empty()) out.push_back(current);
+      current.clear();
+    } else if (!std::isspace(static_cast<unsigned char>(c))) {
+      current.push_back(c);
+    }
+  }
+  if (!current.empty()) out.push_back(current);
+  return out;
+}
+
 int main(int argc, char* argv[]) {
     // === SkillInterpreter 子进程早期分支（在 DSLEngine 初始化之前） ===
     if (argc > 1 && std::string(argv[1]) == "--skill-child") {
@@ -177,6 +195,36 @@ int main(int argc, char* argv[]) {
                                            cli_options.append_system_prompt);
             std::cout << "[main] System prompt overridden (len="
                       << config.agent.system_prompt.size() << ")" << std::endl;
+        }
+        // 1.4b2：工具暴露度策略（$HOME/.hydraforge/tools.json）+ CLI 覆盖
+        //   --tools    : 白名单（逗号分隔）覆盖 config.json 的 agent.tools
+        //   --no-tools : 排除名单（逗号分隔，名字或 * 前缀）⇒ 视同 hidden
+        // 策略文件非法 ⇒ **fail-fast**（不静默忽略：用户显式写的策略若没生效会误导）。
+        {
+            const std::string policy_path = agenticdsl::default_tool_exposure_policy_path();
+            const auto loaded = agenticdsl::load_tool_exposure_policy_file(policy_path);
+            if (!loaded.ok) {
+                std::cerr << "[main] Invalid tool exposure policy: " << loaded.error
+                          << std::endl;
+                return 1;
+            }
+            auto policy = std::make_shared<agenticdsl::ToolExposurePolicy>(loaded.policy);
+            if (!cli_options.no_tools.empty()) {
+                for (const auto& item : split_csv(cli_options.no_tools)) {
+                    policy->excludes.push_back(item);
+                }
+            }
+            if (!cli_options.tools.empty()) {
+                config.agent.tools = split_csv(cli_options.tools);
+            }
+            config.agent.exposure_policy = policy;
+            if (loaded.file_exists || !cli_options.no_tools.empty() || !cli_options.tools.empty()) {
+                std::cout << "[main] Tool exposure policy: "
+                          << policy->exposure_rules.size() << " rule(s), "
+                          << policy->excludes.size() << " exclusion(s)"
+                          << (loaded.file_exists ? " (from " + policy_path + ")" : " (cli only)")
+                          << std::endl;
+            }
         }
     } catch (const std::exception& e) {
         std::cerr << "[main] Failed to load config: " << e.what() << std::endl;

@@ -312,6 +312,7 @@ public:
             hcfg.fold_turns = agent_cfg.fold_turns;
             hcfg.tools = agent_cfg.tools;
             hcfg.model = agent_cfg.model;
+            hcfg.exposure_policy = agent_cfg.exposure_policy;   // 1.4b2：运行时暴露度策略
             harness_->set_config(hcfg);
             // §二.5：harness 的 provider 调用计入同一 budget controller 的调用数上限
             if (engine) {
