@@ -90,9 +90,12 @@ ADR-0068 §决策 2 允许「已有主题 payload 只增字段不改语义」。
 （`tool_coordinator.cpp:574,709`），接进 harness 会与 `execute_tool_calls`（`tool_call_executor.h:81,127`）
 **双发**，违反 ADR-0091 §二.2.4；该接线已被 ADR-0091 §七.2 登记为独立 change。
 
-> 顺带记录一处**既有登记过期**（architect 侧待更正，不在本 change 范围）：
-> ADR-0091 §二.2 写「`ToolCoordinator` 生产零实例化」，但 `examples/pdk_chat_demo/main.cpp:523`
+> 顺带记录一处**既有登记过期**（**已于 2026-11-29 由 architect 订正**，留痕 `.rddf/reviews/adr-0091.md` §六）：
+> ADR-0091 §二.2 原写「`ToolCoordinator` 生产零实例化」，但 `examples/pdk_chat_demo/main.cpp:523`
 > 确实实例化并注入了它；`src/core/engine.cpp` 只是**默认不创建**。
+> ⚠️ 订正带来的**新事实**：demo 注入 coordinator ⇒ §二.2.4 单点发射纪律的「二选一」在 demo 宿主上
+> 可同时触发（coordinator 与 harness 执行回路都发 `tool.execution.*`）⇒ `model_only` 的审批门控
+> 落点必须避开「把 Coordinator 接进 harness」（D6）。
 
 ## D7 — 本批不修改任何既有工具的 exposure
 

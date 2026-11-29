@@ -102,5 +102,6 @@ Pi 分五档：`direct`（直接进模型）、`model-only`（只在模型可见
 - **1.4b**：deferred 的按需激活 + `tool_search`（需「每轮重算声明集 + 会话级激活集」）、
   策略来源（`~/.hydraforge/tools.json` + CLI）、`model_only` 档（依赖 ADR-0091 §七.2 的 Coordinator 接线）。
 - 本批**未修改任何既有工具的 exposure**（kDeferred 在 1.4b 前「藏起来且无法激活」）。
-- **既有登记过期（architect 侧待更正，不属本批）**：ADR-0091 §二.2 写「`ToolCoordinator` 生产零实例化」，
-  但 `examples/pdk_chat_demo/main.cpp:523` 确实实例化并注入；`src/core/engine.cpp` 只是默认不创建。
+- **既有登记过期（已于 2026-11-29 由 architect 订正，见 `.rddf/reviews/adr-0091.md` §六）**：ADR-0091 §二.2 原写
+  「`ToolCoordinator` 生产零实例化」，但 `examples/pdk_chat_demo/main.cpp:523` 确实实例化并注入；
+  `src/core/engine.cpp` 只是默认不创建。已同批订正 ADR-0091 / ADR-0073 / ADR-0058 三处副本。

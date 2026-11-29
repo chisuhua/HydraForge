@@ -6,7 +6,7 @@
 
 ⏳ tracking: **部分落地**（修订 2026-11-28，per ADR-0091 §七）
 
-> **落地状态修订（2026-11-28）**：`ValidationLevel` 在 `src/` **零命中**，本 ADR 决策 1 描述的 `call_tool` 入口校验**未按本文实现**；实际的 4 步 sanitization pipeline 在 `ToolCoordinator`（`src/common/tools/tool_coordinator.h:103-148`），且 `ToolCoordinator` **生产零实例化**（构造仅出现在 `tests/`）。⇒ 不再记 `shipped`。
+> **落地状态修订（2026-11-28）**：`ValidationLevel` 在 `src/` **零命中**，本 ADR 决策 1 描述的 `call_tool` 入口校验**未按本文实现**；实际的 4 步 sanitization pipeline 在 `ToolCoordinator`（`src/common/tools/tool_coordinator.h:103-148`），且 `ToolCoordinator` 在 **engine 默认路径不创建**（`src/core/engine.cpp:115-116`），**但 demo 已实例化并注入**（`examples/pdk_chat_demo/main.cpp:523-532`）⇒ demo 走 pipeline、其他宿主不走（2026-11-29 事实订正）。⇒ 不再记 `shipped`。
 >
 > **执行点裁决（ADR-0091 §二.2.3）**：原生工具协议路径的校验执行点 = **ToolCoordinator pipeline（ADR-0073 D3）**，协议路径固定 Strict；本 ADR 的 `ValidationLevel` 三级模式作为**非协议路径**的历史契约保留（`DECLARE_TOOL_V3` 生成 Warn，`ToolMetadata::validation_mode` 结构体默认仍 Strict —— 两者不一的既有事实本期不调和）。
 
