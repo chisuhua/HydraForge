@@ -31,7 +31,8 @@ std::size_t messages_chars(const std::vector<ChatMessage>& messages) {
 
 }  // namespace
 
-TurnResponse TurnProviderAdapter::generate(const TurnRequest& request) {
+TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
+                                         std::stop_token token) {
   TurnResponse out;
 
   if (request.messages.empty()) {
@@ -49,7 +50,7 @@ TurnResponse TurnProviderAdapter::generate(const TurnRequest& request) {
   }
 
   try {
-    auto result = provider_.generate(req, std::stop_token{});
+    auto result = provider_.generate(req, token);
     if (!result.has_value()) {
       out.ok = false;
       out.error_message = result.error().message.empty()

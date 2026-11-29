@@ -47,6 +47,7 @@
 #include <core/types/tool_result.h>
 #include <agenticdsl/types/layered_context.h>
 #include <agenticdsl/contract/itool_registry.h>
+#include "agent_harness.h"   // harness turn 体 (ADR-0090 §二.1)
 #include <agenticdsl/contract/bus_event.h>
 #include <agenticdsl/contract/event_builder.h>
 #include <agenticdsl/contract/iinteraction_bus.h>
@@ -129,7 +130,11 @@ ChatConfig ChatConfig::from_json(const std::string& path) {
         if (a.contains("tools")) {
             for (auto& t : a["tools"]) cfg.agent.tools.push_back(t.get<std::string>());
         }
-        cfg.agent.max_steps = a.value("max_steps", 50);
+        cfg.agent.max_steps = a.value("max_steps", 50);   // 废弃 (ADR-0090 §二.10)
+        // harness turn 体开关 (ADR-0090 §二.1 / §二.7 / §二.10)
+        cfg.agent.enable_turn_loop = a.value("enable_turn_loop", false);
+        cfg.agent.fold_turns = a.value("fold_turns", true);
+        cfg.agent.max_turns = a.value("max_turns", 50);
         cfg.agent.timeout_ms = a.value("timeout_ms", 300000);
         cfg.agent.budget_limit_usd = a.value("budget_limit_usd", 1.0);
     }
@@ -216,6 +221,9 @@ public:
     SessionConfig session_cfg;
     std::vector<nlohmann::json> messages;
     std::string provider_mode;
+    // harness turn 体 (ADR-0090): provider 经 ITurnProvider 契约持有
+    std::shared_ptr<agenticdsl::ITurnProvider> turn_provider_;
+    std::unique_ptr<AgentHarness> harness_;
     std::string persist_dir_expanded;
 
     // Cancellation state (Phase B: chat-async-io-cancellation-chain)
@@ -296,6 +304,17 @@ public:
         input_(input ? std::move(input) : std::make_unique<agenticdsl::StdinInputSource>()),
         logger_(logger ? std::move(logger) : std::make_unique<agenticdsl::StderrLogger>()),
         session_manager_(session_manager) {
+        // harness turn 体 (ADR-0090): 与 ChatSession 同生命周期。
+        // provider 未注入前 harness 不可用 ⇒ chat() 走既有 DSL 路径。
+        if (registry) {
+            harness_ = std::make_unique<AgentHarness>(*registry, bus.get());
+            HarnessConfig hcfg;
+            hcfg.max_turns = agent_cfg.max_turns;
+            hcfg.fold_turns = agent_cfg.fold_turns;
+            hcfg.tools = agent_cfg.tools;
+            hcfg.model = agent_cfg.model;
+            harness_->set_config(hcfg);
+        }
         if (!persist_dir_expanded.empty()) {
             ensure_dir_0700(persist_dir_expanded);
         }
@@ -396,6 +415,13 @@ ChatSession::ChatSession(
 
 ChatSession::~ChatSession() = default;
 
+void ChatSession::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider) {
+    impl_->turn_provider_ = std::move(provider);
+    if (impl_->harness_) {
+        impl_->harness_->set_provider(impl_->turn_provider_);
+    }
+}
+
 void ChatSession::request_stop() {
   // 锁内只复制 id, 锁外做 resolve/request_stop/notify (避免持锁回调)
   std::string cancellation_id;
@@ -480,9 +506,71 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         .meta(nlohmann::json{{"session_id", session_id_}})
         .build());
 
-    // 3. 获取 LLM 响应 — 统一经 Loop Agent 工具 (loop/run) 执行
-    //    loop_agent 内部决定 mock fallback (parent provider 未设置) 或真实 DSL 执行
+    // 3. 获取 LLM 响应
+    //    3a. harness turn 体 (ADR-0090 §二.1): enable_turn_loop 开启且 provider 已注入
+    //    3b. 既有路径: 统一经 Loop Agent 工具 (loop/run) 执行 —— 一次 chat 一次 DSL 执行
+    //        (loop_agent 内部决定 mock fallback (parent provider 未设置) 或真实 DSL 执行)
+    //
+    //    开关默认关闭 ⇒ 3b 路径逐字不变 (零回归)。
+    const bool use_harness = impl_->agent_cfg.enable_turn_loop &&
+                             impl_->turn_provider_ && impl_->harness_;
     try {
+        if (use_harness) {
+            // ---- 3a. harness turn 体 ----
+            // 历史 = system 提示(若有) + 已落库的既有消息。
+            // 注意: 步骤 2 已把本次 user_input 追加到 impl_->messages 末尾，
+            // 而 harness 会自行追加本次用户输入 ⇒ 必须排除末条，否则重复。
+            std::vector<agenticdsl::ChatMessage> history;
+            if (!impl_->agent_cfg.system_prompt.empty()) {
+                history.push_back(agenticdsl::ChatMessage{"system", impl_->agent_cfg.system_prompt});
+            }
+            const size_t history_n =
+                impl_->messages.empty() ? 0 : impl_->messages.size() - 1;
+            for (size_t i = 0; i < history_n; ++i) {
+                const auto& m = impl_->messages[i];
+                if (!m.is_object()) continue;
+                history.push_back(agenticdsl::ChatMessage{
+                    m.value("role", "user"), m.value("content", std::string{})});
+            }
+            std::stop_token turn_token;
+            {
+                std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
+                turn_token = impl_->current_token_;
+            }
+            const auto hres = impl_->harness_->run(user_input, history, session_id_, turn_token);
+
+            result.success = hres.ok;
+            result.response = hres.response;
+            result.total_steps = hres.turns;
+            result.total_tokens = static_cast<int>(hres.tokens_used);
+            result.cost_usd = hres.cost_usd;
+            if (!result.success) {
+                result.error_message = hres.error_message;
+            }
+            if (result.success) {
+                // 折叠模式 = 一条 assistant 消息 (ADR-0090 §二.7)；
+                // 关闭折叠 = 逐 turn 消息（assistant / tool 各保留自己的 role）。
+                for (const auto& am : hres.messages) {
+                    nlohmann::json msg = {
+                        {"role", am.role},
+                        {"content", am.content},
+                        {"timestamp", std::chrono::system_clock::now().time_since_epoch().count()},
+                        {"steps", result.total_steps},
+                        {"tokens", result.total_tokens}};
+                    if (!am.tool_call_id.empty()) msg["tool_call_id"] = am.tool_call_id;
+                    if (!am.tool_name.empty()) msg["tool_name"] = am.tool_name;
+                    impl_->messages.push_back(std::move(msg));
+                }
+            }
+            // 取消状态清理 (与 3b 同款)
+            if (!cancellation_id.empty()) {
+                impl_->cancellation_registry_->unregister(cancellation_id);
+                std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
+                impl_->current_token_ = std::stop_token{};
+                impl_->current_cancellation_id_.clear();
+            }
+            // 事件由 harness 单点发射 (harness.turn.* / harness.run.*) —— 此处不重复发
+        } else {
         // Loop Agent 工具 — 唯一 ReAct 执行路径
         std::unordered_map<std::string, std::string> loop_args;
         loop_args["loop_type"] = impl_->agent_cfg.loop_type;
@@ -618,6 +706,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                         .build());
                 }
             }
+        }  // end of 3b (legacy loop/run 路径)
         }
     } catch (const std::exception& e) {
         // catch 路径与 ok=false 路径合并: 统一 emit loop.error, 含 error_code="Unknown"

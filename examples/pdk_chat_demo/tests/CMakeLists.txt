@@ -116,6 +116,37 @@ add_test(
 # 60s 在用户环境仍 timeout (60.06s 实证), 提升到 120s 给 system-specific 缓冲
 set_tests_properties(test_chat_session_events PROPERTIES TIMEOUT 120)
 
+# test_agent_harness - ADR-0090: harness turn 体 (turn/run 循环) 行为守卫
+add_executable(test_agent_harness
+    test_agent_harness.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_agent_harness PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    pdk_chat_session
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_agent_harness PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/pdk/chat_session/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_agent_harness PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(
+    NAME test_agent_harness
+    COMMAND test_agent_harness
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
 # test_e2e_mock
 add_executable(test_e2e_mock
     test_e2e_mock.cpp

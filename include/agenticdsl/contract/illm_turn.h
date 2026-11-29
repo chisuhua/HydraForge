@@ -14,6 +14,7 @@
 #include "agenticdsl/contract/llm_protocol.h"
 
 #include <cstdint>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -55,7 +56,10 @@ class ITurnProvider {
   virtual ~ITurnProvider() = default;
 
   /// 同步生成一次响应。实现**不得**抛异常：失败以 `ok=false` + `error_message` 表达。
-  virtual TurnResponse generate(const TurnRequest& request) = 0;
+  ///
+  /// @param token 取消令牌 —— 实现应把它透传给底层 provider，使中止能中断在途调用
+  ///              （取消语义与 DSL 路径一致，见 `ILLMProvider::generate`）。
+  virtual TurnResponse generate(const TurnRequest& request, std::stop_token token) = 0;
 };
 
 }  // namespace agenticdsl

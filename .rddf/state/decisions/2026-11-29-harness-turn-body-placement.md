@@ -167,12 +167,15 @@ ADR-0090 §2.1 硬要求「harness turn loop **必须**提供运行时开关（�
 
 1. `grep -rnE "loop\.(turn|decision|done|error)" src/ pdk/ examples/ tests/` → **0**
 2. `grep -rn "max_steps" pdk/ include/ examples/` → **0**
-3. mock 脚本：无工具 → `turns == 1`；1 工具 → `turns == 2`；3 工具串行 → `turns == 3`（V1）
+3. mock 脚本：无工具 → `turns == 1`；1 工具 → `turns == 2`；3 工具串行 → `turns == 4`
+   （**ADR-0090 §2.1 的唯一定义**：turn 数 = provider 响应次数 ⇒ 3 次带工具的响应 + 1 次收尾响应。
+   本文件初版的「3」是照抄 ADR §五 V1 字面，与 §2.1 冲突，2026-11-29 B1.3 实施时按 §2.1 更正）
 4. 第 2 轮 provider 请求的上下文**包含**第 1 轮工具结果（V2）
 5. `max_turns=2` 时第 3 轮不发起，返回 `stop_reason == "max_turns"` 且 `ok == true`（V3）
 6. 未注册工具名 ⇒ 可见错误（非静默跳过）；无 schema 工具 ⇒ 声明集里显式降级标记
 7. 5 个 `harness.*` 主题各有 1 个断言**真实发射**的测试（V6）；主题名以 **Q5b 裁决**为准（推荐 `harness.turn.start` / `harness.turn.end` / `harness.turn.decision` / `harness.run.done` / `harness.run.error`）
-8. `ctest -LE must_realllm -j2 -E test_skill_interpreter` → **272/272 PASS**（零回归）
+8. `ctest -LE must_realllm -j2 -E test_skill_interpreter` → **273/273 PASS**（B1.3 新增 `test_agent_harness`；
+   口径变化：B1.1/B1.2 时为 272）
 9. 5 个守卫脚本全绿：`check-known-defects.py` / `gen-improvement-index.py --check` / `adr_lint.py` / `docs_drift_audit.py` / `check-httplib-macro.sh`
 
 ---

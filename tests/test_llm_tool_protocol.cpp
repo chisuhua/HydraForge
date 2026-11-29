@@ -479,7 +479,7 @@ TEST_CASE("TurnProviderAdapter forwards messages/tools and maps tool_calls + usa
   spec.input_schema = nlohmann::json{{"type", "object"}};
   req.tools = {spec};
 
-  auto resp = adapter.generate(req);
+  auto resp = adapter.generate(req, {});
 
   // 请求侧：messages / tools / model 真的进了 GenerationRequest
   REQUIRE(provider.call_count == 1);
@@ -509,7 +509,7 @@ TEST_CASE("TurnProviderAdapter reports failures as ok=false without throwing",
 
   SECTION("空 messages 直接拒绝（不发请求）") {
     agenticdsl::TurnRequest req;  // messages 为空
-    auto resp = adapter.generate(req);
+    auto resp = adapter.generate(req, {});
     REQUIRE_FALSE(resp.ok);
     REQUIRE(resp.error_message.find("must not be empty") != std::string::npos);
     REQUIRE(provider.call_count == 0);
@@ -519,7 +519,7 @@ TEST_CASE("TurnProviderAdapter reports failures as ok=false without throwing",
     provider.fail = true;
     agenticdsl::TurnRequest req;
     req.messages = {agenticdsl::ChatMessage{"user", "hi"}};
-    auto resp = adapter.generate(req);
+    auto resp = adapter.generate(req, {});
     REQUIRE_FALSE(resp.ok);
     REQUIRE(resp.error_message == "upstream 500");
   }
@@ -535,7 +535,7 @@ TEST_CASE("TurnProviderAdapter estimates usage when provider reports zero tokens
 
   agenticdsl::TurnRequest req;
   req.messages = {agenticdsl::ChatMessage{"user", std::string(80, 'y')}};
-  auto resp = adapter.generate(req);
+  auto resp = adapter.generate(req, {});
 
   REQUIRE(resp.ok);
   // ADR-0090 §二.5：provider 不给 usage ⇒ 估算并标 estimated=true，不得写死常量

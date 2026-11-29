@@ -102,6 +102,7 @@
 #include <agenticdsl/contract/iinput_source.h>
 #include <agenticdsl/contract/iinteraction_bus.h>
 #include <agenticdsl/contract/itool_registry.h>
+#include <agenticdsl/contract/illm_turn.h>   // harness turn 体的 provider 契约 (ADR-0090 §二.4)
 #include <agenticdsl/contract/resume_token.h>
 #include <agenticdsl/contract/timer_service.h>
 #include <agenticdsl/pdk/cancellation_registry.h>
@@ -122,7 +123,17 @@ struct AgentConfig {
     std::string model = "test";
     std::string system_prompt;
     std::vector<std::string> tools;
-    int max_steps = 50;
+    int max_steps = 50;   // 废弃 (ADR-0090 §二.10): 语义并入 max_turns
+    // === harness turn 体开关 (ADR-0090 §二.1 / §二.7 / §二.10) ===
+    /// turn 循环总开关。默认 **false** —— 关闭时保持「一次 chat 一次 DSL 执行」的既有行为；
+    /// §二.1 硬要求该开关存在（回滚路径第 1 步依赖它）。
+    bool enable_turn_loop = false;
+    /// 消息折叠（§二.7）：一次 chat 内的全部 turn 折叠为一条 assistant 消息 = 今天的语义。
+    /// 与 enable_turn_loop 是**两个不同开关**（§二.1 明确区分）。
+    bool fold_turns = true;
+    /// harness turn 上限（§二.10：max_steps 的语义归宿）。用尽**不是失败**：
+    /// 返回 stop_reason=max_turns + 已完成的部分结果。
+    int max_turns = 50;
     int timeout_ms = 300000;
     double budget_limit_usd = 1.0;
 };
@@ -230,6 +241,13 @@ public:
     );
 
     ~ChatSession();
+
+    /// 注入 harness turn 体使用的 provider（ADR-0090 §二.4）。
+    ///
+    /// 必须是**已装饰**（CostTrackingDecorator）的实例 —— 否则用量不经 BudgetController
+    /// 记账，§二.5 的「tokens_used > 0」不可达。
+    /// 与 `enable_turn_loop` 无关：未开启 turn 循环时注入无副作用。
+    void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
 
     // Request cancellation of any in-flight chat operation.
     void request_stop();

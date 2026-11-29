@@ -12,13 +12,15 @@
 #include "agenticdsl/contract/illm_turn.h"
 #include "common/llm/llm_types.h"
 
+#include <stop_token>
+
 namespace agenticdsl {
 
 class TurnProviderAdapter : public ITurnProvider {
  public:
   explicit TurnProviderAdapter(ILLMProvider& provider) : provider_(provider) {}
 
-  TurnResponse generate(const TurnRequest& request) override;
+  TurnResponse generate(const TurnRequest& request, std::stop_token token) override;
 
  private:
   ILLMProvider& provider_;

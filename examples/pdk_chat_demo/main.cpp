@@ -27,6 +27,7 @@
 #include <core/types/tool_result.h>
 #include <core/types/budget.h>
 #include <common/llm/llm_types.h>
+#include <common/llm/turn_provider_adapter.h>   // harness turn 体的 provider 适配 (ADR-0090 §二.4)
 #include <common/llm/mock_provider.h>
 #include <common/llm/llm_config.h>
 #include <common/llm/llm_provider_factory.h>
@@ -489,6 +490,16 @@ int main(int argc, char* argv[]) {
         std::make_unique<agenticdsl::StderrLogger>(),
         session_manager.get()  // Change 2: JSONL 持久化/恢复 (观察者, 不持有)
     );
+
+    // 7.1 harness turn 体 provider 注入 (ADR-0090 §二.4)
+    //     同一实例：engine 持有且**已装饰** CostTrackingDecorator ⇒
+    //     - 用量经 BudgetController 记账（§二.5 的前提：装饰器 record_llm_call 已生效；
+    //       调用数上限 try_consume_llm_call 属 B1.5 用量账本批次）；
+    //     - 与 loop/run 的 DSL 路径共用一个 provider ⇒ 不双计、不分裂 mock 脚本。
+    //     开关 enable_turn_loop 默认关闭 ⇒ 注入本身无行为影响。
+    if (auto* provider = engine->get_llm_provider()) {
+        session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(*provider));
+    }
 
     // T1.4: --session <id> 从磁盘恢复
     if (!session_id_to_load.empty()) {

@@ -66,3 +66,48 @@ Pi 的定义是：turn = 一次 assistant 响应 + 其派生工具；有工具�
 - **风险**：ADR-0089 的「DSL 是唯一生产路径」表述需要边界澄清（不是反转）；若不澄清会造成文档冲突。
 - **估时**：7 天（5 天循环 + 2 天账本）。
 - **依赖**：ADR D1 签批；`coding-agent-tool-protocol` 紧随其后。
+
+## 实施记录（2026-11-28 起，分 6 批，路径 A）
+
+> 批次顺序见 `.rddf/state/decisions/2026-11-29-harness-turn-body-placement.md`（B1.0 裁决 → B1.1…B1.6）。
+> ADR-0090 §2.1 的计数口径（**turn = provider 响应次数**）是唯一判据；V1 字面「3 工具串行 = 3 turn」
+> 被该口径修正为 **4 turn**（3 次带工具的响应 + 1 次收尾响应），测试按 §2.1 断言并在注释说明。
+
+**B1.1（2026-11-29，已完成）协议类型入 contract**
+- `include/agenticdsl/contract/llm_protocol.h`（`ToolCall` / `ToolSpec` / `ChatMessage`）+
+  `include/agenticdsl/contract/illm_turn.h`（`ITurnProvider` / `TurnRequest` / `TurnResponse` / `TurnUsage`）
+- `src/common/llm/turn_provider_adapter.{h,cpp}`：`ILLMProvider` → `ITurnProvider`（**唯一跨层点**，L1）
+- 92 个 includer 零改动；`test_llm_tool_protocol` 13 cases / 108 assertions
+
+**B1.2（2026-11-29，已完成）工具活动集**
+- `include/agenticdsl/tools/tool_activity_set.h`：按名取 + 去重 + 未注册工具显式错误（`strict`）
+- `loop/run` 改走该入口（`strict=false`，行为不变）；`test_llm_tool_protocol` 14 cases / 130 assertions
+
+**B1.3（2026-11-29，已完成）harness turn 体（开关默认关闭）**
+- `pdk/chat_session/src/agent_harness.{h,cpp}`（L4 内部结构，**不新增层**）：`assemble → provider →
+  tool_calls → execute → 回填 → 判断继续`；turn 计数 = provider 响应次数；`max_turns` 用尽
+  ⇒ `stop_reason=max_turns` 且 **ok 不变 false**（§2.10）
+- provider 经 `ITurnProvider` 契约持有（§2.4 的依赖硬约束：PDK 头不引 `common/llm/*`）；
+  注入实例来自 `engine->get_llm_provider()`（**已装饰** CostTrackingDecorator）⇒ 与 DSL 路径同一实例
+- `stop_token` 贯通 `ITurnProvider::generate`（B1.1 契约的后续修正）：取消前置检查 + 透传到 provider
+- `AgentConfig` 增 `enable_turn_loop`(false) / `fold_turns`(true) / `max_turns`(50)；配置解析接线；
+  `ChatSession::set_provider()`；`chat()` 内 3a（harness）/ 3b（既有 loop/run）双路径，
+  **开关关闭时 3b 逐字不变**
+- 事件单点发射：`harness.turn.start` / `harness.turn.end` / `harness.turn.decision` /
+  `harness.run.done` / `harness.run.error`（字段对齐 ADR-0068 附录 A）
+- 守卫测试 `examples/pdk_chat_demo/tests/test_agent_harness.cpp`：**9 cases / 60 assertions**
+  （V1 计数 3 档 / V2 工具结果回填 / V3 `max_turns` 非失败 / V6 五主题各断言发射 /
+  未注册工具显式错误 / 折叠开关 / **ChatSession 接线两态**：开启走 harness + 历史不重复，
+  关闭走 loop/run 且 provider 零调用）
+- **顺带修复真实双仓漂移**：`chat_session.h` 新增 `contract/illm_turn.h`（及其依赖
+  `llm_protocol.h`）未进 `scripts/sync-pdk.sh` 的 `PDK_CONTRACT_DEPS`（11 → 13），
+  drift-guard 因此红 ⇒ 已同步脚本 + 守卫断言
+- §五 V4（真实 LLM 端到端）**未验证**：DeepSeek 账户 `Insufficient Balance` ⇒ 只能 mock + Recording 守契约
+
+**未完成（后续批次）**
+- **B1.4** 事件面退役：`loop.turn.*` / `loop.done` / `loop.error` 停发 + 5 个订阅方用例迁移（ADR-0090 §2.6 清单）
+- **B1.5** 用量账本：§2.5 的 `BudgetController::try_consume_llm_call()`（harness 直连调用必须计入）、
+  无 usage 时估算并标 `estimated=true`
+- **B1.6** `max_steps` 退役：`chat_session.h` / `chat_session.cpp` 解析与校验 / `pdk_manifest.json` /
+  `loop_agent/README.md` + ADR-0021 §7 双仓同步
+- AC 第 5 项（中止时 steering 队列不丢）与第 7 项（`examples/agent_loop` 可运行）尚未覆盖

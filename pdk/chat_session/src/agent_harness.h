@@ -1,0 +1,78 @@
+// pdk/chat_session/src/agent_harness.h
+// harness turn 体（ADR-0090 §二.1 / §二.4 / §二.6 / §二.7）。
+//
+// 职责（**唯一**的循环持有者）：
+//   prompt → assemble → provider → tool calls → 执行 → 回填 → 判断继续
+//
+// 边界（刻意不做）：
+//  - DSL（`lib/loop/*.agent.md`）**不**参与本循环 —— 它是「另一种编排形态」，仍由
+//    `loop/run` 工具提供（ADR-0090 §二.2：DSL 是单趟编排器，不决定要不要再来一轮）。
+//  - provider 经 `ITurnProvider` 契约持有（PDK 公开头不得直接 include common/llm/*，
+//    ADR-0021 §3.5 / ADR-0090 §二.4）。
+//  - 工具执行复用 `execute_tool_calls`（顺序执行 + `role:"tool"` 回填 + 事件）。
+//  - 事件由本组件**单点发射**：`harness.turn.*` / `harness.run.*`（ADR-0090 §二.6）。
+//  - 预算计账（§二.5 的 `BudgetController::try_consume_llm_call()`）**本批未接** ——
+//    由「用量账本」批次（B1.5）在每次 provider 调用前接入，勿据当前代码声称 §2.5 已达成。
+//
+// 计数口径（ADR-0090 §2.1，**唯一定义**）：turn 数 = provider 响应次数。
+// 一次响应内的 N 个工具调用仍计 1 turn。
+#pragma once
+
+#include "agenticdsl/contract/iinteraction_bus.h"
+#include "agenticdsl/contract/illm_turn.h"
+#include "agenticdsl/contract/itool_registry.h"
+#include "agenticdsl/contract/llm_protocol.h"
+
+#include <cstdint>
+#include <memory>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+namespace hydraforge::pdk {
+
+/// harness run 的配置（由 AgentConfig 派生）。
+struct HarnessConfig {
+  int max_turns = 50;               ///< §二.10：max_steps 语义并入此处
+  bool fold_turns = true;           ///< §二.7：多 turn 折叠为一条 assistant 消息
+  std::vector<std::string> tools;   ///< 工具活动集（点名；空 = 全部已注册工具）
+  std::string model;                ///< 空 = 使用 provider 默认模型
+};
+
+/// 一次 run 的结果。
+struct HarnessRunResult {
+  bool ok = false;
+  std::string response;                     ///< 最终文本（settled 时非空）
+  std::vector<agenticdsl::ChatMessage> messages;  ///< 折叠后的 assistant 消息（§二.7）
+  int turns = 0;                           ///< provider 响应次数（§2.1 计数口径）
+  int tool_calls = 0;                      ///< 实际执行的工具调用次数
+  std::string stop_reason;                 ///< "settled" | "max_turns" | "cancelled" | "error"
+  std::string error_message;
+  std::uint64_t tokens_used = 0;           ///< 各 turn usage 累加
+  double cost_usd = 0.0;
+};
+
+class AgentHarness {
+ public:
+  AgentHarness(agenticdsl::IToolRegistry& registry, agenticdsl::IInteractionBus* bus);
+
+  void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
+  void set_config(const HarnessConfig& config);
+
+  /// 执行一次 run：从 user_input 到 agent_settled（或 max_turns / 错误）。
+  ///
+  /// @param history 先前会话消息（可为空）
+  /// @param session_id 事件里的会话标识（可为空）
+  HarnessRunResult run(const std::string& user_input,
+                        const std::vector<agenticdsl::ChatMessage>& history,
+                        const std::string& session_id = "",
+                        std::stop_token token = {});
+
+ private:
+  agenticdsl::IToolRegistry& registry_;
+  agenticdsl::IInteractionBus* bus_;
+  std::shared_ptr<agenticdsl::ITurnProvider> provider_;
+  HarnessConfig config_;
+};
+
+}  // namespace hydraforge::pdk
