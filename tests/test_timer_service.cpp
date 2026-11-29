@@ -242,3 +242,31 @@ TEST_CASE("TimerService dtor_unblocks_within_1s_with_periodic_timer",
       std::chrono::steady_clock::now() - t0).count();
   REQUIRE(elapsed_ms < 1000);
 }
+
+// === 14. dtor 建销 churn（生命周期覆盖，非确定性回归守卫）===
+//
+// 背景：~TimerService() 曾只调 cv_.notify_all()，而 request_stop() 由 std::jthread 析构
+// 函数在 dtor body **之后**执行 ⇒ worker 被唤醒时 predicate 仍为假 → 回到 wait → join 阻塞。
+// 该窗口的**确定性复现**依赖并发多进程（实测并发 15 轮挂 3 次；本用例单进程 8 轮复现 0 次），
+// 因此这里只做建销 churn 的生命周期覆盖，不声称能守住该回归。
+// 修复与证据见 commit「fix(timer): 析构先 request_stop 再 notify」。
+TEST_CASE("TimerService survives repeated create/destroy churn",
+          "[timer_service][dtor][stress]") {
+  constexpr int kRounds = 120;
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < kRounds; ++i) {
+    auto timer = make_default_timer_service();
+    // 抖动 0..3ms：覆盖「worker 正要进入 wait」「已 parked」「在 wait_until」三种相位
+    std::this_thread::sleep_for(std::chrono::microseconds((i % 4) * 750));
+    if (i % 3 == 0) {
+      timer->register_oneshot(std::chrono::hours(1), [] {});
+    } else if (i % 3 == 1) {
+      timer->register_periodic(std::chrono::hours(1), [] {});
+    }
+    timer.reset();
+  }
+  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - t0).count();
+  // 正常 < 2s；若出现永久 join 阻塞，ctest --timeout 会报 Timeout
+  REQUIRE(elapsed_ms < 10000);
+}

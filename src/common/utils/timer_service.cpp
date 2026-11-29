@@ -29,11 +29,15 @@ class TimerService : public ITimerService {
   }
 
   ~TimerService() override {
-    // 关键修复 (fix-timer-service-destructor-hang): std::jthread RAII 自动 request_stop +
-    // join, 但 std::condition_variable cv_.wait/wait_until **不响应 stop_token** — 必须显式
-    // notify 才能唤醒 worker (否则 cv_ 永久 blocked → join() 永久 hang → test hang 15s
-    // → SIGTERM). notify_all 在 worker_ dtor 之前调,确保 worker 拿到锁后能立即看到
-    // stop_requested=true 退出循环
+    // 析构顺序契约（2026-11-29 修复丢失唤醒）：
+    //   1) **先** request_stop()（必须显式，不能依赖 jthread 析构 —— 那发生在 dtor body 之后，
+    //      即 notify 之后 ⇒ worker 被唤醒时 stop_requested 仍为 false，predicate 为假，又睡回去，
+    //      随后 join() 永久阻塞）；
+    //   2) **再** notify_all() 唤醒可能在 cv_.wait / cv_.wait_until 上的 worker。
+    // predicate 读的是同一 stop_token ⇒ stop 先置位后 notify 不存在丢失唤醒窗口。
+    // （注释更正：std::condition_variable_any 的 `wait(lock, pred)` 重载**不**自动感知
+    //   stop_token，只有 `wait(lock, stop_token, pred)` 重载才会；本实现用的是前者。）
+    worker_.request_stop();
     cv_.notify_all();
   }
 
@@ -90,8 +94,8 @@ class TimerService : public ITimerService {
       std::unique_lock<std::mutex> lock(mtx_);
 
       if (timers_.empty()) {
-        // predicate 检查 stop_requested: jthread 的 request_stop() 不通知 cv_,所以需要
-        // predicate 自己检查 stop_token. ~TimerService() 显式调 cv_.notify_all() 唤醒 worker
+        // predicate 检查 stop_requested: request_stop() 不通知 cv_,所以 predicate 自己读
+        // stop_token；~TimerService() 先 request_stop 再 notify_all 唤醒等待中的 worker
         cv_.wait(lock, [&] { return st.stop_requested() || !timers_.empty(); });
         if (st.stop_requested()) break;
         continue;
@@ -136,10 +140,10 @@ class TimerService : public ITimerService {
 
   std::atomic<TimerId> next_id_{1};
   mutable std::mutex mtx_;
-  // condition_variable_any 而非 condition_variable: 让 cv_.wait(lock, pred) / cv_.wait_until
-  // 在 std::stop_token 触发时自动 notify (注册 stop_callback). 修复 ~TimerService() 永久 hang
-  // bug (commit 8979b20 / change fix-timer-service-destructor-hang): 旧 condition_variable 不
-  // 感知 stop_token,request_stop() 不调 notify,worker 永久 blocked,join() 永久 hang
+  // condition_variable_any: 与 stop_token 组合时可用带 token 的 wait 重载（当前实现用
+  // 显式 request_stop + notify_all 的等价方案，见 ~TimerService() 注释）。
+  // 历史: fix-timer-service-destructor-hang (8979b20) 加了 notify，但 notify 在 jthread 的
+  // request_stop **之前** ⇒ 仍可能丢失唤醒（并发下 ~1/3 概率），2026-11-29 修顺序
   std::condition_variable_any cv_;
   std::map<TimerId, TimerEntry> timers_;
   std::jthread worker_;
