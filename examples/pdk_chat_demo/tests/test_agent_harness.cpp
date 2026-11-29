@@ -493,3 +493,74 @@ TEST_CASE("chat session keeps the legacy loop/run path when enable_turn_loop is 
   REQUIRE(result.response == "legacy loop response");
   REQUIRE(provider->requests.empty());  // 开关关闭 ⇒ provider 不被调用
 }
+
+// ────────────────────────────────────────────────────────────────
+// 1.4a：暴露度分层在 harness 上的行为（声明集计数 + hidden 拒绝）
+// ────────────────────────────────────────────────────────────────
+namespace {
+
+void add_tiered_tool(agenticdsl::ToolRegistry& registry, const std::string& name,
+                     agenticdsl::ToolExposure exposure) {
+  agenticdsl::ToolMetadata meta{};
+  meta.name = name;
+  meta.description = "tiered " + name;
+  meta.domain = "demo";
+  meta.category = agenticdsl::ToolCategory::ReadOnly;
+  meta.min_layer = agenticdsl::LayerProfile::Workflow;
+  meta.exposure = exposure;
+  meta.input_schema = nlohmann::json{{"type", "object"},
+                                     {"properties", nlohmann::json::object()}};
+  registry.register_tool_function(
+      name, meta,
+      [name](const std::unordered_map<std::string, std::string>&) {
+        return nlohmann::json{{"ok", true}, {"ran", name}};
+      });
+}
+
+}  // namespace
+
+TEST_CASE("harness declares by exposure tier and blocks hidden tool calls",
+          "[agent-harness][exposure]") {
+  auto registry = make_registry();  // demo/echo 已注册（kDirect）
+  add_tiered_tool(registry, "demo/later", agenticdsl::ToolExposure::kDeferred);
+  add_tiered_tool(registry, "demo/internal", agenticdsl::ToolExposure::kHidden);
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  // 模型直接按名调用 hidden 工具（未声明也能被「幻觉」出来）
+  provider->script = {tool_response("c1", "demo/internal", "{}"), text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/later", "demo/internal"};
+  harness.set_config(cfg);
+
+  auto result = harness.run("go", {}, "sess-tier");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  REQUIRE(result.tool_calls == 1);
+
+  // 计数（复用 harness.turn.start，不新增事件主题）
+  bool counts_seen = false;
+  for (const auto& p : cap.payloads) {
+    if (!p.contains("tools_declared")) continue;
+    REQUIRE(p["tools_declared"].get<int>() == 1);   // 只有 demo/echo 是 direct
+    REQUIRE(p["tools_deferred"].get<int>() == 1);   // demo/later 只进索引
+    REQUIRE(p["tools_hidden"].get<int>() == 1);     // demo/internal 不外泄
+    counts_seen = true;
+    break;
+  }
+  REQUIRE(counts_seen);
+
+  // hidden 调用被拒：回填给模型的 tool 消息里是「未注册」（不暴露 hidden 语义）
+  REQUIRE(provider->requests.size() == 2);
+  bool rejected = false;
+  for (const auto& m : provider->requests[1].messages) {
+    if (m.role == "tool" && m.content.find("not registered") != std::string::npos) {
+      rejected = true;
+    }
+  }
+  REQUIRE(rejected);
+}

@@ -66,6 +66,18 @@ enum class LayerProfile {
  *最低调用层级以及审批策略。是 IExecutionPolicy::requires_approval
  * 的核心输入。
  */
+/**
+ * @brief 工具暴露度（1.4a / ADR-0091 §2.5 的「收窄」面）
+ *
+ * - kDirect  : 进模型声明集（带 input_schema）—— 默认值，等同引入本字段之前的行为
+ * - kDeferred: 只进「可用工具索引」（name + description，无 schema）；按需激活属 1.4b
+ * - kHidden  : 不进任何模型可见产物；按名调用也拒绝（错误码与「未注册」相同，防止枚举）
+ *
+ * @note 新增枚举与字段**必须在结构体末尾**追加：全仓既有 ToolMetadata{...} 聚合初始化
+ *       （含位置化初始化与 DECLARE_TOOL* 宏展开）依赖「前面字段顺序不变 + 新字段有默认值」。
+ */
+enum class ToolExposure { kDirect, kDeferred, kHidden };
+
 struct ToolMetadata {
   std::string name; // 例如 "code::edit_file"
   std::string description; //工具用途描述
@@ -84,6 +96,9 @@ struct ToolMetadata {
   std::optional<nlohmann::json> output_schema;
   enum class ValidationMode { Strict, Warn, Ignore };
   ValidationMode validation_mode = ValidationMode::Strict;
+
+  // ===== 1.4a: 暴露度（末尾追加，默认 kDirect ⇒ 既有行为不变）=====
+  ToolExposure exposure = ToolExposure::kDirect;
 };
 
 /**

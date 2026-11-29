@@ -21,6 +21,7 @@
 #include "core/types/tool_result.h"
 
 #include <chrono>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,9 +68,13 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
 ///  - 未注册的工具 ⇒ `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不抛**；
 ///  - 工具执行抛异常 ⇒ `ok=false` + `error_code=Unknown`（或异常自带语义），**不抛**；
 ///  - 两种情况都会发 `tool.execution.end`，模型都能看到可读错误。
+/// @param is_model_hidden 可选闸口：返回 true 的工具按「未注册」处理（1.4a / kHidden）。
+///        错误码刻意与「未注册」相同 —— 模型不得借错误信息区分「被隐藏」与「不存在」，
+///        否则 hidden 的语义（不可枚举）不成立。审计区分靠事件 payload 的内部字段。
 inline ToolExecutionBatch execute_tool_calls(
     IToolRegistry& registry, const std::vector<ToolCall>& calls,
-    const std::string& session_id = "", IInteractionBus* bus = nullptr) {
+    const std::string& session_id = "", IInteractionBus* bus = nullptr,
+    const std::function<bool(const std::string&)>& is_model_hidden = {}) {
   ToolExecutionBatch batch;
   batch.outcomes.reserve(calls.size());
   batch.tool_messages.reserve(calls.size());
@@ -82,7 +87,8 @@ inline ToolExecutionBatch execute_tool_calls(
                             true, 0, std::nullopt);
     const auto started = std::chrono::steady_clock::now();
 
-    if (!registry.has_tool(call.name)) {
+    const bool hidden = is_model_hidden && is_model_hidden(call.name);
+    if (hidden || !registry.has_tool(call.name)) {
       outcome.result.ok = false;
       outcome.result.error_code = ErrorCode::ToolNotRegistered;
       outcome.result.meta = nlohmann::json{

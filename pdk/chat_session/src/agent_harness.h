@@ -77,6 +77,9 @@ class AgentHarness {
                         std::stop_token token = {});
 
  private:
+  /// 该工具是否被隐藏（1.4a kHidden）：按 registry 元数据判定，与白名单无关。
+  bool is_hidden_tool(const std::string& name) const;
+
   agenticdsl::IToolRegistry& registry_;
   agenticdsl::IInteractionBus* bus_;
   std::shared_ptr<agenticdsl::ITurnProvider> provider_;

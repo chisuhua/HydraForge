@@ -293,7 +293,16 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
     }
 
     std::string rendered_tool_name = InjaTemplateRenderer::render(node->tool_name, ctx);
-    if (!tool_registry_.has_tool(rendered_tool_name)) {
+    // 1.4a hidden 闸口（DSL act 路径）：与 harness 路径同语义 —— kHidden 工具对模型面不可用，
+    // 报「未注册」而非「被隐藏」（避免模型借错误信息枚举 hidden 工具）。
+    bool model_hidden = false;
+    for (const auto& [n, meta] : tool_registry_.list_metadata()) {
+        if (n == rendered_tool_name && meta.exposure == ToolExposure::kHidden) {
+            model_hidden = true;
+            break;
+        }
+    }
+    if (model_hidden || !tool_registry_.has_tool(rendered_tool_name)) {
         throw std::runtime_error("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
     }
 

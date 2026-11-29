@@ -1,0 +1,26 @@
+schema: 1
+created: 2026-11-29
+goal: 工具暴露度分层（1.4a）—— 声明集按 exposure 裁剪（direct/deferred/hidden）+ hidden 双闸口 + 可见性计数；model_only 与按需激活移出本批。
+affected_areas:
+  - src/common/policy
+  - include/agenticdsl/tools
+  - include/agenticdsl/tools/tool_call_executor.h
+  - pdk/chat_session
+  - pdk/loop_agent
+  - src/modules/executor
+  - tests
+x-tracker:
+  status: draft
+  priority: p1
+  owner: solo-dev
+  roadmap_theme: pi-alignment-phase-1.4
+  adr_refs:
+    - docs/adr/adr-0091-native-tool-calling-protocol.md (§2.5：1.2 先全量、1.4 再收窄)
+    - docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md (§2.6 事件单点发射)
+    - docs/adr/adr-0068-event-emission-contract.md (§决策 2：复用 harness.turn.start 的 payload)
+  pre_impl_dual_agent_review:
+    metis_session: ses_dd92ec1bdffeKavEVIcOs66HTI
+    oracle_session: ses_dd92de0aaffeZrXjL06W5X4bKI
+    oracle_verdict: APPROVE (SHIP-with-fixes：4 项文档级前置已采纳；model_only 移出范围)
+  cooling_off_until: 2026-11-30T00:00:00Z
+  scope_note: 本 change 只落 1.4a；1.4b（deferred 按需激活 / tool_search / 策略文件与 CLI）另立。

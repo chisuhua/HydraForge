@@ -28,7 +28,7 @@
 #include <agenticdsl/types/layered_context.h>
 #include <core/engine.h>
 #include "agenticdsl/tools/tool_specs.h"
-#include "agenticdsl/tools/tool_activity_set.h"
+#include "agenticdsl/tools/tool_declarations.h"
 
 // §4.0.4 chat-async-io-consumer-loop: use SHARED CancellationRegistry from hydraforge::pdk
 // (was: file-static g_loop_registry; now: g_cancellation_registry global, same identity as ChatSession)
@@ -791,17 +791,24 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                             wanted.clear();
                         }
                     }
-                    // 活动集解析的唯一入口（ADR-0091 §二.6）：缺失工具**显式回报**，
-                    // 由调用方决定报错还是降级 —— 此处保持 legacy 行为（strict=false + WARN），
-                    // harness 路径（ADR-0090）走 strict=true 的显式错误语义。
-                    auto activity =
-                        ::agenticdsl::resolve_tool_activity_set(registry, wanted, /*strict=*/false);
-                    tool_specs = std::move(activity.specs);
-                    for (const auto& d : activity.degraded) {
+                    // 声明集唯一入口（1.4a / ADR-0091 §2.5）：活动集 ∩ 暴露度策略。
+                    // 缺失工具**显式回报**，由调用方决定报错还是降级 —— 此处保持 legacy 行为
+                    // （strict=false + WARN），harness 路径（ADR-0090）走 strict=true 的显式错误语义。
+                    auto decl = ::agenticdsl::build_tool_declarations(
+                        registry, wanted, /*strict=*/false);
+                    tool_specs = std::move(decl.declared);
+                    // kDeferred 只进索引（1.4b 的按需激活入口）；kHidden 不外泄。
+                    // legacy 路径本期不下发索引（agent 侧尚无激活通道），仅记录便于诊断。
+                    if (!decl.deferred.empty() || !decl.hidden.empty()) {
+                        LOG_WARN("loop/run: " << decl.deferred.size() << " deferred / "
+                                 << decl.hidden.size()
+                                 << " hidden tool(s) excluded from declaration set");
+                    }
+                    for (const auto& d : decl.degraded) {
                         LOG_WARN("loop/run: tool '" << d
                                  << "' has no input_schema; declaration degraded");
                     }
-                    for (const auto& m : activity.missing) {
+                    for (const auto& m : decl.missing) {
                         LOG_WARN("loop/run: requested tool '" << m
                                  << "' is not registered; omitted from declaration set");
                     }

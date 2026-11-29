@@ -3,7 +3,7 @@
 #include "agent_harness.h"
 
 #include "agenticdsl/contract/event_builder.h"
-#include "agenticdsl/tools/tool_activity_set.h"
+#include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/tool_call_executor.h"
 
 #include <utility>
@@ -37,6 +37,13 @@ void AgentHarness::set_llm_call_consumer(std::function<bool()> consumer) {
   llm_call_consumer_ = std::move(consumer);
 }
 
+bool AgentHarness::is_hidden_tool(const std::string& name) const {
+  for (const auto& [n, meta] : registry_.list_metadata()) {
+    if (n == name) return meta.exposure == agenticdsl::ToolExposure::kHidden;
+  }
+  return false;
+}
+
 HarnessRunResult AgentHarness::run(const std::string& user_input,
                                     const std::vector<ChatMessage>& history,
                                     const std::string& session_id,
@@ -52,13 +59,14 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     return out;
   }
 
-  // 工具活动集（ADR-0091 §二.6）：未注册的工具名 ⇒ **显式错误**，不静默丢弃。
-  auto activity = agenticdsl::resolve_tool_activity_set(registry_, config_.tools,
-                                                         /*strict=*/true);
-  if (!activity.ok()) {
+  // 声明集 = 活动集 ∩ 暴露度策略（1.4a / ADR-0091 §2.5）。
+  // 未注册的工具名 ⇒ **显式错误**，不静默丢弃。
+  auto decl = agenticdsl::build_tool_declarations(registry_, config_.tools,
+                                                   /*strict=*/true);
+  if (!decl.ok()) {
     out.ok = false;
     out.stop_reason = "error";
-    out.error_message = activity.error_message();
+    out.error_message = decl.error_message();
     emit(bus_, "harness.run.error",
          {{"error_code", "ToolNotRegistered"}, {"message", out.error_message}}, session_id);
     return out;
@@ -97,11 +105,18 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     }
 
     const int turn = out.turns + 1;
-    emit(bus_, "harness.turn.start", {{"turn", turn}, {"step", turn}}, session_id);
+    emit(bus_, "harness.turn.start",
+         {{"turn", turn},
+          {"step", turn},
+          // 可见性计数（1.4a）：复用既有主题的 payload 扩展，不新增事件主题。
+          {"tools_declared", decl.declared.size()},
+          {"tools_deferred", decl.deferred.size()},
+          {"tools_hidden", decl.hidden.size()}},
+         session_id);
 
     agenticdsl::TurnRequest req;
     req.messages = messages;
-    req.tools = activity.specs;
+    req.tools = decl.declared;
     req.model = config_.model;
 
     const agenticdsl::TurnResponse resp = provider_->generate(req, token);
@@ -135,7 +150,9 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       break;
     }
 
-    auto batch = agenticdsl::execute_tool_calls(registry_, resp.tool_calls, session_id, bus_);
+    auto batch = agenticdsl::execute_tool_calls(
+        registry_, resp.tool_calls, session_id, bus_,
+        [this](const std::string& name) { return is_hidden_tool(name); });
     out.tool_calls += static_cast<int>(batch.outcomes.size());
     for (auto& m : batch.tool_messages) {
       messages.push_back(std::move(m));

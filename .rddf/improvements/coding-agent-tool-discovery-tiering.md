@@ -66,3 +66,41 @@ Pi 分五档：`direct`（直接进模型）、`model-only`（只在模型可见
 - **估时**：3 天（含 mock provider 脚本与 8 个 case）。
 - **依赖**：1.2 原生工具协议（需要 `tools` 声明通道）；1.3 事件面（`tools.declared`）。
 - **不依赖**：MCP（4.1 反向复用本提案的策略结构）。
+
+## 实施记录（2026-11-29，1.4a）
+
+> 实施前双审（AGENTS.md 模式 #8）：Metis `ses_dd92ec1bdffeKavEVIcOs66HTI` + Oracle `ses_dd92de0aaffeZrXjL06W5X4bKI`。
+> Oracle 判定 **APPROVE（SHIP-with-fixes）**：4 项文档级修正在立项前已采纳；`model_only` 需拍板 → 移出本批。
+
+**已采纳的修正（原提案 vs 实施）**
+
+| 原提案 | 修正后 | 理由 |
+|---|---|---|
+| `DECLARE_TOOL` 加可选参数 | **不改宏**；`ToolMetadata` **末尾**追加 `exposure` | 宏的 `...` 已是 handler body；且 12 个插件走 `register_tool_function`，改宏收益为零 |
+| 新增 `tools.declared` 事件 | **不新增主题**；复用 `harness.turn.start` payload 的 `tools_declared/deferred/hidden` | `tools.declared` 两段式违反 ADR-0068 §决策 5；复用免去附录 A 修订 |
+| 只在 harness 裁剪 | **两条路径同源**（harness + legacy `loop/run` 都走 `build_tool_declarations`） | `enable_turn_loop` 默认关，只在 harness 裁剪等于默认路径死代码 |
+| AC-3 用 `isError` / `tool_execution_end` | 改本仓词汇：`ok=false` + `ErrorCode::ToolNotRegistered` + 主题 `tool.execution.end` | `isError` 是 MCP 词汇，本仓不存在 |
+| `model_only` 走 `ToolCoordinator` 审批 | **移出本批（Out of Scope）** | Coordinator 自己发 `tool.execution.*`，接进 harness 会双发（违 ADR-0091 §二.2.4）；该接线已被 ADR-0091 §七.2 登记为独立 change |
+| AC-1「55 工具 ≤20」与 AC-7「零回归」冲突 | AC-1 改成**显式白名单下的分层场景**；零回归判据改为「工具名序列逐项相等」 | 两者基线不同，不能用一句「默认 direct 不变」混过 |
+
+**1.4a 交付（实装）**
+
+- `src/common/policy/execution_policy.h`：`enum class ToolExposure { kDirect, kDeferred, kHidden }` +
+  `ToolMetadata::exposure`（**末尾追加**，默认 `kDirect`）⇒ 全仓 114 处聚合初始化**零改动**。
+- 新增 `include/agenticdsl/tools/tool_declarations.h`：`build_tool_declarations()` = 声明集唯一入口，
+  输出 `declared`（只 kDirect）/ `deferred`（name+description，**无 schema**）/ `hidden` / `missing` / `degraded`。
+- 两条路径接线：`pdk/chat_session/src/agent_harness.cpp`（strict=true）+ `pdk/loop_agent/src/pdk_entry.cpp`
+  （strict=false，WARN 语义不变）。
+- hidden 双闸口：`execute_tool_calls`（harness，新增可空 `is_model_hidden` 参数，默认不启用 ⇒ 零回归）
+  + `node_executor.cpp` 的 tool 名解析处（DSL act 路径）；错误码统一 `ToolNotRegistered`（不可枚举）。
+- 可见性计数：`harness.turn.start` payload 追加三计数（**不新增事件主题**）。
+- 测试：`tests/test_tool_exposure_tiering.cpp`（7 cases / 118 assertions）+ `test_agent_harness`
+  新增 1 例（13 cases / 83 assertions）。
+
+**未完成 / 后续**
+
+- **1.4b**：deferred 的按需激活 + `tool_search`（需「每轮重算声明集 + 会话级激活集」）、
+  策略来源（`~/.hydraforge/tools.json` + CLI）、`model_only` 档（依赖 ADR-0091 §七.2 的 Coordinator 接线）。
+- 本批**未修改任何既有工具的 exposure**（kDeferred 在 1.4b 前「藏起来且无法激活」）。
+- **既有登记过期（architect 侧待更正，不属本批）**：ADR-0091 §二.2 写「`ToolCoordinator` 生产零实例化」，
+  但 `examples/pdk_chat_demo/main.cpp:523` 确实实例化并注入；`src/core/engine.cpp` 只是默认不创建。
