@@ -1,7 +1,7 @@
 // tests/test_chat_session_events.cpp
 // ChatSession 事件发射测试 (ADR-0068 §4)
 // 覆盖: session.persisted / user.input / session.persist_request / budget.checked
-//       以及 loop.done 的 EventBuilder 迁移
+//       以及「legacy 路径不发 turn/run 事件」（ADR-0090 §2.6：turn/run 事件归 harness 单点发射）
 
 #include "catch_amalgamated.hpp"
 
@@ -169,12 +169,13 @@ TEST_CASE("ChatSession emits user.input via EventBuilder", "[chat_session][event
     REQUIRE(result.success == true);
 }
 
-TEST_CASE("ChatSession emits loop.done via EventBuilder", "[chat_session][event]") {
+TEST_CASE("ChatSession legacy path emits no turn/run events (harness is the single emitter)",
+          "[chat_session][event]") {
     auto bus = std::make_shared<agenticdsl::InMemoryBus>();
     agenticdsl::DSLEngine engine{std::vector<agenticdsl::ParsedGraph>{}};
     engine.set_interaction_bus(bus);
 
-    AgentConfig agent_cfg;
+    AgentConfig agent_cfg;   // enable_turn_loop 默认 false ⇒ 走 legacy loop/run
     SessionConfig session_cfg;
     session_cfg.persist_dir = "";
 
@@ -182,21 +183,19 @@ TEST_CASE("ChatSession emits loop.done via EventBuilder", "[chat_session][event]
     register_mock_loop_run(local_registry);
     ChatSession session(&engine, bus, &local_registry, agent_cfg, session_cfg);
 
-    bool found_loop_done = false;
-    bus->subscribe("loop.done", [&](const agenticdsl::BusEvent& ev) {
-        found_loop_done = true;
-        REQUIRE(ev.payload.ok == true);
-        REQUIRE(ev.payload.data.contains("response"));
-        REQUIRE(ev.payload.data.contains("total_steps"));
-        REQUIRE(ev.payload.data.contains("total_tokens"));
-        REQUIRE(ev.payload.meta["session_id"] == session.session_id());
-    });
+    // ADR-0090 §2.6：run/turn 边界事件只能来自 harness；legacy 路径一条都不发
+    int harness_events = 0;
+    for (const char* topic : {"harness.turn.start", "harness.turn.end",
+                              "harness.turn.decision", "harness.run.done",
+                              "harness.run.error"}) {
+        bus->subscribe(topic, [&](const agenticdsl::BusEvent&) { ++harness_events; });
+    }
 
     auto result = session.chat("hi");
     bus->wait_for_drain();
 
-    REQUIRE(found_loop_done == true);
     REQUIRE(result.success == true);
+    REQUIRE(harness_events == 0);
 }
 
 TEST_CASE("ChatSession emits session.persist_request via EventBuilder", "[chat_session][event]") {

@@ -67,8 +67,13 @@ demo 同时输出结构化事件日志（时间戳 + topic）：
 
 ```
 [23:58:49] user.input: Write a hello world in C++
-[23:58:54] loop.done: total_steps=1, total_tokens=258
+[23:58:54] harness.run.done: turns=1, tool_calls=0, stop=settled
 ```
+
+> turn/run 事件由 C++ harness 单点发射（ADR-0090 §2.6）：`harness.turn.start` /
+> `harness.turn.end` / `harness.turn.decision` / `harness.run.done` / `harness.run.error`。
+> 旧的 `loop.*` 事件族已整族退役。harness 路径需 `agent.enable_turn_loop: true`
+> （默认关闭 ⇒ 走既有 `loop/run` 单趟路径，此时不发 turn/run 事件）。
 
 ## 配置说明
 

@@ -17,9 +17,9 @@ BusEvent make_llm_response(const nlohmann::json& args, const std::string& trace_
   return EventBuilder("llm.response").args(args).meta({{"trace_id", trace_id}}).build();
 }
 
-BusEvent make_loop_decision(const std::string& decision, const std::string& trace_id = "trace-d") {
-  return EventBuilder("loop.decision")
-      .args({{"decision", decision}, {"tool", "loop/run"}})
+BusEvent make_turn_decision(const std::string& decision, const std::string& trace_id = "trace-d") {
+  return EventBuilder("harness.turn.decision")
+      .args({{"decision", decision}, {"tool", "demo/echo"}})
       .meta({{"trace_id", trace_id}})
       .build();
 }
@@ -51,14 +51,14 @@ TEST_CASE("EventHandler renders llm.response metadata-only without appending lit
   CHECK(rendered.find("ok=false") != std::string::npos);
 }
 
-TEST_CASE("EventHandler renders loop.decision with topic + trace_id metadata", "[event_handler][rendering]") {
+TEST_CASE("EventHandler renders harness.turn.decision with topic + trace_id metadata", "[event_handler][rendering]") {
   auto bus = std::make_shared<InMemoryBus>();
   std::ostringstream out;
   EventHandler handler(bus, &out);
-  bus->emit(make_loop_decision("respond", "trace-abc-123"));
+  bus->emit(make_turn_decision("respond", "trace-abc-123"));
   bus->wait_for_drain();
   const auto rendered = out.str();
-  CHECK(rendered.find("loop.decision") != std::string::npos);
+  CHECK(rendered.find("harness.turn.decision") != std::string::npos);
   CHECK(rendered.find("respond") != std::string::npos);
   CHECK(rendered.find("trace-abc-123") != std::string::npos);
 }
@@ -83,18 +83,18 @@ TEST_CASE("EventHandler renders budget alert as independent line, not interleave
   CHECK(rendered.find("\n", llm_line) < budget_line);
 }
 
-TEST_CASE("EventHandler tolerates unknown extra payload fields in loop.decision", "[event_handler][rendering]") {
+TEST_CASE("EventHandler tolerates unknown extra payload fields in harness.turn.decision", "[event_handler][rendering]") {
   auto bus = std::make_shared<InMemoryBus>();
   std::ostringstream out;
   EventHandler handler(bus, &out);
-  bus->emit(EventBuilder("loop.decision")
+  bus->emit(EventBuilder("harness.turn.decision")
                 .args({{"decision", "tool_call"}, {"tool", "fs/read"},
                         {"unknown_future_field", 42}})
                 .meta({{"trace_id", "trace-future"}})
                 .build());
   bus->wait_for_drain();
   const auto rendered = out.str();
-  CHECK(rendered.find("loop.decision") != std::string::npos);
+  CHECK(rendered.find("harness.turn.decision") != std::string::npos);
   CHECK(rendered.find("tool_call") != std::string::npos);
   CHECK(rendered.find("unknown_future_field") == std::string::npos);
 }

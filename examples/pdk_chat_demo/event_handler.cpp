@@ -49,7 +49,7 @@ public:
             summary = payload.value("input", "");
             // 截断过长的输入
             if (summary.size() > 80) summary = summary.substr(0, 77) + "...";
-        } else if (topic == "loop.turn.start") {
+        } else if (topic == "harness.turn.start") {
             summary = "turn=" + std::to_string(payload.value("turn", 0)) +
                       ", step=" + std::to_string(payload.value("step", 0));
         } else if (topic == "llm.request") {
@@ -65,7 +65,7 @@ public:
             if (!ok && payload.contains("error_message")) {
                 summary += ", err=" + payload.value("error_message", std::string{});
             }
-        } else if (topic == "loop.decision") {
+        } else if (topic == "harness.turn.decision") {
             summary = payload.value("decision", "?");
             if (payload.contains("tool")) {
                 summary += " (tool=" + payload.value("tool", std::string{"?"}) + ")";
@@ -75,11 +75,13 @@ public:
         } else if (topic == "tool.execution.end") {
             summary = "ok=" + std::string(payload.value("ok", false) ? "true" : "false") +
                       ", duration=" + std::to_string(payload.value("duration_ms", 0)) + "ms";
-        } else if (topic == "loop.done") {
-            summary = "total_steps=" + std::to_string(payload.value("total_steps", 0)) +
-                      ", total_tokens=" + std::to_string(payload.value("total_tokens", 0));
-        } else if (topic == "loop.error") {
-            summary = payload.value("error", "?");
+        } else if (topic == "harness.run.done") {
+            summary = "turns=" + std::to_string(payload.value("turns", 0)) +
+                      ", tool_calls=" + std::to_string(payload.value("tool_calls", 0)) +
+                      ", stop=" + payload.value("stop_reason", std::string{"?"});
+        } else if (topic == "harness.run.error") {
+            summary = payload.value("error_code", std::string{"?"}) + " — " +
+                      payload.value("message", std::string{"?"});
         } else if (topic == "session.persisted") {
             summary = "ok=" + std::string(payload.value("ok", false) ? "true" : "false");
         } else if (topic == "budget.checked") {
@@ -101,15 +103,15 @@ EventHandler::EventHandler(
 ) : impl_(std::make_unique<Impl>(std::move(bus), out)) {
     auto topics = {
         "user.input",
-        "loop.turn.start",
-        "loop.turn.end",
+        "harness.turn.start",
+        "harness.turn.end",
         "llm.request",
         "llm.response",
-        "loop.decision",
+        "harness.turn.decision",
         "tool.execution.start",
         "tool.execution.end",
-        "loop.done",
-        "loop.error",
+        "harness.run.done",
+        "harness.run.error",
         "session.persisted",
         "budget.checked"
     };

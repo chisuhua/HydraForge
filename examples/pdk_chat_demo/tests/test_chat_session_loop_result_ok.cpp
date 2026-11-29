@@ -133,19 +133,12 @@ TEST_CASE("ChatSession: ok=false Cancelled 错误码", "[chat_session][loop_resu
     REQUIRE(result.error_message == "cancelled");
 }
 
-TEST_CASE("ChatSession: registry 'Tool not found' 错误信封 remap 到 ToolNotRegistered (Major #2 修正)", "[chat_session][loop_result]") {
-    // Per Oracle review Major #2: registry-level 错误信封缺 error_code 字段,
-    // 默认 "Unknown" 错失语义. ChatSession 应基于 error_message 前缀 remap.
-    std::vector<BusEvent> captured;
+TEST_CASE("ChatSession: registry 错误信封透传到 ChatResult.error_message",
+          "[chat_session][loop_result]") {
+    // ADR-0090 §2.6 起 legacy 路径不再发 run 错误事件（错误只经 ChatResult 暴露），
+    // 因此这里只守「错误信息不丢」这一条。
     ChatSessionFixtureEmpty fx;
-    fx.bus->subscribe("loop.error", [&](const BusEvent& e) { captured.push_back(e); });
     auto result = fx.session->chat("test input");
-    // InMemoryBus 异步 dispatch_thread 派发, chat() 返回时事件未达 subscriber
-    // (AGENTS.md mode #9 contract drain API). wait_for_drain() 等派发完.
-    fx.bus->wait_for_drain();
     REQUIRE(result.success == false);
     REQUIRE(result.error_message == "Tool not found: loop/run");
-    REQUIRE(captured.size() == 1);
-    REQUIRE(captured[0].payload.data["error"] == "Tool not found: loop/run");
-    REQUIRE(captured[0].payload.data["error_code"] == "ToolNotRegistered");
 }

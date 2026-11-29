@@ -34,7 +34,8 @@
 │  ┌─ Loop Agent ────────────────────────────────────────────────┐  │
 │  │ 形态: .agent.md (ReactLoop / PlanExecuteLoop / ForkJoin)    │  │
 │  │ 契约: call_tool("loop/run", {prompt, ctx, tools})           │  │
-│  ├─ Loop → emit events: loop.turn.*, llm.token, tool.exec.*    │  │
+│  ├─ Harness → emit: harness.turn.*, harness.run.*, tool.exec.* │  │
+│  │  （ADR-0090 §2.6: turn/run 事件单点发射, 旧 loop.* 已退役）   │  │
 │  ├─ Session Agent ─────────────────────────────────────────────┤  │
 │  │ 形态: C++ (libChatSession.so)                              │  │
 │  │ 契约: session/history, branch, compact, persist            │  │
@@ -216,14 +217,14 @@ skills/code_review/               # Code Review Skill（SKILL.md）
     "entry": "user_input",
     "event_topics": [
       "user.input",
-      "loop.turn.start",
-      "loop.decision",
-      "loop.turn.end",
+      "harness.turn.start",
+      "harness.turn.decision",
+      "harness.turn.end",
       "llm.token",
       "tool.execution.start",
       "tool.execution.end",
-      "loop.done",
-      "loop.error",
+      "harness.run.done",
+      "harness.run.error",
       "budget.check.ok",
       "budget.check.failed"
     ]
@@ -541,18 +542,18 @@ Chat Agent (main.cpp)
    ▼
 Loop Agent 触发（via call_tool "loop/run"）—— **单 turn** 入口（多轮由 harness 持有, per ADR-0090）
    │
-   ├─ emit "loop.turn.start" (turn=1, step=1)   # 每轮 think 开始
+   ├─ harness：emit "harness.turn.start" (turn=1, step=1)   # 每次 provider 响应前
    ├─ emit "llm.request"
    │   └─ Provider Agent 触发 (call_tool "provider/resolve")
    │       └─ emit "llm.response" (含 tokens_used)
-   ├─ emit "loop.decision" (decide: tool_call)  # decision 类型：tool_call / respond / error
+   ├─ harness：emit "harness.turn.decision" (tool_call | respond)
    ├─ emit "tool.execution.start" (fs/read)
    ├─ (FS Agent 执行) emit "tool.execution.end" (ok=true, duration_ms=12)
-   ├─ emit "loop.turn.end" (decision="observe") # 本 turn 决策结果与下一跳
+   ├─ harness：emit "harness.turn.end" (turn=1, decision=tool_call)
    │
-   ├─ (loop back to think) ... [迭代 N 步]
+   ├─ (harness while：还有工具请求就再开一个 turn) ... [共 N turn]
    │
-   ├─ emit "loop.done" (response, total_steps=3, total_tokens=1500)
+   ├─ harness：emit "harness.run.done" (turns, tool_calls, stop_reason)
    │
    ▼
 Chat Agent 接收结果
@@ -575,7 +576,7 @@ Terminal 输出 + OTel export
 | 工具执行失败 | `ToolResult::error(...)` → Loop Agent observe 错误，继续 think |
 | 工具审批拒绝 | `ApprovalHandler` 返回 false → emit `tool.audit.denied`，Loop 观察拒绝理由 |
 | 步数超限（>50） | Loop Agent 强制终止，返回 `{success: false, message: "step limit exceeded"}` |
-| 预算耗尽 | Loop Agent 立即终止，emit `loop.done.error`，UI 提示 |
+| 预算耗尽 | Loop Agent 立即终止；harness 侧 emit `harness.run.error`（`error_code=BudgetExhausted`），UI 提示 |
 | Skill 隔离失败（SKILL.md） | SkillInterpreter fork 子进程 → seccomp + rlimit → SIGKILL 超时 |
 | JSON 配置语法错误 | `ChatConfig::from_json()` validate + 启动时 fail-fast |
 | Wasm Plugin 加载失败 | PluginLoader 检查 ABI version + capability，失败时 fallback |
@@ -641,17 +642,17 @@ TEST_CASE("chat demo 行为指纹") {
 $ ./pdk_chat_demo --mock
 
 [10:23:45] user.input: "Write a hello world in C++"
-[10:23:45] loop.turn.start: turn=1, step=1
+[10:23:45] harness.turn.start: turn=1, step=1
 [10:23:45] llm.request: model=mock-llm-v1, prompt_tokens=42
 [10:23:46] llm.response: completion_tokens=85, duration_ms=210
-[10:23:46] loop.decision: tool_call (shell/exec)
+[10:23:46] harness.turn.decision: tool_call (shell/exec)
 [10:23:46] tool.execution.start: shell/exec (args_keys=[command])
 [10:23:47] tool.execution.end: ok=true, duration_ms=890
-[10:23:47] loop.turn.end: decision=observe
-[10:23:47] loop.turn.start: turn=2, step=2
+[10:23:47] harness.turn.end: turn=1, decision=tool_call
+[10:23:47] harness.turn.start: turn=2, step=2
 [10:23:48] llm.response: completion_tokens=42
-[10:23:48] loop.decision: respond
-[10:23:48] loop.done: response="Here's the C++ code...", total_steps=2, total_tokens=127
+[10:23:48] harness.turn.decision: respond
+[10:23:48] harness.run.done: turns=2, tool_calls=1, stop=settled
 
 Assistant: Here's the C++ code...
 

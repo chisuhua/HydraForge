@@ -216,10 +216,13 @@ thread_local atomic 开关（0=None, 1=Training）。真实采集属 C2/ADR-0080
 | `"ToolNotRegistered"` | `ErrorCode::ToolNotRegistered` | Tool not found in DSL execution |
 | `"Unknown"` | `ErrorCode::Unknown` | DSL parse error, LLM provider 异常, catch-all |
 
-## 事件发射 (per ADR-0068)
+## 事件发射 (per ADR-0068 / ADR-0090 §2.6)
 
-成功路径: `loop.turn.start` → `loop.decision` → `loop.turn.end`
-失败路径 (registry call_tool 抛异常): 无事件（由 ChatSession 捕获后 emit `loop.error`）
+**本插件不再发射任何 turn/run 事件**：turn 边界与 run 边界事件由 C++ harness
+（`pdk/chat_session/src/agent_harness.cpp`）单点发射 `harness.turn.start` /
+`harness.turn.end` / `harness.turn.decision` / `harness.run.done` / `harness.run.error`。
+原 `loop.*` 事件族已整族退役（ADR-0090 §2.6），避免同一 session 出现两套 turn 事件源。
+`loop/run` 只返回 `{ok, response, steps, tokens_used, cost_usd, error_code, error}` 结果对象。
 
 ## 测试
 

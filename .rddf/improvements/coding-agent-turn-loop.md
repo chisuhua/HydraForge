@@ -111,3 +111,27 @@ Pi 的定义是：turn = 一次 assistant 响应 + 其派生工具；有工具�
 - **B1.6** `max_steps` 退役：`chat_session.h` / `chat_session.cpp` 解析与校验 / `pdk_manifest.json` /
   `loop_agent/README.md` + ADR-0021 §7 双仓同步
 - AC 第 5 项（中止时 steering 队列不丢）与第 7 项（`examples/agent_loop` 可运行）尚未覆盖
+
+**B1.4（2026-11-29，已完成）事件面退役 + 订阅方迁移**
+
+- **发射方退役**：`pdk/loop_agent/src/pdk_entry.cpp` 的 6 处 `loop.*` 发射 + `emit_loop_event` helper 删除；
+  `pdk/chat_session/src/chat_session.cpp` 的 run 边界事件（成功/失败/catch 三处）删除。
+  唯一发射点 = harness（ADR-0090 §2.6）。harness 分支的异常由 ChatSession 兜底成 `harness.run.error`
+  （与 harness 同主题，不新增第二套事件源）。
+- **订阅方迁移**：`event_handler.cpp` 渲染分支 + 订阅列表、`config.json` 的 `event_topics`、
+  `DESIGN.md`（架构图/事件序列/预算失败/示例输出）、两个 README 全部切到 `harness.*`。
+- **测试迁移**（按 option C：测试切 harness 模式，demo 默认留后）：
+  - `test_e2e_mock` 的 e2e flow 改用 `enable_turn_loop=true` + `set_provider(TurnProviderAdapter)`，
+    断言 `harness.turn.start/decision/end` + `harness.run.done`（payload 业务字段在 `payload.data`，
+    与 legacy 的 meta 不同 → 合并读取）；同文件 3 个「loop/run 发射 loop.*」用例**删除**（发射方已退役，
+    正向覆盖由 `test_agent_harness` 承担）。
+  - `test_event_handler_rendering`：`harness.turn.decision` 渲染分支。
+  - `test_chat_session_events`：原「emits loop.done」用例改为**单点发射语义守卫**——
+    legacy 路径订阅 5 个 `harness.*` 主题，断言 **0 条**（run/turn 事件只能来自 harness）。
+  - `test_chat_session_loop_result_ok`：原「error_code remap」用例只保留 `ChatResult.error_message`
+    透传（remap 代码仅服务于已退役事件，一并删除）。
+- **判据**：V9 `grep -rnE 'loop\.(turn|decision|done|error)' src/ pdk/ examples/ tests/` = **0**；
+  `ctest -LE must_realllm -j2 -E test_skill_interpreter` = **273/273 PASS**；5 守卫全绿。
+- **已知后果（诚实记录）**：`enable_turn_loop` 关闭时（默认），会话**不再有任何 turn/run 事件**；
+  legacy 路径的错误只经 `ChatResult.error_message` 暴露（无 error_code）。
+  demo 默认切到 harness（含真 LLM 验证）留作后续批次。

@@ -24,6 +24,7 @@
 #include "test_helpers/mock_bus.h"
 #include <core/engine.h>
 #include <common/llm/mock_provider.h>
+#include <common/llm/turn_provider_adapter.h>
 #include <agenticdsl/plugin/plugin_loader.h>
 #include <agenticdsl/contract/itool_registry.h>
 
@@ -91,22 +92,30 @@ TEST_CASE("EventHandler subscribes to expected topics", "[e2e][mock]") {
                   .meta({{"input", "hello"}})
                   .ok(true)
                   .build());
-    bus->emit(agenticdsl::EventBuilder("loop.done")
-                  .meta({{"total_steps", 3}})
+    bus->emit(agenticdsl::EventBuilder("harness.run.done")
+                  .meta({{"turns", 3}, {"stop_reason", "settled"}})
                   .ok(true)
                   .build());
 
     // 验证事件流
     bool found_user_input = false;
-    bool found_loop_done = false;
+    bool found_run_done = false;
     for (const auto& e : bus->events) {
         const auto& topic = e.topic;
-        const auto& payload = e.payload.meta;
+        // harness.* 事件的业务字段在 payload.data（ADR-0068 三段式 args）；
+        // legacy user.input 走 meta —— 这里合并后统一断言。
+        nlohmann::json payload = e.payload.data.is_object() ? e.payload.data
+                                                            : nlohmann::json::object();
+        if (e.payload.meta.is_object()) {
+            for (auto it = e.payload.meta.begin(); it != e.payload.meta.end(); ++it) {
+                if (!payload.contains(it.key())) payload[it.key()] = it.value();
+            }
+        }
         if (topic == "user.input") found_user_input = true;
-        if (topic == "loop.done") found_loop_done = true;
+        if (topic == "harness.run.done") found_run_done = true;
     }
     REQUIRE(found_user_input);
-    REQUIRE(found_loop_done);
+    REQUIRE(found_run_done);
 }
 
 TEST_CASE("Mock mode -- end-to-end flow", "[e2e][mock]") {
@@ -134,42 +143,51 @@ TEST_CASE("Mock mode -- end-to-end flow", "[e2e][mock]") {
     agent.provider = "mock";
     agent.model = "test";
     agent.loop_type = "react";
+    agent.enable_turn_loop = true;   // ADR-0090 §二.1：turn 事件由 harness 单点发射
     SessionConfig sess;
     sess.persist_dir = "";
 
     ChatSession session(engine.get(), bus, &engine->get_tool_registry(), agent, sess);
+    session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(*mock_ptr));
     (void)session.chat("hello");
 
     bool found_user_input = false;
-    bool found_loop_done = false;
+    bool found_run_done = false;
     bool found_turn_start = false;
     bool found_decision = false;
     bool found_turn_end = false;
     for (const auto& e : bus->events) {
         const auto& topic = e.topic;
-        const auto& payload = e.payload.meta;
+        // harness.* 事件的业务字段在 payload.data（EventBuilder.args）；meta 只有 trace/session。
+        nlohmann::json payload = e.payload.data.is_object() ? e.payload.data
+                                                            : nlohmann::json::object();
+        if (e.payload.meta.is_object()) {
+            for (auto it = e.payload.meta.begin(); it != e.payload.meta.end(); ++it) {
+                if (!payload.contains(it.key())) payload[it.key()] = it.value();
+            }
+        }
         if (topic == "user.input") found_user_input = true;
-        if (topic == "loop.done") found_loop_done = true;
-        if (topic == "loop.turn.start") {
+        if (topic == "harness.run.done") found_run_done = true;
+        if (topic == "harness.turn.start") {
             REQUIRE(payload.contains("turn"));
             REQUIRE(payload.contains("step"));
             found_turn_start = true;
         }
-        if (topic == "loop.decision") {
+        if (topic == "harness.turn.decision") {
             REQUIRE(payload.contains("decision"));
             if (payload.value("decision", "") == "tool_call") {
                 REQUIRE(payload.contains("tool"));
             }
             found_decision = true;
         }
-        if (topic == "loop.turn.end") {
+        if (topic == "harness.turn.end") {
             REQUIRE(payload.contains("turn"));
             REQUIRE(payload.contains("decision"));
             found_turn_end = true;
         }
     }
     REQUIRE(found_user_input);
-    REQUIRE(found_loop_done);
+    REQUIRE(found_run_done);
     REQUIRE(found_turn_start);
     REQUIRE(found_decision);
     REQUIRE(found_turn_end);
@@ -240,136 +258,5 @@ TEST_CASE("ChatSession routes through loop/run even when LLM provider is set", "
     REQUIRE(result.cost_usd == 0.001);
 
     // 先释放 engine, 再让 loader dlclose (避免 plugin function pointer 悬空)
-    engine.reset();
-}
-
-TEST_CASE("loop/run emits loop.turn.start with turn and step", "[e2e][mock][loop-agent]") {
-    ensure_plugin_path_env();
-    setenv("HYDRAFORGE_LOOP_DIR", find_loop_dir().c_str(), 1);
-
-    hydraforge::PluginLoader loader;
-    auto engine = std::make_unique<agenticdsl::DSLEngine>(std::vector<agenticdsl::ParsedGraph>{});
-    auto bus = std::make_shared<agenticdsl::test::MockBus>();
-    engine->set_interaction_bus(bus);
-
-    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
-
-    auto mock = std::make_unique<agenticdsl::MockLLMProvider>();
-    mock->enqueue_response(R"({"content":"hello","tool_calls":[]})");
-    auto* mock_ptr = mock.get();
-    engine->set_llm_provider(std::move(mock));
-
-    auto setup = engine->get_tool_registry().call_tool("loop/set_parent_provider",
-        std::unordered_map<std::string, std::string>{{"provider_ptr", ptr_to_str(mock_ptr)}});
-    REQUIRE(setup.value("success", false) == true);
-
-    auto run_result = engine->get_tool_registry().call_tool("loop/run",
-        std::unordered_map<std::string, std::string>{
-            {"loop_type", "react"},
-            {"prompt", "hello"},
-            {"bus_ptr", ptr_to_str(bus.get())},
-            {"session_id", "sess_loop_events"}
-        });
-    (void)run_result;
-
-    bool found_turn_start = false;
-    for (const auto& e : bus->events) {
-        const auto& topic = e.topic;
-        const auto& payload = e.payload.meta;
-        if (topic == "loop.turn.start") {
-            REQUIRE(payload.contains("turn"));
-            REQUIRE(payload.contains("step"));
-            found_turn_start = true;
-        }
-    }
-    REQUIRE(found_turn_start);
-
-    engine.reset();
-}
-
-TEST_CASE("loop/run emits loop.decision with decision and tool", "[e2e][mock][loop-events]") {
-    ensure_plugin_path_env();
-    setenv("HYDRAFORGE_LOOP_DIR", find_loop_dir().c_str(), 1);
-
-    hydraforge::PluginLoader loader;
-    auto engine = std::make_unique<agenticdsl::DSLEngine>(std::vector<agenticdsl::ParsedGraph>{});
-    auto bus = std::make_shared<agenticdsl::test::MockBus>();
-    engine->set_interaction_bus(bus);
-
-    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
-
-    auto mock = std::make_unique<agenticdsl::MockLLMProvider>();
-    mock->enqueue_response(R"({"content":"hello","tool_calls":[]})");
-    auto* mock_ptr = mock.get();
-    engine->set_llm_provider(std::move(mock));
-
-    auto setup = engine->get_tool_registry().call_tool("loop/set_parent_provider",
-        std::unordered_map<std::string, std::string>{{"provider_ptr", ptr_to_str(mock_ptr)}});
-    REQUIRE(setup.value("success", false) == true);
-
-    (void)engine->get_tool_registry().call_tool("loop/run",
-        std::unordered_map<std::string, std::string>{
-            {"loop_type", "react"},
-            {"prompt", "hello"},
-            {"bus_ptr", ptr_to_str(bus.get())},
-            {"session_id", "sess_loop_decision"}
-        });
-
-    bool found_decision = false;
-    for (const auto& e : bus->events) {
-        const auto& topic = e.topic;
-        const auto& payload = e.payload.meta;
-        if (topic == "loop.decision") {
-            REQUIRE(payload.contains("decision"));
-            REQUIRE(payload.value("decision", "") == "tool_call");
-            REQUIRE(payload.contains("tool"));
-            found_decision = true;
-        }
-    }
-    REQUIRE(found_decision);
-
-    engine.reset();
-}
-
-TEST_CASE("loop/run emits loop.turn.end with turn and decision", "[e2e][mock][loop-events]") {
-    ensure_plugin_path_env();
-    setenv("HYDRAFORGE_LOOP_DIR", find_loop_dir().c_str(), 1);
-
-    hydraforge::PluginLoader loader;
-    auto engine = std::make_unique<agenticdsl::DSLEngine>(std::vector<agenticdsl::ParsedGraph>{});
-    auto bus = std::make_shared<agenticdsl::test::MockBus>();
-    engine->set_interaction_bus(bus);
-
-    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
-
-    auto mock = std::make_unique<agenticdsl::MockLLMProvider>();
-    mock->enqueue_response(R"({"content":"hello","tool_calls":[]})");
-    auto* mock_ptr = mock.get();
-    engine->set_llm_provider(std::move(mock));
-
-    auto setup = engine->get_tool_registry().call_tool("loop/set_parent_provider",
-        std::unordered_map<std::string, std::string>{{"provider_ptr", ptr_to_str(mock_ptr)}});
-    REQUIRE(setup.value("success", false) == true);
-
-    (void)engine->get_tool_registry().call_tool("loop/run",
-        std::unordered_map<std::string, std::string>{
-            {"loop_type", "react"},
-            {"prompt", "hello"},
-            {"bus_ptr", ptr_to_str(bus.get())},
-            {"session_id", "sess_loop_turn_end"}
-        });
-
-    bool found_turn_end = false;
-    for (const auto& e : bus->events) {
-        const auto& topic = e.topic;
-        const auto& payload = e.payload.meta;
-        if (topic == "loop.turn.end") {
-            REQUIRE(payload.contains("turn"));
-            REQUIRE(payload.contains("decision"));
-            found_turn_end = true;
-        }
-    }
-    REQUIRE(found_turn_end);
-
     engine.reset();
 }

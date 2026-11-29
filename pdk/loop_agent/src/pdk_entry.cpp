@@ -348,16 +348,6 @@ static thread_local ::agenticdsl::ILLMProvider* tls_parent_provider = nullptr;
 static thread_local std::atomic<int> tls_capture_mode{0};
 
 // ADR-0068 附录 A 事件发射 helper (Decision 4/5): 未注入 bus 时静默跳过
-inline void emit_loop_event(::agenticdsl::IInteractionBus* bus,
-                            const std::string& session_id,
-                            const std::string& topic,
-                            nlohmann::json payload) {
-    if (!bus) return;
-    payload["session_id"] = session_id;
-    bus->emit(::agenticdsl::BusEvent{
-        topic, ::agenticdsl::ToolResult{.ok = true, .meta = std::move(payload)}});
-}
-
 inline nlohmann::json json_arg(const std::unordered_map<std::string, std::string>& args,
                                 const std::string& key) {
     auto it = args.find(key);
@@ -746,15 +736,6 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             std::string mock_fallback_str = str_arg(args, "mock_fallback");
             bool mock_fallback_mode = (mock_fallback_str == "true");
             if (!tls_parent_provider || mock_fallback_mode) {
-                // Metis Option A: mock fallback 也发射事件保证事件契约一致性
-                // (test_e2e_mock / test_chat_session_events 期望 loop.turn.* 事件)
-                if (bus && !session_id.empty()) {
-                    emit_loop_event(bus, session_id, "loop.turn.start",
-                                    {{"turn", 1}, {"step", 1}});
-                    emit_loop_event(bus, session_id, "loop.decision",
-                                    {{"decision", "tool_call"}, {"tool", "loop/run"}});
-                }
-
                 nlohmann::json output;
                 output["response"] =
                     "[loop_agent/" + loop_type + "] Processed: \"" + user_prompt + "\"\n\n"
@@ -767,10 +748,6 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 output["ok"] = true;
                 output["error_code"] = nullptr;
 
-                if (bus && !session_id.empty()) {
-                    emit_loop_event(bus, session_id, "loop.turn.end",
-                                    {{"turn", 1}, {"decision", "respond"}});
-                }
                 return output;
             }
 
@@ -883,22 +860,9 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 ctx.working["context"] = str_arg(args, "context");
                 ctx.working["step"] = 0;
 
-                // ADR-0068 附录 A: loop.turn.start
-                emit_loop_event(bus, session_id, "loop.turn.start",
-                                {{"turn", 1}, {"step", 1}});
-
-                // ADR-0068 附录 A: loop.decision
-                emit_loop_event(bus, session_id, "loop.decision",
-                                {{"decision", "tool_call"}, {"tool", "loop/run"}});
-
                 // Wave 2 P0 D4: Autonomous mode skips DSL_CALL pause, lets full
                 // react loop (think → decide → act → observe → end) execute.
                 auto result = child->run(ctx, ::agenticdsl::ExecutionFlag::Autonomous);
-
-                // ADR-0068 附录 A: loop.turn.end
-                emit_loop_event(bus, session_id, "loop.turn.end",
-                                {{"turn", 1},
-                                 {"decision", result.success ? "respond" : "give_up"}});
 
                 nlohmann::json output;
                 output["success"] = result.success;

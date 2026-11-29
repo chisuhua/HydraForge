@@ -627,16 +627,6 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
             };
             impl_->messages.push_back(assistant_msg);
 
-            // 5. emit "loop.done" (ADR-0068 §4 — args=业务字段, meta=trace context)
-            impl_->bus->emit(agenticdsl::EventBuilder("loop.done")
-                .args(nlohmann::json{
-                    {"response", result.response},
-                    {"total_steps", result.total_steps},
-                    {"total_tokens", result.total_tokens}
-                })
-                .meta(nlohmann::json{{"session_id", session_id_}})
-                .build());
-
             // T1 Budget 告警: 每轮后轮询 engine budget controller
             // M5 修正: budget 信息只进 budget.checked 事件, 不覆盖 result.success/error_message
             // (成功路径下 budget 超额仍标 success=true, 仅通过事件事件告知 UI)
@@ -670,22 +660,8 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         } else {
             // C3 新增: 错误路径分支 (loop_result.ok == false)
             // 不追加 assistant 消息 (保持 history 干净)
-            // emit loop.error (替代原成功路径的 loop.done)
-            // Major #2 修正 (Oracle review): registry "Tool not found" 错误信封
-            // 不带 error_code 字段, 默认 "Unknown" 错失语义信息. 在此 remap
-            // "Tool not found" 前缀为 "ToolNotRegistered" 对齐 ADR-0023.
-            std::string remapped_error_code = loop_result.value("error_code", std::string{"Unknown"});
-            if (remapped_error_code == "Unknown" &&
-                result.error_message.rfind("Tool not found", 0) == 0) {
-                remapped_error_code = "ToolNotRegistered";
-            }
-            impl_->bus->emit(agenticdsl::EventBuilder("loop.error")
-                .args(nlohmann::json{
-                    {"error", result.error_message},
-                    {"error_code", remapped_error_code}
-                })
-                .meta(nlohmann::json{{"session_id", session_id_}})
-                .build());
+            // 事件面：旧 run 错误主题已按 ADR-0090 §2.6 退役（run 边界事件由 harness 单点发射）；
+            // 该分支只负责把错误写回 ChatResult，不再发事件。
 
             // 错误路径下也检查 budget, 但不覆盖 result.error_message (M5)
             // (budget 信息独立事件化, 不污染 loop 错误主因)
@@ -709,18 +685,22 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         }  // end of 3b (legacy loop/run 路径)
         }
     } catch (const std::exception& e) {
-        // catch 路径与 ok=false 路径合并: 统一 emit loop.error, 含 error_code="Unknown"
+        // 旧 run 错误主题已按 ADR-0090 §2.6 退役。harness 分支的异常由 ChatSession 兜底成
+        // `harness.run.error`（与 harness 自身错误同一主题，不新增第二套事件源）；
+        // legacy loop/run 路径只把错误写回 ChatResult。
         result.success = false;
         if (result.error_message.empty()) {
             result.error_message = e.what();
         }
-        impl_->bus->emit(agenticdsl::EventBuilder("loop.error")
-            .args(nlohmann::json{
-                {"error", result.error_message},
-                {"error_code", "Unknown"}
-            })
-            .meta(nlohmann::json{{"session_id", session_id_}})
-            .build());
+        if (use_harness) {
+            impl_->bus->emit(agenticdsl::EventBuilder("harness.run.error")
+                .args(nlohmann::json{
+                    {"error_code", "Unknown"},
+                    {"message", result.error_message}
+                })
+                .meta(nlohmann::json{{"session_id", session_id_}})
+                .build());
+        }
     }
 
     // Change 2 (Task 4): 一轮结束落 JSONL (经 SessionManager) — 断线恢复的持久化来源

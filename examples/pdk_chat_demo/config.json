@@ -92,15 +92,15 @@
     "entry": "user_input",
     "event_topics": [
       "user.input",
-      "loop.turn.start",
-      "loop.turn.end",
+      "harness.turn.start",
+      "harness.turn.end",
       "llm.request",
       "llm.response",
-      "loop.decision",
+      "harness.turn.decision",
       "tool.execution.start",
       "tool.execution.end",
-      "loop.done",
-      "loop.error",
+      "harness.run.done",
+      "harness.run.error",
       "session.persisted",
       "budget.checked"
     ]
