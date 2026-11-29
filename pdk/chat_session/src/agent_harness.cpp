@@ -33,6 +33,10 @@ void AgentHarness::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provi
 
 void AgentHarness::set_config(const HarnessConfig& config) { config_ = config; }
 
+void AgentHarness::set_llm_call_consumer(std::function<bool()> consumer) {
+  llm_call_consumer_ = std::move(consumer);
+}
+
 HarnessRunResult AgentHarness::run(const std::string& user_input,
                                     const std::vector<ChatMessage>& history,
                                     const std::string& session_id,
@@ -79,6 +83,16 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.error_message = "harness: cancelled before turn";
       emit(bus_, "harness.run.error",
            {{"error_code", "Cancelled"}, {"message", out.error_message}}, session_id);
+      return out;
+    }
+
+    // §二.5：harness 直连 provider 的调用必须计入调用数上限（否则预算只覆盖 DSL 内部调用）。
+    if (llm_call_consumer_ && !llm_call_consumer_()) {
+      out.ok = false;
+      out.stop_reason = "error";
+      out.error_message = "budget exhausted (max_llm_calls)";
+      emit(bus_, "harness.run.error",
+           {{"error_code", "BudgetExhausted"}, {"message", out.error_message}}, session_id);
       return out;
     }
 

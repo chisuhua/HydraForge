@@ -286,6 +286,89 @@ TEST_CASE("harness emits the five registered event topics", "[agent-harness][eve
   REQUIRE(cap.count("harness.run.done") == 1);
 }
 
+TEST_CASE("harness consumes one llm-call credit per provider response",
+          "[agent-harness][budget]") {
+  auto registry = make_registry();
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/echo"), tool_response("c2", "demo/echo"),
+                      text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  harness.set_config(HarnessConfig{});
+  int consumed = 0;
+  harness.set_llm_call_consumer([&consumed] { ++consumed; return true; });
+
+  auto result = harness.run("go", {}, "sess-b1");
+
+  REQUIRE(result.ok);
+  REQUIRE(result.turns == 3);
+  // ADR-0090 §二.5：harness 直连调用不进 DSL 的 max_llm_calls ⇒ 由注入方按次扣减
+  REQUIRE(consumed == result.turns);
+}
+
+TEST_CASE("harness stops with BudgetExhausted when the credit consumer refuses",
+          "[agent-harness][budget]") {
+  auto registry = make_registry();
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/echo"), text_response("never reached")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  harness.set_config(HarnessConfig{});
+  int allowed = 1;  // 只放行 1 次
+  harness.set_llm_call_consumer([&allowed] { return allowed-- > 0; });
+
+  auto result = harness.run("go", {}, "sess-b2");
+
+  REQUIRE_FALSE(result.ok);
+  REQUIRE(result.stop_reason == "error");
+  REQUIRE(result.error_message.find("budget") != std::string::npos);
+  REQUIRE(result.turns == 1);            // 已完成的 turn 保留
+  REQUIRE(result.tool_calls == 1);
+  REQUIRE_FALSE(cap.has("harness.run.done"));
+  REQUIRE(cap.has("harness.run.error"));
+}
+
+TEST_CASE("harness accumulates usage across turns monotonically",
+          "[agent-harness][usage]") {
+  auto registry = make_registry();
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  auto with_usage = [](const std::string& text, std::uint64_t p, std::uint64_t c) {
+    auto r = text_response(text);
+    r.usage.prompt_tokens = p;
+    r.usage.completion_tokens = c;
+    r.usage.estimated = false;
+    return r;
+  };
+  provider->script = {with_usage("", 10, 5), with_usage("", 12, 7), with_usage("done", 8, 3)};
+  provider->script[0].tool_calls = {agenticdsl::ToolCall{"c1", "demo/echo", "{}"}};
+  provider->script[1].tool_calls = {agenticdsl::ToolCall{"c2", "demo/echo", "{}"}};
+
+  // 单 turn 基线（同样的 provider 脚本只跑 1 次）
+  AgentHarness single(registry, cap.bus.get());
+  auto single_provider = std::make_shared<ScriptedTurnProvider>();
+  single_provider->script = {with_usage("final", 10, 5)};
+  single.set_provider(single_provider);
+  single.set_config(HarnessConfig{});
+  const auto single_result = single.run("go", {}, "sess-u1");
+
+  AgentHarness multi(registry, cap.bus.get());
+  multi.set_provider(provider);
+  multi.set_config(HarnessConfig{});
+  const auto multi_result = multi.run("go", {}, "sess-u2");
+
+  REQUIRE(single_result.ok);
+  REQUIRE(multi_result.ok);
+  REQUIRE(multi_result.turns == 3);
+  // ADR-0090 §五 V6 数值断言：多 turn 总用量 ≥ 单 turn
+  REQUIRE(multi_result.tokens_used >= single_result.tokens_used);
+  REQUIRE(multi_result.tokens_used == (10 + 5) + (12 + 7) + (8 + 3));
+}
+
 TEST_CASE("harness folds multi-turn messages when fold_turns is on", "[agent-harness][fold]") {
   auto registry = make_registry();
   EventCapture cap;

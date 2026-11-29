@@ -314,6 +314,12 @@ public:
             hcfg.tools = agent_cfg.tools;
             hcfg.model = agent_cfg.model;
             harness_->set_config(hcfg);
+            // §二.5：harness 的 provider 调用计入同一 budget controller 的调用数上限
+            if (engine) {
+                agenticdsl::DSLEngine* eng = engine;
+                harness_->set_llm_call_consumer(
+                    [eng] { return eng->get_budget_controller().try_consume_llm_call(); });
+            }
         }
         if (!persist_dir_expanded.empty()) {
             ensure_dir_0700(persist_dir_expanded);

@@ -24,6 +24,7 @@
 #include "agenticdsl/contract/llm_protocol.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <stop_token>
 #include <string>
@@ -59,6 +60,13 @@ class AgentHarness {
   void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
   void set_config(const HarnessConfig& config);
 
+  /// 每次 provider 调用前的一次性额度检查（ADR-0090 §二.5）。
+  ///
+  /// harness 直连 provider 的调用**不进** DSL 的 `max_llm_calls`，因此必须由注入方
+  /// （ChatSession）把 `BudgetController::try_consume_llm_call()` 接进来；返回 false 表示
+  /// 额度用尽 ⇒ 本次 run 以 `stop_reason=error` + `BudgetExhausted` 结束（已完成的部分结果保留）。
+  void set_llm_call_consumer(std::function<bool()> consumer);
+
   /// 执行一次 run：从 user_input 到 agent_settled（或 max_turns / 错误）。
   ///
   /// @param history 先前会话消息（可为空）
@@ -73,6 +81,7 @@ class AgentHarness {
   agenticdsl::IInteractionBus* bus_;
   std::shared_ptr<agenticdsl::ITurnProvider> provider_;
   HarnessConfig config_;
+  std::function<bool()> llm_call_consumer_;
 };
 
 }  // namespace hydraforge::pdk

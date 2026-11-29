@@ -135,3 +135,20 @@ Pi 的定义是：turn = 一次 assistant 响应 + 其派生工具；有工具�
 - **已知后果（诚实记录）**：`enable_turn_loop` 关闭时（默认），会话**不再有任何 turn/run 事件**；
   legacy 路径的错误只经 `ChatResult.error_message` 暴露（无 error_code）。
   demo 默认切到 harness（含真 LLM 验证）留作后续批次。
+
+**B1.5（2026-11-29，已完成）用量账本 / 调用数上限**
+
+- **§2.5 调用数上限**：`AgentHarness::set_llm_call_consumer()` —— 每次 provider 调用前扣一次额度；
+  `ChatSession` 构造时接 `engine->get_budget_controller().try_consume_llm_call()`。
+  额度用尽 ⇒ `stop_reason=error` + `error_code=BudgetExhausted` + **已完成的部分结果保留**
+  （turns / tool_calls 不丢）。
+- **用量口径**：provider 给出 usage ⇒ 直传（`estimated=false`）；全 0 ⇒ 适配器按字符估算并标
+  `estimated=true`（B1.1 的 `test_llm_tool_protocol` 已守）；harness 侧按 turn 累加
+  `tokens_used` / `cost_usd`（金额仍由 `CostTrackingDecorator` 写入 `BudgetController`）。
+- **新增守卫**（`test_agent_harness` 12 cases / 75 assertions）：
+  ① 每 turn 扣 1 次额度（`consumed == turns`）；
+  ② 额度拒绝 ⇒ BudgetExhausted + 部分结果保留 + 不发 `harness.run.done`；
+  ③ 多 turn 总用量 ≥ 单 turn（V6 数值断言，且等于逐 turn 用量之和）。
+- **判据**：`ctest -LE must_realllm -j2 -E test_skill_interpreter` = **273/273 PASS**。
+- **未覆盖（诚实记录）**：真实 LLM 的 usage 口径（V4）仍被余额阻塞；`ChatResult` 无
+  `estimated` 字段（估算标记止于 contract 边界，未上报到会话层）。
