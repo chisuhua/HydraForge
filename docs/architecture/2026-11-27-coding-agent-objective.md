@@ -48,20 +48,21 @@
 
 ## 三、架构重述
 
-### 3.1 分层（在既有五层模型上补一层）
+### 3.1 分层（既有五层模型不变，Harness 是 L4 的内部结构）
 
-既有 L0-L4 不变（`docs/specs/architecture.md`），新增一层 **L3.5 Harness**（或视为 L4 的内部结构）：
+既有 L0-L4 **不变**（`docs/specs/architecture.md`）；Harness 是 **L4 的内部结构**，**不新增 L3.5 层**
+（ADR-0090 §二.4 决策 + §七.2 同步项）：
 
 ```
 L4  Application Services      pdk_chat_demo（coding agent 实例）
-L3.5 Harness（本次新增）        AgentSession：turn/run 生命周期、请求组装、队列、压缩、工具装载、事件
+   └─ Harness（L4 内部结构）     turn/run 生命周期、请求组装、队列、压缩、工具装载、事件
 L3  PDK Contract              工具/命令/插件宏、IInteractionBus、IToolRegistry、Policy
 L2  Plugin Tools              fs / shell / session / budget / provider / temporal / model_router
 L1  OS Services               SessionManager(JSONL 树) / ContextCompactor / Budget / Trace / SkillInterpreter
 L0  Runtime Core              MarkdownParser → DAG → TopoScheduler → NodeExecutor → LayeredContext
 ```
 
-**关键点**：Harness 属于 L3.5，不依赖具体循环实现；它调用 L0 执行「单 turn 推理图」，也直接调用 L2 工具。
+**关键点**：Harness 是 L4 的内部结构，不构成新的一层；它调用 L0 执行「单 turn 推理图」，也直接调用 L2 工具。
 
 ### 3.2 两个循环，各归其位
 
@@ -171,6 +172,11 @@ HydraForge 的资产更厚（PathPolicy / ShellGuard / SecureToolRegistry / IApp
 
 > D1/D2 是路线图的前置；D3/D4/D5 可以在对应 Phase 开始前决策。**未决策前不得开工**（避免按错误架构写代码）。
 
+> **2026-11-28 更新**：D1 已由 `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md` 正式化（D1 = C++ Harness 持有，与上表建议一致）；
+> D2 已由 `docs/adr/adr-0091-native-tool-calling-protocol.md` 正式化（原生 function calling 为默认 + 文本解析 fallback，与上表建议一致）。
+> D3/D4/D5 仍未决策；D4（安全默认值）在 1.4b3 已部分落地为 `model_only` 档 + 默认拒绝的审批缝，
+> 但**审批 UI / 策略来源**（`ToolCoordinator` 接线）仍待 D4 正式化。
+
 ---
 
 ## 六、成功判据
@@ -227,6 +233,7 @@ HydraForge 的资产更厚（PathPolicy / ShellGuard / SecureToolRegistry / IApp
 | `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md` | 排期、依赖、Phase 门禁、预算 |
 | `.rddf/improvements/coding-agent-*.md` | 10 个工作流的 5-segment 提案 |
 | `.rddf/audits/2026-11-27-rddf-status-review.md` | 既有提案的状态收口 |
+| `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` | **现状态**：Phase 1 已落地什么 / 差什么 / 覆盖率复算（2026-11-30 逐条取证） |
 | `docs/research/pi-agent-vs-pdk-chat-demo-analyze.md` | **历史文档**，2026-07-30；其差距表已被本文件取代 |
 
 > 本文件与路线图是**草稿级**：D1/D2 需 ADR 正式化；improvement 需 planner/metis 复审后才进入 rdd-builder。

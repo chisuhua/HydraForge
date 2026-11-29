@@ -118,8 +118,8 @@
 | adr-0088 | H→D→M Transition Guard 架构 — MetaRSI-v1 关键规则强制 | 🔍 Proposed | Unknown |  |
 | adr-0089 | ADR-0089 v1.3 amendment: Loop Phase Consolidation to Shared C++ Helpers | 🔍 Proposed | Unknown |  |
 | adr-0089 | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (Single-Dev Path) | ✅ Approved | Unknown |  |
-| adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | ❌ Not Implemented | Unknown |  |
-| adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | ❌ Not Implemented | Unknown |  |
+| adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | 🟡 Partial | Unknown |  |
+| adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | 🟡 Partial | Unknown |  |
 
 ---
 
@@ -281,8 +281,8 @@ graph TD
 | 状态 | 数量 |
 |------|------|
 | ✅ Approved | 77 |
-| 🟡 Partial | 12 |
-| ❌ Not Implemented | 4 |
+| 🟡 Partial | 14 |
+| ❌ Not Implemented | 2 |
 | ⛔ Superseded | 1 |
 | 🔍 Proposed | 12 |
 | 📋 Reserved | 2 |

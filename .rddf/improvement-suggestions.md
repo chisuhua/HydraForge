@@ -85,6 +85,8 @@
 | [adr-0070-declare-command](adr-0070-declare-command.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | wave-1 | PlanExecute循环；ForkJoin循环 |
 | [adr-0072-flip-to-partial](adr-0072-flip-to-partial.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | post-6c | ADR-0072 翻牌治理证据链补建;实施先于翻牌异常关闭 |
 | [adr-0073-partial-flip](adr-0073-partial-flip.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | phase-6b | ADR-0073 状态同步 + 实施范围审计 |
+| [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 PARTIAL（2026-11-30：1.2 已落地协议层与执行回路；ADR-0091 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
+| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 PARTIAL（2026-11-30：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
 | [from-roadmap-phase-6c-control-plane-eval](from-roadmap-phase-6c-control-plane-eval.md) | 🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology) | P1 | phase-6c | 启动条件评估；Control Plane决策树 |
 | [from-roadmap-phase-6c-execution-dsl](from-roadmap-phase-6c-execution-dsl.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0* | phase-6c | $var变量；declarative语法糖；双语法共存 |
 | [from-roadmap-phase-6c-execution-envbackend](from-roadmap-phase-6c-execution-envbackend.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | LocalBackend；DockerBackend；EnvValidationHook |
@@ -100,8 +102,6 @@
 | [coding-agent-session-ux-trust](coding-agent-session-ux-trust.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.3） | 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明 |
 | [coding-agent-streaming-real](coding-agent-streaming-real.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.3） | 真增量流式（网络层 delta）、UTF-8 安全切分、sink 生命周期 |
 | [coding-agent-tool-discovery-tiering](coding-agent-tool-discovery-tiering.md) | 🔴 OPEN | 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | pi-alignment P1（1.4） | 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现 |
-| [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🔴 OPEN（ADR-0091 已签批 2026-11-28，❌ Not Implemented；可立项） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
-| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🔴 OPEN（ADR-0090 已签批 2026-11-28，❌ Not Implemented；可立项） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
 | [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [h-d-m-transition-guard](h-d-m-transition-guard.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
 | [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
@@ -135,7 +135,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 95 份** — SHIPPED 40 · PARTIAL-SHIPPED 2 · PARTIAL 10 · OPEN 16 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 95 份** — SHIPPED 40 · PARTIAL-SHIPPED 2 · PARTIAL 12 · OPEN 14 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

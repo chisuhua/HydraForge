@@ -557,6 +557,18 @@ NOT_IMPLEMENTED_PATTERN = re.compile(
 )
 
 
+# 被 ADR 以反引号提及、但**不是「已实现类」**的具名符号。
+# 场景 4 检查的是「ADR 声称实现 vs 代码 grep」⇒ 只有 ADR 声称已实现的符号才该被校验。
+# 逐条理由：
+#   EXTERNAL_DRIVEN_LOOP —— ADR-0090 V7 要求的**运行期输出标记**，落在 examples/ 侧；
+#       而实现索引只覆盖 src/ + include/ ⇒ 索引侧天然找不到（不是未实现）。
+# 备注：ADR-0070 的 `DECLARE_SHORTCUT`（契约先行, 实现 defer）**不进本集** ——
+#   它在 ADR 正文里只有 1 处裸反引号引用（另一处带参数签名），达不到「≥2 次」候选门槛
+#   ⇒ 本就不会被提取；若将来被提取，它恰是「§决策 7 转 Approved 条件未满足」的真实信号，
+#   不应被静默。
+NON_IMPLEMENTED_SYMBOLS = {"EXTERNAL_DRIVEN_LOOP"}
+
+
 def extract_classes_from_adr(text: str) -> List[str]:
     """
     从 ADR 正文中提取描述的类名（PascalCase）。
@@ -571,6 +583,12 @@ def extract_classes_from_adr(text: str) -> List[str]:
         name = m.group(1)
         # 过滤明显不是类的（标题、章节前缀）
         if name in {"ADR", "FTXUI", "TODO", "NOTE", "API", "JSON", "YAML", "URL"}:
+            continue
+        # 逐个具名的「非实现类」符号 —— 每条都有具体理由，不做通用规则
+        # （通用规则如「排除全大写 token」会连带静默其它 ADR 真实的宏级漂移，
+        #   例如 ADR-0070 的 `DECLARE_SHORTCUT` —— 它确实不存在，但 ADR 明写
+        #   「契约先行, 实现 defer」，即 ADR 并未声称它已实现）。
+        if name in NON_IMPLEMENTED_SYMBOLS:
             continue
         classes[name] = classes.get(name, 0) + 1
     # 仅保留提及 ≥ 2 次或显式 class/struct 的
@@ -1204,6 +1222,12 @@ def format_human_report(findings: List[Dict[str, Any]], root: Path) -> str:
     for scenario_num in (1, 2, 3, 4, 5, 6, 7):
         scenario_findings = by_scenario[scenario_num]
         lines.append(f"[Scenario {scenario_num}] {SCENARIO_NAMES[scenario_num]}")
+        if scenario_num == 4 and NON_IMPLEMENTED_SYMBOLS:
+            # 透明性：让读者看见「本场景的 0 DRIFT 是有条件的」—— 哪些符号被显式排除
+            lines.append(
+                "  ℹ 排除集（非「已实现类」符号，场景 4 不校验）: "
+                + ", ".join(sorted(NON_IMPLEMENTED_SYMBOLS))
+            )
         if not scenario_findings:
             lines.append("  ✓ 无 drift")
             lines.append("")

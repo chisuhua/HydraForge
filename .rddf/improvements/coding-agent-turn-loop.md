@@ -5,7 +5,14 @@
 **主题**: 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状
 **Baseline items**: #1 #2 #3 #4 #5 #6（turn/run）+ #18（usage entry）+ #38（嵌套调用链/usage）
 
-## Status: 🔴 OPEN（ADR-0090 已签批 2026-11-28，❌ Not Implemented；可立项）
+## Status: 🟡 PARTIAL（2026-11-30：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial）
+
+> **2026-11-30 事实订正**：本行原文「ADR-0090 … ❌ Not Implemented」已过期 —— ADR-0090 于 2026-11-30
+> 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：harness turn 体（`pdk/chat_session/src/agent_harness.{h,cpp}`）、
+> turn/run 边界与 `agent_settled` 终态、`max_turns` 生效、`harness.*` 事件单点发射、用量账本（逐 turn 累加 tokens/cost）。
+> **未落地**：#4 turn.end 载荷（message + toolResults）、#5/#6 队列边界注入与中止回吐、#18 usage entry 持久化、
+> #38 嵌套调用链 ID；ADR-0090 判据 V4（真实 LLM）受账户余额阻塞、V5/V7/V8 未完成。
+> 逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二/§四 与 ADR-0090「实现现状」小节。
 
 > **决策载体**: `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md`（D1 turn 循环归属）。
 > **实施期裁决请求（2026-11-29，builder）**: `.rddf/state/decisions/2026-11-29-harness-turn-body-placement.md`（Q1–Q6：harness 落点 / 与 DSL 分工 / provider 获取 / 开关形态 / 事件名 / AC 回填）。**未裁决前不进入实施**；本文件的 AC 表述与 ADR-0090 V1/V3 的冲突点已在该文件登记（**由 planner 按 ADR 回填**）。

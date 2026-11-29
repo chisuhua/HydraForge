@@ -116,6 +116,8 @@ TEST_CASE("request carries messages array and tools declaration set",
   REQUIRE(body["tools"].size() == 1);
   REQUIRE(body["tools"][0]["type"] == "function");
   REQUIRE(body["tools"][0]["function"]["name"] == "fs/read");
+  // V-F1 / V6 要求每项含 name / description / input_schema —— description 也必须真的下发
+  REQUIRE(body["tools"][0]["function"]["description"] == "Read file content");
   REQUIRE(body["tools"][0]["function"]["parameters"]["required"][0] == "path");
 }
 

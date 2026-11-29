@@ -40,7 +40,8 @@
 ## 维护规则
 
 1. 新 ADR 起草时必须从这 7 个标签中选一个。
-2. 任何 ADR 状态变更时，README、relationships.md、SPECS-ALIGNMENT.md 必须同步。
+2. 任何 ADR 状态变更时，`docs/README.md`（ADR 视图表）、`docs/adr-management/relationships.md` 必须同步。
    - **同步方向**: From `## 状态` 字段 → STATUS-GLOSSARY 状态表 (单向)，任何 ADR 状态变更时 MUST 在同一次 commit 中同步。
+   - **SPECS-ALIGNMENT**：实际路径是 `docs/SPECS-ALIGNMENT.md`（**不在** `docs/adr-management/` 下），且该文件自 2026-09 起标注 **DEPRECATED「不再维护」** ⇒ 不再作为同步面；若其后续复活，需重新登记到本规则。
 3. 不再创建新的状态标签；如需扩展，先在本表添加定义再使用。
    - **例外**: 现有标签的子语义扩展允许 (如 `📋` 双语义 → Reserved + Audit 两行), 但 MUST 同步更新 `tools/adr_lint.py` 的状态白名单 + regex 模式。

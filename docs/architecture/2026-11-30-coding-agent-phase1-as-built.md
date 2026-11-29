@@ -1,0 +1,142 @@
+# Coding Agent Phase 1 落地现状（as-built，2026-11-30）
+
+> **定位**：Pi 对齐工程里，objective 写「目标」、roadmap 写「计划」、baseline 写「差距」，
+> 三者之间缺的正是**「现在到底做到了什么」**这一层。本文件是该层的唯一权威。
+> **口径**：代码状态截至 `c36d100`（1.4b3 提交）；每条结论都带 `path:line` 或测试路径证据。
+> **复评依据**：baseline §三.1 的 Phase 1 换算表（16 条）——本次对这 16 条**逐条重新取证**
+> （baseline 原文要求「每条在立项前必须重新取证」）。
+> **不重复**：目标态见 `docs/architecture/2026-11-27-coding-agent-objective.md`；
+> 排期见 `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md`；
+> 70 条逐条证据见 `docs/research/2026-11-27-pi-capability-baseline.md`。
+
+---
+
+## 一、Phase 1 交付面（已落地）
+
+| 批次 | 内容 | 代码落点 | 守卫 |
+|------|------|----------|------|
+| **1.1** turn/run 循环 | harness turn 体（prompt → 组装 → provider → 工具 → 判断继续）；turn/run 边界；`agent_settled` 终态；`max_turns` 生效；事件族 `harness.*` 单点发射；`max_steps` 退役 | `pdk/chat_session/src/agent_harness.{h,cpp}`；`include/agenticdsl/contract/illm_turn.h`；`src/common/llm/turn_provider_adapter.{h,cpp}` | `test_agent_harness` |
+| **1.2** 原生工具协议 | provider 承载 `messages`/`tools`/`tool_calls`（两个 adapter 的请求体 + 解析）；`role:"tool"` 回填；协议类型下沉 contract；`IToolRegistry::list_metadata()` 纯虚通路；声明集唯一入口；工具执行回路 | `src/common/llm/llm_types.h`、`cloud_adapter.cpp`、`http_adapter.cpp`；`include/agenticdsl/contract/llm_protocol.h`；`include/agenticdsl/tools/{tool_specs,tool_activity_set,tool_call_executor}.h` | `test_llm_tool_protocol`（14 cases / 130 assertions） |
+| **1.3** 用量账本 | harness 逐 turn 累加 `tokens_used`/`cost_usd`（真实值，provider 无值时按字符估算并标 `estimated`）；`max_llm_calls` 计入 harness 直连调用 | `agent_harness.cpp:296-299`；`turn_provider_adapter.cpp`；`agent_harness.h:58` | `test_agent_harness` |
+| **1.4a** 暴露度分层 | `ToolMetadata::exposure`（末尾追加）+ 声明集裁剪 + hidden 双闸口（harness 执行回路 + DSL act）+ 可见性计数 | `src/common/policy/execution_policy.h`；`include/agenticdsl/tools/tool_declarations.h`；`tool_call_executor.h` | `test_tool_exposure_tiering` |
+| **1.4b1** deferred 按需激活 | 会话级激活集 `activated_`（不进 registry）；声明集**每轮重算**；`[available tools]` system 索引注入 | `agent_harness.cpp:269-272, 327-336` | `test_agent_harness` |
+| **1.4b2** 发现闭环 | `tool_search`（harness 内建检索，**不进 registry**）+ `ToolExposurePolicy`（contract 层）+ `$HOME/.hydraforge/tools.json`（fail-fast）+ CLI `--tools/--no-tools` | `include/agenticdsl/contract/tool_exposure_policy.h`；`src/common/tools/tool_exposure_policy_file.{h,cpp}`；`agent_harness.cpp:78-136` | `test_tool_exposure_policy` + `test_agent_harness` |
+| **1.4b3** `model_only` + 审批 | 4 档暴露度落地；`ToolApprovalGate` 缝（**未注入 ⇒ 默认拒绝**）；`PermissionDenied` 拒绝码；`tools_model_only` 计数 | `include/agenticdsl/contract/tool_approval.h`；`tool_call_executor.h`；`tool_declarations.h` | `test_tool_exposure_tiering` + `test_agent_harness` |
+| **1.5** 会话持久化统一 | JSONL 单写者（`SessionManager` 是唯一写者；legacy JSON 快照不再产生、只作迁移来源）；JSONL 写入与内存消息**同源**；加载顺序 = JSONL → legacy 迁移 → JSONL | `src/core/session_manager.cpp`（`migrate_legacy_json` 支持 `history` 形态）；`pdk/chat_session/src/chat_session.cpp`（`persist_messages` / `restore_from_jsonl` / `load_from_disk` / `save_to_disk` / `list_sessions` / `cleanup_stale`） | `examples/pdk_chat_demo/tests/test_session_persistence.cpp`（+4 例：单写者 / JSONL 恢复 / legacy 迁移 / 两侧一致验收） |
+
+---
+
+## 二、Pi 条目兑现表（Phase 1 的 16 条，逐条复评）
+
+图例同 baseline：✅ 具备 · 🟡 部分/骨架 · ❌ 缺失。
+
+| # | 机制 | 基线 | 现状 | 证据 | 差距说明 |
+|---|------|------|------|------|----------|
+| 1 | turn = 一次 assistant 响应 + 其派生的全部 tool call/result | ❌ | **✅** | `agent_harness.cpp:296-297`（turn = provider 响应次数）；`:338-381`（工具执行后派生下一轮） | — |
+| 2 | run 可含多个 turn | ❌ | **✅** | `agent_harness.cpp:242-249`（`max_turns` 循环 + `stop_reason=max_turns`） | — |
+| 3 | 独立「已静止」终态 | 🟡 | **✅** | `agent_harness.cpp:322`（`stop_reason="settled"`）+ `harness.run.done` 主题 | — |
+| 4 | `turn_start/end` 事件，end 带 message + toolResults | 🟡 | 🟡 | 事件已单点归 harness：`agent_harness.cpp:275`（start）/ `:305,323,381`（end） | **载荷只有 `turn`/`decision`，不含 message + toolResults** |
+| 5 | steering / follow-up 双队列，语义分层 | 🟡 | 🟡 | 双队列在：`chat_session.cpp:242-245` | **消费点仍是输入循环**（`:964-973`），harness 侧零引用（`agent_harness.*` grep 无 steering/follow_up）⇒ 未在 turn 边界注入 |
+| 6 | 中止 run 且把排队消息回吐 | 🟡 | 🟡 | 中止语义在：`agent_harness.cpp:252-259`（`stop_reason=cancelled`） | **队列内容不回吐**（无「回吐到输入侧」路径）。⚠️ 与 ADR-0090 V5 是**不同半边**：V5 只覆盖「消息仍可被读取（不丢）」，本条对齐 objective §六.1 判据 6（「回到输入侧」）⇒ V5 的「不丢」半边机制已在、缺用例；「回吐」半边未实现 |
+| 18 | 「不进上下文但计统计」的 usage entry | ❌ | 🟡 | 账本真实值：`agent_harness.cpp:298-299`（tokens/cost 逐 turn 累加）+ `agent_harness.h:58` | **未落为可回放 entry**（`session_manager` 零 usage 写入）⇒ 只能进程内统计 |
+| 32 | 注册集合 ≠ 声明集合；活动集可变 | 🟡 | **✅** | 声明集唯一入口 `tool_declarations.h::build_tool_declarations`；每轮重算 + 激活集 `agent_harness.cpp:269-272` | — |
+| 33 | 暴露度分层（direct/model-only/deferred/hidden） | ❌ | **✅** | `execution_policy.h:81`（4 档枚举）；`tool_declarations.h`（分档记账）；`tool_call_executor.h:96-120`（审批 + hidden 闸口） | — |
+| 34 | 参数 JSON Schema 校验 + 宽松强制转换 + 错误回模型 | 🟡 | 🟡 | 元数据侧齐备：`execution_policy.h:97-100`（`input_schema`/`validation_mode`） | **harness 路径不校验、不强制转换** ⇒ 校验执行点仍待 `ToolCoordinator` 接线（ADR-0091 §七.2） |
+| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | 🟡 | `tool_call_executor.h:100`（start）/ `:157`（end），**失败路径也发 end** | **无 `tool.execution.update` 主题**（全仓零命中） |
+| 37 | 结果结构 content blocks + details + isError + usage + nestedCalls | 🟡 | 🟡 | `src/core/types/tool_result.h:75-92`（`ok`/`data`/`meta`/`error_code`/`latency_ms`/`trace_id`） | **无 content blocks / 无 usage 段** |
+| 38 | 嵌套工具调用（链 ID、不写 transcript、usage 累加） | 🟡 | 🟡 | 嵌套子引擎存在（`pdk/loop_agent/src/pdk_entry.cpp`） | **零 chain id**（全仓 grep 无 `chain_id`）⇒ usage 无法向父级累加 |
+| 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | 🟡 | 仅工具超时（`ToolMetadata::timeout_ms`） | **无统一截断、无落盘路径**（`tool_call_executor.h` 零截断逻辑） |
+| 40 | 工具搜索（发现未声明工具并激活） | ❌ | **✅** | `agent_harness.cpp:78-136`（`tool_search` + 关键词打分 1000/500/200/50）；`:289-293`（随声明集下发）；`:327-336`（按名激活） | — |
+| 43 | 工具注解（readOnly/destructive/idempotent/openWorld） | 🟡 | 🟡 | `execution_policy.h:83-104`（`category`/`approval`/`timeout_ms`/`exposure`） | **四注解未实现**（ADR-0091 §五 判据列为「未覆盖」） |
+
+---
+
+## 三、覆盖率复算与 Phase 1 出口判据
+
+**口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
+
+| | ✅ | 🟡 | ❌ | ⚠ | 加权覆盖 |
+|---|----|----|----|----|----------|
+| 基线（2026-11-27） | 3 | 31 | 32 | 4 | 18.5/70 = 26.4% |
+| **现状（2026-11-30）** | **9** | **30** | **27** | **4** | **24.0/70 = 34.3%** |
+
+Phase 1 的 16 条：基线加权 5.5 → 现状 11.0（**+5.5**）。转为 ✅ 的 6 条：#1 #2 #3 #32 #33 #40。
+
+**出口判据对照**（roadmap §三「Phase 1 出口」）：
+
+| 判据 | 阈值 | 实际 | 结论 |
+|------|------|------|------|
+| 加权覆盖率 | ≥ 39% | 34.3% | ❌ 未达 |
+| O1（✅ 累计） | ≥ 19 | 9 | ❌ 未达 |
+| 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **未跑**（真实 LLM 被账户余额阻塞） | ⏸ 待验 |
+| 回归 | ctest 不降 | 275/275 PASS（连续 2 次） | ✅ |
+| 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超；**真实 LLM 0** | 🟡 部分 |
+
+> **结论：Phase 1 尚未达到出口判据**，差距集中在 1.2 的协议完备性（#34 #35 #37 #39 #43）与
+> 1.1 的队列语义（#4 #5 #6）、1.3 的持久化（#18）。**1.4 完成 ≠ Phase 1 完成**。
+
+---
+
+## 四、已知缺口清单（按归属）
+
+| 缺口 | 归属 | 触发条件 |
+|------|------|----------|
+| #34 参数 schema 校验 + 宽松强制转换 | ADR-0091 §七.2（`ToolCoordinator` 接进 chat 主路径） | 接 Coordinator 时一并解决（否则会与执行回路双发 `tool.execution.*`） |
+| #35 `tool.execution.update` | 同上 | 事件主题须先登记（ADR-0068 附录 A） |
+| #37 结果 content blocks + usage | 同上 | — |
+| #39 输出截断（2000 行 / 50KB + 落盘） | 1.2 剩余项 | 独立小改，落 `tool_call_executor.h` |
+| #43 四注解 | ADR-0091 §6.1（明列「未覆盖」，作者裁决 Q2 并入本项） | 需先扩 `ToolMetadata`（**只能末尾追加**） |
+| #4 turn.end 载荷补 message + toolResults | 1.1 剩余项 | payload 扩展，不新增主题 |
+| #5 #6 队列边界注入 + 中止回吐 | 1.1 剩余项 | 需定义「turn 边界注入」对 harness 的输入契约。（ADR-0090 V5 只覆盖 #6 的「不丢」半边 —— 机制已在、缺用例；「回吐」半边未实现） |
+| #18 usage entry 持久化 | 1.5 或后续 | 与 1.5 的会话持久化统一同批做最省事 |
+| #38 嵌套调用链 ID | 后续 | 与 MCP/子 agent 一起做 |
+| 真实 LLM 验收（turn ≥ 3） | 环境 | DeepSeek 账户 `Insufficient Balance` 阻塞；需充值后补跑 |
+
+---
+
+## 五、契约与事件索引（实现者入口）
+
+| 关注点 | 位置 |
+|--------|------|
+| turn 体（provider 契约 + 结果） | `include/agenticdsl/contract/illm_turn.h`；`src/common/llm/turn_provider_adapter.{h,cpp}` |
+| 协议数据类型（`ChatMessage`/`ToolCall`/`ToolSpec`） | `include/agenticdsl/contract/llm_protocol.h` |
+| 工具元数据 + 暴露度 | `src/common/policy/execution_policy.h`（`ToolMetadata` / `ToolExposure`） |
+| 声明集（唯一入口） | `include/agenticdsl/tools/tool_declarations.h` |
+| 暴露度策略 / 审批门（contract 层） | `include/agenticdsl/contract/tool_exposure_policy.h` / `tool_approval.h` |
+| 工具执行回路 | `include/agenticdsl/tools/tool_call_executor.h` |
+| 事件主题 | `harness.turn.start` / `harness.turn.decision` / `harness.turn.end` / `harness.run.done` / `harness.run.error` / `tool.execution.start` / `tool.execution.end`（均已在 ADR-0068 登记；`loop.*` 事件族已退役） |
+
+---
+
+## 六、风险与未验证项（诚实边界）
+
+1. **真实 LLM 端到端未跑**：DeepSeek 账户余额不足 ⇒ 所有协议断言均为 mock / Recording Provider 证据。
+2. **standalone PDK 仓库未构建验证**：1.4b3 新增 contract 头 `tool_approval.h` 已进 `PDK_CONTRACT_DEPS`（15 头）
+   并通过 DRY_RUN 漂移校验，但**未跑独立仓库的实际编译**。
+3. **`ToolCoordinator` 仍是两条路径**：chat 主路径走执行回路（`tool_call_executor.h`），
+   DSL/`loop_agent` 路径走 Coordinator ⇒ 校验与审计在 chat 主路径**尚未统一**（ADR-0091 §七.2）。
+4. **`ToolMetadata` 扩展空间受限**：新字段只能末尾追加（全仓 115 处 `ToolMetadata{...}` 位置聚合初始化依赖）。
+
+---
+
+## 七、三层权威划分（避免同一缺口被重复登记）
+
+| 层 | 权威文件 | 负责回答 |
+|----|----------|----------|
+| **判据层** | ADR `## 状态` + `§五 Verification` 勾选 | 「这份决策的验收判据兑现了没有」 |
+| **条目映射层** | 本文件 §二（Pi 条目兑现）+ §四（缺口归属） | 「Pi 的哪条机制还没到位，归谁」 |
+| **排期层** | `.rddf/improvements/coding-agent-*.md` 的 `## Status` | 「什么时候做、还剩什么」 |
+
+> 三层各自只登记自己那一层的内容 ⇒ 缺口不会在三个文件里各写一份互相漂移的清单。
+
+---
+
+## 八、文档关系
+
+| 文档 | 角色 |
+|------|------|
+| `docs/architecture/2026-11-27-coding-agent-objective.md` | **目标态**：架构重述 + 关键决策 + 非目标 |
+| `docs/research/2026-11-27-pi-capability-baseline.md` | **差距态**：70 条逐条证据（2026-11-27 快照） |
+| `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md` | **计划态**：Phase 排期、门禁、预算 |
+| `.rddf/improvements/coding-agent-*.md` | **提案态**：11 份 5-segment 草稿 + 实施记录 |
+| **本文件** | **现状态**：Phase 1 已落地什么、差什么、谁负责 |

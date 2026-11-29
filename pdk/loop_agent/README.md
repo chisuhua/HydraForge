@@ -32,7 +32,11 @@
 { "success": false, "ok": false, "error_code": "InvalidParams", "error": "..." }
 ```
 
-### `loop/run`（顶层循环执行器）
+### `loop/run`（单 turn 执行器）
+
+> **ADR-0090 §七.2 同步（2026-11-30）**：`loop/run` **不是**顶层循环执行器 —— 顶层循环由
+> `pdk/chat_session/src/agent_harness.cpp` 的 harness turn 体持有（ADR-0090 §二.4）；
+> 本工具只执行**一个 turn**（一次 assistant 响应 + 其派生的工具调用）。
 
 加载 `lib/loop/<loop_type>.agent.md` → 创建 DSLEngine 子实例 → 注入 ProviderLLMTool → 同步执行。
 

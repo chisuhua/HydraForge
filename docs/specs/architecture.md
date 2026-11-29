@@ -82,7 +82,7 @@ v1.2 将其拆分为 L2 (Plugin 工具层) + L3 (PDK 接口契约层) + L4 (Agen
 │  │ 实现 ITemporalClient 契约 (L3), 供 PKGM-Web 调用    │     │
 │  └────────────────────────────────────────────────────┘     │
 │  ┌─ Loop Agent (pdk/loop_agent/) ─────────────────────┐     │
-│  │ think→decide→tool_call→observe 循环                │     │
+│  │ think→decide→tool_call→observe 单趟 ReAct 步骤      │     │
 │  └────────────────────────────────────────────────────┘     │
 │  ┌─ G1 Coding Assistant (pdk/g1_coding_assistant/) ──┐     │
 │  │ 调用 G3 Knowledge Base → 综合 → review comment     │     │
@@ -458,7 +458,7 @@ pdk/loop_agent/
 ├── CMakeLists.txt
 ├── src/pdk_entry.cpp
 ├── agents/
-│   ├── react.agent.md         # think → decide → tool_call → observe 循环
+│   ├── react.agent.md         # think → decide → tool_call → observe 单趟 ReAct 步骤
 │   ├── plan_execute.agent.md  # plan → execute → verify
 │   └── fork_join.agent.md     # fork N branches → join
 └── config/default.json
@@ -469,8 +469,8 @@ pdk/loop_agent/
 ## metadata
 - version: 0.1
 - loop_type: react
-- max_steps: 50
 - budget_inheritance: strict
+# 注：max_steps 已退役（ADR-0090 §二.10 —— 语义并入 harness 的 max_turns）
 
 ## nodes
 ### think
@@ -699,15 +699,15 @@ ChatAgent ──── emit("chat.user.input", {...}) ────→ IInteracti
                   LoopAgent 订阅                  BudgetAgent 订阅
                   "chat.user.input"               "chat.user.input"
                           │                              │
-                  emit("loop.start", {...})        检查预算是否充足
+                  emit("harness.turn.start", {...})  检查预算是否充足
                           │                              │
                           ▼                              ▼
                   执行 think→act→observe         emit("budget.check.ok")
                           │
-                  emit("loop.done", {response})
+                  emit("harness.run.done", {response})
                           │
                           ▼
-                  ChatAgent 订阅 "loop.done"
+                  ChatAgent 订阅 "harness.run.done"
                   输出响应给用户
 ```
 

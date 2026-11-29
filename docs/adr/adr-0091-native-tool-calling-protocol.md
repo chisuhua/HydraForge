@@ -1,11 +1,11 @@
 # ADR-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback
 
 **日期**: 2026-11-28
-**状态**: ❌ Not Implemented（2026-11-28 签批；实现待 Phase 1 的 `coding-agent-tool-protocol` change）
+**状态**: 🟡 Partial（2026-11-30 翻牌 —— 决策未变；协议层与声明集已落地，参数校验 / 截断 / 并行 / fallback 能力表未落地）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0091.md`）
 **父决策**: [adr-0090-turn-loop-ownership-cpp-harness.md](adr-0090-turn-loop-ownership-cpp-harness.md)（turn 循环归属；本 ADR 定义 turn 体内的「模型 → 工具」协议）
 **法律关系**: 本 ADR **登记并裁决** ADR-0058（✅ Approved，校验执行点 = `call_tool` 入口）与 ADR-0073 D3（✅ Approved，执行点 = ToolCoordinator pipeline）之间**既有的不一致**（§二.2.3）；与 ADR-0087 决策 3（`SerializingDecorator` 为 OPT-IN）一致；与 ADR-0074 D7 的重试阶梯边界见 §二.3。
-**关联 change**: `coding-agent-tool-protocol`（`.rddf/improvements/coding-agent-tool-protocol.md`，🟡 DRAFT，签批后转 OPEN 并立项）
+**关联 change**: `coding-agent-tool-protocol`（`.rddf/improvements/coding-agent-tool-protocol.md`（🟡 PARTIAL：1.2 协议层已落地，剩余判据见该文件 Status 与本文「实现现状」小节）
 **AC 映射**: `coding-agent-tool-protocol` 的 AC-1…AC-6 ↔ 本 ADR §五 Verification 的 **A 阶段**判据（V1/V2/V3/V5/V9/V10）；**F 阶段**判据见 §五阶段映射表（V-F1）。
 **同批签批**: 与 ADR-0090 同批评审、同批签批（两 ADR 互为前置）
 
@@ -13,17 +13,47 @@
 
 ## 状态
 
-❌ Not Implemented（2026-11-28 签批；代码未实现 —— STATUS-GLOSSARY 该标签语义 = 决策通过、实现待立项 change）
+🟡 Partial（2026-11-30 翻牌 —— 决策未变；协议层与声明集已落地，参数校验 / 截断 / 并行 / fallback 能力表未落地）
+
+> **翻牌依据**（2026-11-30，作者批准）：§二.1（provider 承载 `messages`/`tools`/`tool_calls`）、§二.2.1（工具声明下发）、
+> §二.2.4（工具事件单点发射）、§二.5（声明集 = 暴露度策略的输出）、§二.6（`IToolRegistry::list_metadata()` 通路）
+> 与 §五 的 V-F1 / V1 / V3 / V6 / V10 均已落地并有行为测试；**决策内容一字未改**，仅事实登记与勾选兑现。
+> 逐条复评见下方「实现现状（2026-11-30 复评）」；审稿留痕见 `.rddf/reviews/adr-0091.md` §七。
 
 **签批依据**（2026-11-28）：oracle 1 轮 + critic 2 轮（记录见 `.rddf/reviews/adr-0091.md`）。critic 终评 **APPROVE_WITH_CONDITIONS**（mergeable: yes）；8 项 SHOULD_FIX 与 5 项 NITS 已全部处置。作者裁决：Q1 fallback = 能力表 / Q2 #43 注解并入本项 / Q3 预算预扣 = call-count 粒度 / Q4 落地顺序 = 1.2 先、1.4 收窄。
 
 **签批同批已完成**（§七.1 全部 5 项）：ADR-0058（适用范围 + 状态行改为部分落地）、ADR-0073 D3（接线状态登记）、ADR-0068 附录 A（payload 增 `error_code` + 失败路径 + 发射方改派）、ADR-0074 D7（边界登记）、ADR-0087 决策 3（无需修订，已确认一致）。
 
-**实现前置**（§六）：`GenerationRequest`/`GenerationResult` 扩展、messages 数组改造、`IToolRegistry` metadata 通路、fs/shell 的 `input_schema`、`parse_react_decision` 抽取。
-
----
+**实现前置**（§六 —— 指**实施前置**，不含 §五 的**验收判据**）：`GenerationRequest`/`GenerationResult` 扩展、messages 数组改造、`IToolRegistry` metadata 通路、fs/shell 的 `input_schema`、`parse_react_decision` 抽取 —— **全部已完成**（2026-11-29）。§五 判据的兑现情况见下方「实现现状」。
 
 > **2026-11-29 事实订正（architect，无决策变更）**：§二.2.3 / §二.2.4 / §二.5 / §七 中关于 `ToolCoordinator` 实例化状态与 `AgentConfig::tools` 行号的登记已过期，按可复核证据订正（见各处「事实订正」标注）。**Status 行与全部决策条目未变**。
+
+### 实现现状（2026-11-30 复评）
+
+**已兑现的判据**（勾选见 §五；每条都有行为测试）：
+
+| 判据 | 证据 |
+|------|------|
+| V-F1 | `2f89345` + `tests/test_llm_tool_protocol.cpp`（「request carries messages array and tools declaration set」断言请求体含 `tools` 每项的 `name` + `parameters`；`description` 的断言见该用例扩展） |
+| V1 | `include/agenticdsl/tools/tool_call_executor.h`（按调用顺序执行 + `role:"tool"` 回填）+ `test_llm_tool_protocol.cpp`「order preserved, failures are results not exceptions」 |
+| V3 | `tool_call_executor.h`（未注册工具 ⇒ `ok=false` + `ToolNotRegistered`，**不 throw**；失败路径仍发 `tool.execution.end`） |
+| V6 | 同 V-F1（`HttpMockServer` 断言**真实 HTTP 请求体** JSON，CI 无 key 可跑 —— 比 Recording Provider 更强：验的是实际发出去的报文） |
+| V10 | `include/agenticdsl/tools/tool_declarations.h`（声明集唯一入口：暴露哪些 + deferred/hidden 分档；无 schema ⇒ 显式降级；未暴露者不入 `tools` 字段）+ 1.4a/1.4b1/1.4b3 |
+
+**未兑现的判据**（**决策已定，实现未做** ⇒ 状态不能是 ✅）：
+
+| 判据 | 现状 | 归属 |
+|------|------|------|
+| V2（参数 JSON Schema 校验 + 宽松强制转换） | harness 路径**不校验、不转换**（`ToolMetadata::input_schema`/`validation_mode` 存在但无人执行） | 校验执行点 = `ToolCoordinator` pipeline（§二.2.3 裁决）⇒ ADR-0091 §七.2 的独立接线 |
+| V4a / V4b（截断阈值 + 落盘） | 零截断逻辑、零落盘 | 1.2 剩余项 |
+| V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项 |
+| V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项 |
+| V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐） |
+| V9（3 调用混合） | 结构已具备（每条调用都有 end + 顺序归并），**无 3 调用混合用例** | 缺用例 |
+
+**未随本 ADR 覆盖**（§六.1 已登记）：#35 的 `update` 事件、#36 调用前 block/改参、#37 的 content blocks/details/usage、#38 嵌套链 ID —— 均需新提案或 ADR-0091 §七.2 的接线。
+
+---
 
 ## 一、背景与问题
 
@@ -66,7 +96,7 @@
 - `GenerationRequest` 增 `std::vector<ChatMessage>`（`ChatMessage{role ∈ {system,user,assistant,tool}, content, tool_call_id?}`）与 `tools`（声明集）；`GenerationResult` 增 `tool_calls`。
 - `cloud_adapter.cpp` / `http_adapter.cpp` 的 `build_request_body` 从「单 user 消息」改为「messages 数组」⇒ **公开行为变更，需回归全部 provider 测试**（`tests/test_http_adapter.cpp`、`test_cloud_adapter*`、`test_llm_provider_factory*`）。
 - 工具结果以 `role:"tool"` + `tool_call_id` 回填，模型才看得到结果。**没有这一条，§二.5 与 V1/V2/V5/V9 全部不可达。**
-- **turn 计数映射（供 ADR-0090 V1 使用）**：**同一响应内的 N 个 tool call 属同一 turn**（turn = provider 响应次数，见 ADR-0090 §2.1）；「3 工具串行」在 ADR-0090 的 mock 脚本中定义为 **3 次 assistant 响应 = 3 turn**。
+- **turn 计数映射（供 ADR-0090 V1 使用）**：**同一响应内的 N 个 tool call 属同一 turn**（turn = provider 响应次数，见 ADR-0090 §2.1）；「3 工具串行」在 ADR-0090 的 mock 脚本中定义为 **3 次带工具的 assistant 响应 = 3 turn**（脚本另加 1 次收尾文本响应 ⇒ 共 4 turn；⚠️ 2026-11-30 事实订正：签批时写的「3 工具串行 = 3 次 assistant 响应 = 3 turn」措辞有歧义，**决策口径「turn = provider 响应次数」未变**）。
 
 ### 2.2 默认路径（阶段 A）的行为
 
@@ -173,7 +203,8 @@
 
 ## 五、Verification（可勾选验收判据）
 
-> 前瞻判据（签批后由实施 change 逐条兑现），不是实测日志。
+> 前瞻判据（签批后由实施 change 逐条兑现）。**已勾选者的实测证据见下方「实现现状（2026-11-30 复评）」**；
+> 未勾选者表示「决策已定、实现未做或环境不可达」—— 不是「判据不存在」。
 
 ### 5.1 阶段 → 判据映射
 
@@ -182,20 +213,24 @@
 | **F（临时形态）** | **V-F1** | F 一次响应只承载 1 个 tool call ⇒ V1/V5/V9 **不适用**；F 的 `protocol` 取值单列 |
 | **A（签名形态）** | V1、V2、V3、V4a/V4b、V5、V6、V7、V8、V9、V10 | 全量生效 |
 
-- [ ] **V-F1**（F 阶段唯一判据，CI 无 key 可跑）：provider 请求体含 `tools`，且每项含 `name` / `description` / `input_schema` —— 用 **Recording Provider** 断言请求体 JSON。
-- [ ] **V1**（AC-1，A 阶段）：mock provider 返回 2 个 `tool_calls` ⇒ 2 个都执行，且结果回填顺序与调用顺序一致。
+- [x] **V-F1**（F 阶段唯一判据，CI 无 key 可跑）：provider 请求体含 `tools`，且每项含 `name` / `description` / `input_schema` —— 用 **Recording Provider** 断言请求体 JSON。
+- [x] **V1**（AC-1，A 阶段）：mock provider 返回 2 个 `tool_calls` ⇒ 2 个都执行，且结果回填顺序与调用顺序一致。
       *子前置*：`GenerationResult` 增 `tool_calls` 字段 + `MockLLMProvider` 增 `enqueue_tool_calls()`。
 - [ ] **V2**（AC-2，A 阶段）：非法参数（缺必填 / 类型错）⇒ 模型收到可读错误；重试一次可成功。
       *子前置*：校验发生在 stringify 之前（§二.2.2）；协议路径固定 **Strict**（§二.2.3）；coercion 失败 ⇒ deny + 回模型。
-- [ ] **V3**（AC-3，A 阶段）：未知工具 ⇒ `tool.execution.end` 仍发出，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不再 throw**。
+- [x] **V3**（AC-3，A 阶段）：未知工具 ⇒ `tool.execution.end` 仍发出，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不再 throw**。
 - [ ] **V4a**（A 阶段）：截断阈值常量已定义且可配（50KB / 2000 行，先到者）。
 - [ ] **V4b**（A 阶段）：落盘文件内容完整，路径落在 PathPolicy 允许的会话/scratch 目录内，文件名符合 §二.2.5 规则。
 - [ ] **V5**（AC-5，A 阶段）：并行两个工具 ⇒ 总耗时显著小于串行。**阈值取「并行组 < 串行组的 60%」或绝对值 < 150ms**（原 180ms 只留 20ms 余量，CI 并行抖动下必然假红，AGENTS.md 模式 #7）。
-- [ ] **V6**（AC-6，A 阶段，**改为可区分的确定性判据**）：provider 请求体含 `tools` 且每项含 `name` / `description` / `input_schema`（Recording Provider 断言请求体 JSON，CI 无 key 可跑）。真实 LLM 的「未知工具错误率下降」降级为**非阻断的人工观察记录**（无 key / 无余额时不可执行，且自由文本基线≈100% 无区分度）。
+- [x] **V6**（AC-6，A 阶段，**改为可区分的确定性判据**）：provider 请求体含 `tools` 且每项含 `name` / `description` / `input_schema`（Recording Provider 断言请求体 JSON，CI 无 key 可跑）。真实 LLM 的「未知工具错误率下降」降级为**非阻断的人工观察记录**（无 key / 无余额时不可执行，且自由文本基线≈100% 无区分度）。
 - [ ] **V7**（A 阶段，协议标注粒度）：fallback 路径的事件里 `protocol=free_text` 落在 `ToolResult.meta` 的**哪个键**必须写死；provider 支持但调用失败时**不得**降级；F 阶段的 `protocol` 取值单列且**不得**与 `free_text` 混用。
 - [ ] **V8**（A 阶段，fallback 正向可用性）：能力表判定为不支持的 provider ⇒ 走文本解析路径且模型仍能成功调用一次工具。
 - [ ] **V9**（A 阶段，混合并行）：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，且回填顺序 = 调用顺序。
-- [ ] **V10**（A 阶段，声明集来源）：`AgentConfig::tools` 能表达「暴露哪些 + deferred/hidden」（与 `coding-agent-tool-discovery-tiering` 协同），且未暴露的工具不出现在 provider 的 `tools` 字段里；实现不支持 metadata 时**显式降级**为「仅名字 + 一句话描述」，**不得静默发送空 `tools`**。
+- [x] **V10**（A 阶段，声明集来源）：`AgentConfig::tools` 能表达「暴露哪些 + deferred/hidden」（与 `coding-agent-tool-discovery-tiering` 协同），且未暴露的工具不出现在 provider 的 `tools` 字段里；实现不支持 metadata 时**显式降级**为「仅名字 + 一句话描述」，**不得静默发送空 `tools`**。
+  > **2026-11-30 事实订正（判据载体，无决策变更）**：分档能力**未**落在 `AgentConfig::tools`（它仍是 `vector<string>` 名字列表），
+  > 而是落在 `ToolMetadata::exposure`（4 档）+ `ToolExposurePolicy`（规则/排除）+ `HarnessConfig::tools`（点名活动集），
+  > 由 `tool_declarations.h` 组装出声明集。**判据的功能要求全部兑现**（未暴露者不入 `tools` 字段 / 无 schema 显式降级 / 不静默发空 `tools`），
+  > 只是载体与签批时的措辞不同。
 
 ---
 
