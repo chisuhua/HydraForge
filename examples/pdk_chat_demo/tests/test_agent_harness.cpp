@@ -564,3 +564,131 @@ TEST_CASE("harness declares by exposure tier and blocks hidden tool calls",
   }
   REQUIRE(rejected);
 }
+
+// ────────────────────────────────────────────────────────────────
+// 1.4b1：deferred 按需激活（会话级）
+//   - deferred 工具不在声明集里，只出现在 system 索引（name + 描述，无 schema）
+//   - 模型按名调用 ⇒ 激活并执行；下一轮声明集含其完整 schema
+//   - 激活状态跨 run 保持（会话级）
+//   - 未注册且非 deferred 的工具不被激活（照旧拒绝）
+// ────────────────────────────────────────────────────────────────
+namespace {
+
+bool has_tool(const std::vector<agenticdsl::ToolSpec>& specs, const std::string& name) {
+  for (const auto& s : specs) {
+    if (s.name == name) return true;
+  }
+  return false;
+}
+
+std::string join_messages(const std::vector<agenticdsl::ChatMessage>& msgs) {
+  std::string out;
+  for (const auto& m : msgs) out += m.role + ":" + m.content + "\n";
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("harness activates a deferred tool on first use and exposes its schema next turn",
+          "[agent-harness][deferred][activation]") {
+  auto registry = make_registry();  // demo/echo（kDirect）
+  add_tiered_tool(registry, "demo/later", agenticdsl::ToolExposure::kDeferred);
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/later", R"({"input":"x"})"),
+                      text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/later"};
+  harness.set_config(cfg);
+
+  auto result = harness.run("use the later tool", {}, "sess-deferred");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  REQUIRE(result.tool_calls == 1);
+  REQUIRE(provider->requests.size() == 2);
+
+  // 第 1 轮：deferred 工具**不在**声明集里，只在 system 索引中（无 schema）
+  const auto& first = provider->requests[0];
+  REQUIRE(has_tool(first.tools, "demo/echo"));
+  REQUIRE_FALSE(has_tool(first.tools, "demo/later"));
+  const auto first_text = join_messages(first.messages);
+  REQUIRE(first_text.find("demo/later") != std::string::npos);   // 索引里有名字
+  REQUIRE(first_text.find("[available tools]") != std::string::npos);
+
+  // 第 2 轮：已激活 ⇒ 进声明集且带完整 schema
+  const auto& second = provider->requests[1];
+  REQUIRE(has_tool(second.tools, "demo/later"));
+  for (const auto& spec : second.tools) {
+    if (spec.name != "demo/later") continue;
+    REQUIRE(spec.input_schema.is_object());
+    REQUIRE(spec.input_schema.contains("type"));
+  }
+
+  // 计数：第 1 轮 deferred=1，第 2 轮 deferred=0 / declared=2
+  std::vector<int> declared_counts;
+  std::vector<int> deferred_counts;
+  for (const auto& p : cap.payloads) {
+    if (!p.contains("tools_declared")) continue;
+    declared_counts.push_back(p["tools_declared"].get<int>());
+    deferred_counts.push_back(p["tools_deferred"].get<int>());
+  }
+  REQUIRE(declared_counts.size() == 2);
+  REQUIRE(declared_counts[0] == 1);
+  REQUIRE(declared_counts[1] == 2);
+  REQUIRE(deferred_counts[0] == 1);
+  REQUIRE(deferred_counts[1] == 0);
+}
+
+TEST_CASE("harness keeps deferred activation for the whole session",
+          "[agent-harness][deferred][session-scope]") {
+  auto registry = make_registry();
+  add_tiered_tool(registry, "demo/later", agenticdsl::ToolExposure::kDeferred);
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/later", "{}"), text_response("a"),
+                      text_response("b")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/later"};
+  harness.set_config(cfg);
+
+  REQUIRE(harness.run("first", {}, "sess-scope").ok);
+  REQUIRE(harness.run("second", {}, "sess-scope").ok);
+
+  REQUIRE(provider->requests.size() == 3);
+  // 第 3 次请求（第二次 run 的第 1 轮）仍带 demo/later ⇒ 激活是会话级而非每次 run 重置
+  REQUIRE(has_tool(provider->requests[2].tools, "demo/later"));
+}
+
+TEST_CASE("harness does not activate an unknown tool", "[agent-harness][deferred][unknown]") {
+  auto registry = make_registry();
+  add_tiered_tool(registry, "demo/later", agenticdsl::ToolExposure::kDeferred);
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/never_registered", "{}"), text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/later"};
+  harness.set_config(cfg);
+
+  auto result = harness.run("go", {}, "sess-unknown");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  REQUIRE(result.tool_calls == 1);
+  // 未注册且不在索引 ⇒ 不激活：第 2 轮请求里 demo/later 仍不在声明集
+  REQUIRE(provider->requests.size() == 2);
+  REQUIRE_FALSE(has_tool(provider->requests[1].tools, "demo/later"));
+  REQUIRE(has_tool(provider->requests[1].tools, "demo/echo"));
+}

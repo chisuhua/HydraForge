@@ -105,3 +105,18 @@ Pi 分五档：`direct`（直接进模型）、`model-only`（只在模型可见
 - **既有登记过期（已于 2026-11-29 由 architect 订正，见 `.rddf/reviews/adr-0091.md` §六）**：ADR-0091 §二.2 原写
   「`ToolCoordinator` 生产零实例化」，但 `examples/pdk_chat_demo/main.cpp:523` 确实实例化并注入；
   `src/core/engine.cpp` 只是默认不创建。已同批订正 ADR-0091 / ADR-0073 / ADR-0058 三处副本。
+
+**1.4b1（2026-11-29，已完成）deferred 按需激活**
+
+- 激活集 = **harness 会话级成员**（`AgentHarness::activated_`），**不进 registry**（registry 是引擎级、
+  读路径未加锁 ⇒ 跨会话泄漏 + 竞争）。
+- `build_tool_declarations(..., activated)`：激活名按 `kDirect` 下发完整 schema（默认参数为空 ⇒ 调用点零改动）。
+- 声明集**每轮重算**（1.4a 是循环外算一次）；循环外保留 strict 预检（缺失名立即失败）。
+- deferred 索引进 **system message**（`[available tools]` 段，name + 一行描述，**无 schema**）——
+  ADR-0091 §2.5 明令未暴露的工具不得出现在 provider 的 `tools` 字段里。
+- 激活触发：模型按名调用「只在索引里」的工具 ⇒ 激活 + **本轮照常执行** ⇒ 下一轮声明含完整 schema；
+  既不在声明集也不在索引的名字 ⇒ 照旧拒绝且**不**进激活集。
+- 守卫：`test_agent_harness` 新增 3 例（16 cases / 107 assertions）；`ctest` 274/274 PASS。
+
+**1.4b2（未开始）**：`tool_search`（按能力语义检索）+ 策略来源（`~/.hydraforge/tools.json` / CLI
+`--tools`/`--no-tools`）+ `model_only` 档（依赖 ADR-0091 §七.2 的 Coordinator 接线）。

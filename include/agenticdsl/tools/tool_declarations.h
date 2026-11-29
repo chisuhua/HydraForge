@@ -50,12 +50,14 @@ struct ToolDeclarationResult {
 };
 
 /// @brief 组装声明集：活动集 ∩ 暴露度策略。
-/// @param registry 工具注册表（metadata 的事实源）
-/// @param wanted   白名单；空 = 全部已注册工具
-/// @param strict   缺失名是否算失败（legacy `loop/run` 传 false 以保持 WARN 语义）
+/// @param registry  工具注册表（metadata 的事实源）
+/// @param wanted    白名单；空 = 全部已注册工具
+/// @param strict    缺失名是否算失败（legacy `loop/run` 传 false 以保持 WARN 语义）
+/// @param activated 已按需激活的工具名（1.4b1）：这些名字**按 kDirect 下发完整 schema**，
+///        即便其元数据仍是 kDeferred —— 激活是**会话级**状态，由调用方（harness）持有。
 inline ToolDeclarationResult build_tool_declarations(
     const IToolRegistry& registry, const std::vector<std::string>& wanted,
-    bool strict = true) {
+    bool strict = true, const std::vector<std::string>& activated = {}) {
   ToolDeclarationResult out;
   out.strict = strict;
 
@@ -78,9 +80,22 @@ inline ToolDeclarationResult build_tool_declarations(
     if (!seen) unique.push_back(name);
   }
 
+  // 已激活集合（线性查找即可：会话级、量级为个位数）
+  auto is_activated = [&activated](const std::string& name) {
+    for (const auto& a : activated) {
+      if (a == name) return true;
+    }
+    return false;
+  };
+
   std::vector<std::string> direct_names;
-  auto classify = [&out, &direct_names](const std::string& name,
-                                        const ToolMetadata& meta) {
+  auto classify = [&out, &direct_names, &is_activated](const std::string& name,
+                                                       const ToolMetadata& meta) {
+    if (is_activated(name)) {
+      // 已激活 ⇒ 按 direct 下发（含完整 schema），不再进索引
+      direct_names.push_back(name);
+      return;
+    }
     switch (meta.exposure) {
       case ToolExposure::kDeferred:
         out.deferred.push_back(ToolIndexEntry{

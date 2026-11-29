@@ -1,0 +1,17 @@
+schema: 1
+created: 2026-11-29
+goal: 1.4b1 —— deferred 工具按需激活（会话级状态 + 每轮重算声明集 + 工具索引走 system message），不引入 tool_search 与策略文件。
+affected_areas:
+  - include/agenticdsl/tools
+  - pdk/chat_session
+  - examples/pdk_chat_demo/tests
+x-tracker:
+  status: draft
+  priority: p1
+  owner: solo-dev
+  roadmap_theme: pi-alignment-phase-1.4
+  adr_refs:
+    - docs/adr/adr-0091-native-tool-calling-protocol.md (§2.5：未暴露的工具不得出现在 provider 的 tools 字段)
+    - docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md (§2.7 消息归属；§2.9 不变量)
+  upstream_change: openspec/changes/2026-11-29-tool-exposure-tiering
+  scope_note: 本 change 只做 1.4b1；tool_search（按能力语义搜索）+ 策略来源（tools.json / CLI）+ model_only 档另立（1.4b2）。

@@ -85,6 +85,9 @@ class AgentHarness {
   std::shared_ptr<agenticdsl::ITurnProvider> provider_;
   HarnessConfig config_;
   std::function<bool()> llm_call_consumer_;
+  /// 1.4b1：会话级「已激活」工具名（按需激活的 deferred 工具）。
+  /// 刻意**不进 registry** —— registry 是引擎级且读路径未加锁，挂在它上面会跨会话泄漏。
+  std::vector<std::string> activated_;
 };
 
 }  // namespace hydraforge::pdk

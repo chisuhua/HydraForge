@@ -6,6 +6,7 @@
 #include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/tool_call_executor.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace hydraforge::pdk {
@@ -19,6 +20,72 @@ void emit(agenticdsl::IInteractionBus* bus, const std::string& topic,
   if (bus == nullptr) return;
   if (!session_id.empty()) args["session_id"] = session_id;
   bus->emit(agenticdsl::EventBuilder(topic).args(std::move(args)).build());
+}
+
+/// 组装一次 provider 请求的消息序列（1.4b1）：
+///   system 工具索引（若有 deferred） + 会话历史 + 用户输入 + 本次 run 的对话增量。
+///
+/// 工具索引走 **system message** 而非 `tools` 数组 —— ADR-0091 §2.5 要求「未暴露的工具不出现在
+/// provider 的 `tools` 字段里」；索引条目只有 name + description（无 schema）。
+std::string deferred_index_text(const std::vector<agenticdsl::ToolIndexEntry>& deferred) {
+  if (deferred.empty()) return {};
+  std::string text = "[available tools] 以下工具当前未下发参数说明；按名调用即可激活，"
+                     "激活后下一轮会提供完整参数说明：\n";
+  for (const auto& e : deferred) {
+    text += "- " + e.name;
+    if (!e.description.empty()) text += " — " + e.description;
+    text += "\n";
+  }
+  return text;
+}
+
+std::vector<ChatMessage> assemble_messages(
+    const std::vector<ChatMessage>& history, const std::string& user_input,
+    const std::vector<ChatMessage>& conversation,
+    const std::vector<agenticdsl::ToolIndexEntry>& deferred) {
+  std::vector<ChatMessage> out;
+  const std::string index = deferred_index_text(deferred);
+
+  // 已有 system 消息 ⇒ 追加索引到它的尾部；否则单独插一条 system。
+  bool has_system = false;
+  for (const auto& m : history) {
+    if (m.role == "system") { has_system = true; break; }
+  }
+  if (!index.empty()) {
+    if (has_system) {
+      for (const auto& m : history) {
+        if (m.role == "system") {
+          ChatMessage sys = m;
+          sys.content = m.content.empty() ? index : m.content + "\n\n" + index;
+          out.push_back(std::move(sys));
+        } else {
+          out.push_back(m);
+        }
+      }
+    } else {
+      out.push_back(ChatMessage{"system", index});
+    }
+  } else {
+    for (const auto& m : history) out.push_back(m);
+  }
+
+  out.push_back(ChatMessage{"user", user_input});
+  for (const auto& m : conversation) out.push_back(m);
+  return out;
+}
+
+bool is_declared(const agenticdsl::ToolDeclarationResult& decl, const std::string& name) {
+  for (const auto& s : decl.declared) {
+    if (s.name == name) return true;
+  }
+  return false;
+}
+
+bool is_deferred(const agenticdsl::ToolDeclarationResult& decl, const std::string& name) {
+  for (const auto& e : decl.deferred) {
+    if (e.name == name) return true;
+  }
+  return false;
 }
 
 }  // namespace
@@ -60,20 +127,22 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
   }
 
   // 声明集 = 活动集 ∩ 暴露度策略（1.4a / ADR-0091 §2.5）。
-  // 未注册的工具名 ⇒ **显式错误**，不静默丢弃。
-  auto decl = agenticdsl::build_tool_declarations(registry_, config_.tools,
-                                                   /*strict=*/true);
-  if (!decl.ok()) {
-    out.ok = false;
-    out.stop_reason = "error";
-    out.error_message = decl.error_message();
-    emit(bus_, "harness.run.error",
-         {{"error_code", "ToolNotRegistered"}, {"message", out.error_message}}, session_id);
-    return out;
+  // 未注册的工具名 ⇒ **显式错误**，不静默丢弃（预检：不等 provider 调用就失败）。
+  {
+    const auto pre = agenticdsl::build_tool_declarations(
+        registry_, config_.tools, /*strict=*/true, activated_);
+    if (!pre.ok()) {
+      out.ok = false;
+      out.stop_reason = "error";
+      out.error_message = pre.error_message();
+      emit(bus_, "harness.run.error",
+           {{"error_code", "ToolNotRegistered"}, {"message", out.error_message}}, session_id);
+      return out;
+    }
   }
 
-  std::vector<ChatMessage> messages = history;
-  messages.push_back(ChatMessage{"user", user_input});
+  // 会话内累积的对话（assistant / tool 回填）；每轮请求 = system 索引 + 历史 + 用户 + 本段。
+  std::vector<ChatMessage> conversation;
 
   const int max_turns = config_.max_turns > 0 ? config_.max_turns : 1;
 
@@ -104,6 +173,10 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       return out;
     }
 
+    // 每轮**重算**声明集（1.4b1）：上一轮按名激活的 deferred 工具 ⇒ 本轮进完整 schema。
+    const auto decl = agenticdsl::build_tool_declarations(
+        registry_, config_.tools, /*strict=*/true, activated_);
+
     const int turn = out.turns + 1;
     emit(bus_, "harness.turn.start",
          {{"turn", turn},
@@ -115,7 +188,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
          session_id);
 
     agenticdsl::TurnRequest req;
-    req.messages = messages;
+    req.messages = assemble_messages(history, user_input, conversation, decl.deferred);
     req.tools = decl.declared;
     req.model = config_.model;
 
@@ -140,7 +213,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
           {"tool", wants_tools ? resp.tool_calls.front().name : std::string()}},
          session_id);
 
-    messages.push_back(ChatMessage{"assistant", resp.text});
+    conversation.push_back(ChatMessage{"assistant", resp.text});
 
     if (!wants_tools) {
       out.response = resp.text;
@@ -150,12 +223,22 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       break;
     }
 
+    // 1.4b1 按需激活：模型按名调用了一个「当前只在索引里（deferred）」的工具 ⇒ 激活它。
+    // 激活是**会话级**状态（不进 registry，避免跨会话泄漏与未加锁的读路径竞争）。
+    for (const auto& call : resp.tool_calls) {
+      if (is_declared(decl, call.name)) continue;      // 已在声明集里
+      if (!is_deferred(decl, call.name)) continue;      // 不在索引里 ⇒ 不是 deferred
+      if (std::find(activated_.begin(), activated_.end(), call.name) == activated_.end()) {
+        activated_.push_back(call.name);
+      }
+    }
+
     auto batch = agenticdsl::execute_tool_calls(
         registry_, resp.tool_calls, session_id, bus_,
         [this](const std::string& name) { return is_hidden_tool(name); });
     out.tool_calls += static_cast<int>(batch.outcomes.size());
     for (auto& m : batch.tool_messages) {
-      messages.push_back(std::move(m));
+      conversation.push_back(std::move(m));
     }
 
     emit(bus_, "harness.turn.end", {{"turn", turn}, {"decision", "tool_call"}}, session_id);
@@ -168,7 +251,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.messages.push_back(ChatMessage{"assistant", out.response});
     }
   } else {
-    for (const auto& m : messages) {
+    for (const auto& m : conversation) {
       if (m.role == "assistant" || m.role == "tool") {
         out.messages.push_back(m);
       }
