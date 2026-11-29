@@ -34,6 +34,7 @@ struct ToolDeclarationResult {
   std::vector<ToolSpec> declared;          ///< 下发给模型的声明（只含 kDirect）
   std::vector<ToolIndexEntry> deferred;    ///< 可按需激活的索引（只含 kDeferred，无 schema）
   std::vector<std::string> hidden;         ///< 被隐藏的工具名（只给审计/计数，不外泄）
+  std::vector<std::string> model_only;     ///< 声明集里但**执行前需审批**的工具（1.4b3）
   std::vector<std::string> missing;        ///< 点名了但 registry 里没有
   std::vector<std::string> degraded;       ///< 下发了但缺 input_schema（沿用 tool_specs 语义）
   bool strict = true;                      ///< 缺失是否算失败（与 tool_activity_set 同义）
@@ -114,6 +115,11 @@ inline ToolDeclarationResult build_tool_declarations(
         break;
       case ToolExposure::kHidden:
         out.hidden.push_back(name);
+        break;
+      case ToolExposure::kModelOnly:
+        // 模型可见（含完整 schema），但执行前需审批 ⇒ 归入声明集 + 单独记账
+        out.model_only.push_back(name);
+        direct_names.push_back(name);
         break;
       case ToolExposure::kDirect:
       default:

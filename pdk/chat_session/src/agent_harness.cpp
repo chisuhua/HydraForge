@@ -192,6 +192,10 @@ void AgentHarness::set_llm_call_consumer(std::function<bool()> consumer) {
   llm_call_consumer_ = std::move(consumer);
 }
 
+void AgentHarness::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
+  config_.approval_gate = std::move(gate);
+}
+
 bool AgentHarness::is_hidden_tool(const std::string& name) const {
   for (const auto& [n, meta] : registry_.list_metadata()) {
     if (n == name) return meta.exposure == agenticdsl::ToolExposure::kHidden;
@@ -274,7 +278,9 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
           // 可见性计数（1.4a）：复用既有主题的 payload 扩展，不新增事件主题。
           {"tools_declared", decl.declared.size()},
           {"tools_deferred", decl.deferred.size()},
-          {"tools_hidden", decl.hidden.size()}},
+          {"tools_hidden", decl.hidden.size()},
+          // 1.4b3：声明集里但执行前需审批的工具数
+          {"tools_model_only", decl.model_only.size()}},
          session_id);
 
     agenticdsl::TurnRequest req;
@@ -343,7 +349,8 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
 
     auto batch = agenticdsl::execute_tool_calls(
         registry_, exec_calls, session_id, bus_,
-        [this](const std::string& name) { return is_hidden_tool(name); });
+        [this](const std::string& name) { return is_hidden_tool(name); },
+        config_.approval_gate);
 
     // 检索结果：名字 + 一行描述（**不含 schema**）；模型对返回的名字按名调用即可激活。
     std::vector<agenticdsl::ChatMessage> search_messages;

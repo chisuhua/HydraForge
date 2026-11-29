@@ -138,6 +138,37 @@ Pi 分五档：`direct`（直接进模型）、`model-only`（只在模型可见
 - 守卫：`tests/test_tool_exposure_policy.cpp`（5 cases / 28 assertions）+ `test_agent_harness` 检索 2 例
   （18 cases / 120 assertions）+ `test_cli_args_parser` 2 例；回归 **275/275 PASS**。
 
-**1.4b3（未开始）** `model_only` 档（进声明集但执行前需审批）：审批门控的落点必须避开「把
-`ToolCoordinator` 接进 harness」（会与 `execute_tool_calls` 双发 `tool.execution.*`，违 ADR-0091 §二.2.4）；
-该接线已被 ADR-0091 §七.2 登记为独立 change。
+**1.4b3（2026-11-30，已完成）`model_only` 档：模型可见 + 执行前审批（默认拒绝）**
+
+- **`ToolExposure::kModelOnly`**（枚举末尾追加 ⇒ `kDirect`/`kDeferred`/`kHidden` 数值不变）：
+  工具**进声明集且带完整 `input_schema`**（模型可见），但执行前必须过审批门。
+- **审批缝（不接 `ToolCoordinator`）**：`tool_call_executor.h` 新增
+  `ToolApprovalGate = std::function<bool(const ToolCall&, const ToolMetadata&)>`，作为
+  `execute_tool_calls` 的**可选末位参数**。理由：`ToolCoordinator::execute` 自己发
+  `tool.execution.start/end`，接进 harness 会与执行回路双发（违 ADR-0091 §二.2.4）；
+  完整接线（校验 + 审计 + 层检查）按 ADR-0091 §七.2 留作独立 change。
+- **默认拒绝（安全默认）**：未注入审批门 ⇒ `kModelOnly` 工具**不可执行** ⇒
+  `ok=false` + `ErrorCode::PermissionDenied` + 可读 message，且 `tool.execution.end` **照常发出**
+  （审计链不断）。审批是授权动作，缺审批人时放行 = 绕过治理。
+- **错误码与 `hidden` 相反**：`hidden`/未注册 ⇒ `ToolNotRegistered`（同码，防枚举探测）；
+  `model_only` ⇒ `PermissionDenied`（**故意可见**，模型需知道「被审批拦下」才能换路径）。
+  判定顺序 `hidden` → 未注册 → 审批 ⇒ hidden 工具不泄漏「它需审批」这一信息。
+- **接线**：`HarnessConfig::approval_gate` → `AgentHarness` → `execute_tool_calls`；
+  `AgentHarness::set_approval_gate()` / `ChatSession::set_approval_gate()` 供宿主注入。
+  门控签名落在新 contract 头 `contract/tool_approval.h`（`ToolApprovalGate`）—— `ChatSession`
+  是 PDK 公开 API，其参数类型必须走 `contract/*`（ADR-0021 §3.5）；若让公开头 include
+  `agenticdsl/tools/tool_call_executor.h`，standalone PDK 仓库将缺少该头（sync 只搬
+  `pdk/` + `contract/`）。`PDK_CONTRACT_DEPS` 14 → 15。
+- **记账**：`ToolDeclarationResult::model_only` 名单 + `harness.turn.start` payload 增
+  `tools_model_only` 计数（复用既有事件主题，不新增主题 ⇒ 免 ADR-0068 附录 A 修订）。
+- 守卫（两层）：`test_agent_harness` 3 例（21 cases / 131 assertions：声明可见含 schema /
+  未注入 ⇒ 默认拒绝 / 门放行（门计 1 次且工具真执行）/ 门拒绝）+
+  `tests/test_tool_exposure_tiering.cpp` 4 例（11 cases / 133 assertions：默认拒绝码 =
+  `PermissionDenied` 且 end 事件照发 / 放行时门计 1 次 / **direct 工具不问门** /
+  **hidden 仍按「未注册」且不问门**）。回归 **275/275 PASS**（连续 2 次）。
+- 性能：`list_metadata()` 返回整表副本 ⇒ 元数据扫描提到「每批次一次」，避免逐次调用 O(N·K) 深拷贝。
+
+**1.4 总体状态**：1.4a（分层 + hidden 双闸口 + 计数）、1.4b1（deferred 按需激活）、
+1.4b2（`tool_search` + 策略来源）、1.4b3（`model_only` + 审批缝）全部完成。
+**仍未做**：把 `ToolCoordinator` 接进 chat 主路径（校验 + 审计 + 层检查）—— ADR-0091 §七.2 的独立 change；
+以及 MCP server 级 exposure（Phase 4.1）。

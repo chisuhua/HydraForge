@@ -1,0 +1,19 @@
+schema: 1
+created: 2026-11-30
+goal: 1.4b3 —— `model_only` 档：工具进模型声明集但执行前必须过审批门；未注入审批门 ⇒ 默认拒绝。
+affected_areas:
+  - include/agenticdsl/tools
+  - include/agenticdsl/pdk
+  - pdk/chat_session
+  - src/common/policy
+  - examples/pdk_chat_demo/tests
+x-tracker:
+  status: draft
+  priority: p1
+  owner: solo-dev
+  roadmap_theme: pi-alignment-phase-1.4
+  adr_refs:
+    - docs/adr/adr-0091-native-tool-calling-protocol.md (§二.2.4 单点发射纪律；§七.2 ToolCoordinator 接线登记)
+    - docs/adr/adr-0031-tool-execution-policy.md (审批门语义)
+  upstream_change: openspec/changes/2026-11-30-tool-discovery-policy
+  scope_note: 本批只做「审批缝 + 默认拒绝 + 声明集记账」；把 ToolCoordinator 整体接进 chat 主路径（校验 + 审计）属 ADR-0091 §七.2 的独立 change。

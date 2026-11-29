@@ -103,6 +103,7 @@
 #include <agenticdsl/contract/iinteraction_bus.h>
 #include <agenticdsl/contract/itool_registry.h>
 #include <agenticdsl/contract/tool_exposure_policy.h>
+#include <agenticdsl/contract/tool_approval.h>   // ToolApprovalGate（1.4b3）
 #include <agenticdsl/contract/illm_turn.h>   // harness turn 体的 provider 契约 (ADR-0090 §二.4)
 #include <agenticdsl/contract/resume_token.h>
 #include <agenticdsl/contract/timer_service.h>
@@ -251,6 +252,11 @@ public:
     /// 记账，§二.5 的「tokens_used > 0」不可达。
     /// 与 `enable_turn_loop` 无关：未开启 turn 循环时注入无副作用。
     void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
+
+    /// 注入审批门控（1.4b3）：`ToolExposure::kModelOnly` 的工具执行前必须过它。
+    /// **不注入 ⇒ 默认拒绝**（安全默认：没有审批人就不该执行「需审批」的工具）。
+    /// 返回 true = 放行；false = 拒绝（`ErrorCode::PermissionDenied`，`tool.execution.end` 照发）。
+    void set_approval_gate(agenticdsl::ToolApprovalGate gate);
 
     // Request cancellation of any in-flight chat operation.
     void request_stop();

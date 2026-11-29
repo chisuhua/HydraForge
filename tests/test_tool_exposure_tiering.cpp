@@ -11,6 +11,7 @@
 #include "agenticdsl/tools/tool_declarations.h"
 #include "common/tools/registry.h"
 
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -186,4 +187,91 @@ TEST_CASE("exposure: legacy strict=false still reports missing without failing",
   REQUIRE(decl.missing[0] == "code_review/run");
   REQUIRE(decl.ok());  // legacy 语义：缺失只回报，不失败
   REQUIRE(decl.error_message().find("code_review/run") != std::string::npos);
+}
+
+// ────────────────────────────────────────────────────────────────
+// 1.4b3：model_only 档在**执行回路**这一层的语义（与 harness 层断言互补）
+//   - 未注入审批门 ⇒ 拒绝且 error_code == PermissionDenied（不是 ToolNotRegistered）
+//   - 注入放行门 ⇒ 真正执行；注入拒绝门 ⇒ PermissionDenied
+//   - 两种拒绝都必须发 tool.execution.end（审计链不断）
+// ────────────────────────────────────────────────────────────────
+
+TEST_CASE("exposure: model_only without an approval gate is denied as PermissionDenied",
+          "[tool-exposure][model-only]") {
+  agenticdsl::ToolRegistry registry;
+  add_tool(registry, "demo/gated", ToolExposure::kModelOnly);
+
+  auto bus = std::make_shared<agenticdsl::InMemoryBus>();
+  std::vector<std::string> end_topics;
+  bus->subscribe("tool.execution.end", [&](const agenticdsl::BusEvent& e) {
+    end_topics.push_back(e.topic);
+  });
+
+  auto batch = agenticdsl::execute_tool_calls(
+      registry, {agenticdsl::ToolCall{"c1", "demo/gated", "{}"}}, "s1", bus.get());
+  bus->wait_for_drain();
+
+  REQUIRE(batch.outcomes.size() == 1);
+  REQUIRE_FALSE(batch.outcomes[0].ok());
+  // 与 hidden 相反：故意可见的工具被审批拦下时，模型需要知道原因
+  REQUIRE(batch.outcomes[0].result.error_code == agenticdsl::ErrorCode::PermissionDenied);
+  REQUIRE(batch.outcomes[0].result.meta["error_code"] == "PermissionDenied");
+  REQUIRE(end_topics.size() == 1);  // 审计：拒绝也要发 end
+}
+
+TEST_CASE("exposure: model_only executes once the approval gate allows it",
+          "[tool-exposure][model-only]") {
+  agenticdsl::ToolRegistry registry;
+  add_tool(registry, "demo/gated", ToolExposure::kModelOnly);
+
+  int gate_calls = 0;
+  auto batch = agenticdsl::execute_tool_calls(
+      registry, {agenticdsl::ToolCall{"c1", "demo/gated", "{}"}}, "s1", nullptr, {},
+      [&gate_calls](const agenticdsl::ToolCall& call, const agenticdsl::ToolMetadata& meta) {
+        ++gate_calls;
+        REQUIRE(call.name == meta.name);
+        return true;
+      });
+
+  REQUIRE(batch.outcomes.size() == 1);
+  REQUIRE(batch.outcomes[0].ok());
+  REQUIRE(batch.outcomes[0].result.data["tool"] == "demo/gated");
+  REQUIRE(gate_calls == 1);
+}
+
+TEST_CASE("exposure: direct tools never consult the approval gate",
+          "[tool-exposure][model-only]") {
+  agenticdsl::ToolRegistry registry;
+  add_tool(registry, "demo/plain", ToolExposure::kDirect);
+
+  int gate_calls = 0;
+  auto batch = agenticdsl::execute_tool_calls(
+      registry, {agenticdsl::ToolCall{"c1", "demo/plain", "{}"}}, "s1", nullptr, {},
+      [&gate_calls](const agenticdsl::ToolCall&, const agenticdsl::ToolMetadata&) {
+        ++gate_calls;
+        return false;  // 即使是拒绝门，direct 工具也不该被问
+      });
+
+  REQUIRE(batch.outcomes[0].ok());
+  REQUIRE(gate_calls == 0);
+}
+
+TEST_CASE("exposure: hidden tools are reported as unregistered even with a gate",
+          "[tool-exposure][model-only][hidden]") {
+  agenticdsl::ToolRegistry registry;
+  add_tool(registry, "demo/hidden", ToolExposure::kHidden);
+
+  int gate_calls = 0;
+  auto batch = agenticdsl::execute_tool_calls(
+      registry, {agenticdsl::ToolCall{"c1", "demo/hidden", "{}"}}, "s1", nullptr,
+      [](const std::string& name) { return name == "demo/hidden"; },
+      [&gate_calls](const agenticdsl::ToolCall&, const agenticdsl::ToolMetadata&) {
+        ++gate_calls;
+        return true;
+      });
+
+  REQUIRE_FALSE(batch.outcomes[0].ok());
+  // hidden 必须与「未注册」同码（不可枚举），且不暴露「它需要审批」
+  REQUIRE(batch.outcomes[0].result.error_code == agenticdsl::ErrorCode::ToolNotRegistered);
+  REQUIRE(gate_calls == 0);
 }

@@ -17,12 +17,14 @@
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/contract/itool_registry.h"
+#include "agenticdsl/contract/tool_approval.h"   // ToolApprovalGate（1.4b3）
 #include "agenticdsl/tools/tool_specs.h"   // ChatMessage 经 llm_types 引入
 #include "core/types/tool_result.h"
 
 #include <chrono>
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -68,16 +70,28 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
 ///  - 未注册的工具 ⇒ `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不抛**；
 ///  - 工具执行抛异常 ⇒ `ok=false` + `error_code=Unknown`（或异常自带语义），**不抛**；
 ///  - 两种情况都会发 `tool.execution.end`，模型都能看到可读错误。
+///
+/// 审批缝（1.4b3 / `ToolExposure::kModelOnly`，签名见 `contract/tool_approval.h`）：
+///   返回 true = 放行；false = 拒绝（`ErrorCode::PermissionDenied` + 可读 message + 仍发 end 事件）；
+///   **未注入 ⇒ 默认拒绝**（安全默认）。
 /// @param is_model_hidden 可选闸口：返回 true 的工具按「未注册」处理（1.4a / kHidden）。
 ///        错误码刻意与「未注册」相同 —— 模型不得借错误信息区分「被隐藏」与「不存在」，
 ///        否则 hidden 的语义（不可枚举）不成立。审计区分靠事件 payload 的内部字段。
 inline ToolExecutionBatch execute_tool_calls(
     IToolRegistry& registry, const std::vector<ToolCall>& calls,
     const std::string& session_id = "", IInteractionBus* bus = nullptr,
-    const std::function<bool(const std::string&)>& is_model_hidden = {}) {
+    const std::function<bool(const std::string&)>& is_model_hidden = {},
+    const ToolApprovalGate& approval_gate = {}) {
   ToolExecutionBatch batch;
   batch.outcomes.reserve(calls.size());
   batch.tool_messages.reserve(calls.size());
+
+  // 1.4b3：一次性收集 `kModelOnly` 工具的元数据（`list_metadata()` 返回整表副本，
+  // 逐次调用扫描会让热路径变成 O(N·K) 深拷贝）。每批次一次即可。
+  std::unordered_map<std::string, ToolMetadata> model_only_meta;
+  for (const auto& [name, meta] : registry.list_metadata()) {
+    if (meta.exposure == ToolExposure::kModelOnly) model_only_meta.emplace(name, meta);
+  }
 
   for (const auto& call : calls) {
     ToolExecutionOutcome outcome;
@@ -87,13 +101,23 @@ inline ToolExecutionBatch execute_tool_calls(
                             true, 0, std::nullopt);
     const auto started = std::chrono::steady_clock::now();
 
+    // 审批门控（1.4b3）：`kModelOnly` 工具执行前必须过审批；未注入 gate ⇒ 默认拒绝。
+    // 判定顺序 hidden → 未注册 → 审批 ⇒ hidden 工具不暴露「它需要审批」这一信息。
+    bool approval_denied = false;
+    if (const auto it = model_only_meta.find(call.name); it != model_only_meta.end()) {
+      approval_denied = !(approval_gate && approval_gate(call, it->second));
+    }
+
     const bool hidden = is_model_hidden && is_model_hidden(call.name);
-    if (hidden || !registry.has_tool(call.name)) {
+    if (hidden || approval_denied || !registry.has_tool(call.name)) {
       outcome.result.ok = false;
-      outcome.result.error_code = ErrorCode::ToolNotRegistered;
+      outcome.result.error_code =
+          approval_denied ? ErrorCode::PermissionDenied : ErrorCode::ToolNotRegistered;
       outcome.result.meta = nlohmann::json{
-          {"error_code", "ToolNotRegistered"},
-          {"error_message", "Tool '" + call.name + "' is not registered"}};
+          {"error_code", approval_denied ? "PermissionDenied" : "ToolNotRegistered"},
+          {"error_message", approval_denied
+                                ? "Tool '" + call.name + "' requires approval and was denied"
+                                : "Tool '" + call.name + "' is not registered"}};
       outcome.result.data = nlohmann::json::object();
     } else {
       try {

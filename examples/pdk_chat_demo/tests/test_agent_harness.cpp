@@ -772,3 +772,135 @@ TEST_CASE("harness tool_search hits can be activated by name afterwards",
   REQUIRE_FALSE(has_tool(provider->requests[1].tools, "demo/read_file"));
   REQUIRE(has_tool(provider->requests[2].tools, "demo/read_file"));
 }
+
+// ────────────────────────────────────────────────────────────────
+// 1.4b3：model_only 档（模型可见，执行前需审批）
+//   - 进声明集（含完整 schema）
+//   - 未注入审批门 ⇒ **默认拒绝**（PermissionDenied + end 事件照发）
+//   - 注入审批门 ⇒ 由门决定（放行 / 拒绝），门被调用 1 次
+// ────────────────────────────────────────────────────────────────
+namespace {
+
+void add_model_only_tool(agenticdsl::ToolRegistry& registry, const std::string& name) {
+  agenticdsl::ToolMetadata meta{};
+  meta.name = name;
+  meta.description = "needs approval " + name;
+  meta.domain = "demo";
+  meta.category = agenticdsl::ToolCategory::ReadOnly;
+  meta.min_layer = agenticdsl::LayerProfile::Workflow;
+  meta.exposure = agenticdsl::ToolExposure::kModelOnly;
+  meta.input_schema = nlohmann::json{{"type", "object"},
+                                     {"properties", nlohmann::json::object()}};
+  registry.register_tool_function(
+      name, meta,
+      [name](const std::unordered_map<std::string, std::string>&) {
+        return nlohmann::json{{"ok", true}, {"ran", name}};
+      });
+}
+
+}  // namespace
+
+TEST_CASE("model_only tools are declared but denied without an approval gate",
+          "[agent-harness][model-only][approval]") {
+  auto registry = make_registry();
+  add_model_only_tool(registry, "demo/gated");
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/gated", "{}"), text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/gated"};
+  harness.set_config(cfg);
+
+  auto result = harness.run("use the gated tool", {}, "sess-gated");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  REQUIRE(provider->requests.size() == 2);
+  // 模型可见：声明集里带完整 schema
+  REQUIRE(has_tool(provider->requests[0].tools, "demo/gated"));
+
+  // 但被拒绝：回填给模型的 tool 消息含 PermissionDenied
+  bool denied = false;
+  for (const auto& m : provider->requests[1].messages) {
+    if (m.role == "tool" && m.content.find("PermissionDenied") != std::string::npos) denied = true;
+  }
+  REQUIRE(denied);
+
+  // 计数：声明集里有 1 个需审批工具
+  bool counted = false;
+  for (const auto& p : cap.payloads) {
+    if (!p.contains("tools_model_only")) continue;
+    REQUIRE(p["tools_model_only"].get<int>() == 1);
+    counted = true;
+    break;
+  }
+  REQUIRE(counted);
+}
+
+TEST_CASE("model_only tool call is gated by the injected approval gate",
+          "[agent-harness][model-only][approval]") {
+  auto registry = make_registry();
+  add_model_only_tool(registry, "demo/gated");
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/gated", "{}"), text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/gated"};
+  harness.set_config(cfg);
+
+  int gate_calls = 0;
+  harness.set_approval_gate([&gate_calls](const agenticdsl::ToolCall&,
+                                         const agenticdsl::ToolMetadata& meta) {
+    ++gate_calls;
+    return meta.name == "demo/gated";  // 放行
+  });
+
+  auto result = harness.run("use the gated tool", {}, "sess-gated-ok");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  REQUIRE(gate_calls == 1);   // 审批门被调用恰好 1 次
+  // 放行 ⇒ 工具真的跑了（回填消息里是工具自己的输出）
+  bool executed = false;
+  for (const auto& m : provider->requests[1].messages) {
+    if (m.role == "tool" && m.content.find("ran") != std::string::npos) executed = true;
+  }
+  REQUIRE(executed);
+}
+
+TEST_CASE("model_only tool call is rejected when the approval gate refuses",
+          "[agent-harness][model-only][approval]") {
+  auto registry = make_registry();
+  add_model_only_tool(registry, "demo/gated");
+
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/gated", "{}"), text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.tools = {"demo/echo", "demo/gated"};
+  harness.set_config(cfg);
+  harness.set_approval_gate([](const agenticdsl::ToolCall&, const agenticdsl::ToolMetadata&) {
+    return false;  // 拒绝
+  });
+
+  auto result = harness.run("use the gated tool", {}, "sess-gated-deny");
+  cap.drain();
+
+  REQUIRE(result.ok);
+  bool denied = false;
+  for (const auto& m : provider->requests[1].messages) {
+    if (m.role == "tool" && m.content.find("PermissionDenied") != std::string::npos) denied = true;
+  }
+  REQUIRE(denied);
+}

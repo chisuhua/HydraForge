@@ -21,6 +21,7 @@
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/contract/illm_turn.h"
 #include "agenticdsl/contract/tool_exposure_policy.h"
+#include "agenticdsl/contract/tool_approval.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/llm_protocol.h"
 
@@ -41,6 +42,8 @@ struct HarnessConfig {
   std::string model;                ///< 空 = 使用 provider 默认模型
   /// 运行时暴露度策略（1.4b2，可为 nullptr）。
   std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
+  /// 审批门控（1.4b3）：`kModelOnly` 工具执行前必须过它；**空 ⇒ 默认拒绝**（安全默认）。
+  agenticdsl::ToolApprovalGate approval_gate;
 };
 
 /// 一次 run 的结果。
@@ -69,6 +72,9 @@ class AgentHarness {
   /// （ChatSession）把 `BudgetController::try_consume_llm_call()` 接进来；返回 false 表示
   /// 额度用尽 ⇒ 本次 run 以 `stop_reason=error` + `BudgetExhausted` 结束（已完成的部分结果保留）。
   void set_llm_call_consumer(std::function<bool()> consumer);
+
+  /// 注入审批门控（1.4b3）：`kModelOnly` 工具执行前必须过它；**空 ⇒ 默认拒绝**。
+  void set_approval_gate(agenticdsl::ToolApprovalGate gate);
 
   /// 执行一次 run：从 user_input 到 agent_settled（或 max_turns / 错误）。
   ///

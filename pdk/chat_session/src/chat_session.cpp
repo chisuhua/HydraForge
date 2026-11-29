@@ -428,6 +428,12 @@ void ChatSession::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provid
     }
 }
 
+void ChatSession::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
+    if (impl_->harness_) {
+        impl_->harness_->set_approval_gate(std::move(gate));
+    }
+}
+
 void ChatSession::request_stop() {
   // 锁内只复制 id, 锁外做 resolve/request_stop/notify (避免持锁回调)
   std::string cancellation_id;

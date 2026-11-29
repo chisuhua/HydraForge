@@ -10,7 +10,7 @@
 # 返回：exit 0 = 全部通过, exit 1 = 失败
 #
 # 4 项断言:
-#   AC-1: PDK_CONTRACT_DEPS 数组 = 14 头实测清单
+#   AC-1: PDK_CONTRACT_DEPS 数组 = 15 头实测清单
 #   AC-2: PDK_SYNC_DRY_RUN=1 离线模式 exit 0
 #   AC-3: 临时工作目录 include/agenticdsl/contract/itool_registry.h 存在
 #   AC-4: drift-guard: pdk 头 contract include 集合 ⊆ PDK_CONTRACT_DEPS 清单
@@ -34,17 +34,17 @@ echo "=========================================="
 echo ""
 
 # ──────────────────────────────────────────────
-# Test 1: PDK_CONTRACT_DEPS = 14 头
+# Test 1: PDK_CONTRACT_DEPS = 15 头
 # ──────────────────────────────────────────────
-echo "--- Test 1: PDK_CONTRACT_DEPS 数组 = 14 头 ---"
+echo "--- Test 1: PDK_CONTRACT_DEPS 数组 = 15 头 ---"
 CONTRACT_DEPS_COUNT=$(grep -c "\.h$" scripts/sync-pdk.sh || true)
-# 精确断言: 脚本中应有且仅有 14 个 .h 扩展名的 PDK_CONTRACT_DEPS 条目
+# 精确断言: 脚本中应有且仅有 15 个 .h 扩展名的 PDK_CONTRACT_DEPS 条目
 # 通过计数所有符合 contract 头模式的字符串
-DEPS_FOUND=$(grep -oP '(ilogger|iinput_source|iinteraction_bus|itool_registry|resume_token|timer_service|illm_turn|llm_protocol|tool_exposure_policy|ievaluator|itool_hook_registry|iagent_hook_registry|iagent_registry|i_llm_provider_decorator)\.h' scripts/sync-pdk.sh | sort -u | wc -l)
-if [ "$DEPS_FOUND" -eq 14 ]; then
-  pass "PDK_CONTRACT_DEPS = 14 头 (实测: $DEPS_FOUND)"
+DEPS_FOUND=$(grep -oP '(ilogger|iinput_source|iinteraction_bus|itool_registry|resume_token|timer_service|illm_turn|llm_protocol|tool_exposure_policy|tool_approval|ievaluator|itool_hook_registry|iagent_hook_registry|iagent_registry|i_llm_provider_decorator)\.h' scripts/sync-pdk.sh | sort -u | wc -l)
+if [ "$DEPS_FOUND" -eq 15 ]; then
+  pass "PDK_CONTRACT_DEPS = 15 头 (实测: $DEPS_FOUND)"
 else
-  fail "PDK_CONTRACT_DEPS 期望 14 头, 实际: $DEPS_FOUND"
+  fail "PDK_CONTRACT_DEPS 期望 15 头, 实际: $DEPS_FOUND"
 fi
 
 # ──────────────────────────────────────────────
