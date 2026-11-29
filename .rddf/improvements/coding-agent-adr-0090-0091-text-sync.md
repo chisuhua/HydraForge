@@ -1,0 +1,50 @@
+# coding-agent-adr-0090-0091-text-sync
+
+**优先级**: 🟠 P1 | **来源**: ADR-0090 / ADR-0091 的 2026-11-30 Status 翻牌审稿（critic 第 2 轮 SHOULD_FIX）
+**阶段**: pi-alignment Phase 1 收尾（治理面） | **分类**: governance | **类型**: chore
+**主题**: ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。
+
+## Status: 🔴 OPEN
+
+> **来源链路**：2026-11-30 ADR 状态翻牌（❌ Not Implemented → 🟡 Partial）批次的审稿链：
+> oracle 第 1 轮 APPROVE → critic 第 1 轮 REJECT（1 BLOCKER + 7 SHOULD_FIX + 5 NIT）→ critic 第 2 轮
+> APPROVE_WITH_CONDITIONS（0 BLOCKER + 4 SHOULD_FIX + 3 NIT）。留痕：`.rddf/reviews/adr-0091.md` §七。
+>
+> **为什么是独立提案而不是本批直接改**：3 处待改全部落在 **ADR 决策章**（§二 / §七），而本批的授权是
+> 「**决策内容一字未改**」⇒ 改它们 = 决策变更，须切 architect + 作者批准 + 24h cooling-off。
+
+## Why
+
+翻牌批次的策略是「不改决策文本，只做事实登记 + 勾选兑现 + 把矛盾登记为待办」。但**待办没有载体**：
+3 项待办只以散文形式写在 ADR 的「实现现状」小节与审稿记录里，`.rddf/improvements/` 下无对应条目
+⇒ 排期层看不到它们 ⇒ 同一策略下产生新的漂移形态（AGENTS.md 模式 #10）。
+
+## What Changes
+
+3 项独立待办（**各自可独立完成，互不依赖**）：
+
+| # | 位置 | 现状 | 要改成什么 | 触发条件 |
+|---|------|------|------------|----------|
+| **T1** | ADR-0090 §二.6（`:134`）与 §七.2（`:282`） | §二.6 写「**不要动** `session_writer` 白名单，`harness.*` 是否落盘 transcript **另行裁决**，本 ADR 不要求」；§七.2 却列一行「session transcript topic 白名单 ⇒ **同步新 topic**」⇒ **同一份 ADR 内部自相矛盾** | 二者对齐（要么删 §七.2 那行，要么把它改写为「延后裁决，另立 change」）—— **属决策章修订** | 需要一次「transcript 是否记录 harness.* 主题」的**独立裁决**（会改变 session transcript 内容 ⇒ 行为变更，需同步 `session_writer.cpp` + 回归） |
+| **T2** | ADR-0090 §二.11（`:160`）+ §七.2（`:284`） | §二.11 写「ADR-0082 目前搁置」，§七.2 写「ADR-0082 搁置中」；而 ADR-0082 实为 **✅ Approved**（2026-08-21）⇒ **状态误述**；且 ADR-0082 全文 0 次提及 `entry_tool`（该契约的真实落点是 `include/agenticdsl/pdk/manifest.h:38` + `src/modules/pdk/manifest_validator.cpp:227-236`）⇒ **归属误判** | 把「ADR-0082 搁置中」改为准确表述（状态 + 归属），并把 `entry_tool` 修订的真实归属写清 | 低风险（纯事实订正），但仍属决策章 ⇒ 走 architect + 作者批准 + cooling-off |
+| **T3** | ADR-0091 §二.5（`:135-136`） | §二.5 把声明集载体钉死在 `AgentConfig::tools`（「该结构**必须**能表达『暴露哪些 + deferred/hidden』，与 tiering 的活动集是**同一个数据结构**」+「1.4 再收窄 … 把**该结构**扩为可表达 deferred/hidden」）；而 1.4 的实际落点是 `ToolMetadata::exposure`（4 档）+ `ToolExposurePolicy` + `HarnessConfig::tools`（`chat_session.cpp:315` 把 `agent_cfg.tools` 拷进 `hcfg.tools`） | §二.5 加一行**就地指针**（指向 §五 V10 的事实订正）+ 把 V10 勾选项正文改成实际载体表述。**注意**：功能要求与「同一来源」性质实际成立（活动集唯一来源仍是 `AgentConfig::tools`，经 `:315` 拷贝）⇒ 这不是决策反转，是**载体表述订正** | 低风险（同 T2 的流程） |
+
+## Acceptance Criteria
+
+- [ ] T1/T2/T3 各有一条决策章修订记录（作者批准 + 24h cooling-off 的审计留痕）。
+- [ ] 修订后 `docs/adr/adr-0090-*.md` 与 `adr-0091-*.md` 内部不再有「§二 与 §七.2 互相矛盾」的表述。
+- [ ] ADR-0091 §五 V10 的勾选正文与实际载体一致（不再字面写 `AgentConfig::tools` 能表达 deferred/hidden）。
+- [ ] `python3 tools/adr_lint.py` / `python3 tools/docs_drift_audit.py` 仍全绿。
+- [ ] 本提案的 `## Status` 在全部 3 项完成后转 ✅ SHIPPED（per AGENTS.md 模式 #10）。
+
+## Capabilities
+
+- 治理面：让「不改决策、只登记待办」这个策略**有排期层载体**，避免待办消失在散文里。
+- ADR-0091 §二.5 的载体表述与实现对齐后，读者不必交叉查 §五 与 §二才能判断声明集来源。
+
+## Impact
+
+- **改动面**：`docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md`、`docs/adr/adr-0091-native-tool-calling-protocol.md`（仅 §二 / §五 / §七 的表述）。
+- **兼容性**：零代码改动（T1 若被裁决为「同步新 topic」则例外 —— 那是行为变更，单独立项）。
+- **估时**：T2 + T3 各 0.5 天（纯文档 + 审稿流程）；T1 取决于裁决结论（可能需要 1 天实现 + 回归）。
+- **依赖**：无（可独立于任何 Phase 推进）。

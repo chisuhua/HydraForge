@@ -93,6 +93,7 @@
 | [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [coding-agent-adr-0090-0091-text-sync](coding-agent-adr-0090-0091-text-sync.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 1 收尾（治理面） | ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。 |
 | [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.2） | 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要 |
 | [coding-agent-context-assembly](coding-agent-context-assembly.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.1） | 请求组装：system prompt 分段 + AGENTS.md 发现 + 技能按需加载 + 上下文编辑 |
 | [coding-agent-extension-surface](coding-agent-extension-surface.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.2） | 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容 |
@@ -135,7 +136,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 95 份** — SHIPPED 40 · PARTIAL-SHIPPED 2 · PARTIAL 12 · OPEN 14 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 96 份** — SHIPPED 40 · PARTIAL-SHIPPED 2 · PARTIAL 12 · OPEN 15 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
