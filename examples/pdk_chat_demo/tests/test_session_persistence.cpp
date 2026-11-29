@@ -185,3 +185,187 @@ TEST_CASE("session persistence: schema version mismatch rejected", "[session][pe
     ChatSession s(nullptr, bus, nullptr, agent, sess);
     REQUIRE_FALSE(s.load_from_disk("sess_v999"));
 }
+
+// ────────────────────────────────────────────────────────────────
+// 1.5 会话持久化统一（JSONL 单写者）
+//   - 注入了 SessionManager ⇒ legacy JSON 快照**不再**产生（单写者）
+//   - 加载：JSONL 优先；JSONL 为空但有 legacy JSON ⇒ 先迁移再恢复
+//   - 验收：harness 一轮后，SessionManager 侧 build_context 与内存 history 逐条同源
+// ────────────────────────────────────────────────────────────────
+
+#include <agenticdsl/contract/illm_turn.h>
+#include <agenticdsl/contract/inmemory_bus.h>
+#include <common/tools/registry.h>
+#include <core/session_manager.h>
+
+namespace {
+
+/// 单响应 turn provider（1 turn 文本，不触发工具）。
+class OneShotTurnProvider : public agenticdsl::ITurnProvider {
+ public:
+  std::string text = "ok from provider";
+  agenticdsl::TurnResponse generate(const agenticdsl::TurnRequest&, std::stop_token) override {
+    agenticdsl::TurnResponse r;
+    r.ok = true;
+    r.text = text;
+    return r;
+  }
+};
+
+/// 带一个可执行工具的 registry（harness 需要非空 registry）。
+agenticdsl::ToolRegistry make_registry_with_echo() {
+  agenticdsl::ToolRegistry registry;
+  agenticdsl::ToolMetadata meta{
+      .name = "demo/echo",
+      .description = "Echo the input back",
+      .domain = "demo",
+      .category = agenticdsl::ToolCategory::ReadOnly,
+      .min_layer = agenticdsl::LayerProfile::Workflow,
+      .approval = agenticdsl::ApprovalPolicy{}};
+  registry.register_tool_function(
+      "demo/echo", meta,
+      [](const std::unordered_map<std::string, std::string>& args) {
+        auto it = args.find("input");
+        return nlohmann::json{{"echo", it == args.end() ? std::string() : it->second}};
+      });
+  return registry;
+}
+
+std::vector<std::string> roles_of(const std::vector<nlohmann::json>& msgs) {
+  std::vector<std::string> out;
+  out.reserve(msgs.size());
+  for (const auto& m : msgs) out.push_back(m.value("role", std::string()));
+  return out;
+}
+
+std::vector<std::string> contents_of(const std::vector<nlohmann::json>& msgs) {
+  std::vector<std::string> out;
+  out.reserve(msgs.size());
+  for (const auto& m : msgs) out.push_back(m.value("content", std::string()));
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("session persistence: JSONL is the single writer when a SessionManager is injected",
+          "[session][persistence][jsonl-writer]") {
+  TempDir tmp;
+  auto bus = std::make_shared<agenticdsl::test::MockBus>();
+
+  AgentConfig agent;
+  agent.provider = "mock";
+  SessionConfig sess;
+  sess.persist_dir = tmp.str();
+
+  agenticdsl::SessionManager mgr(tmp.path());
+  ChatSession s(nullptr, bus, nullptr, agent, sess, nullptr, nullptr, nullptr, nullptr, &mgr);
+
+  const std::string id = s.session_id();
+  // 单写者：不再产生 legacy JSON 快照
+  REQUIRE(s.save_to_disk());
+  REQUIRE_FALSE(std::filesystem::exists(tmp.path() / (id + ".json")));
+
+  // 未注入 SessionManager 的宿主仍走 legacy 快照（向后兼容）
+  ChatSession legacy_only(nullptr, bus, nullptr, agent, sess);
+  REQUIRE(legacy_only.save_to_disk());
+  REQUIRE(std::filesystem::exists(tmp.path() / (legacy_only.session_id() + ".json")));
+}
+
+TEST_CASE("session persistence: JSONL restore rebuilds history from the tree",
+          "[session][persistence][jsonl-restore]") {
+  TempDir tmp;
+  auto bus = std::make_shared<agenticdsl::test::MockBus>();
+
+  AgentConfig agent;
+  agent.provider = "mock";
+  SessionConfig sess;
+  sess.persist_dir = tmp.str();
+
+  const std::string sid = "sess_jsonl";
+  {
+    agenticdsl::SessionManager mgr(tmp.path());
+    mgr.open(sid);
+    std::string parent;
+    for (const auto& msg : std::vector<nlohmann::json>{
+             nlohmann::json{{"role", "user"}, {"content", "hello"}},
+             nlohmann::json{{"role", "assistant"}, {"content", "world"}}}) {
+      agenticdsl::SessionNode node;
+      node.id = mgr.next_node_id();
+      node.parent_id = parent;
+      node.branch_id = "main";
+      node.content = msg;
+      mgr.flush_append(node);
+      parent = node.id;
+    }
+  }
+
+  agenticdsl::SessionManager mgr2(tmp.path());
+  ChatSession s(nullptr, bus, nullptr, agent, sess, nullptr, nullptr, nullptr, nullptr, &mgr2);
+  REQUIRE(s.load_from_disk(sid));
+  REQUIRE(s.session_id() == sid);
+  REQUIRE(roles_of(s.history()) == std::vector<std::string>{"user", "assistant"});
+  REQUIRE(contents_of(s.history()) == std::vector<std::string>{"hello", "world"});
+}
+
+TEST_CASE("session persistence: legacy JSON snapshot is migrated into the JSONL tree",
+          "[session][persistence][migration]") {
+  TempDir tmp;
+  auto bus = std::make_shared<agenticdsl::test::MockBus>();
+
+  AgentConfig agent;
+  agent.provider = "mock";
+  SessionConfig sess;
+  sess.persist_dir = tmp.str();
+
+  // 旧形态快照：ChatSession::save_to_disk 写出的 "history" 数组
+  const std::string sid = "sess_legacy";
+  write_file(tmp.path() / (sid + ".json"),
+             R"({"schema_version":1,"session_id":"sess_legacy","history":[)"
+             R"({"role":"user","content":"old question"},{"role":"assistant","content":"old answer"}]})");
+
+  agenticdsl::SessionManager mgr(tmp.path());
+  ChatSession s(nullptr, bus, nullptr, agent, sess, nullptr, nullptr, nullptr, nullptr, &mgr);
+  REQUIRE(s.load_from_disk(sid));
+  REQUIRE(roles_of(s.history()) == std::vector<std::string>{"user", "assistant"});
+  REQUIRE(contents_of(s.history()) == std::vector<std::string>{"old question", "old answer"});
+  // 迁移后 JSONL 树存在 ⇒ 单写者接管
+  REQUIRE(std::filesystem::exists(tmp.path() / (sid + ".jsonl")));
+}
+
+TEST_CASE("session persistence: harness turn and SessionManager agree on the same messages",
+          "[session][persistence][parity]") {
+  TempDir tmp;
+  auto bus = std::make_shared<agenticdsl::test::MockBus>();
+
+  AgentConfig agent;
+  agent.provider = "mock";
+  agent.enable_turn_loop = true;
+  SessionConfig sess;
+  sess.persist_dir = tmp.str();
+
+  auto registry = make_registry_with_echo();
+  agenticdsl::SessionManager mgr(tmp.path());
+  const std::string sid = "sess_parity";
+  mgr.open(sid);
+
+  ChatSession s(nullptr, bus, &registry, agent, sess, nullptr, nullptr, nullptr, nullptr, &mgr);
+  s.set_provider(std::make_shared<OneShotTurnProvider>());
+
+  auto result = s.chat("hello jsonl");
+  REQUIRE(result.success);
+
+  // 内存侧：user + assistant
+  const auto hist_roles = roles_of(s.history());
+  REQUIRE(hist_roles == std::vector<std::string>{"user", "assistant"});
+
+  // JSONL 侧：build_context_entries 与内存逐条同源（验收判据）
+  const auto loaded = mgr.load_jsonl();
+  REQUIRE(loaded.size() == hist_roles.size());
+  const auto entries = mgr.build_context_entries(loaded.back().id);
+  REQUIRE(entries.size() == hist_roles.size());
+  for (size_t i = 0; i < entries.size(); ++i) {
+    REQUIRE(entries[i].content.value("role", std::string()) == hist_roles[i]);
+    REQUIRE(entries[i].content.value("content", std::string()) ==
+            contents_of(s.history())[i]);
+  }
+}

@@ -567,10 +567,19 @@ std::string SessionManager::migrate_legacy_json(
     current_branch_ = "main";
   }
 
-  // 迁移 messages 数组
+  // 迁移消息数组 —— 兼容两种 legacy 形态：
+  //   "messages" —— 本函数原契约（线性 JSON 消息数组）
+  //   "history"  —— ChatSession 的 legacy 快照格式（save_to_disk 写出，见 1.5）
+  // 两者元素都是「消息本体」（role/content/...），可直接作为 node.content。
+  const nlohmann::json* legacy_messages = nullptr;
   if (legacy.contains("messages") && legacy["messages"].is_array()) {
+    legacy_messages = &legacy["messages"];
+  } else if (legacy.contains("history") && legacy["history"].is_array()) {
+    legacy_messages = &legacy["history"];
+  }
+  if (legacy_messages != nullptr) {
     std::string parent_id;
-    for (const auto& msg : legacy["messages"]) {
+    for (const auto& msg : *legacy_messages) {
       std::string node_id = next_node_id();
       SessionNode node;
       node.id = node_id;

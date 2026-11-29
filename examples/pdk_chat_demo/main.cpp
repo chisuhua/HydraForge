@@ -526,8 +526,10 @@ int main(int argc, char* argv[]) {
 
     config.session.enable_input_thread = true;
     hydraforge::pdk::g_cancellation_registry = std::make_shared<hydraforge::pdk::CancellationRegistry>();
-    // T1.9: 启动时清理 >24h 的 stale session 文件
-    hydraforge::pdk::ChatSession::cleanup_stale(config.session.persist_dir);
+    // T1.9: 启动时清理 >24h 的 stale session 文件（1.5：覆盖 .jsonl 树 + legacy .json 快照）
+    // 排除本次正在使用的会话 —— 否则「--session <旧 id>」会把它自己的文件删掉。
+    hydraforge::pdk::ChatSession::cleanup_stale(config.session.persist_dir, 86400,
+                                                resolved_session_id);
 
     hydraforge::pdk::ChatSession session(
         engine.get(), bus, &engine->get_tool_registry(),
@@ -694,8 +696,9 @@ int main(int argc, char* argv[]) {
         std::cerr << std::endl << "[⚠ Budget exceeded] final check on shutdown" << std::endl;
     }
 
-    // T1: 落盘当前 session
-    session.save_to_disk();
+    // 1.5 JSONL 单写者：会话已由 SessionManager 逐轮写入 <persist_dir>/<id>.jsonl
+    //（flush_append 内部 fsync）⇒ 这里**不再**写 legacy JSON 快照。
+    // 未注入 SessionManager 的宿主才需要 save_to_disk() —— demo 注入了，故无需调用。
 
     // ============================================================
     // 9. 优雅退出 — 先销毁 ChatSession + DSLEngine（释放 ToolRegistry

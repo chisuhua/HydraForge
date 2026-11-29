@@ -30,6 +30,7 @@
 #include <queue>
 #include <thread>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -38,6 +39,7 @@
 #include <fstream>
 #include <iostream>
 #include <random>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <sys/stat.h>
@@ -377,8 +379,15 @@ public:
     void hydrate_from_resume(const agenticdsl::ResumeToken& token);
 
     // Change 2 (Task 4): 一轮对话落 JSONL (user + assistant 两节点)
-    void persist_turn(const std::string& user_input, const std::string& assistant_input,
-                      const std::string& session_id);
+    /// 1.5 JSONL 单写者：把**本轮新增**的消息本体逐条写入 JSONL 树。
+    /// （旧实现只写「user + assistant 合成对」⇒ 与内存里的消息不同源，
+    ///   harness 路径的 tool 结果消息会丢失。）
+    void persist_messages(const std::vector<nlohmann::json>& messages, size_t from_index,
+                          const std::string& session_id);
+
+    /// 1.5：从 JSONL 树恢复会话（open + load_jsonl + build_context_entries）。
+    /// @return true = 恢复成功且 history 非空。
+    bool restore_from_jsonl(const std::string& session_id);
 
     // A5.6: topic 分级发射 — persist=true 时标记 meta.persist 供 AppendOnlyEventLog 订阅者识别
     void emit_topic(const std::string& topic, nlohmann::json args, nlohmann::json meta,
@@ -503,6 +512,9 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
             impl_->current_token_ = token;
         }
     }
+
+    // 1.5：本轮新增消息的起点（JSONL 单写者只写本轮新增的部分）
+    const size_t messages_before = impl_->messages.size();
 
     // 2. 追加用户消息到历史
     nlohmann::json user_msg = {
@@ -715,8 +727,9 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     }
 
     // Change 2 (Task 4): 一轮结束落 JSONL (经 SessionManager) — 断线恢复的持久化来源
+    // 1.5：写入本轮**新增的全部消息**（user + assistant + tool 结果），与内存同源
     if (impl_->session_manager_ != nullptr) {
-        impl_->persist_turn(user_input, result.response, session_id_);
+        impl_->persist_messages(impl_->messages, messages_before, session_id_);
     }
 
     impl_->emit_topic("chat.turn.end",
@@ -743,6 +756,40 @@ std::filesystem::path session_file_path(const std::string& dir, const std::strin
 }  // namespace
 
 bool ChatSession::load_from_disk(const std::string& session_id) {
+    // 1.5 JSONL 单写者：注入了 SessionManager 时，**JSONL 树是唯一的持久化来源**。
+    //   顺序：JSONL 直接恢复 → 否则（存在 legacy JSON 快照）先迁移进 JSONL 再恢复。
+    if (impl_->session_manager_ != nullptr) {
+        if (session_id.empty()) return false;
+        if (impl_->restore_from_jsonl(session_id)) {
+            session_id_ = session_id;
+            return true;
+        }
+        if (!impl_->persist_dir_expanded.empty()) {
+            namespace fs = std::filesystem;
+            const auto legacy_path = session_file_path(impl_->persist_dir_expanded, session_id);
+            std::error_code ec;
+            if (fs::exists(legacy_path, ec)) {
+                try {
+                    // migrate_legacy_json 内部会 open(session_id) 并把 legacy 消息写进 JSONL
+                    impl_->session_manager_->migrate_legacy_json(legacy_path);
+                } catch (const std::exception& e) {
+                    if (impl_->logger_) {
+                        impl_->logger_->log(
+                            agenticdsl::LogLevel::kWarn,
+                            std::string("[session/load] legacy migrate failed: ") + e.what());
+                    }
+                    return false;
+                }
+                if (impl_->restore_from_jsonl(session_id)) {
+                    session_id_ = session_id;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // 无 SessionManager（宿主未注入）⇒ 保留 legacy JSON 快照的纯读写（向后兼容）
     namespace fs = std::filesystem;
     auto path = session_file_path(impl_->persist_dir_expanded, session_id);
 
@@ -795,6 +842,14 @@ bool ChatSession::load_from_disk(const std::string& session_id) {
 }
 
 bool ChatSession::save_to_disk() {
+    // 1.5 JSONL 单写者：注入了 SessionManager 时，会话已由 JSONL 树持久化
+    // （每轮 persist_messages 落盘，flush_append 内部 fsync）⇒ **不再写 legacy JSON 快照**。
+    // 返回 true = 「会话已持久化」（由 JSONL 单写者完成）。
+    if (impl_->session_manager_ != nullptr) {
+        return true;
+    }
+
+    // 未注入 SessionManager（嵌入方）⇒ 保留 legacy JSON 快照写（该宿主唯一的持久化来源）
     namespace fs = std::filesystem;
     if (impl_->persist_dir_expanded.empty()) return false;
 
@@ -860,18 +915,29 @@ std::vector<std::string> ChatSession::list_sessions(const std::string& persist_d
     std::error_code ec;
     if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return ids;
 
+    // 1.5：JSONL 树（<id>.jsonl）是主形态；legacy 快照（<id>.json）仅作兼容列举
+    std::set<std::string> legacy_only;
     for (const auto& entry : fs::directory_iterator(dir, ec)) {
         if (ec) break;
         if (!entry.is_regular_file()) continue;
-        auto p = entry.path();
-        if (p.extension() == ".json") {
+        const auto p = entry.path();
+        if (p.extension() == ".jsonl") {
             ids.push_back(p.stem().string());
+        } else if (p.extension() == ".json") {
+            legacy_only.insert(p.stem().string());
         }
     }
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    for (const auto& id : legacy_only) {
+        if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+    }
+    std::sort(ids.begin(), ids.end());
     return ids;
 }
 
-void ChatSession::cleanup_stale(const std::string& persist_dir, long long max_age_seconds) {
+void ChatSession::cleanup_stale(const std::string& persist_dir, long long max_age_seconds,
+                                const std::string& keep_session_id) {
     namespace fs = std::filesystem;
     auto dir = expand_home(persist_dir);
     if (dir.empty()) return;
@@ -883,7 +949,11 @@ void ChatSession::cleanup_stale(const std::string& persist_dir, long long max_ag
     for (const auto& entry : fs::directory_iterator(dir, ec)) {
         if (ec) break;
         if (!entry.is_regular_file()) continue;
-        if (entry.path().extension() != ".json") continue;
+        // 1.5：JSONL 树（<id>.jsonl）与 legacy 快照（<id>.json）都要清理
+        const auto ext = entry.path().extension().string();
+        if (ext != ".json" && ext != ".jsonl") continue;
+        // 正在使用的会话不清理（否则「恢复一个旧会话」会把它自己的文件删掉）
+        if (!keep_session_id.empty() && entry.path().stem().string() == keep_session_id) continue;
 
         auto lwt = entry.last_write_time(ec);
         if (ec) {
@@ -1154,33 +1224,52 @@ void ChatSession::Impl::hydrate_from_resume(const agenticdsl::ResumeToken& token
     (void)token.budget_used;  // 由 BudgetController 承担, ChatSession 不重复记账
 }
 
-void ChatSession::Impl::persist_turn(const std::string& user_input,
-                                     const std::string& assistant_input,
-                                     const std::string& sid) {
-    // SessionNode 真实字段: {id, parent_id, branch_id, content}
-    // flush_append 返回 void; append_to_branch 是 1 参数且只接受消息字符串,
-    // 故此处用 next_node_id() + flush_append 显式构造两节点 (保留 role 语义)。
-    const std::string user_node_id = session_manager_->next_node_id();
-    agenticdsl::SessionNode user_node;
-    user_node.id = user_node_id;
-    user_node.parent_id = last_node_id_;
-    user_node.branch_id = current_branch_id_.empty() ? "main" : current_branch_id_;
-    user_node.content = nlohmann::json{{"role", "user"},
-                                       {"content", user_input},
-                                       {"session_id", sid}};
-    session_manager_->flush_append(user_node);
-    last_node_id_ = user_node_id;
+void ChatSession::Impl::persist_messages(const std::vector<nlohmann::json>& msgs,
+                                         size_t from_index, const std::string& sid) {
+    // 1.5 JSONL 单写者：写入**消息本体**（node.content == 内存里的那条 message），
+    // ⇒ SessionManager::build_context_entries() 与 impl_->messages 逐条同源，
+    //    恢复路径（restore_from_jsonl）不需要任何字段猜测。
+    // 旧的「user + assistant 合成对」写法会丢掉 harness 路径的 tool 结果消息。
+    (void)sid;
+    for (size_t i = from_index; i < msgs.size(); ++i) {
+        const std::string node_id = session_manager_->next_node_id();
+        agenticdsl::SessionNode node;
+        node.id = node_id;
+        node.parent_id = last_node_id_;
+        node.branch_id = current_branch_id_.empty() ? "main" : current_branch_id_;
+        node.content = msgs[i];
+        session_manager_->flush_append(node);
+        last_node_id_ = node_id;
+    }
+}
 
-    const std::string assistant_node_id = session_manager_->next_node_id();
-    agenticdsl::SessionNode assistant_node;
-    assistant_node.id = assistant_node_id;
-    assistant_node.parent_id = last_node_id_;
-    assistant_node.branch_id = user_node.branch_id;
-    assistant_node.content = nlohmann::json{{"role", "assistant"},
-                                            {"content", assistant_input},
-                                            {"session_id", sid}};
-    session_manager_->flush_append(assistant_node);
-    last_node_id_ = assistant_node_id;
+bool ChatSession::Impl::restore_from_jsonl(const std::string& sid) {
+    if (session_manager_ == nullptr) return false;
+    try {
+        session_manager_->open(sid);
+        // load_jsonl() 返回**本文件刚读入**的节点（文件序）；append-only ⇒ 末节点即叶。
+        // 用它的返回值而不是 get_branch_leaf(current_branch())：
+        // 后者扫的是全局索引，若宿主此前 open 过别的会话，索引里混着别的会话的节点。
+        const auto loaded = session_manager_->load_jsonl();
+        if (loaded.empty()) return false;
+        const auto entries = session_manager_->build_context_entries(loaded.back().id);
+        if (entries.empty()) return false;
+
+        messages.clear();
+        for (const auto& node : entries) {
+            if (node.content.is_object()) messages.push_back(node.content);
+        }
+        if (messages.empty()) return false;
+        last_node_id_ = loaded.back().id;
+        if (!entries.back().branch_id.empty()) current_branch_id_ = entries.back().branch_id;
+        return true;
+    } catch (const std::exception& e) {
+        if (logger_) {
+            logger_->log(agenticdsl::LogLevel::kWarn,
+                         std::string("[session/restore] jsonl restore failed: ") + e.what());
+        }
+        return false;
+    }
 }
 
 void ChatSession::Impl::emit_topic(const std::string& topic, nlohmann::json args,

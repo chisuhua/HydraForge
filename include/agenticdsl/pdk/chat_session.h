@@ -301,17 +301,31 @@ public:
     bool is_input_thread_shutdown() const;
 
     // === T1: Session 持久化 (design.md §Session 持久化) ===
-    // 从磁盘加载 session (persist_dir/<id>.json)
+    //
+    // 1.5 起：**JSONL 树（SessionManager）是唯一写者**。
+    //   - 注入了 SessionManager 时：会话由 `persist_messages` 逐轮写入 `<persist_dir>/<id>.jsonl`；
+    //     本类不再写 legacy JSON 快照（两个写者 = 本批要消灭的漂移）。
+    //   - 未注入 SessionManager（嵌入方）：保留 legacy JSON 快照（`<persist_dir>/<id>.json`）读写。
+    //
+    // 加载 session：
+    //   1) 优先从 JSONL 树恢复（open + load_jsonl + build_context_entries）；
+    //   2) JSONL 为空但存在 legacy JSON ⇒ 先 `SessionManager::migrate_legacy_json` 迁移再恢复；
+    //   3) 都没有 ⇒ 返回 false（不抛异常）。
     bool load_from_disk(const std::string& session_id);
 
-    // 保存当前 session 到磁盘 (原子写入: tmp + rename)
+    // 保存当前 session 到磁盘。
+    //   注入了 SessionManager ⇒ **不写文件**（JSONL 单写者已落盘），返回 true = 「会话已持久化」。
+    //   未注入 ⇒ 写 legacy JSON 快照（原子写入: tmp + rename）。
     bool save_to_disk();
 
-    // 列出 persist_dir 下的所有 session_id (扫描 *.json)
+    // 列出 persist_dir 下的所有 session_id（主形态 *.jsonl；兼容列举 legacy *.json）
     static std::vector<std::string> list_sessions(const std::string& persist_dir);
 
-    // 清理 >24h 未活跃的 session 文件 (启动时调用)
-    static void cleanup_stale(const std::string& persist_dir, long long max_age_seconds = 86400);
+    // 清理 >24h 未活跃的 session 文件（启动时调用）。
+    // 覆盖 *.jsonl（JSONL 树）与 *.json（legacy 快照）。
+    // @param keep_session_id 正在使用的会话 id —— 不清理（否则「恢复旧会话」会删掉自己的文件）
+    static void cleanup_stale(const std::string& persist_dir, long long max_age_seconds = 86400,
+                              const std::string& keep_session_id = "");
 
     // === T1: Budget 告警线程安全 (design.md §线程模型) ===
     // bus 回调置位此 flag; 主循环检查后渲染告警并重置
