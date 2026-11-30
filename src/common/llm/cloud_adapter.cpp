@@ -174,6 +174,19 @@ std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
       nlohmann::json msg = {{"role", m.role}, {"content", m.content}};
       if (!m.tool_call_id.empty()) msg["tool_call_id"] = m.tool_call_id;
       if (!m.tool_name.empty()) msg["name"] = m.tool_name;
+      // assistant 消息必须带 tool_calls：否则后续 role:"tool" 消息无所依附
+      // （2026-11-30 真实 LLM 验收：缺这一段会让模型看不到自己请求过哪些调用 ⇒ 反复重做）
+      if (m.role == "assistant" && !m.tool_calls.empty()) {
+        nlohmann::json tcs = nlohmann::json::array();
+        for (const auto& tc : m.tool_calls) {
+          tcs.push_back(nlohmann::json{
+              {"id", tc.id},
+              {"type", "function"},
+              {"function", nlohmann::json{{"name", tc.name}, {"arguments", tc.arguments}}}});
+        }
+        msg["tool_calls"] = std::move(tcs);
+        if (m.content.empty()) msg["content"] = nullptr;  // OpenAI 兼容：tool_calls 消息 content 可为 null
+      }
       msgs.push_back(std::move(msg));
     }
     j["messages"] = std::move(msgs);

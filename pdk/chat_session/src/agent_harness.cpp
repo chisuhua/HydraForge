@@ -314,7 +314,11 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
           {"tool", wants_tools ? resp.tool_calls.front().name : std::string()}},
          session_id);
 
-    conversation.push_back(ChatMessage{"assistant", resp.text});
+    // assistant 消息**必须**带 tool_calls（协议必需）：否则随后 push 的 role:"tool" 消息
+    // 在 transcript 里无所依附 ⇒ 模型看不到自己请求过哪些调用（真实 LLM 验收发现的「反复重做」）
+    ChatMessage assistant_msg{"assistant", resp.text};
+    assistant_msg.tool_calls = resp.tool_calls;
+    conversation.push_back(std::move(assistant_msg));
 
     if (!wants_tools) {
       out.response = resp.text;

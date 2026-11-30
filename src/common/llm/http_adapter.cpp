@@ -117,6 +117,18 @@ std::string HttpLLMAdapter::build_request_body(const GenerationRequest& req) con
             nlohmann::json msg = {{"role", m.role}, {"content", m.content}};
             if (!m.tool_call_id.empty()) msg["tool_call_id"] = m.tool_call_id;
             if (!m.tool_name.empty()) msg["name"] = m.tool_name;
+            // assistant 消息必须带 tool_calls（否则后续 role:"tool" 消息无所依附）
+            if (m.role == "assistant" && !m.tool_calls.empty()) {
+                nlohmann::json tcs = nlohmann::json::array();
+                for (const auto& tc : m.tool_calls) {
+                    tcs.push_back(nlohmann::json{
+                        {"id", tc.id},
+                        {"type", "function"},
+                        {"function", nlohmann::json{{"name", tc.name}, {"arguments", tc.arguments}}}});
+                }
+                msg["tool_calls"] = std::move(tcs);
+                if (m.content.empty()) msg["content"] = nullptr;
+            }
             msgs.push_back(std::move(msg));
         }
         j["messages"] = std::move(msgs);

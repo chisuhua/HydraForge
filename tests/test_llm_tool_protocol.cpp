@@ -121,6 +121,55 @@ TEST_CASE("request carries messages array and tools declaration set",
   REQUIRE(body["tools"][0]["function"]["parameters"]["required"][0] == "path");
 }
 
+TEST_CASE("assistant tool_calls are serialized so tool messages can be traced back",
+          "[llm][tool-protocol][roundtrip]") {
+  // 2026-11-30 真实 LLM 验收发现的协议 bug：assistant 消息只带文本、丢了 tool_calls
+  // ⇒ 请求里出现「回答了不存在调用」的 tool 消息（DashScope 容忍，但模型看不到自己请求过什么，
+  //   于是反复重做同一件事直到 max_turns）。
+  HttpMockServer mock;
+  Captured cap;
+  mock.server().Post("/chat/completions", [&cap](const httplib::Request& req,
+                                                 httplib::Response& res) {
+    cap.set(req.body);
+    res.set_content(
+        R"({"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],)"
+        R"("usage":{"prompt_tokens":2,"completion_tokens":1}})",
+        "application/json");
+  });
+
+  agenticdsl::HttpLLMAdapter adapter(make_cfg(mock.port()));
+
+  agenticdsl::ChatMessage assistant{"assistant", ""};
+  assistant.tool_calls = {agenticdsl::ToolCall{"call_9", "fs/read", R"({"path":"a.txt"})"}};
+
+  GenerationRequest req;
+  req.messages = {
+      ChatMessage{"user", "read a.txt"},
+      assistant,
+      ChatMessage{"tool", "file body", "call_9", "fs/read"},
+  };
+  req.tools.push_back(ToolSpec{"fs/read", "Read file content",
+                               nlohmann::json{{"type", "object"}}});
+
+  auto result = adapter.generate(req, std::stop_token{});
+  REQUIRE(result.has_value());
+
+  auto body = nlohmann::json::parse(cap.get());
+  REQUIRE(body["messages"].size() == 3);
+  const auto& asst = body["messages"][1];
+  REQUIRE(asst["role"] == "assistant");
+  REQUIRE(asst.contains("tool_calls"));
+  REQUIRE(asst["tool_calls"].size() == 1);
+  REQUIRE(asst["tool_calls"][0]["id"] == "call_9");
+  REQUIRE(asst["tool_calls"][0]["type"] == "function");
+  REQUIRE(asst["tool_calls"][0]["function"]["name"] == "fs/read");
+  REQUIRE(asst["tool_calls"][0]["function"]["arguments"] == R"({"path":"a.txt"})");
+  // 空 content 必须显式为 null（OpenAI 兼容：tool_calls 消息的 content 可为 null）
+  REQUIRE(asst["content"].is_null());
+  // tool 消息仍带 tool_call_id（与上面 id 对应）
+  REQUIRE(body["messages"][2]["tool_call_id"] == "call_9");
+}
+
 TEST_CASE("request without messages keeps the legacy single-user-message shape",
           "[llm][tool-protocol]") {
   HttpMockServer mock;
