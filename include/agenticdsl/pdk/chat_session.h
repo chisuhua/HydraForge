@@ -202,6 +202,9 @@ struct ChatResult {
     double cost_usd = 0.0;
     bool success = true;
     std::string error_message;
+    /// #6：未 settled 终止（cancelled / error / max_turns）时仍排在输入队列里的消息**快照**。
+    /// 队列本身未被消费 —— 宿主可把它们回吐给输入侧再读一次（不静默丢弃）。
+    std::vector<std::string> pending_messages;
 };
 
 // QueueKind 标识 steering vs follow-up 队列

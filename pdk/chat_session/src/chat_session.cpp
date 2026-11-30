@@ -330,6 +330,31 @@ public:
                 hcfg.tool_output_limit.policy = output_path_policy_.get();
             }
             harness_->set_config(hcfg);
+            // #5 / #6：turn 边界取 steering；未 settled 终止时把剩余排队消息快照回吐宿主。
+            // 两个回调都只碰本 Impl 的队列（锁内读写），不跨会话共享状态。
+            harness_->set_steering_source([this]() -> std::optional<std::string> {
+                std::lock_guard<std::mutex> lock(steering_mutex_);
+                if (steering_queue_.empty()) return std::nullopt;
+                std::string msg = std::move(steering_queue_.front());
+                steering_queue_.pop();
+                pending_input_count_.fetch_sub(1, std::memory_order_acq_rel);
+                return msg;
+            });
+            harness_->set_pending_snapshot([this]() {
+                // **只读快照**（不 pop）：消息仍留在队列里可被输入侧再读一次（ADR-0090 V5）。
+                std::vector<std::string> pending;
+                {
+                    std::lock_guard<std::mutex> lock(steering_mutex_);
+                    auto q = steering_queue_;
+                    while (!q.empty()) { pending.push_back(q.front()); q.pop(); }
+                }
+                {
+                    std::lock_guard<std::mutex> lock(follow_up_mutex_);
+                    auto q = follow_up_queue_;
+                    while (!q.empty()) { pending.push_back(q.front()); q.pop(); }
+                }
+                return pending;
+            });
             // §二.5：harness 的 provider 调用计入同一 budget controller 的调用数上限
             if (engine) {
                 agenticdsl::DSLEngine* eng = engine;
@@ -588,6 +613,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
             result.total_steps = hres.turns;
             result.total_tokens = static_cast<int>(hres.tokens_used);
             result.cost_usd = hres.cost_usd;
+            result.pending_messages = hres.pending_messages;  // #6：未发送消息回吐给宿主
             if (!result.success) {
                 result.error_message = hres.error_message;
             }

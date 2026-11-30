@@ -1,7 +1,7 @@
 # ADR-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排
 
 **日期**: 2026-11-28
-**状态**: 🟡 Partial（2026-11-30 翻牌 —— 决策未变；harness turn 体、事件单点发射、`max_turns` 已落地；V4 真实 LLM / V5 / V7 / V8 未完成）
+**状态**: 🟡 Partial（2026-11-30 翻牌 —— 决策未变；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 / V8 未完成）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0090.md`）
 **父决策**: [adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md](adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md)、[adr-0021-pdk-design.md](adr-0021-pdk-design.md) §3.2（Agent Loop 模板）
 **法律关系**: 本 ADR **修订** ADR-0089 v1.4 的 canonical surface 结论（`:35`）与 must_realllm 镜像前置（`:100` / `:199` / `:290`），**其余条款（含 D6/D7 的 class 停用）不变**；载体 = 本 ADR 签批 commit 内同批改写 ADR-0089 v1.4 相应行，并在 ADR-0089 加「修订 by ADR-0090」指针（走 ADR-0089 v1.5 amendment 是等价替代，二选一，但 §七.1 统一按「签批时同批修订」执行）。
@@ -13,7 +13,7 @@
 
 ## 状态
 
-🟡 Partial（2026-11-30 翻牌 —— 决策未变；harness turn 体、事件单点发射、`max_turns` 已落地；V4 真实 LLM / V5 / V7 / V8 未完成）
+🟡 Partial（2026-11-30 翻牌 —— 决策未变；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 / V8 未完成）
 
 > **翻牌依据**（2026-11-30，作者批准）：§二.1（turn 三态与计数口径）、§二.4（harness turn 体落点）、
 > §二.6（事件面单点发射，`loop.*` 事件族已退役）、§二.10（`max_turns` / `max_steps` 退役）均已落地并有行为测试；
@@ -42,12 +42,12 @@
 | **V4**（真实 LLM） | **2026-11-30 实跑 `scripts/acceptance/phase1-coding-agent.sh`（DashScope qwen-plus）**：`turns=6, stop=settled, tokens=11673`，模型自主完成「读 AGENTS.md → 读/列文件 → 改 `src/calc.cpp` → 跑 ctest」并写出 `DONE.txt`；验收侧独立 ctest 通过（7/7 判据） |
 | V6 | **core 树** ctest 全绿（275/275；全树口径见 `docs/active-status.md` 的 279）+ `test_agent_harness`「emits the five registered event topics」（`harness.turn.start` / `harness.turn.decision` / `harness.turn.end` / `harness.run.done` / `harness.run.error` 各有真实发射断言）+「accumulates usage across turns monotonically」+ `tests/test_e2e_mock.cpp:95-183`（事件断言在 :95-183，判据正文里 :246/:290/:334 为旧行号） |
 | V9 | `grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` = **0 命中**（2026-11-30 实测） |
+| V5 | **2026-11-30 落地**：harness 在每个 turn 结束后取一条 steering 消息注入下一轮（`agent_harness.cpp::set_steering_source` + `chat_session.cpp` 的队列接线）；中止 / error / max_turns 时把剩余队列**只读快照**写入 `HarnessRunResult::pending_messages`（`set_pending_snapshot`，**不消费**队列 ⇒ 「不丢」）。用例：`test_agent_harness` 的 `[pi-5]`/`[pi-6]`（4 例，含「run 内注入 steering」「follow-up 不注入、留给下一次 run」「中止快照」「settled 不回报」） |
 
 **未兑现的判据**（**决策已定，实现未做或环境不可达** ⇒ 状态不能是 ✅）：
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
-| V5（中止时 steering_queue 消息不丢） | 「**不丢**」半边：机制在（`request_stop()` 不清队列；`try_pop_input` / `try_clear_queue` 可读），**无专门用例**；「**回吐**」半边（队列消息回到输入侧，见 objective §六.1 判据 6）：**未实现** | 不丢半边缺用例；回吐半边未实现 ⇒ 见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二 #6 |
 | V7（迁移期 fallback 标记 `EXTERNAL_DRIVEN_LOOP`） | **零命中**：`examples/agent_loop` 未输出该标记 | 缺实现 |
 | V8（实施期契约同步，§七.2） | **6 处已同步**（README:35「顶层循环执行器」→「单 turn 执行器」、README:47 `max_steps` 删除、README:221 事件时序 → `harness.*`、`docs/specs/architecture.md:84-85`/`:461`「循环」→「单趟 ReAct 步骤」、objective §3.1 去掉 L3.5 层）、**1 处已核 = 本 ADR 不要求**（`src/core/session_writer.cpp` transcript 白名单未含 `harness.*` 主题 —— §二.6 明确「不要动 session_writer 白名单，harness.* 是否落盘 transcript **另行裁决**，本 ADR 不要求」⇒ §七.2 该行与之冲突，**以 §二.6 为准**；注意 §二.6 的语义是「延后裁决」，不是「裁决为否」）、**1 处未启动**（manifest `entry_tool` 语义 —— 契约在 `include/agenticdsl/pdk/manifest.h:38` + `src/modules/pdk/manifest_validator.cpp:227-236`；⚠️ §二.11 把该修订归给 ADR-0082 属**签批时的归属误判**（ADR-0082 全文 0 次提及 `entry_tool`），本行不沿用该归属） | §二.6 与 §七.2 的冲突、§二.11 的归属误判，均登记为独立待办（修 ADR 决策条款须切 architect + 作者批准） |
 
@@ -235,7 +235,10 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 - [x] **V3**（AC-3）：`max_turns=2` 时第 3 轮不发起，返回 `stop_reason=max_turns` + 部分结果，且 **`ok` 不为 false**。⚠️ 与提案 `coding-agent-turn-loop.md` 的 AC-1（固定 turn 数 1/2/4）/ AC-3（「返回明确错误码」）**表述不同** ⇒ 立项时按本 ADR 回填提案。
 - [x] **V4a**（新增，mock 判据，不依赖工具装载路径）：mock 工具注册表 + 3 次带工具的响应（+1 次收尾 ⇒ **4 turn**）⇒ 上下文累积 + 退出码 0。
 - [x] **V4**（AC-4）：真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn 且 `tokens_used > 0`。⚠️ **2026-11-30 事实订正（无决策变更）**：签批时记的阻塞「工具装载路径尚不存在（`agent_cfg.tools` 透传后被丢弃）」**已不成立** —— 声明集通路已落地（`tool_declarations.h` + `agent_harness.cpp:288`），当前唯一阻塞是**环境**：DeepSeek 账户 `Insufficient Balance`。Recording Provider 守卫已就位（`test_llm_tool_protocol.cpp` 断言请求体 JSON，CI 无 key 可跑）。
-- [ ] **V5**（AC-5）：中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
+- [x] **V5**（AC-5）：中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
+  > **2026-11-30 落地（无决策变更）**：harness 新增两条宿主接缝 —— `set_steering_source`（turn 边界取消息）
+  > 与 `set_pending_snapshot`（未 settled 终止时**只读**快照剩队列）。`pending_messages` 走 `HarnessRunResult` /
+  > `ChatResult` 回吐给宿主，队列本身不被消费 ⇒「不丢」既有机制 + 专门用例均已就位。
 - [x] **V6**（AC-6）：`lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 零回归；`tests/test_dsl_semantics.cpp`（30 cases）全绿；**5 个事件断言用例**（`tests/test_e2e_mock.cpp:95-183`、`test_event_handler_rendering.cpp:54`/`:86`；⚠️ 签批时写的 `:246`/`:290`/`:334` 为旧行号，该文件仅 262 行）与退役**同批**更新；**且每个新主题（`harness.turn.start` / `harness.turn.end` / `harness.turn.decision` / `harness.run.done` / `harness.run.error`）各配一个断言真实发射的测试**（ADR-0068 §决策 6 的测试契约）。**加数值断言**：多 turn 下 `total_tokens` ≥ 单 turn 的 `total_tokens`。
 - [ ] **V7**（AC-7）：迁移期 fallback 形态 `examples/agent_loop` 退出码 0 且输出含固定标记 **`EXTERNAL_DRIVEN_LOOP`**；该标记**不得**出现在 harness 路径输出中。可直接挂在既有 `examples_agent_loop_smoke`（`tests/CMakeLists.txt`）。
 - [ ] **V8**（契约同步，随签批 commit 落地）：ADR-0089 v1.4 `:35`/`:100`/`:199`/`:290`、3 处 `[[deprecated]]` 消息、`ADR-0021 §3.2`、`DESIGN.md:337`/`:540`、`pdk/loop_agent/README.md:35`/`:47`、`docs/specs/architecture.md:84-85`/`:153-161`/`:461`、objective `:53`/`:57`/`:64`、ADR-0068 附录 A、`session_writer` 白名单 —— 逐条核对 §七 两栏。

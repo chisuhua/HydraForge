@@ -461,7 +461,8 @@ struct ChatSessionFixture {
   std::unique_ptr<agenticdsl::ToolRegistry> registry;
   std::unique_ptr<ChatSession> session;
 
-  explicit ChatSessionFixture(bool enable_turn_loop, const std::string& system_prompt = "") {
+  explicit ChatSessionFixture(bool enable_turn_loop, const std::string& system_prompt = "",
+                              int max_turns = 0) {
     registry = std::make_unique<agenticdsl::ToolRegistry>(make_registry());
     // 既有路径的 loop/run 替身（开关关闭时必须命中它）
     registry->register_tool_function(
@@ -484,6 +485,7 @@ struct ChatSessionFixture {
     hydraforge::pdk::AgentConfig agent_cfg;
     agent_cfg.enable_turn_loop = enable_turn_loop;
     agent_cfg.system_prompt = system_prompt;
+    if (max_turns > 0) agent_cfg.max_turns = max_turns;
     agent_cfg.tools = {"demo/echo"};
     hydraforge::pdk::SessionConfig session_cfg;
     session_cfg.persist_dir = "";
@@ -522,6 +524,150 @@ TEST_CASE("chat session uses the harness when enable_turn_loop is on",
     if (m.role == "user") ++user_msgs;
   }
   REQUIRE(user_msgs == 1);
+}
+
+TEST_CASE("harness injects a steering message at the turn boundary",
+          "[agent-harness][pi-5]") {
+  auto registry = make_registry();
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {text_response("first"), text_response("second")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  harness.set_config(HarnessConfig{});
+  std::vector<std::string> queued = {"turn left instead"};
+  harness.set_steering_source([&queued]() -> std::optional<std::string> {
+    if (queued.empty()) return std::nullopt;
+    std::string m = queued.front();
+    queued.erase(queued.begin());
+    return m;
+  });
+
+  auto result = harness.run("go", {}, "sess-s1");
+
+  REQUIRE(result.ok);
+  REQUIRE(result.stop_reason == "settled");
+  REQUIRE(result.turns == 2);              // 第 1 轮 respond 后未 settle，带 steering 又跑一轮
+  REQUIRE(result.response == "second");
+  REQUIRE(provider->requests.size() == 2);
+
+  // 第 2 轮请求里：steering 以 user 消息出现，且紧跟在第 1 轮的 assistant 响应之后
+  const auto& msgs = provider->requests[1].messages;
+  bool saw_steering = false;
+  for (size_t i = 0; i < msgs.size(); ++i) {
+    if (msgs[i].role == "user" && msgs[i].content == "turn left instead") {
+      saw_steering = true;
+      REQUIRE(i > 0);
+      REQUIRE(msgs[i - 1].role == "assistant");
+      REQUIRE(msgs[i - 1].content == "first");
+    }
+  }
+  REQUIRE(saw_steering);
+}
+
+TEST_CASE("harness returns queued messages when the run is cancelled",
+          "[agent-harness][pi-6]") {
+  auto registry = make_registry();
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {text_response("never reached")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  harness.set_config(HarnessConfig{});
+  harness.set_pending_snapshot(
+      [] { return std::vector<std::string>{"queued A", "queued B"}; });
+
+  std::stop_source stop;
+  stop.request_stop();
+  auto result = harness.run("go", {}, "sess-c1", stop.get_token());
+
+  REQUIRE_FALSE(result.ok);
+  REQUIRE(result.stop_reason == "cancelled");
+  REQUIRE(result.turns == 0);
+  REQUIRE(provider->requests.empty());
+  // #6：中止不静默吞掉排队消息 —— 快照回吐给宿主
+  REQUIRE(result.pending_messages == std::vector<std::string>{"queued A", "queued B"});
+}
+
+TEST_CASE("harness does not report pending messages when the run settles",
+          "[agent-harness][pi-6]") {
+  auto registry = make_registry();
+  EventCapture cap;
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {text_response("done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  harness.set_config(HarnessConfig{});
+  harness.set_pending_snapshot(
+      [] { return std::vector<std::string>{"should not be reported"}; });
+
+  auto result = harness.run("go", {}, "sess-c2");
+
+  REQUIRE(result.ok);
+  REQUIRE(result.stop_reason == "settled");
+  // 正常结束 ≠ 中止：快照不参与（那些消息会被下一次 run 正常消费）
+  REQUIRE(result.pending_messages.empty());
+}
+
+TEST_CASE("chat session injects steering mid-run and keeps follow-ups for the next run",
+          "[agent-harness][chat-session][pi-5][pi-6]") {
+  ChatSessionFixture fx(/*enable_turn_loop=*/true, /*system_prompt=*/"", /*max_turns=*/2);
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/echo", R"({"input":"ping"})"),
+                      text_response("after steering")};
+  fx.session->set_provider(provider);
+  fx.session->try_push_steering_for_test("steering msg");
+  fx.session->try_push_follow_up_for_test("follow-up msg");
+
+  auto result = fx.session->chat("hello");
+
+  REQUIRE(result.success);
+  REQUIRE(result.response == "after steering");
+  REQUIRE(result.total_steps == 2);
+  // #5：steering 在 turn 边界被注入（作为第 2 轮的 user 消息喂给 provider）
+  REQUIRE(provider->requests.size() == 2);
+  bool saw_steering = false;
+  for (const auto& m : provider->requests[1].messages) {
+    if (m.role == "user" && m.content == "steering msg") saw_steering = true;
+  }
+  REQUIRE(saw_steering);
+  // follow-up **不**在 run 内注入（语义分层：它是下一次 run 的输入）
+  bool saw_follow_up = false;
+  for (const auto& m : provider->requests[1].messages) {
+    if (m.content == "follow-up msg") saw_follow_up = true;
+  }
+  REQUIRE_FALSE(saw_follow_up);
+  // 正常 settle ⇒ 无回吐；follow-up 仍留在队列里等下一次输入循环
+  REQUIRE(result.pending_messages.empty());
+  auto still_queued = fx.session->try_peek_input();
+  REQUIRE(still_queued.has_value());
+  REQUIRE(still_queued->kind == hydraforge::pdk::QueueKind::FollowUp);
+  REQUIRE(still_queued->text == "follow-up msg");
+}
+
+TEST_CASE("chat session reports still-queued messages when the run stops early",
+          "[agent-harness][chat-session][pi-6]") {
+  ChatSessionFixture fx(/*enable_turn_loop=*/true, /*system_prompt=*/"", /*max_turns=*/1);
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/echo", R"({"input":"ping"})"),
+                      text_response("never reached")};
+  fx.session->set_provider(provider);
+  fx.session->try_push_steering_for_test("steering msg");
+  fx.session->try_push_follow_up_for_test("follow-up msg");
+
+  auto result = fx.session->chat("hello");
+
+  REQUIRE(result.success);
+  REQUIRE(result.total_steps == 1);  // max_turns 截断
+  // steering 已在 turn 边界被消费；follow-up 原样回吐给宿主
+  REQUIRE(result.pending_messages == std::vector<std::string>{"follow-up msg"});
+  // 回吐是**只读快照**：队列里仍读得到（ADR-0090 V5「不丢」）
+  auto still_queued = fx.session->try_peek_input();
+  REQUIRE(still_queued.has_value());
+  REQUIRE(still_queued->text == "follow-up msg");
 }
 
 TEST_CASE("chat session keeps the legacy loop/run path when enable_turn_loop is off",

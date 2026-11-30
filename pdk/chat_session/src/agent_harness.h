@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -65,6 +66,9 @@ struct HarnessRunResult {
   std::string error_message;
   std::uint64_t tokens_used = 0;           ///< 各 turn usage 累加
   double cost_usd = 0.0;
+  /// 未 settled 终止（cancelled / error / max_turns）时宿主输入队列的**只读快照**（#6 回吐）。
+  /// 快照**不消费**队列 —— 消息仍留在队列里可被宿主再读一次（ADR-0090 V5「不丢」）。
+  std::vector<std::string> pending_messages;
 };
 
 class AgentHarness {
@@ -87,6 +91,17 @@ class AgentHarness {
   /// 注入工具执行后端（#34）：校验/审批/审计/事件全交给它（单点发射）。
   void set_tool_backend(agenticdsl::IToolExecutionBackend* backend);
 
+  /// #5 turn 边界取一条 steering 消息：返回 nullopt = 无排队消息。
+  ///
+  /// harness 在**每个 turn 结束后**调用一次（含「本轮已 respond」的那一轮 —— 取到消息就
+  /// 不 settle，带上它再跑一轮）。取到即作为**下一轮的 user 消息**注入本 run 的对话增量。
+  /// **不**在这里取 follow-up：follow-up 的语义是「本次 run 结束后再开一轮」，由宿主输入循环消费。
+  void set_steering_source(std::function<std::optional<std::string>()> source);
+
+  /// #6 未 settled 终止时取宿主队列快照（**只读**，不消费）：cancelled / error / max_turns 各路径写入
+  /// `HarnessRunResult::pending_messages` 供宿主回吐给输入侧。
+  void set_pending_snapshot(std::function<std::vector<std::string>()> snapshot);
+
   /// 执行一次 run：从 user_input 到 agent_settled（或 max_turns / 错误）。
   ///
   /// @param history 先前会话消息（可为空）
@@ -105,6 +120,8 @@ class AgentHarness {
   std::shared_ptr<agenticdsl::ITurnProvider> provider_;
   HarnessConfig config_;
   std::function<bool()> llm_call_consumer_;
+  std::function<std::optional<std::string>()> steering_source_;      ///< #5（turn 边界取消息）
+  std::function<std::vector<std::string>()> pending_snapshot_;       ///< #6（中止时队列快照）
   /// 1.4b1：会话级「已激活」工具名（按需激活的 deferred 工具）。
   /// 刻意**不进 registry** —— registry 是引擎级且读路径未加锁，挂在它上面会跨会话泄漏。
   std::vector<std::string> activated_;

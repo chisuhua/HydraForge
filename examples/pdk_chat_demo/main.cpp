@@ -706,6 +706,11 @@ int main(int argc, char* argv[]) {
             std::cerr << std::endl << "[error] " << result.error_message << std::endl;
         }
 
+        // #6：run 未 settled 就结束时，把仍排在队列里的消息**回吐**给输入侧（不静默吞掉）
+        for (const auto& pending : result.pending_messages) {
+            std::cerr << "[queued, not sent] " << pending << std::endl;
+        }
+
         std::cout << std::endl << "User> " << std::flush;
     }
 

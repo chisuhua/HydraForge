@@ -196,6 +196,14 @@ void AgentHarness::set_tool_backend(agenticdsl::IToolExecutionBackend* backend) 
   config_.tool_backend = backend;
 }
 
+void AgentHarness::set_steering_source(std::function<std::optional<std::string>()> source) {
+  steering_source_ = std::move(source);
+}
+
+void AgentHarness::set_pending_snapshot(std::function<std::vector<std::string>()> snapshot) {
+  pending_snapshot_ = std::move(snapshot);
+}
+
 void AgentHarness::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
   config_.approval_gate = std::move(gate);
 }
@@ -213,10 +221,19 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
                                     std::stop_token token) {
   HarnessRunResult out;
 
+  // #5 / #6：宿主注入的两个接缝。未注入 ⇒ 行为与之前逐字一致（零回归）。
+  auto take_steering = [&]() -> std::optional<std::string> {
+    return steering_source_ ? steering_source_() : std::nullopt;
+  };
+  auto snapshot_pending = [&]() {
+    if (pending_snapshot_) out.pending_messages = pending_snapshot_();
+  };
+
   if (!provider_) {
     out.ok = false;
     out.stop_reason = "error";
     out.error_message = "harness: no provider configured";
+    snapshot_pending();
     emit(bus_, "harness.run.error",
          {{"error_code", "NoProvider"}, {"message", out.error_message}}, session_id);
     return out;
@@ -232,6 +249,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.ok = false;
       out.stop_reason = "error";
       out.error_message = pre.error_message();
+      snapshot_pending();
       emit(bus_, "harness.run.error",
            {{"error_code", "ToolNotRegistered"}, {"message", out.error_message}}, session_id);
       return out;
@@ -248,6 +266,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       // §二.10：max_turns 用尽**不是失败** —— 返回可区分的 stop_reason + 已完成的部分结果
       out.ok = true;
       out.stop_reason = "max_turns";
+      snapshot_pending();  // 队列里还没轮到消费的消息回吐给宿主（#6）
       break;
     }
 
@@ -255,6 +274,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.ok = false;
       out.stop_reason = "cancelled";
       out.error_message = "harness: cancelled before turn";
+      snapshot_pending();  // #6：中止时不静默吞掉排队消息
       emit(bus_, "harness.run.error",
            {{"error_code", "Cancelled"}, {"message", out.error_message}}, session_id);
       return out;
@@ -265,6 +285,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.ok = false;
       out.stop_reason = "error";
       out.error_message = "budget exhausted (max_llm_calls)";
+      snapshot_pending();
       emit(bus_, "harness.run.error",
            {{"error_code", "BudgetExhausted"}, {"message", out.error_message}}, session_id);
       return out;
@@ -306,6 +327,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.ok = false;
       out.stop_reason = "error";
       out.error_message = resp.error_message.empty() ? "provider error" : resp.error_message;
+      snapshot_pending();
       // #4：turn.end 带本轮 assistant 文本 + 工具结果摘要（provider 失败 ⇒ 无工具结果）。
       emit(bus_, "harness.turn.end",
            {{"turn", turn},
@@ -331,6 +353,18 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     conversation.push_back(std::move(assistant_msg));
 
     if (!wants_tools) {
+      // #5 turn 边界注入：本轮已 respond，但队列里有 steering 消息 ⇒ 不 settle，
+      // 把它作为下一轮的 user 消息继续跑（那才是「盯着 agent 改方向」的语义）。
+      if (auto steering = take_steering()) {
+        emit(bus_, "harness.turn.end",
+             {{"turn", turn},
+              {"decision", "respond"},
+              {"text", resp.text},
+              {"tool_results", nlohmann::json::array()}},
+             session_id);
+        conversation.push_back(ChatMessage{"user", *steering});
+        continue;
+      }
       out.response = resp.text;
       out.ok = true;
       out.stop_reason = "settled";
@@ -417,6 +451,11 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
           {"text", resp.text},
           {"tool_results", std::move(tool_results)}},
          session_id);
+
+    // #5 turn 边界注入：工具轮结束后取一条 steering 消息，作为下一轮的 user 消息。
+    if (auto steering = take_steering()) {
+      conversation.push_back(ChatMessage{"user", *steering});
+    }
   }
 
   // 消息折叠（§二.7）：一次 chat 内的多 turn 折叠为一条 assistant 消息。
