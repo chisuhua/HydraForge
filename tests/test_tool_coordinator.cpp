@@ -157,10 +157,12 @@ TEST_CASE("tool_coordinator_audit_deny_on_layer", "[tool_coordinator][stage3]") 
   auto meta = make_meta("test_tool", ToolCategory::WriteFile);
   auto result = coordinator->execute(meta, make_ctx("cognitive"), {});
   REQUIRE_FALSE(result.ok);
-  // ADR-0068: tool.execution.start 在 layer check 前发射, denied 后无 end (early return)
-  REQUIRE(bus.topics.size() == 2);
+  // #35 / ADR-0091 §二.2.4：**每个定论调用都必须有 end**（含 layer 拒绝这类早退）。
+  // 旧行为是「denied 后无 end」（early return 跳过尾部发射）⇒ 审计链断裂，本批用 RAII 守卫修掉。
+  REQUIRE(bus.topics.size() == 3);
   REQUIRE(bus.topics[0] == "tool.execution.start");
   REQUIRE(bus.topics[1] == "tool.audit.denied");
+  REQUIRE(bus.topics[2] == "tool.execution.end");
 }
 
 TEST_CASE("tool_coordinator_null_bus_skips_audit", "[tool_coordinator][stage3]") {

@@ -361,3 +361,142 @@ TEST_CASE("Audit: ctx with empty session_id and trace_id → graceful degradatio
   // trace_id 为空时不写入 meta
   REQUIRE(denied->payload.meta.contains("trace_id") == false);
 }
+
+// ────────────────────────────────────────────────────────────────
+// #35 / ADR-0091 §二.2.4：**每条定论调用都必须有 `tool.execution.end`**。
+//
+// 旧实现只有尾部成功路径发 end，11 处早退（校验拒绝 / 审批拒绝 / 层拒绝 / 异常）全部跳过
+// ⇒ 审计链断裂、模型侧看不到「这次调用怎么结束的」。本组用例逐个失败模式断言：
+// start 恰好 1 条、end 恰好 1 条、end.ok 符合预期、且 end 在 start 之后。
+// ────────────────────────────────────────────────────────────────
+namespace {
+
+/// 统计 start/end 的配对情况
+struct EventPair {
+  int starts = 0;
+  int ends = 0;
+  bool end_ok = false;
+  bool end_after_start = false;
+};
+
+EventPair inspect(const std::vector<std::string>& topics,
+                  const std::vector<agenticdsl::BusEvent>& events) {
+  EventPair p;
+  int last_start = -1;
+  for (size_t i = 0; i < topics.size(); ++i) {
+    if (topics[i] == "tool.execution.start") { ++p.starts; last_start = static_cast<int>(i); }
+    if (topics[i] == "tool.execution.end") {
+      ++p.ends;
+      p.end_ok = events[i].payload.data.value("ok", false);
+      p.end_after_start = (static_cast<int>(i) > last_start);
+    }
+  }
+  return p;
+}
+
+/// 无 schema 的普通元数据（本文件原无 make_meta）
+ToolMetadata plain_meta(const std::string& name, ToolCategory category) {
+  ToolMetadata meta;
+  meta.name = name;
+  meta.description = "pairing test tool";
+  meta.category = category;
+  meta.min_layer = LayerProfile::Workflow;
+  return meta;
+}
+
+/// 抛异常的工具（用于「工具崩溃也要有 end」）
+class ThrowingRegistry : public StubRegistry {
+ public:
+  nlohmann::json call_tool(const std::string&,
+                           const std::unordered_map<std::string, std::string>&) override {
+    throw std::runtime_error("boom");
+  }
+};
+
+}  // namespace
+
+TEST_CASE("every decisive call emits exactly one tool.execution.end (#35)",
+          "[tool-coord][events][pairing]") {
+  auto schema_meta = make_schema_meta(
+      R"({"type":"object","properties":{"port":{"type":"integer"}},"required":["port"]})");
+  schema_meta.validation_mode = ToolMetadata::ValidationMode::Strict;
+
+  SECTION("success path") {
+    StubRegistry registry;
+    agenticdsl::test::MockBus bus;
+    std::shared_ptr<IExecutionPolicy> policy = PolicyFactory::create(PolicyMode::Yolo);
+    ToolCoordinator coord(registry, policy,
+                          [](const ApprovalRequest&, int) { return true; },
+                          std::shared_ptr<IInteractionBus>(&bus, [](IInteractionBus*) {}));
+    Fixture f;
+    auto meta = make_schema_meta(
+        R"({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]})");
+    auto result = coord.execute(meta, f.make_ctx(), {{"path", "/tmp/x"}});
+    REQUIRE(result.ok);
+    auto pair = inspect(bus.topics, bus.events);
+    REQUIRE(pair.starts == 1);
+    REQUIRE(pair.ends == 1);
+    REQUIRE(pair.end_ok == true);
+    REQUIRE(pair.end_after_start);
+  }
+
+  SECTION("validation rejection (Strict coercion failure)") {
+    StubRegistry registry;
+    agenticdsl::test::MockBus bus;
+    std::shared_ptr<IExecutionPolicy> policy = PolicyFactory::create(PolicyMode::Yolo);
+    ToolCoordinator coord(registry, policy,
+                          [](const ApprovalRequest&, int) { return true; },
+                          std::shared_ptr<IInteractionBus>(&bus, [](IInteractionBus*) {}));
+    Fixture f;
+    auto result = coord.execute(schema_meta, f.make_ctx(), {{"port", "8080"}});
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.error_code == ErrorCode::InvalidParams);
+    // 4 步校验的拒绝发生在 `tool.execution.start` **之前**（工具尚未进入执行意图）
+    // ⇒ 这一档不产生 start/end（否则会出现「无 start 的 end」），审计由 tool.audit.denied 承担。
+    auto pair = inspect(bus.topics, bus.events);
+    REQUIRE(pair.starts == 0);
+    REQUIRE(pair.ends == 0);
+    bool denied = false;
+    for (const auto& t : bus.topics) {
+      if (t == "tool.audit.denied") denied = true;
+    }
+    REQUIRE(denied);   // 拒绝仍然可审计
+  }
+
+  SECTION("approval rejection") {
+    StubRegistry registry;
+    agenticdsl::test::MockBus bus;
+    std::shared_ptr<IExecutionPolicy> policy = PolicyFactory::create(PolicyMode::Plan);   // Plan 模式要求审批
+    ToolCoordinator coord(registry, policy,
+                          [](const ApprovalRequest&, int) { return false; },   // 拒绝
+                          std::shared_ptr<IInteractionBus>(&bus, [](IInteractionBus*) {}));
+    Fixture f;
+    auto meta = plain_meta("test_tool", ToolCategory::WriteFile);
+    auto result = coord.execute(meta, f.make_ctx(), {});
+    REQUIRE_FALSE(result.ok);
+    auto pair = inspect(bus.topics, bus.events);
+    REQUIRE(pair.starts == 1);
+    REQUIRE(pair.ends == 1);
+    REQUIRE(pair.end_ok == false);
+    REQUIRE(pair.end_after_start);
+  }
+
+  SECTION("tool throws") {
+    ThrowingRegistry registry;
+    agenticdsl::test::MockBus bus;
+    std::shared_ptr<IExecutionPolicy> policy = PolicyFactory::create(PolicyMode::Yolo);
+    ToolCoordinator coord(registry, policy,
+                          [](const ApprovalRequest&, int) { return true; },
+                          std::shared_ptr<IInteractionBus>(&bus, [](IInteractionBus*) {}));
+    Fixture f;
+    auto meta = plain_meta("test_tool", ToolCategory::ReadOnly);
+    // Coordinator 不吞工具异常（异常原样上抛）—— 但 RAII 守卫保证**异常路径也有 end**，
+    // 否则审计链会在崩溃点断裂（这是守卫相对旧实现的关键收益）。
+    REQUIRE_THROWS_AS(coord.execute(meta, f.make_ctx(), {}), std::runtime_error);
+    auto pair = inspect(bus.topics, bus.events);
+    REQUIRE(pair.starts == 1);
+    REQUIRE(pair.ends == 1);
+    REQUIRE(pair.end_ok == false);
+    REQUIRE(pair.end_after_start);
+  }
+}

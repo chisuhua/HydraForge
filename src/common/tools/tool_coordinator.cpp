@@ -346,6 +346,61 @@ void ToolCoordinator::emit_audit_denied(ValidationStage stage,
       .build());
 }
 
+namespace {
+
+/// #35 / ADR-0091 §二.2.4：`tool.execution.end` 的**唯一发射点**。
+///
+/// 背景：`execute()` 有 13 处 return，其中 11 处（校验拒绝 / 审批拒绝 / 层拒绝 / 异常）在
+/// `tool.execution.start` 之后直接返回，**不发 end** ⇒ 审计链断裂、模型侧看不到「这次调用怎么结束的」。
+/// 用 RAII 守卫而不是在每处 return 前手写发射：退出路径（含异常与新增分支）**天然全覆盖**，
+/// 且不会漏改。
+///
+/// 约定：构造即开始计时；正常结束调 `mark_end(ok, error_code)`（守卫置 done，dtor 不再发）；
+/// 任何提前返回 ⇒ dtor 以 `ok=false, error_code="tool.error"` 补发。
+class ExecutionEndGuard {
+ public:
+  ExecutionEndGuard(std::shared_ptr<IInteractionBus> bus, std::string tool_name,
+                    std::string caller_layer, std::string request_id,
+                    std::string session_id)
+      : bus_(std::move(bus)),
+        tool_name_(std::move(tool_name)),
+        caller_layer_(std::move(caller_layer)),
+        request_id_(std::move(request_id)),
+        session_id_(std::move(session_id)),
+        start_(std::chrono::steady_clock::now()) {}
+
+  ~ExecutionEndGuard() {
+    if (done_) return;
+    emit_(false, "tool.error");
+  }
+
+  void mark_end(bool ok, std::optional<std::string> error_code) {
+    if (done_) return;
+    done_ = true;
+    emit_(ok, ok ? std::nullopt : (error_code ? error_code : std::optional<std::string>("tool.error")));
+  }
+
+ private:
+  void emit_(bool ok, std::optional<std::string> error_code) {
+    const auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - start_)
+                                 .count();
+    emit_tool_execution_event(bus_, "tool.execution.end", tool_name_, caller_layer_,
+                              request_id_, session_id_, ok,
+                              static_cast<std::int64_t>(duration_ms), error_code);
+  }
+
+  std::shared_ptr<IInteractionBus> bus_;
+  std::string tool_name_;
+  std::string caller_layer_;
+  std::string request_id_;
+  std::string session_id_;
+  std::chrono::steady_clock::time_point start_;
+  bool done_ = false;
+};
+
+}  // namespace
+
 ToolResult ToolCoordinator::execute(
     const ToolMetadata& meta,
     const ToolCallContext& ctx,
@@ -575,6 +630,12 @@ ToolResult ToolCoordinator::execute(
                             ctx.caller_layer, request_id, ctx.session_id,
                             true, 0);
 
+  // #35：`tool.execution.end` 的唯一发射点 —— 从这里起**任何**退出路径（layer/审批拒绝、
+  // 工具抛异常、正常返回）都保证有 end，且与上面的 start 严格配对。
+  // ⚠️ 构造点必须在 start 之后：4 步校验的拒绝发生在 start **之前**（工具尚未进入执行意图），
+  // 那些拒绝由 `tool.audit.denied` 记录 —— 在那里发 end 会造出「无 start 的 end」。
+  ExecutionEndGuard end_guard(bus_, tool_name, ctx.caller_layer, request_id, ctx.session_id);
+
   // ===== Step 1: Layer check (ADR-0004 §8 矩阵 via layer_profile.h) =====
   try {
     LayerProfile caller_layer = parse_layer(ctx.caller_layer);
@@ -705,13 +766,8 @@ ToolResult ToolCoordinator::execute(
         .build());
   }
 
-  // 发射 tool.execution.end (ADR-0068 §决策 3, success 路径)
-  emit_tool_execution_event(bus_, "tool.execution.end", tool_name,
-                            ctx.caller_layer, request_id, ctx.session_id,
-                            result.ok,
-                            static_cast<std::int64_t>(duration_ms),
-                            result.ok ? std::nullopt
-                                      : std::optional<std::string>("tool.error"));
+  // 发射 tool.execution.end（唯一发射点 = end_guard；见守卫注释）
+  end_guard.mark_end(result.ok, std::nullopt);
 
   return result;
 }
