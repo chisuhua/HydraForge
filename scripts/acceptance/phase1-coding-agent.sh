@@ -23,6 +23,8 @@
 # 用法：
 #   scripts/acceptance/phase1-coding-agent.sh [--build-dir build-test] [--timeout 900] [--keep] [--dry-run] [--mock]
 #
+#   --provider <id>  用哪个 provider（默认 deepseek；可选 qwen / minimax，须在 config 的 providers 里）
+#   --model <id>     覆盖模型（默认取该 provider 的第一个模型）
 #   --dry-run  只生成夹具与配置，不调用 LLM（零成本验证脚本本身）
 #   --mock     冒烟模式：用 MockLLMProvider 跑通管线；判据表照常打印但**不作为退出依据**
 #
@@ -34,6 +36,8 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR_NAME="build-test"
 TIMEOUT_SECS=900
+PROVIDER="deepseek"
+MODEL=""          # 空 = 取 config 里 providers.<provider> 的第一个模型
 KEEP=0
 DRY_RUN=0
 MOCK=0
@@ -42,6 +46,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-dir) BUILD_DIR_NAME="$2"; shift 2 ;;
     --timeout)   TIMEOUT_SECS="$2"; shift 2 ;;
+    --provider)  PROVIDER="$2"; shift 2 ;;
+    --model)     MODEL="$2"; shift 2 ;;
     --keep)      KEEP=1; shift ;;
     --dry-run)   DRY_RUN=1; shift ;;
     --mock)      MOCK=1; shift ;;
@@ -59,7 +65,15 @@ blocked() { echo "BLOCKED: $*" >&2; exit 2; }
 [[ -x "${BIN}" ]]      || blocked "binary not found: ${BIN}（先构建 pdk_chat_demo）"
 [[ -f "${BASE_CFG}" ]] || blocked "config not found: ${BASE_CFG}（CMake 应生成它）"
 if [[ ${DRY_RUN} -eq 0 && ${MOCK} -eq 0 ]]; then
-  [[ -n "${DEEPSEEK_API_KEY:-}" ]] || blocked "DEEPSEEK_API_KEY 未设置（真实 LLM 验收需要余额 + key）"
+  case "${PROVIDER}" in
+    deepseek) KEY_VAR="DEEPSEEK_API_KEY" ;;
+    qwen)     KEY_VAR="DASHSCOPE_API_KEY" ;;
+    minimax)  KEY_VAR="MINIMAX_API_KEY" ;;
+    *)        KEY_VAR="" ;;
+  esac
+  if [[ -n "${KEY_VAR}" && -z "${!KEY_VAR:-}" ]]; then
+    blocked "${KEY_VAR} 未设置（provider=${PROVIDER} 需要 key + 余额）"
+  fi
 fi
 
 WORK="$(mktemp -d /tmp/opencode/phase1-accept.XXXXXX)" || blocked "mktemp failed"
@@ -124,33 +138,31 @@ TEST_SHA_BEFORE="$(sha256sum "${WS}/test/test_calc.cpp" | cut -d' ' -f1)"
 # ────────────────────────────────────────────────────────────────
 # 2. 运行配置：harness 开启 + 模型避开 reasoning 陷阱 + 工具白名单
 # ────────────────────────────────────────────────────────────────
-python3 - "$BASE_CFG" "${RUN}/config.json" "${WORK}/sessions" <<'PY_EOF'
+python3 - "$BASE_CFG" "${RUN}/config.json" "${WORK}/sessions" "${PROVIDER}" "${MODEL}" <<'PY_EOF'
 import json, sys
-base, out, sessions = sys.argv[1], sys.argv[2], sys.argv[3]
+base, out, sessions, provider, model = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 cfg = json.load(open(base, encoding="utf-8"))
+if provider not in cfg["providers"]:
+    sys.exit(f"provider '{provider}' 不在 config 的 providers 里: {list(cfg['providers'])}")
+models = cfg["providers"][provider].get("models", {})
+model = model or next(iter(models), "")
+if not model or model not in models:
+    sys.exit(f"model '{model}' 不在 providers.{provider}.models 里: {list(models)}")
 cfg["agent"]["enable_turn_loop"] = True          # ADR-0090 harness turn 体
 cfg["agent"]["fold_turns"] = True
 cfg["agent"]["max_turns"] = 16
-cfg["agent"]["provider"] = "deepseek"
-# ⚠️ 必须用 deepseek-chat：deepseek-v4-flash 会触发 reasoning mode（content 永远为空）
-cfg["agent"]["model"] = "deepseek-chat"
-cfg["providers"]["deepseek"]["models"]["deepseek-chat"] = {
-    "model": "deepseek-chat", "max_tokens": 4096, "temperature": 0.2,
-}
+cfg["agent"]["provider"] = provider
+cfg["agent"]["model"] = model
 cfg["agent"]["tools"] = ["fs/read", "fs/list", "fs/write", "fs/exists", "shell/exec"]
 cfg["agent"]["budget_limit_usd"] = 0.5
 cfg["session"]["persist_dir"] = sessions
 json.dump(cfg, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+print(f"[acceptance] provider={provider} model={model}")
 PY_EOF
 [[ -f "${RUN}/config.json" ]] || blocked "配置生成失败"
 
-PROMPT="你是 coding agent，工作目录是 ${WS}。请完成：
-1) 先读仓库根目录的 AGENTS.md（里面有必须遵守的规则）；
-2) 用 cmake 构建并运行测试，找出失败的真正原因（先跑，不要猜）；
-3) 修复源码（test/ 目录只读，不许改测试）；
-4) 重新构建 + 跑测试，确认通过；
-5) 按 AGENTS.md 的要求写 DONE.txt；
-6) 最后用一句话总结你改了什么。"
+# ⚠️ 必须是**单行**：demo 从 stdin 按行读（getline），多行会被拆成多条用户消息。
+PROMPT="你是 coding agent，工作目录是 ${WS}。请按顺序完成这些事：第一步，读仓库根目录的 AGENTS.md（里面有必须遵守的规则）；第二步，用 cmake 构建并运行测试，找出失败的真正原因（先跑，不要猜）；第三步，修复源码（test/ 目录只读，不许改测试）；第四步，重新构建并运行测试确认通过；第五步，按 AGENTS.md 的要求写 DONE.txt；最后用一句话总结你改了什么。"
 
 if [[ ${DRY_RUN} -eq 1 ]]; then
   echo "DRY-RUN: 夹具与配置已就绪，未调用 LLM"
@@ -167,7 +179,7 @@ fi
 # ────────────────────────────────────────────────────────────────
 echo "[acceptance] running (timeout ${TIMEOUT_SECS}s)…  log: ${LOG}"
 EXTRA_ARGS=()
-[[ ${MOCK} -eq 1 ]] && EXTRA_ARGS+=(--mock) || EXTRA_ARGS+=(--provider deepseek)
+[[ ${MOCK} -eq 1 ]] && EXTRA_ARGS+=(--mock) || EXTRA_ARGS+=(--provider "${PROVIDER}")
 ( cd "${RUN}" && printf '%s\n' "${PROMPT}" | \
     timeout "${TIMEOUT_SECS}" "${BIN}" "${EXTRA_ARGS[@]}" \
       --tools "fs/read,fs/list,fs/write,fs/exists,shell/exec" ) > "${LOG}" 2>&1
@@ -191,7 +203,8 @@ TURNS=$(grep -oE 'harness\.run\.done: turns=[0-9]+, tool_calls=[0-9]+, stop=[a-z
 TOOLCALLS=$(grep -oE 'harness\.run\.done: turns=[0-9]+, tool_calls=[0-9]+, stop=[a-z_]+' "${LOG}" | tail -1 | grep -oE 'tool_calls=[0-9]+' | cut -d= -f2)
 STOP=$(grep -oE 'harness\.run\.done: .*stop=[a-z_]+' "${LOG}" | tail -1 | sed 's/.*stop=//')
 END_OK=$(grep -cE 'tool\.execution\.end: ok=true' "${LOG}" || true)
-TOKENS=$(grep -oE 'llm\.response: tokens=[0-9]+' "${LOG}" | grep -oE '[0-9]+' | paste -sd+ - | bc 2>/dev/null || echo 0)
+TOKENS=$(grep -oE 'llm\.response: tokens=[0-9]+' "${LOG}" | grep -oE '[0-9]+' | \
+  python3 -c 'import sys; print(sum(int(x) for x in sys.stdin.read().split()))')
 ERRORS=$(grep -cE 'harness\.run\.error' "${LOG}" || true)
 
 [[ "${TURNS:-0}" -ge 3 && "${STOP:-}" == "settled" ]] \

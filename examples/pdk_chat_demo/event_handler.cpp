@@ -71,7 +71,9 @@ public:
                 summary += " (tool=" + payload.value("tool", std::string{"?"}) + ")";
             }
         } else if (topic == "tool.execution.start") {
-            summary = payload.value("name", "?");
+            // payload 字段是 "tool"（见 tool_call_executor.h 的 emit_tool_event）；
+            // 旧代码读 "name" ⇒ 真实验收日志里永远是 "?"，把排查成本抬得很高。
+            summary = payload.value("tool", "?");
         } else if (topic == "tool.execution.end") {
             summary = "ok=" + std::string(payload.value("ok", false) ? "true" : "false") +
                       ", duration=" + std::to_string(payload.value("duration_ms", 0)) + "ms";
