@@ -15,8 +15,8 @@
 > V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback —— `available_models()` 目前无消费者）；
 > #35 的 `update` 事件、#37 的 content blocks/details/usage、#38 嵌套链 ID 需新提案或 ADR-0091 §七.2 的接线。
 > **已补**（2026-11-30，1.6 收口）：V4a/V4b（输出截断 50KB/2000 行 + 落盘受 PathPolicy）——
-> `openspec/changes/2026-11-30-tool-output-truncation/`；#43 四注解（`ToolMetadata` 末尾 + 审批门/审计消费，
-> 不下发到 provider）—— `openspec/changes/2026-11-30-tool-annotations/`。
+> `openspec/changes/archive/2026-11-30-tool-output-truncation/`；#43 四注解（`ToolMetadata` 末尾 + 审批门/审计消费，
+> 不下发到 provider）—— `openspec/changes/archive/2026-11-30-tool-annotations/`。
 > 逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二/§四 与 ADR-0091「实现现状」小节。
 
 > **决策载体**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）。

@@ -109,7 +109,7 @@
    - **强制转换（coercion）**：基线 #34 含「宽松强制转换」⇒ **协议路径开启 coercion**（int/bool/数字字符串按 schema 转换）；coercion 失败 ⇒ deny（`InvalidParams`）并回模型。
 4. **执行结果终态事件**：每个工具调用都有终态事件 `tool.execution.end`（本仓**点分**命名，`src/common/tools/tool_coordinator.cpp:574,709`），未知工具也必须发（`ToolResult{ok=false, error_code=ToolNotRegistered}`，`src/core/types/tool_result.h:75-97`）。
    - **单点发射纪律**：工具事件的生产者**二选一** —— harness **或** `ToolCoordinator`，另一方不得发（否则同一 session 两份 tool 事件）。本 ADR 选择 **harness**（与 ADR-0090 §二.6 的 turn 事件纪律一致）；`ToolCoordinator` 若被接线进 chat 主路径，则由它发、harness 不发（须二选一并写进实现 change）。
-     - **2026-11-29 交叉引用（事实层，不改本条纪律）**：demo 注入 coordinator 后，`ToolCoordinator`（`tool_coordinator.cpp:574,709`）与 harness 的执行回路（`include/agenticdsl/tools/tool_call_executor.h:86,133`）**在 demo 宿主上可同时触发** ⇒ 「二选一」是**部署选择**而非现状事实；该接线归属见 `openspec/changes/2026-11-29-tool-exposure-tiering/design.md`（D6，`model_only` 门控落点）。
+     - **2026-11-29 交叉引用（事实层，不改本条纪律）**：demo 注入 coordinator 后，`ToolCoordinator`（`tool_coordinator.cpp:574,709`）与 harness 的执行回路（`include/agenticdsl/tools/tool_call_executor.h:86,133`）**在 demo 宿主上可同时触发** ⇒ 「二选一」是**部署选择**而非现状事实；该接线归属见 `openspec/changes/archive/2026-11-29-tool-exposure-tiering/design.md`（D6，`model_only` 门控落点）。
    - **附录 A 需增补**（**2026-11-29 现状订正，拆成两句**）：`tool.execution.end` 的 payload 现登记为 `tool`/`ok`/`duration_ms`（ADR-0068 `:192-193`）。① **payload 侧已含 `error_code`**（`src/common/tools/tool_coordinator.cpp:98`；失败时另带 `tool.error`，`:713-714`；ADR-0068 `:197` 已登记 `error_code?`）；② **失败路径仍不发 end** —— `tool_coordinator.cpp:709` 仅成功路径发射，校验/审批拒绝等早退分支（`:371` 起共 12 处）全部先于它返回 ⇒ 仍需扩展为「失败路径也发 end」。
 5. **输出截断**：**阈值 = 50KB 或 2000 行（先到者），均可配**；超限则截断并落盘，**落盘根目录受 ADR-0004 PathPolicy 约束**（会话/scratch 目录，不得任意写），文件名规则 `<session_id>/tool-<seq>-<tool_name>.txt`。⚠️ 现状：全仓**没有** 50KB 常量（`docker_backend.cpp:234-240` 默认 64KB，`local_backend.cpp:166-174` 仅 shell 后端有 `max_output_bytes`），落盘机制也**不存在** ⇒ 阈值与落盘契约是本 ADR 需要**新建**的。切点白名单由 compaction v2（Phase 2）后续补齐。
 
@@ -260,7 +260,7 @@
 | #40 工具搜索（发现未声明工具并激活） | 不适用 | 归 **1.4** `coding-agent-tool-discovery-tiering`（roadmap:111/383） |
 | #41 脚本化调用层（codemode） | 不适用 | baseline 判定「DSL 图即等价物」 |
 | #42 MCP | 🟡 | Phase 4 后置 |
-| #43 工具注解（readOnly / destructive / idempotent / openWorld） | ✅ **本 ADR 裁决：并入本项** | roadmap:294 明确归 1.2；实现见 `openspec/changes/2026-11-30-tool-annotations/`。**2026-11-30 事实订正**：注解落在 `ToolMetadata`（末尾 4 字段）+ 由**审批门**与 `tool.execution.start` 审计消费；**未**下发到 provider —— OpenAI/DeepSeek 的 `tools[].function` 无该字段（发了会 400），MCP 路线的 `tools/list` 自带 `annotations`，归 Phase 4.1 |
+| #43 工具注解（readOnly / destructive / idempotent / openWorld） | ✅ **本 ADR 裁决：并入本项** | roadmap:294 明确归 1.2；实现见 `openspec/changes/archive/2026-11-30-tool-annotations/`。**2026-11-30 事实订正**：注解落在 `ToolMetadata`（末尾 4 字段）+ 由**审批门**与 `tool.execution.start` 审计消费；**未**下发到 provider —— OpenAI/DeepSeek 的 `tools[].function` 无该字段（发了会 400），MCP 路线的 `tools/list` 自带 `annotations`，归 Phase 4.1 |
 
 ---
 
