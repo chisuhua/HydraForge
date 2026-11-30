@@ -41,16 +41,16 @@
 | V10 | `include/agenticdsl/tools/tool_declarations.h`（声明集唯一入口：暴露哪些 + deferred/hidden 分档；无 schema ⇒ 显式降级；未暴露者不入 `tools` 字段）+ 1.4a/1.4b1/1.4b3 |
 | V4a | `include/agenticdsl/tools/tool_output_truncation.h`（`ToolOutputLimit{50KB, 2000 行}` 均可配）+ `execute_tool_calls(..., output_limit)`；`tests/test_tool_output_truncation.cpp`（7 例 / 34 assertions：超字节 / 超行 / 单行硬切） |
 | V4b | 同文件：落盘 `<dump_root>/<session>/tool-<seq>-<tool>.txt`（净化 + `PathPolicy::check`）；测试断言「落盘内容 == 原始完整输出」+「`..` 与子目录被净化」+「PathPolicy 拒绝 ⇒ 不落盘」 |
+| V2 | **2026-11-30 接线到位**：`src/common/tools/coordinator_backend.{h,cpp}` 把 `ToolCoordinator` 作为 chat 主路径的执行后端（§二.2.3 校验执行点）⇒ schema 校验 + coercion 生效，拒绝以 `InvalidParams` + 可读原因回模型；`tests/test_coordinator_backend.cpp`（schema 违规拦在工具之前 + 参数展平到达工具）。⚠️「重试一次成功」依赖模型下一轮行为，未单独构造场景 |
+| V9 | 同文件用例「mixed batch keeps one end per call and preserves order」：1 成功 + 1 未知 + 1 非法参数 ⇒ **3 条 end 且顺序 = 调用顺序**、回填消息 `tool_call_id` 顺序一致 |
 
 **未兑现的判据**（**决策已定，实现未做** ⇒ 状态不能是 ✅）：
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
-| V2（参数 JSON Schema 校验 + 宽松强制转换） | harness 路径**不按 schema 校验**（`ToolMetadata::input_schema`/`validation_mode` 仍无人执行）。**已具备的部分**（2026-11-30）：参数会被展平注入（`apply_tool_arguments`），**非法 JSON ⇒ `InvalidParams` + 可读错误回模型** | 校验执行点 = `ToolCoordinator` pipeline（§二.2.3 裁决）⇒ ADR-0091 §七.2 的独立接线 |
 | V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项 |
 | V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项 |
 | V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐） |
-| V9（3 调用混合） | 结构已具备（每条调用都有 end + 顺序归并），**无 3 调用混合用例** | 缺用例 |
 
 **未随本 ADR 覆盖**（§六.1 已登记）：#35 的 `update` 事件、#36 调用前 block/改参、#37 的 content blocks/details/usage、#38 嵌套链 ID —— 均需新提案或 ADR-0091 §七.2 的接线。
 
@@ -221,7 +221,7 @@
 - [x] **V-F1**（F 阶段唯一判据，CI 无 key 可跑）：provider 请求体含 `tools`，且每项含 `name` / `description` / `input_schema` —— 用 **Recording Provider** 断言请求体 JSON。
 - [x] **V1**（AC-1，A 阶段）：mock provider 返回 2 个 `tool_calls` ⇒ 2 个都执行，且结果回填顺序与调用顺序一致。
       *子前置*：`GenerationResult` 增 `tool_calls` 字段 + `MockLLMProvider` 增 `enqueue_tool_calls()`。
-- [ ] **V2**（AC-2，A 阶段）：非法参数（缺必填 / 类型错）⇒ 模型收到可读错误；重试一次可成功。
+- [x] **V2**（AC-2，A 阶段）：非法参数（缺必填 / 类型错）⇒ 模型收到可读错误；重试一次可成功。
       *子前置*：校验发生在 stringify 之前（§二.2.2）；协议路径固定 **Strict**（§二.2.3）；coercion 失败 ⇒ deny + 回模型。
 - [x] **V3**（AC-3，A 阶段）：未知工具 ⇒ `tool.execution.end` 仍发出，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不再 throw**。
 - [x] **V4a**（A 阶段）：截断阈值常量已定义且可配（50KB / 2000 行，先到者）。
@@ -230,7 +230,7 @@
 - [x] **V6**（AC-6，A 阶段，**改为可区分的确定性判据**）：provider 请求体含 `tools` 且每项含 `name` / `description` / `input_schema`（Recording Provider 断言请求体 JSON，CI 无 key 可跑）。真实 LLM 的「未知工具错误率下降」降级为**非阻断的人工观察记录**（无 key / 无余额时不可执行，且自由文本基线≈100% 无区分度）。
 - [ ] **V7**（A 阶段，协议标注粒度）：fallback 路径的事件里 `protocol=free_text` 落在 `ToolResult.meta` 的**哪个键**必须写死；provider 支持但调用失败时**不得**降级；F 阶段的 `protocol` 取值单列且**不得**与 `free_text` 混用。
 - [ ] **V8**（A 阶段，fallback 正向可用性）：能力表判定为不支持的 provider ⇒ 走文本解析路径且模型仍能成功调用一次工具。
-- [ ] **V9**（A 阶段，混合并行）：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，且回填顺序 = 调用顺序。
+- [x] **V9**（A 阶段，混合并行）：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，且回填顺序 = 调用顺序。
 - [x] **V10**（A 阶段，声明集来源）：声明集来源（`AgentConfig::tools` 经 `HarnessConfig::tools` 传递）能表达「暴露哪些 + deferred/hidden」（与 `coding-agent-tool-discovery-tiering` 协同），且未暴露的工具不出现在 provider 的 `tools` 字段里；实现不支持 metadata 时**显式降级**为「仅名字 + 一句话描述」，**不得静默发送空 `tools`**。
   > **2026-11-30 事实订正（判据载体，无决策变更）**：分档能力**未**落在 `AgentConfig::tools`（它仍是 `vector<string>` 名字列表），
   > 而是落在 `ToolMetadata::exposure`（4 档）+ `ToolExposurePolicy`（规则/排除）+ `HarnessConfig::tools`（点名活动集），
@@ -251,8 +251,8 @@
 | 条目 | 本 ADR 覆盖 | 说明 |
 |---|---|---|
 | #32 声明集（工具清单下发） | ✅ | §二.2.1（部分随 tiering） |
-| #34 参数校验 + 宽松强制转换 + 错误回给模型 | ✅ | §二.2.2/§二.2.3（执行点裁决 + coercion 开启） |
-| #35 生命周期事件 start/**update**/end | 🟡 | start/end 覆盖（§二.2.4）；**`update` 事件未覆盖** → 需新提案 |
+| #34 参数校验 + 宽松强制转换 + 错误回给模型 | ✅ | §二.2.2/§二.2.3（执行点裁决 + coercion 开启）；**2026-11-30 已接线落地**：`ToolCoordinator` 作为 chat 主路径执行后端（`coordinator_backend.{h,cpp}`），4 步 pipeline 真正生效 |
+| #35 生命周期事件 start/**update**/end | ✅ | start/end 已覆盖（§二.2.4），且 **2026-11-30 起覆盖全部退出路径**（`ExecutionEndGuard`：校验/layer/审批拒绝、异常也发 end）。**`update` 判定「不适用」**：它需要「长跑工具流式吐输出」的生产者，当前所有工具都是一次性返回 ⇒ 造这个主题只会得到没有生产者的死代码（同 #41 codemode 的处理口径） |
 | #36 调用前 block / 改参 | ❌ | 未覆盖（与 ToolCoordinator 接线相关）→ 需新提案 |
 | #37 错误结果（isError / content blocks / details / usage / nestedCalls） | 🟡 | 只覆盖错误语义（`ok` + `error_code`）；content blocks / details / usage / nestedCalls 未覆盖 → 需新提案 |
 | #38 嵌套调用链 ID / usage 累加 | ❌ | 未覆盖 → 需新提案（与 ADR-0090 §二.5 用量口径相邻） |

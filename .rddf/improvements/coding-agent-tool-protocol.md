@@ -11,9 +11,12 @@
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：provider 承载 `messages`/`tools`/`tool_calls`
 > （两个 adapter 的请求体与解析）、协议类型下沉 contract、`IToolRegistry::list_metadata()` 通路、声明集唯一入口、
 > 工具执行回路（顺序执行 + `role:"tool"` 回填 + 失败也发 end）、1.4 的声明集/暴露度/审批缝。
-> **未落地**：V2（参数 JSON Schema 校验 + 宽松强制转换）、V5（并行执行）、
+> **未落地**：V5（并行执行）、
 > V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback —— `available_models()` 目前无消费者）；
 > #35 的 `update` 事件、#37 的 content blocks/details/usage、#38 嵌套链 ID 需新提案或 ADR-0091 §七.2 的接线。
+> **已补**（2026-11-30，#34 接线）：V2（schema 校验 + coercion + `InvalidParams` 回模型）与 V9（3 调用混合）
+> —— `ToolCoordinator` 作为 chat 主路径执行后端（`src/common/tools/coordinator_backend.{h,cpp}`）；
+> 同时 #35 的 `update` 判定「不适用」（无流式工具生产者）、`end` 已覆盖全部退出路径。
 > **已补**（2026-11-30，1.6 收口）：V4a/V4b（输出截断 50KB/2000 行 + 落盘受 PathPolicy）——
 > `openspec/changes/archive/2026-11-30-tool-output-truncation/`；#43 四注解（`ToolMetadata` 末尾 + 审批门/审计消费，
 > 不下发到 provider）—— `openspec/changes/archive/2026-11-30-tool-annotations/`。

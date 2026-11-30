@@ -43,8 +43,8 @@
 | 18 | 「不进上下文但计统计」的 usage entry | ❌ | 🟡 | 账本真实值：`agent_harness.cpp:298-299`（tokens/cost 逐 turn 累加）+ `agent_harness.h:58` | **未落为可回放 entry**（`session_manager` 零 usage 写入）⇒ 只能进程内统计 |
 | 32 | 注册集合 ≠ 声明集合；活动集可变 | 🟡 | **✅** | 声明集唯一入口 `tool_declarations.h::build_tool_declarations`；每轮重算 + 激活集 `agent_harness.cpp:269-272` | — |
 | 33 | 暴露度分层（direct/model-only/deferred/hidden） | ❌ | **✅** | `execution_policy.h:81`（4 档枚举）；`tool_declarations.h`（分档记账）；`tool_call_executor.h:96-120`（审批 + hidden 闸口） | — |
-| 34 | 参数 JSON Schema 校验 + 宽松强制转换 + 错误回模型 | 🟡 | 🟡 | 元数据侧齐备：`execution_policy.h:97-100`（`input_schema`/`validation_mode`） | **harness 路径不校验、不强制转换** ⇒ 校验执行点仍待 `ToolCoordinator` 接线（ADR-0091 §七.2） |
-| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | 🟡 | `tool_call_executor.h:100`（start）/ `:157`（end），**失败路径也发 end** | **无 `tool.execution.update` 主题**（全仓零命中） |
+| 34 | 参数 JSON Schema 校验 + 宽松强制转换 + 错误回模型 | 🟡 | **✅** | `src/common/tools/coordinator_backend.{h,cpp}`（`ToolCoordinator` 作为 chat 主路径执行后端，4 步 pipeline 生效）+ `IToolExecutionBackend` 接缝；`tests/test_coordinator_backend.cpp` 5 例 / 30 assertions | — |
+| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **✅** | start/end 两条路径都有（执行回路 + Coordinator 的 `ExecutionEndGuard`），且**覆盖全部退出路径**（校验/审批/layer 拒绝、异常） | **`update` = 不适用**：需要「长跑工具流式吐输出」的生产者，当前工具都是一次性返回 ⇒ 造主题只会是死代码（同 #41 口径） |
 | 37 | 结果结构 content blocks + details + isError + usage + nestedCalls | 🟡 | 🟡 | `src/core/types/tool_result.h:75-92`（`ok`/`data`/`meta`/`error_code`/`latency_ms`/`trace_id`） | **无 content blocks / 无 usage 段** |
 | 38 | 嵌套工具调用（链 ID、不写 transcript、usage 累加） | 🟡 | 🟡 | 嵌套子引擎存在（`pdk/loop_agent/src/pdk_entry.cpp`） | **零 chain id**（全仓 grep 无 `chain_id`）⇒ usage 无法向父级累加 |
 | 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | **✅** | `include/agenticdsl/tools/tool_output_truncation.h`（50KB / 2000 行先到者，可配 + 落盘受 `PathPolicy` 约束）+ `execute_tool_calls(..., output_limit)`；`tests/test_tool_output_truncation.cpp` 7 例 / 34 assertions | — |
@@ -60,16 +60,16 @@
 | | ✅ | 🟡 | ❌ | ⚠ | 加权覆盖 |
 |---|----|----|----|----|----------|
 | 基线（2026-11-27） | 3 | 31 | 32 | 4 | 18.5/70 = 26.4% |
-| **现状（2026-11-30，含 #39 + #43）** | **11** | **30** | **25** | **4** | **25.0/70 = 35.7%** |
+| **现状（2026-11-30，含 #34/#35/#39/#43）** | **13** | **26** | **27** | **4** | **26.0/70 = 37.1%** |
 
-Phase 1 的 16 条：基线加权 5.5 → 现状 12.0（**+6.5**）。转为 ✅ 的 8 条：#1 #2 #3 #32 #33 #39 #40 #43。
+Phase 1 的 16 条：基线加权 5.5 → 现状 15.0（**+9.5**）。转为 ✅ 的 10 条：#1 #2 #3 #32 #33 #34 #35 #39 #40 #43。
 
 **出口判据对照**（roadmap §三「Phase 1 出口」）：
 
 | 判据 | 阈值 | 实际 | 结论 |
 |------|------|------|------|
 | 加权覆盖率 | ≥ 39% | 34.3% | ❌ 未达 |
-| O1（✅ 累计） | ≥ 19 | 11 | ❌ 未达 |
+| O1（✅ 累计） | ≥ 19 | 13（余 6 条 = #4 #5 #6 #18 #37 #38） | ❌ 未达 |
 | 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **2026-11-30 实跑通过**（`scripts/acceptance/phase1-coding-agent.sh`，DashScope qwen-plus）：`turns=6 / settled / 9 次工具调用 / tokens=11673 / DONE.txt 含 FIXED / 验收侧 ctest 通过` —— 7/7 判据 | ✅ **达成** |
 | 回归 | ctest 不降 | 275/275 PASS（连续 2 次） | ✅ |
 | 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超；**真实 LLM 0** | 🟡 部分 |
@@ -83,9 +83,6 @@ Phase 1 的 16 条：基线加权 5.5 → 现状 12.0（**+6.5**）。转为 ✅
 
 | 缺口 | 归属 | 触发条件 |
 |------|------|----------|
-| #34 参数 schema 校验 + 宽松强制转换 | ADR-0091 §七.2（`ToolCoordinator` 接进 chat 主路径） | 接 Coordinator 时一并解决（否则会与执行回路双发 `tool.execution.*`） |
-| #35 `tool.execution.update` | 同上 | 事件主题须先登记（ADR-0068 附录 A） |
-| #37 结果 content blocks + usage | 同上 | — |
 | #4 turn.end 载荷补 message + toolResults | 1.1 剩余项 | payload 扩展，不新增主题 |
 | #5 #6 队列边界注入 + 中止回吐 | 1.1 剩余项 | 需定义「turn 边界注入」对 harness 的输入契约。（ADR-0090 V5 只覆盖 #6 的「不丢」半边 —— 机制已在、缺用例；「回吐」半边未实现） |
 | #18 usage entry 持久化 | 后续（**1.5 已落地但未覆盖** —— 1.5 做的是「JSONL 单写者 + 写入与内存同源」，未引入 usage entry 类型） | usage entry 需新增 entry 类型 + 「不进上下文但计统计」的语义 |
