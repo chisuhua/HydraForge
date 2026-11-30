@@ -44,7 +44,11 @@ export DEEPSEEK_API_KEY=sk-...
 ./build/examples/pdk_chat_demo/pdk_chat_demo
 ```
 
-默认使用 `deepseek` provider + `deepseek-v4-flash` 模型（DeepSeek API，OpenAI 兼容协议），对话输出真实的 LLM 回复：
+默认使用 `deepseek` provider + `deepseek-chat` 模型（DeepSeek API，OpenAI 兼容协议），对话输出真实的 LLM 回复：
+
+> ⚠️ **不要**把 `agent.model` 改成 `deepseek-v4-flash`：该模型名会触发 reasoning mode
+> （`reasoning_content` 耗光 token，`content` 永远为空）。`deepseek-chat` 是映射到同一引擎的别名，
+> 不触发 reasoning（见 AGENTS.md §REAL LLM TESTING 陷阱 #2）。
 
 ```
 User> Write a hello world in C++
@@ -82,7 +86,7 @@ demo 同时输出结构化事件日志（时间戳 + topic）：
 | 字段 | 默认值 | 说明 |
 |------|--------|------|
 | `agent.provider` | `"deepseek"` | LLM 提供方 (deepseek/openai/anthropic/mock) |
-| `agent.model` | `"deepseek-v4-flash"` | 模型名 |
+| `agent.model` | `"deepseek-chat"` | 模型名（**勿用 `deepseek-v4-flash`** —— 会触发 reasoning mode 导致空回复） |
 | `agent.system_prompt` | — | 系统提示词 |
 | `providers` | 4 个预配置 | 各 provider 的 api_url / api_key_env |
 

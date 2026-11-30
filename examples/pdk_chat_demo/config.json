@@ -9,6 +9,7 @@
       "api_url": "https://api.deepseek.com",
       "api_endpoint": "/chat/completions",
       "models": {
+        "deepseek-chat": { "model": "deepseek-chat", "max_tokens": 4096, "temperature": 0.2 },
         "deepseek-v4-flash": { "model": "deepseek-v4-flash", "max_tokens": 4096, "temperature": 0.7 }
       }
     },
@@ -30,7 +31,7 @@
   "agent": {
     "loop_type": "react",
     "provider": "deepseek",
-    "model": "deepseek-v4-flash",
+    "model": "deepseek-chat",
     "system_prompt": "You are a helpful coding assistant with access to tools.",
     "tools": ["fs/read", "fs/write", "shell/exec", "code_review/run"],
     "timeout_ms": 300000,
