@@ -617,3 +617,72 @@ TEST_CASE("resolve_tool_activity_set resolves the requested set and reports gaps
     REQUIRE(set.specs.size() >= 3);
   }
 }
+
+// ────────────────────────────────────────────────────────────────
+// 参数展平：模型给的是 **JSON 对象**，工具要的是**扁平 string map**。
+//
+// 真实 LLM 验收（2026-11-30）发现的缺陷：执行回路曾把整个 arguments 串塞进 `args["input"]`
+// ⇒ 所有按具体参数取值的工具（fs/read 取 path、fs/write 取 path+content、shell/exec 取 command）
+// 在真实模型下**全部拿不到参数**；`fs/list`（path 可缺省）看起来「成功」，掩盖了问题。
+// mock 测试没抓到是因为 stub 工具忽略参数 —— 这组用例就是补这个洞。
+// ────────────────────────────────────────────────────────────────
+namespace {
+
+struct ArgCapture {
+  std::unordered_map<std::string, std::string> last_args;
+  int calls = 0;
+};
+
+}  // namespace
+
+TEST_CASE("execute_tool_calls flattens JSON object arguments into the tool parameter map",
+          "[llm][tool-protocol][args][flatten]") {
+  ArgCapture cap;
+  agenticdsl::ToolRegistry registry;
+  agenticdsl::ToolMetadata meta{};
+  meta.name = "demo/params";
+  meta.description = "records its arguments";
+  meta.domain = "demo";
+  meta.category = agenticdsl::ToolCategory::ReadOnly;
+  meta.min_layer = agenticdsl::LayerProfile::Workflow;
+  registry.register_tool_function(
+      "demo/params", meta,
+      [&cap](const std::unordered_map<std::string, std::string>& args) {
+        cap.last_args = args;
+        ++cap.calls;
+        return nlohmann::json{{"ok", true}};
+      });
+
+  SECTION("JSON object is flattened key-by-key") {
+    const auto batch = agenticdsl::execute_tool_calls(
+        registry,
+        {agenticdsl::ToolCall{"c1", "demo/params", R"({"path":"a.txt","max_bytes":10})"}},
+        "s1");
+    REQUIRE(batch.outcomes[0].ok());
+    REQUIRE(cap.calls == 1);
+    REQUIRE(cap.last_args.count("path") == 1);
+    REQUIRE(cap.last_args["path"] == "a.txt");
+    REQUIRE(cap.last_args["max_bytes"] == "10");     // 数字按 dump 变字符串
+    REQUIRE(cap.last_args.count("input") == 0);      // 不再塞 input
+  }
+
+  SECTION("non-object JSON degrades to the legacy single input") {
+    const auto batch = agenticdsl::execute_tool_calls(
+        registry, {agenticdsl::ToolCall{"c1", "demo/params", R"("just text")"}}, "s1");
+    REQUIRE(batch.outcomes[0].ok());
+    REQUIRE(cap.last_args.count("input") == 1);
+    REQUIRE(cap.last_args["input"] == "just text");
+  }
+
+  SECTION("invalid JSON is rejected with a readable InvalidParams error (tool not called)") {
+    const auto batch = agenticdsl::execute_tool_calls(
+        registry, {agenticdsl::ToolCall{"c1", "demo/params", "{not json"}}, "s1");
+    REQUIRE_FALSE(batch.outcomes[0].ok());
+    REQUIRE(batch.outcomes[0].result.error_code == agenticdsl::ErrorCode::InvalidParams);
+    REQUIRE(batch.outcomes[0].result.meta["error_message"].get<std::string>().find(
+                "not valid JSON") != std::string::npos);
+    REQUIRE(cap.calls == 0);   // 非法参数不落到工具
+    // 模型仍能看到可诊断错误（回填消息里带 error_message）
+    REQUIRE(batch.tool_messages[0].content.find("InvalidParams") != std::string::npos);
+  }
+}

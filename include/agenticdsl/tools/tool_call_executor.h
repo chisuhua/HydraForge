@@ -74,6 +74,43 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
 }
 }  // namespace detail
 
+/// 把模型给的 `tool_calls[].arguments`（JSON 字符串）转换成工具期望的**扁平参数表**。
+///
+/// 工具的注册签名是 `ToolFunc = unordered_map<string,string>` 且按**扁平键**取值
+/// （如 `fs/read` 读 `args["path"]`，见 `pdk/fs_tools/src/pdk_entry.cpp`），
+/// 而模型发来的是一个 **JSON 对象**（`{"path":"a.txt"}`）。
+///
+/// 历史 bug（2026-11-30 真实 LLM 验收发现）：这里曾把整个 JSON 串塞进 `args["input"]`
+/// ⇒ `fs/read` / `fs/write` / `shell/exec` 等**所有按具体参数取值的工具**都拿不到参数
+/// （`fs/list` 因为 path 可缺省才「看起来成功」）。mock 测试没抓到是因为 stub 工具忽略参数。
+///
+/// 语义：
+///   - 合法 JSON **对象** ⇒ 逐键展平（字符串原样；数字/布尔用 dump；嵌套对象/数组用 dump）；
+///   - 合法 JSON **非对象**（如裸字符串）⇒ 退化为 `input`（兼容早期单值约定）；
+///   - **非法 JSON** ⇒ 返回 false + 可读原因（协议路径固定 Strict：让模型看到可诊断错误，
+///     而不是让工具收到一个畸形参数后报出误导性的业务错误）。
+inline bool apply_tool_arguments(const std::string& raw_arguments,
+                                 std::unordered_map<std::string, std::string>& args,
+                                 std::string& parse_error) {
+  args.clear();
+  parse_error.clear();
+  if (raw_arguments.empty()) return true;   // 无参数（合法）
+
+  nlohmann::json parsed = nlohmann::json::parse(raw_arguments, nullptr, /*allow_exceptions=*/false);
+  if (parsed.is_discarded()) {
+    parse_error = "tool arguments is not valid JSON: " + raw_arguments.substr(0, 200);
+    return false;
+  }
+  if (parsed.is_object()) {
+    for (const auto& [key, value] : parsed.items()) {
+      args[key] = value.is_string() ? value.get<std::string>() : value.dump();
+    }
+    return true;
+  }
+  args["input"] = parsed.is_string() ? parsed.get<std::string>() : parsed.dump();
+  return true;
+}
+
 /// @brief 按调用顺序执行 tool_calls，产出结果与回填消息。
 ///
 /// 失败语义（ADR-0091 §二.4）：
@@ -137,26 +174,35 @@ inline ToolExecutionBatch execute_tool_calls(
       outcome.result.data = nlohmann::json::object();
     } else {
       try {
-        // 参数以 JSON 字符串透传；registry 负责 stringify 前的校验（ADR-0073 D3 执行点）
+        // 参数展平：模型给的是 JSON 对象，工具要的是扁平 string map（见 apply_tool_arguments）
         std::unordered_map<std::string, std::string> args;
-        args["input"] = call.arguments;
-        auto json_result = registry.call_tool(call.name, args);
-        // ToolRegistry::call_tool 失败时返回 {"error": "..."}（**不抛**）⇒
-        // 不能只看 "ok" 键（缺失时 value() 默认 true 会把失败当成功）。
-        const bool has_error_key =
-            json_result.contains("error") && !json_result["error"].is_null();
-        outcome.result.ok = json_result.value("ok", !has_error_key);
-        if (!outcome.result.ok) {
-          outcome.result.error_code = ErrorCode::Unknown;
-          std::string err_text = has_error_key
-                                     ? (json_result["error"].is_string()
-                                            ? json_result["error"].get<std::string>()
-                                            : json_result["error"].dump())
-                                     : std::string("tool returned ok=false");
-          outcome.result.meta = nlohmann::json{{"error_code", "Unknown"},
-                                               {"error_message", err_text}};
+        std::string arg_error;
+        if (!agenticdsl::apply_tool_arguments(call.arguments, args, arg_error)) {
+          // 协议路径固定 Strict（ADR-0091 §二.2.2/V2）：非法参数 ⇒ 可读错误回模型，不抛
+          outcome.result.ok = false;
+          outcome.result.error_code = ErrorCode::InvalidParams;
+          outcome.result.meta = nlohmann::json{{"error_code", "InvalidParams"},
+                                               {"error_message", arg_error}};
+          outcome.result.data = nlohmann::json::object();
+        } else {
+          auto json_result = registry.call_tool(call.name, args);
+          // ToolRegistry::call_tool 失败时返回 {"error": "..."}（**不抛**）⇒
+          // 不能只看 "ok" 键（缺失时 value() 默认 true 会把失败当成功）。
+          const bool has_error_key =
+              json_result.contains("error") && !json_result["error"].is_null();
+          outcome.result.ok = json_result.value("ok", !has_error_key);
+          if (!outcome.result.ok) {
+            outcome.result.error_code = ErrorCode::Unknown;
+            std::string err_text = has_error_key
+                                       ? (json_result["error"].is_string()
+                                              ? json_result["error"].get<std::string>()
+                                              : json_result["error"].dump())
+                                       : std::string("tool returned ok=false");
+            outcome.result.meta = nlohmann::json{{"error_code", "Unknown"},
+                                                 {"error_message", err_text}};
+          }
+          outcome.result.data = std::move(json_result);
         }
-        outcome.result.data = std::move(json_result);
       } catch (const std::exception& e) {
         outcome.result.ok = false;
         outcome.result.error_code = ErrorCode::Unknown;
