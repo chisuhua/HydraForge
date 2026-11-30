@@ -46,7 +46,7 @@
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
-| V2（参数 JSON Schema 校验 + 宽松强制转换） | harness 路径**不校验、不转换**（`ToolMetadata::input_schema`/`validation_mode` 存在但无人执行） | 校验执行点 = `ToolCoordinator` pipeline（§二.2.3 裁决）⇒ ADR-0091 §七.2 的独立接线 |
+| V2（参数 JSON Schema 校验 + 宽松强制转换） | harness 路径**不按 schema 校验**（`ToolMetadata::input_schema`/`validation_mode` 仍无人执行）。**已具备的部分**（2026-11-30）：参数会被展平注入（`apply_tool_arguments`），**非法 JSON ⇒ `InvalidParams` + 可读错误回模型** | 校验执行点 = `ToolCoordinator` pipeline（§二.2.3 裁决）⇒ ADR-0091 §七.2 的独立接线 |
 | V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项 |
 | V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项 |
 | V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐） |

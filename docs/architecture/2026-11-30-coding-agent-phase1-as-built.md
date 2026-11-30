@@ -70,7 +70,7 @@ Phase 1 的 16 条：基线加权 5.5 → 现状 12.0（**+6.5**）。转为 ✅
 |------|------|------|------|
 | 加权覆盖率 | ≥ 39% | 34.3% | ❌ 未达 |
 | O1（✅ 累计） | ≥ 19 | 11 | ❌ 未达 |
-| 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **未跑**（真实 LLM 被账户余额阻塞） | ⏸ 待验 |
+| 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **2026-11-30 实跑通过**（`scripts/acceptance/phase1-coding-agent.sh`，DashScope qwen-plus）：`turns=6 / settled / 9 次工具调用 / tokens=11673 / DONE.txt 含 FIXED / 验收侧 ctest 通过` —— 7/7 判据 | ✅ **达成** |
 | 回归 | ctest 不降 | 275/275 PASS（连续 2 次） | ✅ |
 | 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超；**真实 LLM 0** | 🟡 部分 |
 

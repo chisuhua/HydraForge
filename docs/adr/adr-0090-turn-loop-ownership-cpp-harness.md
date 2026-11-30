@@ -39,6 +39,7 @@
 | V2 | 同文件「feeds tool results back into the next turn context」 |
 | V3 | 同文件「max_turns is not a failure and reports a distinguishable stop_reason」+ `agent_harness.cpp:242-249` |
 | V4a | 同文件「handles three serial tool calls」（mock 注册表 + 3 次带工具响应 + 1 次收尾 ⇒ 4 turn） |
+| **V4**（真实 LLM） | **2026-11-30 实跑 `scripts/acceptance/phase1-coding-agent.sh`（DashScope qwen-plus）**：`turns=6, stop=settled, tokens=11673`，模型自主完成「读 AGENTS.md → 读/列文件 → 改 `src/calc.cpp` → 跑 ctest」并写出 `DONE.txt`；验收侧独立 ctest 通过（7/7 判据） |
 | V6 | **core 树** ctest 全绿（275/275；全树口径见 `docs/active-status.md` 的 279）+ `test_agent_harness`「emits the five registered event topics」（`harness.turn.start` / `harness.turn.decision` / `harness.turn.end` / `harness.run.done` / `harness.run.error` 各有真实发射断言）+「accumulates usage across turns monotonically」+ `tests/test_e2e_mock.cpp:95-183`（事件断言在 :95-183，判据正文里 :246/:290/:334 为旧行号） |
 | V9 | `grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` = **0 命中**（2026-11-30 实测） |
 
@@ -46,7 +47,6 @@
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
-| V4（真实 LLM ≥3 turn + `tokens_used>0`） | **环境不可达**：DeepSeek 账户 `Insufficient Balance`；工具装载路径已就绪（不再是 §六 的前置阻塞） | 充值后补跑 + Recording Provider 守卫已就位 |
 | V5（中止时 steering_queue 消息不丢） | 「**不丢**」半边：机制在（`request_stop()` 不清队列；`try_pop_input` / `try_clear_queue` 可读），**无专门用例**；「**回吐**」半边（队列消息回到输入侧，见 objective §六.1 判据 6）：**未实现** | 不丢半边缺用例；回吐半边未实现 ⇒ 见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二 #6 |
 | V7（迁移期 fallback 标记 `EXTERNAL_DRIVEN_LOOP`） | **零命中**：`examples/agent_loop` 未输出该标记 | 缺实现 |
 | V8（实施期契约同步，§七.2） | **6 处已同步**（README:35「顶层循环执行器」→「单 turn 执行器」、README:47 `max_steps` 删除、README:221 事件时序 → `harness.*`、`docs/specs/architecture.md:84-85`/`:461`「循环」→「单趟 ReAct 步骤」、objective §3.1 去掉 L3.5 层）、**1 处已核 = 本 ADR 不要求**（`src/core/session_writer.cpp` transcript 白名单未含 `harness.*` 主题 —— §二.6 明确「不要动 session_writer 白名单，harness.* 是否落盘 transcript **另行裁决**，本 ADR 不要求」⇒ §七.2 该行与之冲突，**以 §二.6 为准**；注意 §二.6 的语义是「延后裁决」，不是「裁决为否」）、**1 处未启动**（manifest `entry_tool` 语义 —— 契约在 `include/agenticdsl/pdk/manifest.h:38` + `src/modules/pdk/manifest_validator.cpp:227-236`；⚠️ §二.11 把该修订归给 ADR-0082 属**签批时的归属误判**（ADR-0082 全文 0 次提及 `entry_tool`），本行不沿用该归属） | §二.6 与 §七.2 的冲突、§二.11 的归属误判，均登记为独立待办（修 ADR 决策条款须切 architect + 作者批准） |
@@ -234,7 +234,7 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 - [x] **V2**（AC-2）：同一 mock 会话中，第 2 轮 LLM 请求的上下文**包含**第 1 轮的工具结果。
 - [x] **V3**（AC-3）：`max_turns=2` 时第 3 轮不发起，返回 `stop_reason=max_turns` + 部分结果，且 **`ok` 不为 false**。⚠️ 与提案 `coding-agent-turn-loop.md` 的 AC-1（固定 turn 数 1/2/4）/ AC-3（「返回明确错误码」）**表述不同** ⇒ 立项时按本 ADR 回填提案。
 - [x] **V4a**（新增，mock 判据，不依赖工具装载路径）：mock 工具注册表 + 3 次带工具的响应（+1 次收尾 ⇒ **4 turn**）⇒ 上下文累积 + 退出码 0。
-- [ ] **V4**（AC-4）：真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn 且 `tokens_used > 0`。⚠️ **2026-11-30 事实订正（无决策变更）**：签批时记的阻塞「工具装载路径尚不存在（`agent_cfg.tools` 透传后被丢弃）」**已不成立** —— 声明集通路已落地（`tool_declarations.h` + `agent_harness.cpp:288`），当前唯一阻塞是**环境**：DeepSeek 账户 `Insufficient Balance`。Recording Provider 守卫已就位（`test_llm_tool_protocol.cpp` 断言请求体 JSON，CI 无 key 可跑）。
+- [x] **V4**（AC-4）：真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn 且 `tokens_used > 0`。⚠️ **2026-11-30 事实订正（无决策变更）**：签批时记的阻塞「工具装载路径尚不存在（`agent_cfg.tools` 透传后被丢弃）」**已不成立** —— 声明集通路已落地（`tool_declarations.h` + `agent_harness.cpp:288`），当前唯一阻塞是**环境**：DeepSeek 账户 `Insufficient Balance`。Recording Provider 守卫已就位（`test_llm_tool_protocol.cpp` 断言请求体 JSON，CI 无 key 可跑）。
 - [ ] **V5**（AC-5）：中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
 - [x] **V6**（AC-6）：`lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 零回归；`tests/test_dsl_semantics.cpp`（30 cases）全绿；**5 个事件断言用例**（`tests/test_e2e_mock.cpp:95-183`、`test_event_handler_rendering.cpp:54`/`:86`；⚠️ 签批时写的 `:246`/`:290`/`:334` 为旧行号，该文件仅 262 行）与退役**同批**更新；**且每个新主题（`harness.turn.start` / `harness.turn.end` / `harness.turn.decision` / `harness.run.done` / `harness.run.error`）各配一个断言真实发射的测试**（ADR-0068 §决策 6 的测试契约）。**加数值断言**：多 turn 下 `total_tokens` ≥ 单 turn 的 `total_tokens`。
 - [ ] **V7**（AC-7）：迁移期 fallback 形态 `examples/agent_loop` 退出码 0 且输出含固定标记 **`EXTERNAL_DRIVEN_LOOP`**；该标记**不得**出现在 harness 路径输出中。可直接挂在既有 `examples_agent_loop_smoke`（`tests/CMakeLists.txt`）。
