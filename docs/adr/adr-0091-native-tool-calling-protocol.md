@@ -1,7 +1,7 @@
 # ADR-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback
 
 **日期**: 2026-11-28
-**状态**: 🟡 Partial（2026-11-30 翻牌 —— 决策未变；协议层与声明集已落地，参数校验 / 截断 / 并行 / fallback 能力表 / 混合调用用例未落地）
+**状态**: 🟡 Partial（2026-11-30 翻牌 —— 决策未变；协议层与声明集已落地，参数校验 / 并行 / fallback 能力表 / 混合调用用例未落地（截断已于 1.6 收口））
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0091.md`）
 **父决策**: [adr-0090-turn-loop-ownership-cpp-harness.md](adr-0090-turn-loop-ownership-cpp-harness.md)（turn 循环归属；本 ADR 定义 turn 体内的「模型 → 工具」协议）
 **法律关系**: 本 ADR **登记并裁决** ADR-0058（✅ Approved，校验执行点 = `call_tool` 入口）与 ADR-0073 D3（✅ Approved，执行点 = ToolCoordinator pipeline）之间**既有的不一致**（§二.2.3）；与 ADR-0087 决策 3（`SerializingDecorator` 为 OPT-IN）一致；与 ADR-0074 D7 的重试阶梯边界见 §二.3。
@@ -13,7 +13,7 @@
 
 ## 状态
 
-🟡 Partial（2026-11-30 翻牌 —— 决策未变；协议层与声明集已落地，参数校验 / 截断 / 并行 / fallback 能力表 / 混合调用用例未落地）
+🟡 Partial（2026-11-30 翻牌 —— 决策未变；协议层与声明集已落地，参数校验 / 并行 / fallback 能力表 / 混合调用用例未落地（截断已于 1.6 收口））
 
 > **翻牌依据**（2026-11-30，作者批准）：§二.1（provider 承载 `messages`/`tools`/`tool_calls`）、§二.2.1（工具声明下发）、
 > §二.2.4（工具事件单点发射）、§二.5（声明集 = 暴露度策略的输出）、§二.6（`IToolRegistry::list_metadata()` 通路）
