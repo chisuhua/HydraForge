@@ -20,6 +20,7 @@
 #include "agenticdsl/contract/tool_approval.h"   // ToolApprovalGate（1.4b3）
 #include "agenticdsl/tools/tool_execution_backend.h"   // 可替换执行后端（#34 接线点）
 #include "agenticdsl/tools/tool_output_truncation.h"   // 输出截断契约（ADR-0091 §二.2.5 / #39）
+#include "agenticdsl/tools/tool_chain.h"   // 链 ID 传播 + 嵌套用量累加（#37/#38）
 #include "agenticdsl/tools/tool_specs.h"   // ChatMessage 经 llm_types 引入
 #include "core/types/tool_result.h"
 
@@ -146,6 +147,15 @@ inline ToolExecutionBatch execute_tool_calls(
     ToolExecutionOutcome outcome;
     outcome.call = call;
 
+    // #38 链作用域：顶层调用开一条链（`<session>:<tool_call_id>`）；同线程的嵌套调用
+    // （工具内部再调用工具 / 子引擎）**继承**父链 ID，不另起一条链。
+    const std::string inherited_chain = agenticdsl::tool_chain::current_id();
+    const std::string chain =
+        inherited_chain.empty()
+            ? (session_id.empty() ? call.id : session_id + ":" + call.id)
+            : inherited_chain;
+    agenticdsl::tool_chain::Scope chain_scope(chain);
+
     // 该工具的元数据（取自批次快照 ⇒ 指针生命周期覆盖整个循环；未知工具为 nullptr）
     const ToolMetadata* tool_meta = nullptr;
     if (const auto it = meta_by_name.find(call.name); it != meta_by_name.end()) {
@@ -224,6 +234,23 @@ inline ToolExecutionBatch execute_tool_calls(
             outcome.result.meta = nlohmann::json{{"error_code", "Unknown"},
                                                  {"error_message", err_text}};
           }
+          // Pi #37：工具可在返回 JSON 里用 `usage` / `details` 键自带用量与结构化附加信息
+          // （回填给模型的 `data` 仍整体保留 —— 不改消息形状，provider 的 tool 消息只接受字符串）。
+          if (json_result.is_object()) {
+            if (json_result.contains("usage")) {
+              outcome.result.usage = ToolUsage{};
+              const auto& u = json_result["usage"];
+              if (u.is_object()) {
+                outcome.result.usage->tokens_in =
+                    u.value("tokens_in", u.value("prompt_tokens", 0));
+                outcome.result.usage->tokens_out =
+                    u.value("tokens_out", u.value("completion_tokens", 0));
+              }
+            }
+            if (json_result.contains("details")) {
+              outcome.result.details = json_result["details"];
+            }
+          }
           outcome.result.data = std::move(json_result);
         }
       } catch (const std::exception& e) {
@@ -239,6 +266,20 @@ inline ToolExecutionBatch execute_tool_calls(
                              std::chrono::steady_clock::now() - started)
                              .count();
     outcome.result.latency_ms = static_cast<std::uint64_t>(elapsed);
+
+    // Pi #38：链 ID 落到结果（顶层 = 新链；嵌套/子引擎调用 = 继承的父链 ID）。
+    if (!outcome.result.chain_id.has_value()) outcome.result.chain_id = chain;
+
+    // Pi #37 / #38：用量合并 —— 自身（工具自报）先计入当前帧，再把「自身 + 已合并的子调用」
+    // 写回结果；Scope 析构时同一份用量再合并进父帧 ⇒ 嵌套调用的用量向父级累加。
+    if (outcome.result.usage) {
+      agenticdsl::tool_chain::add_usage(outcome.result.usage->tokens_in,
+                                        outcome.result.usage->tokens_out);
+    }
+    const auto chain_usage = chain_scope.accumulated();
+    if (!chain_usage.empty()) {
+      outcome.result.usage = ToolUsage{chain_usage.tokens_in, chain_usage.tokens_out};
+    }
     if (emit_here) {
       detail::emit_tool_event(bus, "tool.execution.end", session_id, call.name,
                               outcome.result.ok,

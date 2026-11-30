@@ -5,6 +5,7 @@
 #include "common/log/log.h"  // agenticdsl::log facade
 #include "common/utils/template_renderer.h" // 引入 InjaTemplateRenderer (for rendering)
 #include "core/types/tool_result.h" // Phase 1 Sprint 1a (S1a.T2): ToolResult envelope parsing (ADR-0023)
+#include "agenticdsl/tools/tool_chain.h" // Pi #38: 工具调用链 ID 传播
 #include "modules/parser/markdown_parser.h" // Stage 4 Task 20: 仅在 .cpp 内用于默认 shim，不再被 header 引入
 #include "scheduler/execution_session.h" // C12 §4 + §6.0: BudgetExceededException (executor 不调用 session_ 方法, 避免链接循环)
 #include "yield_stream_bridge.h" // C12 §6a: IGenerationStream pull-based bridge
@@ -534,6 +535,11 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   ToolResult tool_result;
   const auto t0 = std::chrono::steady_clock::now();
 
+  // Pi #38：链 ID 传播 —— 若当前线程已在某条工具调用链内（harness / 上层工具 / 子引擎），
+  // 本节点的调用继承同一 chain id。顶层 DSL 执行没有链 ⇒ 保持空（不凭空造链）。
+  const std::string parent_chain = agenticdsl::tool_chain::current_id();
+  agenticdsl::tool_chain::Scope chain_scope(parent_chain);
+
   if (tool_coordinator_) {
     if (approval_handler_) {
       LOG_WARN("both tool_coordinator_ and approval_handler_ are set, preferring tool_coordinator_");
@@ -567,6 +573,23 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   auto trace_it = args.find("trace_id");
   if (trace_it != args.end()) {
     tool_result.trace_id = trace_it->second;
+  }
+
+  // Pi #38：链 ID 落到结果（仅当确实处于某条链内）。
+  if (!parent_chain.empty() && !tool_result.chain_id.has_value()) {
+    tool_result.chain_id = parent_chain;
+  }
+
+  // Pi #37：用量向父链累加 —— 模型/子调用把 token 用量写进当前作用域（tool_chain::add_usage），
+  // 这里把它读回结果（父级的 ToolResult.usage 因此包含嵌套调用）。
+  const auto chain_usage = chain_scope.accumulated();
+  if (!chain_usage.empty()) {
+    if (tool_result.usage) {
+      tool_result.usage->tokens_in += chain_usage.tokens_in;
+      tool_result.usage->tokens_out += chain_usage.tokens_out;
+    } else {
+      tool_result.usage = ToolUsage{chain_usage.tokens_in, chain_usage.tokens_out};
+    }
   }
 
   return {std::move(tool_result), Context{}};

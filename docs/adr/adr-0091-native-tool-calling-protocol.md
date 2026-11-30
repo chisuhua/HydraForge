@@ -52,7 +52,8 @@
 | V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项 |
 | V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐） |
 
-**未随本 ADR 覆盖**（§六.1 已登记）：#35 的 `update` 事件、#36 调用前 block/改参、#37 的 content blocks/details/usage、#38 嵌套链 ID —— 均需新提案或 ADR-0091 §七.2 的接线。
+**未随本 ADR 覆盖**（§六.1 已登记）：#35 的 `update` 事件、#36 调用前 block/改参 —— 均需新提案或 ADR-0091 §七.2 的接线。
+（**2026-11-30 事实订正**：#37 的 details/usage 与 #38 的嵌套链 ID 已落地，见 §6.1 两行。）
 
 ---
 
@@ -254,8 +255,8 @@
 | #34 参数校验 + 宽松强制转换 + 错误回给模型 | ✅ | §二.2.2/§二.2.3（执行点裁决 + coercion 开启）；**2026-11-30 已接线落地**：`ToolCoordinator` 作为 chat 主路径执行后端（`coordinator_backend.{h,cpp}`），4 步 pipeline 真正生效 |
 | #35 生命周期事件 start/**update**/end | ✅ | start/end 已覆盖（§二.2.4），且 **2026-11-30 起覆盖全部退出路径**（`ExecutionEndGuard`：校验/layer/审批拒绝、异常也发 end）。**`update` 判定「不适用」**：它需要「长跑工具流式吐输出」的生产者，当前所有工具都是一次性返回 ⇒ 造这个主题只会得到没有生产者的死代码（同 #41 codemode 的处理口径） |
 | #36 调用前 block / 改参 | ❌ | 未覆盖（与 ToolCoordinator 接线相关）→ 需新提案 |
-| #37 错误结果（isError / content blocks / details / usage / nestedCalls） | 🟡 | 只覆盖错误语义（`ok` + `error_code`）；content blocks / details / usage / nestedCalls 未覆盖 → 需新提案 |
-| #38 嵌套调用链 ID / usage 累加 | ❌ | 未覆盖 → 需新提案（与 ADR-0090 §二.5 用量口径相邻） |
+| #37 错误结果（isError / content blocks / details / usage / nestedCalls） | ✅ **2026-11-30 落地** | 错误语义 = `ok=false` + `error_code`（**不引入 Anthropic 式 content blocks**：OpenAI/DeepSeek 的 `role:"tool"` 只接受字符串 content，改了会 400）；`ToolResult` 末尾追加 `usage{tokens_in,tokens_out}` + `details`（结构化附加信息，不回填模型）；嵌套调用清单由 `chain_id` + `details` 承载。实现见 `openspec/changes/archive/2026-11-30-tool-result-chain/` |
+| #38 嵌套调用链 ID / usage 累加 | ✅ **2026-11-30 落地** | `include/agenticdsl/tools/tool_chain.h`（thread-local `Scope`）+ `execute_tool_calls` 每调用开/继承链：顶层 `chain_id` = `<session>:<tool_call_id>`，嵌套继承父链；子调用用量经作用域析构向父帧合并 ⇒ 父级 `ToolResult.usage` 含子调用。`NodeExecutor::dispatch_to_tool` 在链内时继承父链 ID（DSL 子引擎自动带链），**不**自造新链 |
 | #39 大输出截断 | ✅ | §二.2.5（阈值 + 落盘需新建） |
 | #40 工具搜索（发现未声明工具并激活） | 不适用 | 归 **1.4** `coding-agent-tool-discovery-tiering`（roadmap:111/383） |
 | #41 脚本化调用层（codemode） | 不适用 | baseline 判定「DSL 图即等价物」 |

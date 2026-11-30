@@ -20,6 +20,12 @@
 > **已补**（2026-11-30，1.6 收口）：V4a/V4b（输出截断 50KB/2000 行 + 落盘受 PathPolicy）——
 > `openspec/changes/archive/2026-11-30-tool-output-truncation/`；#43 四注解（`ToolMetadata` 末尾 + 审批门/审计消费，
 > 不下发到 provider）—— `openspec/changes/archive/2026-11-30-tool-annotations/`。
+> **已补**（2026-11-30，#37/#38）：`ToolResult` 末尾追加 `usage`/`details`/`chain_id`；工具调用链 ID
+> （`include/agenticdsl/tools/tool_chain.h` thread-local 作用域：顶层 `<session>:<tool_call_id>`，嵌套继承父链、
+> 用量经作用域析构向父帧合并）；`NodeExecutor::dispatch_to_tool` 在链内时继承父链 ——
+> `openspec/changes/archive/2026-11-30-tool-result-chain/`；测试 `tests/test_tool_result_chain.cpp`。
+> **仍缺**：V5（并行执行）、V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback）、
+> #36（调用前 block/改参）、#35 的 `update`（判定不适用）。
 > 逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二/§四 与 ADR-0091「实现现状」小节。
 
 > **决策载体**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）。

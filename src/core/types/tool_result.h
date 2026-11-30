@@ -62,6 +62,14 @@ enum class ErrorCode {
   Cancelled,           // 操作被外部 stop_token 取消
 };
 
+// 一条工具调用自身的 token 用量（Pi #37）。
+// 嵌套调用的用量已由执行器向父级累加进来（见 `agenticdsl/tools/tool_chain.h`），
+// 因此这里的值 = 该调用 + 其内部所有子调用。
+struct ToolUsage {
+  int tokens_in = 0;
+  int tokens_out = 0;
+};
+
 // 工具执行结果的标准信封 (MVP + P2-P4 扩展)
 //
 // 设计要点：
@@ -95,6 +103,15 @@ struct ToolResult {
 
   // REQ-TR-004: metadata (P3) — 与 meta 共存, 扩展元数据
   std::optional<nlohmann::json> metadata;
+
+  // === Pi #37 / #38（ADR-0091 §6.1，末尾追加，不改变 ok/data/meta 契约）===
+  // #37: 该调用的 token 用量（可为空 —— 一次性工具没有模型调用）。
+  std::optional<ToolUsage> usage;
+  // #37: 结构化附加信息（任意 JSON，例如嵌套调用的清单）。**不**回填给模型。
+  std::optional<nlohmann::json> details;
+  // #38: 调用链 ID —— 顶层调用 = `<session>:<tool_call_id>`（无 session 时仅 id），
+  //      嵌套/子引擎调用继承父级同一个 ID（thread-local 传播，见 tools/tool_chain.h）。
+  std::optional<std::string> chain_id;
 
   /**
    * @brief 构造成功结果

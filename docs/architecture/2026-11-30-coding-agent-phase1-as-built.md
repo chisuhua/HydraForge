@@ -26,6 +26,7 @@
 | **1.6** 工具输出截断（#39） | 50KB / 2000 行先到者（可配）⇒ 截断回填文本 + 完整输出落盘（文件名净化 + `PathPolicy` 约束）+ `ToolResult.meta` 结构化记账 | `include/agenticdsl/tools/tool_output_truncation.h`；`tool_call_executor.h`；`pdk/chat_session/src/{agent_harness.h,chat_session.cpp}`（`dump_root = persist_dir`） | `tests/test_tool_output_truncation.cpp`（7 例 / 34 assertions） |
 | **1.6b** 工具注解（#43） | `ToolMetadata` 末尾 4 个注解（readOnly/destructive/idempotent/openWorld）+ pdk fs/shell 7 个工具声明 + 审批门消费 + 审计 payload | `src/common/policy/execution_policy.h`；`pdk/{fs_tools,shell_tools}/src/pdk_entry.cpp`；`tool_call_executor.h`（`tool.execution.start` 的 `annotations`） | `tests/test_tool_annotations.cpp`（4 例 / 54 assertions） |
 | **1.1 收尾**（#4/#5/#6） | `harness.turn.end` 载荷补 `text` + `tool_results`；steering 在 **turn 边界**注入（不再等下一次输入）；中止 / error / max_turns 时把未发送的排队消息**只读快照**回吐宿主 | `pdk/chat_session/src/agent_harness.{h,cpp}`；`chat_session.cpp`（队列接线）；`include/agenticdsl/pdk/chat_session.h`（`ChatResult::pending_messages`） | `test_agent_harness`（`[pi-4]`/`[pi-5]`/`[pi-6]`，4 例） |
+| **1.2 收尾**（#37/#38） | `ToolResult` 末尾追加 `usage` / `details` / `chain_id`；工具调用链 ID（顶层 `<session>:<tool_call_id>`，嵌套继承）+ 嵌套用量向父级累加 | `src/core/types/tool_result.{h,cpp}`；`include/agenticdsl/tools/tool_chain.h`；`tool_call_executor.h`；`node_executor.cpp` | `tests/test_tool_result_chain.cpp`（4 例） |
 
 ---
 
@@ -46,8 +47,8 @@
 | 33 | 暴露度分层（direct/model-only/deferred/hidden） | ❌ | **✅** | `execution_policy.h:81`（4 档枚举）；`tool_declarations.h`（分档记账）；`tool_call_executor.h:96-120`（审批 + hidden 闸口） | — |
 | 34 | 参数 JSON Schema 校验 + 宽松强制转换 + 错误回模型 | 🟡 | **✅** | `src/common/tools/coordinator_backend.{h,cpp}`（`ToolCoordinator` 作为 chat 主路径执行后端，4 步 pipeline 生效）+ `IToolExecutionBackend` 接缝；`tests/test_coordinator_backend.cpp` 5 例 / 30 assertions | — |
 | 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **✅** | start/end 两条路径都有（执行回路 + Coordinator 的 `ExecutionEndGuard`），且**覆盖全部退出路径**（校验/审批/layer 拒绝、异常） | **`update` = 不适用**：需要「长跑工具流式吐输出」的生产者，当前工具都是一次性返回 ⇒ 造主题只会是死代码（同 #41 口径） |
-| 37 | 结果结构 content blocks + details + isError + usage + nestedCalls | 🟡 | 🟡 | `src/core/types/tool_result.h:75-92`（`ok`/`data`/`meta`/`error_code`/`latency_ms`/`trace_id`） | **无 content blocks / 无 usage 段** |
-| 38 | 嵌套工具调用（链 ID、不写 transcript、usage 累加） | 🟡 | 🟡 | 嵌套子引擎存在（`pdk/loop_agent/src/pdk_entry.cpp`） | **零 chain id**（全仓 grep 无 `chain_id`）⇒ usage 无法向父级累加 |
+| 37 | 结果结构 content blocks + details + isError + usage + nestedCalls | 🟡 | **✅** | `src/core/types/tool_result.h`（末尾追加 `usage{tokens_in,tokens_out}` + `details`；`isError` 由 `ok`+`error_code` 表达）+ `tool_call_executor.h`（从工具 JSON 的 `usage`/`details` 键提升）；`tests/test_tool_result_chain.cpp` | 不采用 Anthropic 式 content blocks（OpenAI/DeepSeek 的 tool 消息只接受字符串）；嵌套清单由 `details` + `chain_id` 承载 |
+| 38 | 嵌套工具调用（链 ID、不写 transcript、usage 累加） | 🟡 | **✅** | `include/agenticdsl/tools/tool_chain.h`（thread-local `Scope`）+ `tool_call_executor.h`（顶层 `<session>:<tool_call_id>`，嵌套继承；用量经作用域析构向父帧合并）+ `node_executor.cpp:dispatch_to_tool`（链内继承父链）；`tests/test_tool_result_chain.cpp` | — |
 | 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | **✅** | `include/agenticdsl/tools/tool_output_truncation.h`（50KB / 2000 行先到者，可配 + 落盘受 `PathPolicy` 约束）+ `execute_tool_calls(..., output_limit)`；`tests/test_tool_output_truncation.cpp` 7 例 / 34 assertions | — |
 | 40 | 工具搜索（发现未声明工具并激活） | ❌ | **✅** | `agent_harness.cpp:78-136`（`tool_search` + 关键词打分 1000/500/200/50）；`:289-293`（随声明集下发）；`:327-336`（按名激活） | — |
 | 43 | 工具注解（readOnly/destructive/idempotent/openWorld） | 🟡 | **✅** | `execution_policy.h`（`ToolMetadata` 末尾 4 个注解）+ pdk fs/shell 7 个工具逐个声明 + `tool.execution.start` 审计 payload + 审批门消费；`tests/test_tool_annotations.cpp` 4 例 / 54 assertions | ⚠️ **不下发到模型**（OpenAI/DeepSeek 无该字段）—— MCP 路线的注解下发归 4.1 |
@@ -61,9 +62,10 @@
 | | ✅ | 🟡 | ❌ | ⚠ | 加权覆盖 |
 |---|----|----|----|----|----------|
 | 基线（2026-11-27） | 3 | 31 | 32 | 4 | 18.5/70 = 26.4% |
-| **现状（2026-11-30，含 #34/#35/#39/#43/#4/#5/#6）** | **16** | **23** | **27** | **4** | **27.5/70 = 39.3%** |
+| **现状（2026-11-30，含 #34/#35/#39/#43/#4/#5/#6/#37/#38）** | **18** | **21** | **27** | **4** | **28.5/70 = 40.7%** |
 
-Phase 1 的 16 条：基线加权 5.5 → 现状 16.5（**+11.0**）。转为 ✅ 的 13 条：#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #39 #40 #43。
+Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
+（#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。
 > **范围调整**：#18 已于 2026-11-30 移出 Phase 1（归 Phase 2 的 2.2）⇒ **Phase 1 现为 15 条**，
 > 出口 O1 门相应改为 **≥ 18**（见 roadmap 1.3 / Phase 1 出口表）。
 
@@ -71,15 +73,21 @@ Phase 1 的 16 条：基线加权 5.5 → 现状 16.5（**+11.0**）。转为 �
 
 | 判据 | 阈值 | 实际 | 结论 |
 |------|------|------|------|
-| 加权覆盖率 | ≥ 39% | **39.3%** | ✅ 达成 |
-| O1（✅ 累计） | **≥ 18**（#18 已移出 Phase 1，见 roadmap 1.3 的范围调整） | 16（余 2 条 = #37 #38） | ❌ 未达 |
+| 加权覆盖率 | ≥ 39% | **40.7%** | ✅ 达成 |
+| O1（✅ 累计） | **≥ 18**（#18 已移出 Phase 1，见 roadmap 1.3 的范围调整） | **18** | ✅ 达成 |
 | 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **2026-11-30 实跑通过**（`scripts/acceptance/phase1-coding-agent.sh`，DashScope qwen-plus）：`turns=6 / settled / 9 次工具调用 / tokens=11673 / DONE.txt 含 FIXED / 验收侧 ctest 通过` —— 7/7 判据 | ✅ **达成** |
-| 回归 | ctest 不降 | 278/278 PASS（`-E test_skill_interpreter`；该 binary 为已知高负载 flaky） | ✅ |
-| 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超；**真实 LLM 0** | 🟡 部分 |
+| 回归 | ctest 不降 | 279/279 PASS（`-E test_skill_interpreter`；该 binary 为已知高负载 flaky） | ✅ |
+| 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超（Phase 1 新增 30+ 例）；**真实 LLM 的 ctest 用例仍为 0**（objective §六.1 由 `scripts/acceptance` 真跑覆盖，但它不是 ctest case） | 🟡 部分 |
 
-> **结论：Phase 1 覆盖率达到出口门（39.3% ≥ 39%），O1 仍差 2 条** —— 差距收敛到 1.2 的协议完备性
-> （#37 结果结构、#38 嵌套调用链）。1.1（#4/#5/#6）与 1.3 的持久化（#18 已移出 Phase 1）均不再阻塞。
-> **1.4 完成 ≠ Phase 1 完成**：出口仍以 O1 ≥ 18 为准。
+> **结论：O1 与加权覆盖率两道出口门均已达成**（18 ≥ 18；40.7% ≥ 39%），验收任务（objective §六.1）
+> 已于 2026-11-30 真跑通过。**唯一未满项**：出口表要求「真实 LLM 的 ctest case ≥ 2」，当前真实验收
+> 由 `scripts/acceptance/phase1-coding-agent.sh` 覆盖（非 ctest case）⇒ 该项标 🟡，需单独裁决（见 §六.1）。
+
+## 三.1 出口剩余项（诚实边界）
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 真实 LLM 的 ctest case ≥ 2 | 🟡 | `must_realllm` 标签的既有 12 个 binary 均为 Phase 1 之前引入；真实验收脚本跑的是 DashScope qwen，而 `test_helpers/real_llm_env.h` 只认 DeepSeek/MiniMax ⇒ 加 case 需要先扩 helper 或换 provider。**未在本批范围内实施** |
 
 ---
 
@@ -87,10 +95,8 @@ Phase 1 的 16 条：基线加权 5.5 → 现状 16.5（**+11.0**）。转为 �
 
 | 缺口 | 归属 | 触发条件 |
 |------|------|----------|
-| #37 结果结构（content blocks / details / isError / usage / nestedCalls） | 1.2 剩余项 | `ToolResult` 缺 usage / details 段（见 §二 #37） |
 | #18 usage entry 持久化 | **Phase 2 / 2.2 压缩 v2**（2026-11-30 作者裁决 B：移出 Phase 1 —— 它的真实消费者是压缩阈值与成本报表，提前实现会得到「没有读者的 entry」） | 1.5 已落地「JSONL 单写者 + 写入与内存同源」，但未引入 usage entry 类型 |
-| #38 嵌套调用链 ID | 后续 | 与 MCP/子 agent 一起做 |
-| 真实 LLM 验收（turn ≥ 3） | 环境 | DeepSeek 账户 `Insufficient Balance` 阻塞；需充值后补跑 |
+| 真实 LLM 的 ctest case ≥ 2 | 环境 / 出口剩余项 | `test_helpers/real_llm_env.h` 只认 DeepSeek/MiniMax，而现可用的是 DashScope qwen ⇒ 需先扩 helper（见 §三.1） |
 
 ---
 

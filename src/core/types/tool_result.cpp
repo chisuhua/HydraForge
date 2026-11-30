@@ -116,6 +116,16 @@ nlohmann::json ToolResult::to_json() const {
   if (metadata.has_value()) {
     j["metadata"] = *metadata;
   }
+  // Pi #37 / #38（末尾追加字段；旧消费方只看 ok/data/meta 不受影响）
+  if (usage.has_value()) {
+    j["usage"] = {{"tokens_in", usage->tokens_in}, {"tokens_out", usage->tokens_out}};
+  }
+  if (details.has_value()) {
+    j["details"] = *details;
+  }
+  if (chain_id.has_value()) {
+    j["chain_id"] = *chain_id;
+  }
   return j;
 }
 
@@ -161,6 +171,30 @@ ToolResult ToolResult::from_json(const nlohmann::json& j) {
     // P3: metadata (json, 任意类型)
     if (j.contains("metadata")) {
       r.metadata = j["metadata"];
+    }
+    // Pi #37: usage（缺失容错；接受 tokens_in/out 或 provider 风格 prompt/completion）
+    if (j.contains("usage") && j["usage"].is_object()) {
+      const auto& u = j["usage"];
+      ToolUsage parsed;
+      if (u.contains("tokens_in") && u["tokens_in"].is_number()) {
+        parsed.tokens_in = u["tokens_in"].get<int>();
+      } else if (u.contains("prompt_tokens") && u["prompt_tokens"].is_number()) {
+        parsed.tokens_in = u["prompt_tokens"].get<int>();
+      }
+      if (u.contains("tokens_out") && u["tokens_out"].is_number()) {
+        parsed.tokens_out = u["tokens_out"].get<int>();
+      } else if (u.contains("completion_tokens") && u["completion_tokens"].is_number()) {
+        parsed.tokens_out = u["completion_tokens"].get<int>();
+      }
+      r.usage = parsed;
+    }
+    // Pi #37: details（任意 JSON）
+    if (j.contains("details")) {
+      r.details = j["details"];
+    }
+    // Pi #38: chain_id（string）
+    if (j.contains("chain_id") && j["chain_id"].is_string()) {
+      r.chain_id = j["chain_id"].get<std::string>();
     }
   }
   // 非对象 JSON: 返回默认 (ok=false)
