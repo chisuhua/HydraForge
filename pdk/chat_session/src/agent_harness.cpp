@@ -350,7 +350,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     auto batch = agenticdsl::execute_tool_calls(
         registry_, exec_calls, session_id, bus_,
         [this](const std::string& name) { return is_hidden_tool(name); },
-        config_.approval_gate);
+        config_.approval_gate, config_.tool_output_limit);
 
     // 检索结果：名字 + 一行描述（**不含 schema**）；模型对返回的名字按名调用即可激活。
     std::vector<agenticdsl::ChatMessage> search_messages;

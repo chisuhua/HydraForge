@@ -74,6 +74,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
             , .input_schema = nlohmann::json({{"type","object"},{"properties",{{"path",{{"type","string"},{"description","file path"}}},{{"max_bytes",{{"type","integer"},{"description","optional read cap"}}}}}},{"required",nlohmann::json::array({"path"})}})
+            , .read_only = true
+            , .destructive = false
+            , .idempotent = true
+            , .open_world = false
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string path = str_arg(args, "path");
@@ -112,6 +116,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
             , .input_schema = nlohmann::json({{"type","object"},{"properties",{{"path",{{"type","string"},{"description","file path"}}},{{"content",{{"type","string"},{"description","file content"}}}}}},{"required",nlohmann::json::array({"path","content"})}})
+            , .read_only = false
+            , .destructive = true
+            , .idempotent = false
+            , .open_world = false
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string path = str_arg(args, "path");
@@ -151,6 +159,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
             , .input_schema = nlohmann::json({{"type","object"},{"properties",{{"path",{{"type","string"},{"description","directory path"}}}}},{"required",nlohmann::json::array({"path"})}})
+            , .read_only = true
+            , .destructive = false
+            , .idempotent = true
+            , .open_world = false
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string path = str_arg(args, "path", ".");
@@ -192,6 +204,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
             , .input_schema = nlohmann::json({{"type","object"},{"properties",{{"path",{{"type","string"},{"description","path to check"}}}}},{"required",nlohmann::json::array({"path"})}})
+            , .read_only = true
+            , .destructive = false
+            , .idempotent = true
+            , .open_world = false
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string path = str_arg(args, "path");

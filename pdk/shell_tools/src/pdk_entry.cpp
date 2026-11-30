@@ -59,6 +59,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
             , .input_schema = nlohmann::json({{"type","object"},{"properties",{{"command",{{"type","string"},{"description","command line to execute"}}},{{"timeout_ms",{{"type","integer"}}}}}},{"required",nlohmann::json::array({"command"})}})
+            , .read_only = false
+            , .destructive = true
+            , .idempotent = false
+            , .open_world = true
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string command = str_arg(args, "command");
@@ -203,6 +207,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
             , .input_schema = nlohmann::json({{"type","object"},{"properties",{{"program",{{"type","string"},{"description","executable name"}}}}},{"required",nlohmann::json::array({"program"})}})
+            , .read_only = true
+            , .destructive = false
+            , .idempotent = true
+            , .open_world = false
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string name = str_arg(args, "name");
@@ -244,6 +252,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 .force_approval_always = false
             },
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            , .read_only = true
+            , .destructive = false
+            , .idempotent = true
+            , .open_world = false
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string name = str_arg(args, "name");

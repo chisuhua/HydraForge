@@ -1,0 +1,17 @@
+schema: 1
+created: 2026-11-30
+goal: Pi #39 / ADR-0091 §二.2.5 —— 工具输出截断契约（50KB / 2000 行先到者，可配）+ 完整输出落盘（受 PathPolicy 约束）+ 结构化记账。
+affected_areas:
+  - include/agenticdsl/tools
+  - pdk/chat_session
+  - tests
+x-tracker:
+  status: draft
+  priority: p1
+  owner: solo-dev
+  roadmap_theme: pi-alignment-phase-1.6
+  adr_refs:
+    - docs/adr/adr-0091-native-tool-calling-protocol.md (§二.2.5 截断契约；§五 V4a/V4b)
+    - docs/adr/adr-0004-toolregistry-security.md (PathPolicy 约束)
+  upstream_change: openspec/changes/2026-11-30-session-persistence-unification
+  scope_note: 只做「截断 + 落盘 + 记账」；并行执行（V5）与参数 schema 校验（V2）归 ToolCoordinator 接线，不在本批。

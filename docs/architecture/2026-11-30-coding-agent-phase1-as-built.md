@@ -23,6 +23,8 @@
 | **1.4b2** 发现闭环 | `tool_search`（harness 内建检索，**不进 registry**）+ `ToolExposurePolicy`（contract 层）+ `$HOME/.hydraforge/tools.json`（fail-fast）+ CLI `--tools/--no-tools` | `include/agenticdsl/contract/tool_exposure_policy.h`；`src/common/tools/tool_exposure_policy_file.{h,cpp}`；`agent_harness.cpp:78-136` | `test_tool_exposure_policy` + `test_agent_harness` |
 | **1.4b3** `model_only` + 审批 | 4 档暴露度落地；`ToolApprovalGate` 缝（**未注入 ⇒ 默认拒绝**）；`PermissionDenied` 拒绝码；`tools_model_only` 计数 | `include/agenticdsl/contract/tool_approval.h`；`tool_call_executor.h`；`tool_declarations.h` | `test_tool_exposure_tiering` + `test_agent_harness` |
 | **1.5** 会话持久化统一 | JSONL 单写者（`SessionManager` 是唯一写者；legacy JSON 快照不再产生、只作迁移来源）；JSONL 写入与内存消息**同源**；加载顺序 = JSONL → legacy 迁移 → JSONL | `src/core/session_manager.cpp`（`migrate_legacy_json` 支持 `history` 形态）；`pdk/chat_session/src/chat_session.cpp`（`persist_messages` / `restore_from_jsonl` / `load_from_disk` / `save_to_disk` / `list_sessions` / `cleanup_stale`） | `examples/pdk_chat_demo/tests/test_session_persistence.cpp`（+4 例：单写者 / JSONL 恢复 / legacy 迁移 / 两侧一致验收） |
+| **1.6** 工具输出截断（#39） | 50KB / 2000 行先到者（可配）⇒ 截断回填文本 + 完整输出落盘（文件名净化 + `PathPolicy` 约束）+ `ToolResult.meta` 结构化记账 | `include/agenticdsl/tools/tool_output_truncation.h`；`tool_call_executor.h`；`pdk/chat_session/src/{agent_harness.h,chat_session.cpp}`（`dump_root = persist_dir`） | `tests/test_tool_output_truncation.cpp`（7 例 / 34 assertions） |
+| **1.6b** 工具注解（#43） | `ToolMetadata` 末尾 4 个注解（readOnly/destructive/idempotent/openWorld）+ pdk fs/shell 7 个工具声明 + 审批门消费 + 审计 payload | `src/common/policy/execution_policy.h`；`pdk/{fs_tools,shell_tools}/src/pdk_entry.cpp`；`tool_call_executor.h`（`tool.execution.start` 的 `annotations`） | `tests/test_tool_annotations.cpp`（4 例 / 54 assertions） |
 
 ---
 
@@ -45,9 +47,9 @@
 | 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | 🟡 | `tool_call_executor.h:100`（start）/ `:157`（end），**失败路径也发 end** | **无 `tool.execution.update` 主题**（全仓零命中） |
 | 37 | 结果结构 content blocks + details + isError + usage + nestedCalls | 🟡 | 🟡 | `src/core/types/tool_result.h:75-92`（`ok`/`data`/`meta`/`error_code`/`latency_ms`/`trace_id`） | **无 content blocks / 无 usage 段** |
 | 38 | 嵌套工具调用（链 ID、不写 transcript、usage 累加） | 🟡 | 🟡 | 嵌套子引擎存在（`pdk/loop_agent/src/pdk_entry.cpp`） | **零 chain id**（全仓 grep 无 `chain_id`）⇒ usage 无法向父级累加 |
-| 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | 🟡 | 仅工具超时（`ToolMetadata::timeout_ms`） | **无统一截断、无落盘路径**（`tool_call_executor.h` 零截断逻辑） |
+| 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | **✅** | `include/agenticdsl/tools/tool_output_truncation.h`（50KB / 2000 行先到者，可配 + 落盘受 `PathPolicy` 约束）+ `execute_tool_calls(..., output_limit)`；`tests/test_tool_output_truncation.cpp` 7 例 / 34 assertions | — |
 | 40 | 工具搜索（发现未声明工具并激活） | ❌ | **✅** | `agent_harness.cpp:78-136`（`tool_search` + 关键词打分 1000/500/200/50）；`:289-293`（随声明集下发）；`:327-336`（按名激活） | — |
-| 43 | 工具注解（readOnly/destructive/idempotent/openWorld） | 🟡 | 🟡 | `execution_policy.h:83-104`（`category`/`approval`/`timeout_ms`/`exposure`） | **四注解未实现**（ADR-0091 §五 判据列为「未覆盖」） |
+| 43 | 工具注解（readOnly/destructive/idempotent/openWorld） | 🟡 | **✅** | `execution_policy.h`（`ToolMetadata` 末尾 4 个注解）+ pdk fs/shell 7 个工具逐个声明 + `tool.execution.start` 审计 payload + 审批门消费；`tests/test_tool_annotations.cpp` 4 例 / 54 assertions | ⚠️ **不下发到模型**（OpenAI/DeepSeek 无该字段）—— MCP 路线的注解下发归 4.1 |
 
 ---
 
@@ -58,21 +60,21 @@
 | | ✅ | 🟡 | ❌ | ⚠ | 加权覆盖 |
 |---|----|----|----|----|----------|
 | 基线（2026-11-27） | 3 | 31 | 32 | 4 | 18.5/70 = 26.4% |
-| **现状（2026-11-30）** | **9** | **30** | **27** | **4** | **24.0/70 = 34.3%** |
+| **现状（2026-11-30，含 #39 + #43）** | **11** | **30** | **25** | **4** | **25.0/70 = 35.7%** |
 
-Phase 1 的 16 条：基线加权 5.5 → 现状 11.0（**+5.5**）。转为 ✅ 的 6 条：#1 #2 #3 #32 #33 #40。
+Phase 1 的 16 条：基线加权 5.5 → 现状 12.0（**+6.5**）。转为 ✅ 的 8 条：#1 #2 #3 #32 #33 #39 #40 #43。
 
 **出口判据对照**（roadmap §三「Phase 1 出口」）：
 
 | 判据 | 阈值 | 实际 | 结论 |
 |------|------|------|------|
 | 加权覆盖率 | ≥ 39% | 34.3% | ❌ 未达 |
-| O1（✅ 累计） | ≥ 19 | 9 | ❌ 未达 |
+| O1（✅ 累计） | ≥ 19 | 11 | ❌ 未达 |
 | 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **未跑**（真实 LLM 被账户余额阻塞） | ⏸ 待验 |
 | 回归 | ctest 不降 | 275/275 PASS（连续 2 次） | ✅ |
 | 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超；**真实 LLM 0** | 🟡 部分 |
 
-> **结论：Phase 1 尚未达到出口判据**，差距集中在 1.2 的协议完备性（#34 #35 #37 #39 #43）与
+> **结论：Phase 1 尚未达到出口判据**，差距集中在 1.2 的协议完备性（#34 #35 #37；#39/#43 已于 1.6 收口）与
 > 1.1 的队列语义（#4 #5 #6）、1.3 的持久化（#18）。**1.4 完成 ≠ Phase 1 完成**。
 
 ---
@@ -84,8 +86,6 @@ Phase 1 的 16 条：基线加权 5.5 → 现状 11.0（**+5.5**）。转为 ✅
 | #34 参数 schema 校验 + 宽松强制转换 | ADR-0091 §七.2（`ToolCoordinator` 接进 chat 主路径） | 接 Coordinator 时一并解决（否则会与执行回路双发 `tool.execution.*`） |
 | #35 `tool.execution.update` | 同上 | 事件主题须先登记（ADR-0068 附录 A） |
 | #37 结果 content blocks + usage | 同上 | — |
-| #39 输出截断（2000 行 / 50KB + 落盘） | 1.2 剩余项 | 独立小改，落 `tool_call_executor.h` |
-| #43 四注解 | ADR-0091 §6.1（明列「未覆盖」，作者裁决 Q2 并入本项） | 需先扩 `ToolMetadata`（**只能末尾追加**） |
 | #4 turn.end 载荷补 message + toolResults | 1.1 剩余项 | payload 扩展，不新增主题 |
 | #5 #6 队列边界注入 + 中止回吐 | 1.1 剩余项 | 需定义「turn 边界注入」对 harness 的输入契约。（ADR-0090 V5 只覆盖 #6 的「不丢」半边 —— 机制已在、缺用例；「回吐」半边未实现） |
 | #18 usage entry 持久化 | 后续（**1.5 已落地但未覆盖** —— 1.5 做的是「JSONL 单写者 + 写入与内存同源」，未引入 usage entry 类型） | usage entry 需新增 entry 类型 + 「不进上下文但计统计」的语义 |

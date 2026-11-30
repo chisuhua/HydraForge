@@ -101,6 +101,20 @@ struct ToolMetadata {
 
   // ===== 1.4a: 暴露度（末尾追加，默认 kDirect ⇒ 既有行为不变）=====
   ToolExposure exposure = ToolExposure::kDirect;
+
+  // ===== #43: 工具注解（ADR-0091 §6.1 并入；末尾追加，默认 false ⇒ 既有行为不变）=====
+  // 语义对齐 MCP tool annotations（readOnlyHint / destructiveHint / idempotentHint / openWorldHint）：
+  //   read_only   只读 —— 不改变外部状态（可用于「免审批」判定）
+  //   destructive 具破坏性 —— 可能删除/覆盖（审批门应据此收紧）
+  //   idempotent  幂等 —— 重复执行结果相同（可用于安全重试）
+  //   open_world  与外部世界交互 —— 网络/第三方服务（副作用不可控）
+  // 消费方：审批门（`ToolApprovalGate` 收到整个 ToolMetadata）+ `tool.execution.start` 审计 payload。
+  // **不下发到 provider**：OpenAI/DeepSeek 的 tools schema 无对应字段（下发会 400）；
+  // MCP 路线的注解下发归 Phase 4.1。
+  bool read_only = false;
+  bool destructive = false;
+  bool idempotent = false;
+  bool open_world = false;
 };
 
 /**

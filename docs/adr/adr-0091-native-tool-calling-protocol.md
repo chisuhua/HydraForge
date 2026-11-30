@@ -39,13 +39,14 @@
 | V3 | `tool_call_executor.h`（未注册工具 ⇒ `ok=false` + `ToolNotRegistered`，**不 throw**；失败路径仍发 `tool.execution.end`） |
 | V6 | 同 V-F1（`HttpMockServer` 断言**真实 HTTP 请求体** JSON，CI 无 key 可跑 —— 比 Recording Provider 更强：验的是实际发出去的报文） |
 | V10 | `include/agenticdsl/tools/tool_declarations.h`（声明集唯一入口：暴露哪些 + deferred/hidden 分档；无 schema ⇒ 显式降级；未暴露者不入 `tools` 字段）+ 1.4a/1.4b1/1.4b3 |
+| V4a | `include/agenticdsl/tools/tool_output_truncation.h`（`ToolOutputLimit{50KB, 2000 行}` 均可配）+ `execute_tool_calls(..., output_limit)`；`tests/test_tool_output_truncation.cpp`（7 例 / 34 assertions：超字节 / 超行 / 单行硬切） |
+| V4b | 同文件：落盘 `<dump_root>/<session>/tool-<seq>-<tool>.txt`（净化 + `PathPolicy::check`）；测试断言「落盘内容 == 原始完整输出」+「`..` 与子目录被净化」+「PathPolicy 拒绝 ⇒ 不落盘」 |
 
 **未兑现的判据**（**决策已定，实现未做** ⇒ 状态不能是 ✅）：
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
 | V2（参数 JSON Schema 校验 + 宽松强制转换） | harness 路径**不校验、不转换**（`ToolMetadata::input_schema`/`validation_mode` 存在但无人执行） | 校验执行点 = `ToolCoordinator` pipeline（§二.2.3 裁决）⇒ ADR-0091 §七.2 的独立接线 |
-| V4a / V4b（截断阈值 + 落盘） | 零截断逻辑、零落盘 | 1.2 剩余项 |
 | V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项 |
 | V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项 |
 | V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐） |
@@ -223,8 +224,8 @@
 - [ ] **V2**（AC-2，A 阶段）：非法参数（缺必填 / 类型错）⇒ 模型收到可读错误；重试一次可成功。
       *子前置*：校验发生在 stringify 之前（§二.2.2）；协议路径固定 **Strict**（§二.2.3）；coercion 失败 ⇒ deny + 回模型。
 - [x] **V3**（AC-3，A 阶段）：未知工具 ⇒ `tool.execution.end` 仍发出，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不再 throw**。
-- [ ] **V4a**（A 阶段）：截断阈值常量已定义且可配（50KB / 2000 行，先到者）。
-- [ ] **V4b**（A 阶段）：落盘文件内容完整，路径落在 PathPolicy 允许的会话/scratch 目录内，文件名符合 §二.2.5 规则。
+- [x] **V4a**（A 阶段）：截断阈值常量已定义且可配（50KB / 2000 行，先到者）。
+- [x] **V4b**（A 阶段）：落盘文件内容完整，路径落在 PathPolicy 允许的会话/scratch 目录内，文件名符合 §二.2.5 规则。
 - [ ] **V5**（AC-5，A 阶段）：并行两个工具 ⇒ 总耗时显著小于串行。**阈值取「并行组 < 串行组的 60%」或绝对值 < 150ms**（原 180ms 只留 20ms 余量，CI 并行抖动下必然假红，AGENTS.md 模式 #7）。
 - [x] **V6**（AC-6，A 阶段，**改为可区分的确定性判据**）：provider 请求体含 `tools` 且每项含 `name` / `description` / `input_schema`（Recording Provider 断言请求体 JSON，CI 无 key 可跑）。真实 LLM 的「未知工具错误率下降」降级为**非阻断的人工观察记录**（无 key / 无余额时不可执行，且自由文本基线≈100% 无区分度）。
 - [ ] **V7**（A 阶段，协议标注粒度）：fallback 路径的事件里 `protocol=free_text` 落在 `ToolResult.meta` 的**哪个键**必须写死；provider 支持但调用失败时**不得**降级；F 阶段的 `protocol` 取值单列且**不得**与 `free_text` 混用。
@@ -259,7 +260,7 @@
 | #40 工具搜索（发现未声明工具并激活） | 不适用 | 归 **1.4** `coding-agent-tool-discovery-tiering`（roadmap:111/383） |
 | #41 脚本化调用层（codemode） | 不适用 | baseline 判定「DSL 图即等价物」 |
 | #42 MCP | 🟡 | Phase 4 后置 |
-| #43 工具注解（readOnly / destructive / idempotent / openWorld） | 🟡 **本 ADR 裁决：并入本项** | roadmap:294 明确归 1.2；本 ADR 在阶段 A 的声明集里一并下发注解字段（schema 扩展），具体清单需新提案细化 |
+| #43 工具注解（readOnly / destructive / idempotent / openWorld） | ✅ **本 ADR 裁决：并入本项** | roadmap:294 明确归 1.2；实现见 `openspec/changes/2026-11-30-tool-annotations/`。**2026-11-30 事实订正**：注解落在 `ToolMetadata`（末尾 4 字段）+ 由**审批门**与 `tool.execution.start` 审计消费；**未**下发到 provider —— OpenAI/DeepSeek 的 `tools[].function` 无该字段（发了会 400），MCP 路线的 `tools/list` 自带 `annotations`，归 Phase 4.1 |
 
 ---
 

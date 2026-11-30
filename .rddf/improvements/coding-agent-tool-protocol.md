@@ -11,9 +11,12 @@
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：provider 承载 `messages`/`tools`/`tool_calls`
 > （两个 adapter 的请求体与解析）、协议类型下沉 contract、`IToolRegistry::list_metadata()` 通路、声明集唯一入口、
 > 工具执行回路（顺序执行 + `role:"tool"` 回填 + 失败也发 end）、1.4 的声明集/暴露度/审批缝。
-> **未落地**：V2（参数 JSON Schema 校验 + 宽松强制转换）、V4a/V4b（输出截断 + 落盘）、V5（并行执行）、
+> **未落地**：V2（参数 JSON Schema 校验 + 宽松强制转换）、V5（并行执行）、
 > V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback —— `available_models()` 目前无消费者）；
 > #35 的 `update` 事件、#37 的 content blocks/details/usage、#38 嵌套链 ID 需新提案或 ADR-0091 §七.2 的接线。
+> **已补**（2026-11-30，1.6 收口）：V4a/V4b（输出截断 50KB/2000 行 + 落盘受 PathPolicy）——
+> `openspec/changes/2026-11-30-tool-output-truncation/`；#43 四注解（`ToolMetadata` 末尾 + 审批门/审计消费，
+> 不下发到 provider）—— `openspec/changes/2026-11-30-tool-annotations/`。
 > 逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二/§四 与 ADR-0091「实现现状」小节。
 
 > **决策载体**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）。

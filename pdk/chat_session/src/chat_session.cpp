@@ -23,6 +23,7 @@
 // 本 change 不触碰。
 
 #include "agenticdsl/pdk/chat_session.h"
+#include "agenticdsl/policy/path_policy.h"   // 1.6：截断落盘根的 PathPolicy（ADR-0004）
 
 #include <atomic>
 #include <condition_variable>
@@ -279,6 +280,8 @@ public:
 
     // === chat-session-pdk-lift C2: SessionManager 集成 ===
     agenticdsl::SessionManager* session_manager_ = nullptr;
+    /// 1.6：截断落盘根的 PathPolicy（把落盘锁在 persist_dir 内；nullptr = 未配置）
+    std::shared_ptr<agenticdsl::PathPolicy> output_path_policy_;
     std::string current_branch_id_ = "main";
     std::string last_node_id_;   // 分支链尾, 供 append 挂 parent_id
     std::string active_session_id_;  // SessionManager 侧 session_id (JSONL 文件名)
@@ -315,6 +318,17 @@ public:
             hcfg.tools = agent_cfg.tools;
             hcfg.model = agent_cfg.model;
             hcfg.exposure_policy = agent_cfg.exposure_policy;   // 1.4b2：运行时暴露度策略
+            // 1.6 / ADR-0091 §二.2.5：截断后落盘到 <persist_dir>/<session_id>/，
+            // 并用 PathPolicy 把落盘根锁在 persist_dir 内（ADR-0004 约束）。
+            if (!persist_dir_expanded.empty()) {
+                hcfg.tool_output_limit.dump_root = persist_dir_expanded;
+                if (!output_path_policy_) {
+                    auto policy = std::make_shared<agenticdsl::PathPolicy>();
+                    policy->allowed_prefixes = {persist_dir_expanded};
+                    output_path_policy_ = std::move(policy);
+                }
+                hcfg.tool_output_limit.policy = output_path_policy_.get();
+            }
             harness_->set_config(hcfg);
             // §二.5：harness 的 provider 调用计入同一 budget controller 的调用数上限
             if (engine) {

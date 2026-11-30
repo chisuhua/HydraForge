@@ -22,6 +22,7 @@
 #include "agenticdsl/contract/illm_turn.h"
 #include "agenticdsl/contract/tool_exposure_policy.h"
 #include "agenticdsl/contract/tool_approval.h"
+#include "agenticdsl/tools/tool_output_truncation.h"   // ToolOutputLimit（1.6 / #39）
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/llm_protocol.h"
 
@@ -44,6 +45,9 @@ struct HarnessConfig {
   std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
   /// 审批门控（1.4b3）：`kModelOnly` 工具执行前必须过它；**空 ⇒ 默认拒绝**（安全默认）。
   agenticdsl::ToolApprovalGate approval_gate;
+  /// 输出截断（1.6 / ADR-0091 §二.2.5，Pi #39）：50KB / 2000 行先到者；`dump_root` 空 = 不落盘。
+  /// 默认值即契约阈值 —— 不配置也生效（否则长输出会直接冲爆上下文）。
+  agenticdsl::ToolOutputLimit tool_output_limit;
 };
 
 /// 一次 run 的结果。

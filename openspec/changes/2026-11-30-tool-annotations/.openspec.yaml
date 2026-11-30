@@ -1,0 +1,18 @@
+schema: 1
+created: 2026-11-30
+goal: Pi #43 / ADR-0091 §6.1 —— 工具注解（readOnly / destructive / idempotent / openWorld）落元数据，并被审批门与审计消费。
+affected_areas:
+  - src/common/policy
+  - include/agenticdsl/tools
+  - pdk/fs_tools
+  - pdk/shell_tools
+  - tests
+x-tracker:
+  status: draft
+  priority: p1
+  owner: solo-dev
+  roadmap_theme: pi-alignment-phase-1.6
+  adr_refs:
+    - docs/adr/adr-0091-native-tool-calling-protocol.md (§6.1 #43 并入本项)
+  upstream_change: openspec/changes/2026-11-30-tool-output-truncation
+  scope_note: 注解**不下发到 provider**（OpenAI/DeepSeek 无标准字段，发出去会 400）；MCP 路线的注解下发归 Phase 4.1。

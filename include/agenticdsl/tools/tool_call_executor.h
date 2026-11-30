@@ -18,6 +18,7 @@
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/tool_approval.h"   // ToolApprovalGate（1.4b3）
+#include "agenticdsl/tools/tool_output_truncation.h"   // 输出截断契约（ADR-0091 §二.2.5 / #39）
 #include "agenticdsl/tools/tool_specs.h"   // ChatMessage 经 llm_types 引入
 #include "core/types/tool_result.h"
 
@@ -53,13 +54,22 @@ namespace detail {
 inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
                             const std::string& session_id, const std::string& tool,
                             bool ok, std::uint64_t duration_ms,
-                            const std::optional<ErrorCode>& error_code) {
+                            const std::optional<ErrorCode>& error_code,
+                            const ToolMetadata* annotations = nullptr) {
   if (bus == nullptr) return;
   nlohmann::json args{{"tool", tool}, {"ok", ok}, {"duration_ms", duration_ms}};
   if (error_code.has_value()) {
     args["error_code"] = static_cast<int>(error_code.value());
   }
   if (!session_id.empty()) args["session_id"] = session_id;
+  // #43：注解进审计 payload（read_only / destructive / idempotent / open_world）。
+  // 审计侧可据此筛「哪些破坏性调用发生过」，无需回查 registry。
+  if (annotations != nullptr) {
+    args["annotations"] = nlohmann::json{{"read_only", annotations->read_only},
+                                         {"destructive", annotations->destructive},
+                                         {"idempotent", annotations->idempotent},
+                                         {"open_world", annotations->open_world}};
+  }
   bus->emit(EventBuilder(topic).args(std::move(args)).build());
 }
 }  // namespace detail
@@ -81,31 +91,37 @@ inline ToolExecutionBatch execute_tool_calls(
     IToolRegistry& registry, const std::vector<ToolCall>& calls,
     const std::string& session_id = "", IInteractionBus* bus = nullptr,
     const std::function<bool(const std::string&)>& is_model_hidden = {},
-    const ToolApprovalGate& approval_gate = {}) {
+    const ToolApprovalGate& approval_gate = {},
+    const ToolOutputLimit& output_limit = {}) {
   ToolExecutionBatch batch;
   batch.outcomes.reserve(calls.size());
   batch.tool_messages.reserve(calls.size());
 
-  // 1.4b3：一次性收集 `kModelOnly` 工具的元数据（`list_metadata()` 返回整表副本，
-  // 逐次调用扫描会让热路径变成 O(N·K) 深拷贝）。每批次一次即可。
-  std::unordered_map<std::string, ToolMetadata> model_only_meta;
-  for (const auto& [name, meta] : registry.list_metadata()) {
-    if (meta.exposure == ToolExposure::kModelOnly) model_only_meta.emplace(name, meta);
-  }
+  // 元数据快照：**每批次一次**（`list_metadata()` 按值返回整表 ⇒ 逐次调用扫描是 O(N·K) 深拷贝）。
+  // 同时供两处消费：1.4b3 的 `kModelOnly` 审批判定、#43 的注解审计。
+  // ⚠️ 必须持有**副本**：直接对 `list_metadata()` 的返回值取元素地址会悬垂（临时对象）。
+  std::unordered_map<std::string, ToolMetadata> meta_by_name;
+  for (const auto& [name, meta] : registry.list_metadata()) meta_by_name.emplace(name, meta);
 
   for (const auto& call : calls) {
     ToolExecutionOutcome outcome;
     outcome.call = call;
 
+    // 该工具的元数据（取自批次快照 ⇒ 指针生命周期覆盖整个循环；未知工具为 nullptr）
+    const ToolMetadata* tool_meta = nullptr;
+    if (const auto it = meta_by_name.find(call.name); it != meta_by_name.end()) {
+      tool_meta = &it->second;
+    }
+    // #43：注解随 start 事件进审计 payload（未知工具则不带）
     detail::emit_tool_event(bus, "tool.execution.start", session_id, call.name,
-                            true, 0, std::nullopt);
+                            true, 0, std::nullopt, tool_meta);
     const auto started = std::chrono::steady_clock::now();
 
     // 审批门控（1.4b3）：`kModelOnly` 工具执行前必须过审批；未注入 gate ⇒ 默认拒绝。
     // 判定顺序 hidden → 未注册 → 审批 ⇒ hidden 工具不暴露「它需要审批」这一信息。
     bool approval_denied = false;
-    if (const auto it = model_only_meta.find(call.name); it != model_only_meta.end()) {
-      approval_denied = !(approval_gate && approval_gate(call, it->second));
+    if (tool_meta != nullptr && tool_meta->exposure == ToolExposure::kModelOnly) {
+      approval_denied = !(approval_gate && approval_gate(call, *tool_meta));
     }
 
     const bool hidden = is_model_hidden && is_model_hidden(call.name);
@@ -168,6 +184,24 @@ inline ToolExecutionBatch execute_tool_calls(
                                  {"data", outcome.result.data},
                                  {"meta", outcome.result.meta}}
                       .dump();
+
+    // #39 / ADR-0091 §二.2.5：输出截断（50KB / 2000 行先到者；可配 + 可落盘）。
+    // 截断的是**回填给模型的文本**（原始 data 仍完整留在 outcome.result.data，供调用方审计）。
+    const auto trunc = agenticdsl::truncate_tool_output(
+        msg.content, output_limit, batch.outcomes.size() + 1, call.name, session_id);
+    if (trunc.truncated) {
+      msg.content = trunc.text;
+      // 结构化信息进 meta（模型看到的是标记行；调用方/审计看到的是字段）
+      outcome.result.meta["truncated"] = true;
+      outcome.result.meta["original_bytes"] = trunc.original_bytes;
+      outcome.result.meta["original_lines"] = trunc.original_lines;
+      outcome.result.meta["kept_bytes"] = trunc.kept_bytes;
+      if (!trunc.dump_path.empty()) {
+        outcome.result.meta["dump_path"] = trunc.dump_path;
+      } else {
+        outcome.result.meta["dump_skipped_reason"] = trunc.dump_skipped_reason;
+      }
+    }
     batch.tool_messages.push_back(std::move(msg));
     batch.outcomes.push_back(std::move(outcome));
   }
