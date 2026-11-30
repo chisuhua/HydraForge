@@ -77,17 +77,20 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | O1（✅ 累计） | **≥ 18**（#18 已移出 Phase 1，见 roadmap 1.3 的范围调整） | **18** | ✅ 达成 |
 | 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **2026-11-30 实跑通过**（`scripts/acceptance/phase1-coding-agent.sh`，DashScope qwen-plus）：`turns=6 / settled / 9 次工具调用 / tokens=11673 / DONE.txt 含 FIXED / 验收侧 ctest 通过` —— 7/7 判据 | ✅ **达成** |
 | 回归 | ctest 不降 | 279/279 PASS（`-E test_skill_interpreter`；该 binary 为已知高负载 flaky） | ✅ |
-| 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超（Phase 1 新增 30+ 例）；**真实 LLM 的 ctest 用例仍为 0**（objective §六.1 由 `scripts/acceptance` 真跑覆盖，但它不是 ctest case） | 🟡 部分 |
+| 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超（Phase 1 新增 30+ 例）；**真实 LLM = 2**（`tests/test_pdk_chat_session_harness_real_llm.cpp`，标签 `must_realllm`；qwen-plus 实测：无工具 `turns=1`／带工具 `turns=2 + tool_calls=1 + settled`） | ✅ |
 
-> **结论：O1 与加权覆盖率两道出口门均已达成**（18 ≥ 18；40.7% ≥ 39%），验收任务（objective §六.1）
-> 已于 2026-11-30 真跑通过。**唯一未满项**：出口表要求「真实 LLM 的 ctest case ≥ 2」，当前真实验收
-> 由 `scripts/acceptance/phase1-coding-agent.sh` 覆盖（非 ctest case）⇒ 该项标 🟡，需单独裁决（见 §六.1）。
+> **结论：Phase 1 出口五项判据全部达成**（18 ≥ 18；40.7% ≥ 39%；验收任务（objective §六.1）真跑通过；
+> 回归不降；新增 case 的**真实 LLM 用例 = 2**）。上一版唯一未满项已于 2026-12-01 关闭（见 §三.1）。
 
 ## 三.1 出口剩余项（诚实边界）
 
+**2026-12-01：无剩余项。** 上一版唯一未满项「真实 LLM 的 ctest case ≥ 2」已由
+`2026-11-30-phase1-real-llm-ctest` 关闭：
+
 | 项 | 状态 | 说明 |
 |---|---|---|
-| 真实 LLM 的 ctest case ≥ 2 | 🟡 | `must_realllm` 标签的既有 12 个 binary 均为 Phase 1 之前引入；真实验收脚本跑的是 DashScope qwen，而 `test_helpers/real_llm_env.h` 只认 DeepSeek/MiniMax ⇒ 加 case 需要先扩 helper 或换 provider。**未在本批范围内实施** |
+| 真实 LLM 的 ctest case ≥ 2 | ✅ | `tests/test_pdk_chat_session_harness_real_llm.cpp`（`must_realllm`）2 例：① turn 循环（`turns` = provider 响应次数、`settled`、usage > 0、未声明工具时 `tools` 为空）；② 工具协议（声明集带完整 `input_schema` 下发；模型调用后 `role:"tool"` 回填下一轮）。helper 新增 `HYDRAFORGE_REAL_LLM_PROVIDER`（**qwen 仅显式 opt-in，不进隐式链**）。实测 qwen-plus：case 1 `turns=1`；case 2 `turns=2 / tool_calls=1 / settled` |
+
 
 ---
 
@@ -96,7 +99,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 缺口 | 归属 | 触发条件 |
 |------|------|----------|
 | #18 usage entry 持久化 | **Phase 2 / 2.2 压缩 v2**（2026-11-30 作者裁决 B：移出 Phase 1 —— 它的真实消费者是压缩阈值与成本报表，提前实现会得到「没有读者的 entry」） | 1.5 已落地「JSONL 单写者 + 写入与内存同源」，但未引入 usage entry 类型 |
-| 真实 LLM 的 ctest case ≥ 2 | 环境 / 出口剩余项 | `test_helpers/real_llm_env.h` 只认 DeepSeek/MiniMax，而现可用的是 DashScope qwen ⇒ 需先扩 helper（见 §三.1） |
+| 真实 LLM 的 ctest case ≥ 2 | ~~环境 / 出口剩余项~~ **✅ 已关闭（2026-12-01）** | 见 §三.1：`HYDRAFORGE_REAL_LLM_PROVIDER`（qwen 显式 opt-in）+ 2 个 `must_realllm` case。⚠ 仍存在：examples 树的 frozen helper 不认该 override ⇒ 那 4 个 `test_e2e_real_llm*` 在只有 DashScope 的机器上仍会因 DeepSeek 402 失败（环境问题，另行处理） |
 
 ---
 
@@ -116,7 +119,10 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 
 ## 六、风险与未验证项（诚实边界）
 
-1. **真实 LLM 端到端未跑**：DeepSeek 账户余额不足 ⇒ 所有协议断言均为 mock / Recording Provider 证据。
+1. **真实 LLM 证据的覆盖面**：DeepSeek 账户余额不足（402）⇒ 端到端验收与 Phase 1 的 harness 契约用
+   **DashScope qwen-plus**（`HYDRAFORGE_REAL_LLM_PROVIDER=qwen`）真跑；其余协议断言仍是 mock / Recording Provider 证据。
+   ⇒ 「DeepSeek 上的行为」未验证；`test_plan_execute_realllm`（已软停用的 `PlanExecuteLoop` verify 阶段）
+   在 qwen 上不通过 —— 该 loop 对模型输出形态有耦合，属**既有**欠账，不在 Phase 1 范围。
 2. **standalone PDK 仓库未构建验证**：1.4b3 新增 contract 头 `tool_approval.h` 已进 `PDK_CONTRACT_DEPS`（15 头）
    并通过 DRY_RUN 漂移校验，但**未跑独立仓库的实际编译**。
 3. **`ToolCoordinator` 仍是两条路径**：chat 主路径走执行回路（`tool_call_executor.h`），

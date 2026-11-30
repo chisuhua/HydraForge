@@ -46,15 +46,29 @@ namespace agenticdsl::test {
 
 inline void require_real_llm_env() {
   if (skip == "1") return;                        // SKIP 静默
-  if (DEEPSEEK_API_KEY set) return;               // run
-  if (MINIMAX_API_KEY set) return;                // run
-  FAIL("real LLM env required: ...");             // 硬门槛
+  if (resolve_real_llm_env().ok) return;          // run（见下 priority）
+  FAIL(resolved.error);                           // 硬门槛 + 可读原因
 }
 
 inline bool real_llm_env_skipped() {              // 单独查询 skip
   return getenv("HYDRAFORGE_SKIP_REAL_LLM") == "1";
 }
+
+// provider 解析（唯一入口）—— 返回**可断言的值**而不只是 FAIL
+inline ResolvedRealLLM resolve_real_llm_env();    // { ok, provider, api_key, api_key_env, error }
 ```
+
+**provider 优先级**（2026-11-30 起）：`HYDRAFORGE_SKIP_REAL_LLM=1` >
+`HYDRAFORGE_REAL_LLM_PROVIDER`（显式 `deepseek|minimax|qwen`，**缺 key 不回退**） >
+`DEEPSEEK_API_KEY` > `MINIMAX_API_KEY` > 硬失败。
+**qwen（DashScope）只经显式覆盖启用，不进隐式链** —— 既有 12 个 `must_realllm` binary 是对着
+deepseek 调校的，静默换 provider 会让失败看起来像回归（换家必须 opt-in）。
+
+- **为什么需要显式 override**：隐式链只能表达「有没有 key」，表达不了「现在该用哪家」——
+  账户可用性与 key 是否存在无关（实测：DeepSeek key 在、余额为负 ⇒ 402；同机 DashScope 可用）。
+- **为什么 override 缺 key 不回退**：回退会让「本意跑 qwen」的测试静默跑在别家，把配置错误伪装成通过。
+- `resolve_real_llm_env()` 让「解析失败」可**直接断言**（`ok == false` + `error` 点名缺的 key），
+  不必靠 Catch2 `FAIL` 才能测到 —— 新增/改写 helper 自测时优先用它。
 
 **为什么 core 树必须 short-circuit**: core 树 CI 默认构建; examples=OFF 时 sibling helper 根本不构建——pdk helper 不需要 short-circuit; core 树必须. 否则 skip=1 时空 api_key 构造 provider → generate 失败 → 测试误 FAIL → CI 红.
 
@@ -69,6 +83,18 @@ TEST_CASE("...real LLM test...", "[realllm]") {
   // ... test body ...
 }
 ```
+
+**真实 LLM 的 harness 契约测试**（`tests/test_pdk_chat_session_harness_real_llm.cpp`，`must_realllm`）:
+
+- 模型行为不可控，**我方发出的/回填的**可严格断言 ⇒ 用 `SpyTurnProvider`（透明代理真实
+  `TurnProviderAdapter`，只记录 `TurnRequest` / `TurnResponse`）。
+- 严格断言：`requests.size() == turns`、`tools` 声明含完整 `input_schema`、`role:"tool"` 回填、
+  `tokens_used > 0`、`stop_reason` 取值；模型是否调用工具走**能力断言**分支（分支内仍要有断言，
+  且失败原因要区分「模型没调」与「我方协议破了」）。
+- `ToolRegistry` **默认注册内置工具**（`web_search` / `get_weather` / `calculate` …），
+  `HarnessConfig::tools` 为空 = 全部 ⇒ 想要「无工具」场景必须显式 `unregister_tool_function` 清空。
+- 失败分类用 `REAL_LLM_ENV_BLOCKED_SKIP_MSG`：余额/鉴权/限流/网络 ⇒ WARN + SUCCEED；
+  其余（parse/schema/tool_call/协议）⇒ **FAIL**。
 
 **namespace**: 项目级 `agenticdsl::test`（与 `http_mock_server.h` 一致），pdk 副本保留 `pdk_chat_demo::testing`。双维护可接受（<140 行 + duplicated self-test 兜底）。
 

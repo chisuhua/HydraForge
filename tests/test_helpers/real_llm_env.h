@@ -14,8 +14,9 @@
 //
 // 行为变更 (env var 真值表):
 //   HYDRAFORGE_SKIP_REAL_LLM=1     → 静默 return (opt-in skip)
-//   else + key set (DEEPSEEK/MINIMAX) → run
-//   else + no key                   → FAIL (硬失败)
+//   HYDRAFORGE_REAL_LLM_PROVIDER   → 显式指定 deepseek|minimax|qwen（缺 key 即硬失败，不回退）
+//   else + key set                 → 按 DEEPSEEK > MINIMAX 回退链（qwen 仅经显式覆盖）
+//   else + no key                  → FAIL (硬失败)
 //
 // 设计依据 (Oracle 审查 sibling change + design.md §helper 迁移):
 //   - ILLMProvider: common/llm/llm_types.h (非 include/agenticdsl/llm/...)
@@ -45,12 +46,89 @@
 
 namespace agenticdsl::test {
 
+// ===== provider 解析（唯一入口）=====
+//
+// 优先级：
+//   ① `HYDRAFORGE_SKIP_REAL_LLM=1`        —— 调用方自行短路（require_real_llm_env 静默返回）
+//   ② `HYDRAFORGE_REAL_LLM_PROVIDER`      —— 显式指定（deepseek | minimax | qwen）；
+//                                            **缺对应 key 即硬失败，不回退**（回退会静默用错家）
+//   ③ `DEEPSEEK_API_KEY` > `MINIMAX_API_KEY` —— 隐式回退链（**保持 2026-11 之前的原状**）
+//
+// 为什么需要 ②：隐式链只能表达「有没有 key」，表达不了「现在该用哪家」——
+// 「账户可用性」不由 key 是否存在决定（实测：DeepSeek key 在但余额为负 ⇒ 402；
+// 同机 DashScope key 可用）。显式覆盖让「换一家跑真 LLM」不需要 unset 别的 key。
+//
+// 为什么 qwen **不**进隐式链：既有 12 个 must_realllm binary 是对着 deepseek 调校的
+// （例：`PlanExecuteLoop` 的 verify 阶段依赖模型输出形态）。把 qwen 塞进隐式链会让
+// 「只有 DashScope」的机器**静默换 provider 跑这些测试** ⇒ 失败看起来像回归。
+// 换家必须是**显式选择**（opt-in），失败才有可解释性。
+inline std::string real_llm_provider_override() {
+  const char* p = std::getenv("HYDRAFORGE_REAL_LLM_PROVIDER");
+  if (!p || p[0] == '\0') return {};
+  std::string v(p);
+  std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return v;
+}
+
+struct ResolvedRealLLM {
+  bool ok = false;
+  std::string provider;     // "deepseek" | "minimax" | "qwen"
+  std::string api_key;
+  std::string api_key_env;
+  std::string error;        // ok=false 时的可读原因
+};
+
+inline ResolvedRealLLM resolve_real_llm_env() {
+  ResolvedRealLLM r;
+  auto pick = [&r](const char* provider, const char* env_name) {
+    const char* v = std::getenv(env_name);
+    if (!v || v[0] == '\0') return false;
+    r.ok = true;
+    r.provider = provider;
+    r.api_key = v;
+    r.api_key_env = env_name;
+    return true;
+  };
+
+  const std::string want = real_llm_provider_override();
+  if (!want.empty()) {
+    const char* need = nullptr;
+    if (want == "deepseek") {
+      need = "DEEPSEEK_API_KEY";
+    } else if (want == "minimax") {
+      need = "MINIMAX_API_KEY";
+    } else if (want == "qwen") {
+      need = "DASHSCOPE_API_KEY";
+    } else {
+      r.error = "unknown HYDRAFORGE_REAL_LLM_PROVIDER='" + want +
+                "' (valid: deepseek | minimax | qwen)";
+      return r;
+    }
+    if (pick(want.c_str(), need)) return r;
+    // 显式指定但缺 key ⇒ 不回退（回退会掩盖配置错误，让测试跑在非预期 provider 上）
+    r.error = std::string("HYDRAFORGE_REAL_LLM_PROVIDER=") + want + " requires " +
+              need + " to be set";
+    return r;
+  }
+
+  if (pick("deepseek", "DEEPSEEK_API_KEY")) return r;
+  if (pick("minimax", "MINIMAX_API_KEY")) return r;
+  // qwen 只经显式覆盖启用（见文件头「为什么 qwen 不进隐式链」）。
+  r.error =
+      "real LLM env required: set DEEPSEEK_API_KEY or MINIMAX_API_KEY, "
+      "or set HYDRAFORGE_REAL_LLM_PROVIDER=qwen with DASHSCOPE_API_KEY "
+      "(other valid values: deepseek | minimax), "
+      "or set HYDRAFORGE_SKIP_REAL_LLM=1 to opt-in skip";
+  return r;
+}
+
 // ===== env var 真值表 =====
 //
 // 单一路径 — 直接调 Catch2 FAIL:
 //   - skip flag set      → 静默 return
-//   - key set (deepseek) → return, key is DEEPSEEK_API_KEY
-//   - key set (minimax)  → return, key is MINIMAX_API_KEY
+//   - 解析到 provider     → return（见上方优先级；deepseek / minimax / qwen）
 //   - no key + no skip   → FAIL("real LLM env required: ...")
 //
 // 调用方不需要 try/catch (Catch2 FAIL 内部抛异常, Catch2 标记当前 TEST_CASE 为 FAIL).
@@ -60,39 +138,26 @@ inline void require_real_llm_env() {
       skip && std::string(skip) == "1") {
     return;  // 静默 skip — 测试应自行 short-circuit
   }
-  // 2. DEEPSEEK_API_KEY set → ok
-  if (const char* ds = std::getenv("DEEPSEEK_API_KEY");
-      ds && ds[0] != '\0') {
-    return;
-  }
-  // 3. MINIMAX_API_KEY set → ok
-  if (const char* mm = std::getenv("MINIMAX_API_KEY");
-      mm && mm[0] != '\0') {
-    return;
-  }
-  // 4. 无 key + 无 skip → 硬失败
-  FAIL("real LLM env required: set DEEPSEEK_API_KEY or MINIMAX_API_KEY, "
-       "or set HYDRAFORGE_SKIP_REAL_LLM=1 to opt-in skip");
+  // 2. 解析 provider（显式覆盖优先，其次 deepseek → minimax 回退链；qwen 仅显式）
+  const auto resolved = resolve_real_llm_env();
+  if (resolved.ok) return;
+  // 3. 无 key + 无 skip → 硬失败
+  FAIL(resolved.error);
 }
 
 inline void must_require_real_llm_env() {
   if (const char* skip = std::getenv("HYDRAFORGE_SKIP_REAL_LLM");
       skip && std::string(skip) == "1") {
     FAIL("[must_realllm] test cannot opt-in skip via HYDRAFORGE_SKIP_REAL_LLM=1; "
-         "real LLM validation is REQUIRED. Unset the env var and provide "
-         "DEEPSEEK_API_KEY or MINIMAX_API_KEY (e.g. via CI secret).");
+         "real LLM validation is REQUIRED. Unset the env var and provide a provider key "
+         "(DEEPSEEK_API_KEY / MINIMAX_API_KEY / DASHSCOPE_API_KEY, or "
+         "HYDRAFORGE_REAL_LLM_PROVIDER=<deepseek|minimax|qwen>).");
     return;
   }
-  if (const char* ds = std::getenv("DEEPSEEK_API_KEY");
-      ds && ds[0] != '\0') {
-    return;
-  }
-  if (const char* mm = std::getenv("MINIMAX_API_KEY");
-      mm && mm[0] != '\0') {
-    return;
-  }
-  FAIL("[must_realllm] test requires DEEPSEEK_API_KEY or MINIMAX_API_KEY. "
-       "Real LLM validation is REQUIRED (no mock-only fallback).");
+  const auto resolved = resolve_real_llm_env();
+  if (resolved.ok) return;
+  FAIL("[must_realllm] " + resolved.error +
+       ". Real LLM validation is REQUIRED (no mock-only fallback).");
 }
 
 // 查询 skip flag — 供测试主体在 require_real_llm_env() 后 short-circuit:
@@ -187,21 +252,34 @@ inline bool real_llm_env_blocked(const agenticdsl::LLMError& err) {
 
 // Helper struct — 暴露从 env 解析后的 provider config
 struct RealLLMConfig {
-  std::string provider;       // "deepseek" | "minimax"
-  std::string model;          // e.g. "deepseek-v4-flash"
+  std::string provider;       // "deepseek" | "minimax" | "qwen"
+  std::string model;          // e.g. "deepseek-chat"
   std::string api_url;        // provider endpoint
   std::string api_endpoint;   // path
   std::string api_key;        // 取自 env (helper 内部绝不 log 此字段)
-  std::string api_key_env;    // "DEEPSEEK_API_KEY" | "MINIMAX_API_KEY"
+  std::string api_key_env;    // "DEEPSEEK_API_KEY" | "MINIMAX_API_KEY" | "DASHSCOPE_API_KEY"
   std::string env_used;       // 同 api_key_env (冗余, 便于日志)
 };
 
-// 从 env 构造配置 (deepseek 优先, fallback minimax)
+// 从 env 构造配置（provider 选择见 `resolve_real_llm_env()` 的优先级）
 // 假定 require_real_llm_env() 已调用 (key 非空已保证)
 inline RealLLMConfig real_llm_config() {
+  const auto resolved = resolve_real_llm_env();
   RealLLMConfig cfg;
-  if (const char* ds = std::getenv("DEEPSEEK_API_KEY");
-      ds && ds[0] != '\0') {
+  cfg.provider = resolved.provider.empty() ? "deepseek" : resolved.provider;
+  cfg.api_key = resolved.api_key;
+  cfg.api_key_env = resolved.api_key_env.empty() ? "DEEPSEEK_API_KEY"
+                                                 : resolved.api_key_env;
+  if (cfg.provider == "minimax") {
+    cfg.model = "minimax-text-01";
+    cfg.api_url = "https://api.minimax.chat";  // placeholder URL, 当前未使用
+    cfg.api_endpoint = "/v1/text/chatcompletion_v2";
+  } else if (cfg.provider == "qwen") {
+    // DashScope OpenAI 兼容端点（与 examples/pdk_chat_demo/config.json 的 qwen 段一致）
+    cfg.model = "qwen-plus";
+    cfg.api_url = "https://dashscope.aliyuncs.com";
+    cfg.api_endpoint = "/compatible-mode/v1/chat/completions";
+  } else {
     cfg.provider = "deepseek";
     // ⚠️ NOT redundant: 使用 "deepseek-chat" 别名（非 "deepseek-v4-flash"）
     // 原因：DeepSeek API 行为变更（2026-09 实证）—— model 名 "deepseek-v4-flash"
@@ -218,16 +296,6 @@ inline RealLLMConfig real_llm_config() {
     cfg.model = "deepseek-chat";
     cfg.api_url = "https://api.deepseek.com";
     cfg.api_endpoint = "/chat/completions";
-    cfg.api_key = ds;
-    cfg.api_key_env = "DEEPSEEK_API_KEY";
-  } else if (const char* mm = std::getenv("MINIMAX_API_KEY");
-             mm && mm[0] != '\0') {
-    cfg.provider = "minimax";
-    cfg.model = "minimax-text-01";
-    cfg.api_url = "https://api.minimax.chat";  // placeholder URL, 当前未使用
-    cfg.api_endpoint = "/v1/text/chatcompletion_v2";
-    cfg.api_key = mm;
-    cfg.api_key_env = "MINIMAX_API_KEY";
   }
   cfg.env_used = cfg.api_key_env;
   return cfg;

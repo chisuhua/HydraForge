@@ -204,8 +204,14 @@ function(add_catch_test TEST_NAME)
     # "只有通过了真实 LLM 验证才判定通过" + AGENTS.md Reverse Indicator Rule)
     # CI 跑两步: (1) ctest -LE must_realllm 跑所有非 LLM 测试;
     #              (2) ctest -L must_realllm 跑真 LLM (需 DEEPSEEK_API_KEY/MINIMAX_API_KEY)
-    if(TEST_NAME MATCHES "^test_react_loop_real_llm$|^test_plan_execute_realllm$|^test_gepa_loop_real_llm$|^test_skill_compiler_real_llm$|^test_distillation_capture_training_real_llm$|^test_harness_mutation_proposal_real_llm$")
+    if(TEST_NAME MATCHES "^test_react_loop_real_llm$|^test_plan_execute_realllm$|^test_gepa_loop_real_llm$|^test_skill_compiler_real_llm$|^test_distillation_capture_training_real_llm$|^test_harness_mutation_proposal_real_llm$|^test_pdk_chat_session_harness_real_llm$")
         set_tests_properties(${TEST_NAME} PROPERTIES LABELS "must_realllm")
+    endif()
+
+    # Phase 1 出口判据（真实 LLM ctest ≥ 2）：2 case × 最多 4 turn 真实调用
+    # qwen-plus / deepseek 单次 3-10s ⇒ 300s 给足缓冲（含重试余量）。
+    if(TEST_NAME STREQUAL "test_pdk_chat_session_harness_real_llm")
+        set_tests_properties(${TEST_NAME} PROPERTIES TIMEOUT 300)
     endif()
 
     # DSL runtime / meta-loop labels (Phase 0.7 测试先行):
@@ -251,6 +257,10 @@ function(add_catch_test TEST_NAME)
     # CancellationRegistry 实现位于 pdk/chat_session (STATIC lib).
     if(TEST_NAME MATCHES "^test_pdk_chat_session")
         target_link_libraries(${TEST_NAME} PRIVATE pdk_chat_session)
+        # harness 头（agent_harness.h）位于 pdk/chat_session/src 且不对外导出
+        # ⇒ 需要直接驱动 harness 的测试显式加路径（pdk_chat_session PUBLIC include 只到 pdk/chat_session/include）。
+        target_include_directories(${TEST_NAME} PRIVATE
+            ${PROJECT_SOURCE_DIR}/pdk/chat_session/src)
     endif()
 endfunction()
 

@@ -1,0 +1,15 @@
+schema: 1
+created: 2026-11-30
+goal: 让 Phase 1 出口判据「新增测试 ≥ 12（真实 LLM ≥ 2）」真兑现 —— 扩 real-LLM helper 支持 DashScope/qwen 与显式 provider 覆盖，并新增 2 个真实 LLM ctest case。
+affected_areas:
+  - tests
+  - tests/test_helpers
+x-tracker:
+  status: draft
+  priority: p1
+  owner: solo-dev
+  roadmap_theme: pi-alignment-phase-1-exit
+  adr_refs:
+    - docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md (§二.1 turn 计数 / §二.5 用量 / V2 工具回填)
+    - docs/adr/adr-0091-native-tool-calling-protocol.md (§二.1 messages 数组 / §二.5 声明集收窄)
+  scope_note: 只扩测试 helper 与测试；不改 src/ 生产代码、不改 13 项 transcript 白名单、不引入 MCP。

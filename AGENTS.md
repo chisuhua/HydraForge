@@ -732,11 +732,25 @@ HydraForge/
 | 触发条件 | helper 行为 | 测试应做 |
 |---|---|---|
 | `HYDRAFORGE_SKIP_REAL_LLM=1` | `require_real_llm_env()` 静默 return | 主体内调 `real_llm_env_skipped()` → `SUCCEED(...) + return`，不要构造空 api_key 的 provider |
-| `DEEPSEEK_API_KEY` 已设置（非空） | `require_real_llm_env()` 静默 return，`real_llm_config().provider == "deepseek"` | 正常跑测试 |
-| `MINIMAX_API_KEY` 已设置（非空） | 同上，`provider == "minimax"` | 正常跑测试 |
-| 三个 env 都没设 | `FAIL("real LLM env required: set DEEPSEEK_API_KEY or MINIMAX_API_KEY, or set HYDRAFORGE_SKIP_REAL_LLM=1 ...")` | Catch2 标记当前 TEST_CASE 为 FAIL |
+| `HYDRAFORGE_REAL_LLM_PROVIDER=<deepseek\|minimax\|qwen>` | 显式选中该 provider；**缺对应 key 即解析失败，不回退** | 想跑哪家就显式指定（多家 key 同时存在时唯一可靠手段） |
+| `DEEPSEEK_API_KEY` 已设置（非空） | `provider == "deepseek"` | 正常跑测试 |
+| `MINIMAX_API_KEY` 已设置（非空） | `provider == "minimax"` | 正常跑测试 |
+| `DASHSCOPE_API_KEY` 已设置（非空） | **仅配合** `HYDRAFORGE_REAL_LLM_PROVIDER=qwen` 生效（模型 `qwen-plus`，DashScope OpenAI 兼容端点）；**不进隐式链** | 想用 qwen 必须显式 opt-in |
+| 以上都没命中 | `FAIL("real LLM env required: set DEEPSEEK_API_KEY or MINIMAX_API_KEY, or set HYDRAFORGE_REAL_LLM_PROVIDER=qwen with DASHSCOPE_API_KEY ...")` | Catch2 标记当前 TEST_CASE 为 FAIL |
 
-**优先级**: `HYDRAFORGE_SKIP_REAL_LLM=1` > `DEEPSEEK_API_KEY` > `MINIMAX_API_KEY` > 硬失败. DeepSeek 优先于 MiniMax（`real_llm_config()` 实现顺序）。
+**优先级**: `HYDRAFORGE_SKIP_REAL_LLM=1` > `HYDRAFORGE_REAL_LLM_PROVIDER`（显式，缺 key 不回退） > `DEEPSEEK_API_KEY` > `MINIMAX_API_KEY` > 硬失败。
+
+**为什么需要显式 override**（2026-11-30）：隐式链只能表达「有没有 key」，表达不了「现在该用哪家」——
+账户可用性与 key 是否存在无关（实测：DeepSeek key 在但余额为负 ⇒ 402，同机 DashScope 可用）。
+`resolve_real_llm_env()` 把这些判断暴露成**可断言的值**（`ok` / `provider` / `error`），
+测试不必靠 Catch2 `FAIL` 才能验证解析逻辑。
+
+**为什么 qwen 不进隐式链**：既有 12 个 `must_realllm` binary 是对着 deepseek 调校的
+（例：已软停用的 `PlanExecuteLoop` verify 阶段依赖模型输出形态）。把 qwen 塞进隐式链会让
+「只有 DashScope」的机器**静默换 provider 跑这些测试** ⇒ 失败看起来像回归。换家必须是显式选择。
+实测：`HYDRAFORGE_REAL_LLM_PROVIDER=qwen ctest -L must_realllm` ⇒ 13 个 binary 中 8 通过；
+5 个失败里 4 个是 examples 树（其 frozen helper 不认 override ⇒ 仍走 DeepSeek/402），
+1 个是 `test_plan_execute_realllm`（verify 阶段与模型输出耦合）—— 均为**既有环境/耦合**问题，非本报改动引入。
 
 ### 2. 本地一键开启（开发者日常）
 

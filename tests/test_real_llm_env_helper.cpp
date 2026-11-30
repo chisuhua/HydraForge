@@ -56,9 +56,19 @@ TEST_CASE("helper: skip flag set → silent return",
   SUCCEED("helper silently returned on skip=1");
 }
 
-TEST_CASE("helper: no key no skip → FAIL (helper integration)",
+TEST_CASE("helper: no key + no skip → resolver reports a readable reason",
           "[real-llm-core-coverage][helper]") {
-  SUCCEED("FAIL behavior verified by real LLM tests");
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "");
+  EnvGuard mm_guard("MINIMAX_API_KEY", "");
+  EnvGuard dashscope_guard("DASHSCOPE_API_KEY", "");
+
+  // 直接查 resolver（调 require_real_llm_env() 会触发 Catch2 FAIL，无法在本 case 内断言）
+  const auto resolved = agenticdsl::test::resolve_real_llm_env();
+  REQUIRE_FALSE(resolved.ok);
+  REQUIRE(resolved.provider.empty());
+  REQUIRE(resolved.error.find("DASHSCOPE_API_KEY") != std::string::npos);
 }
 
 // ===== helper 自测: real_llm_config 字段正确 =====
@@ -66,6 +76,7 @@ TEST_CASE("helper: no key no skip → FAIL (helper integration)",
 TEST_CASE("helper: real_llm_config fields correct with DEEPSEEK_API_KEY",
           "[real-llm-core-coverage][helper]") {
   EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "");
   EnvGuard ds_guard("DEEPSEEK_API_KEY", "test_deepseek_key_xyz");
   EnvGuard mm_guard("MINIMAX_API_KEY", "");  // 强制走 deepseek
 
@@ -84,6 +95,7 @@ TEST_CASE("helper: real_llm_config fields correct with DEEPSEEK_API_KEY",
 TEST_CASE("helper: real_llm_config falls back to MINIMAX",
           "[real-llm-core-coverage][helper]") {
   EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "");
   EnvGuard ds_guard("DEEPSEEK_API_KEY", "");  // 强制 fallback
   EnvGuard mm_guard("MINIMAX_API_KEY", "test_minimax_key_abc");
 
@@ -97,10 +109,65 @@ TEST_CASE("helper: real_llm_config falls back to MINIMAX",
 TEST_CASE("helper: real_llm_config prefers DEEPSEEK when both set",
           "[real-llm-core-coverage][helper]") {
   EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "");
   EnvGuard ds_guard("DEEPSEEK_API_KEY", "deepseek_wins");
   EnvGuard mm_guard("MINIMAX_API_KEY", "minimax_loses");
 
   auto cfg = agenticdsl::test::real_llm_config();
   REQUIRE(cfg.provider == "deepseek");
   REQUIRE(cfg.api_key == "deepseek_wins");
+}
+// ===== provider 显式覆盖 / qwen 回退（2026-11-30）=====
+
+TEST_CASE("helper: HYDRAFORGE_REAL_LLM_PROVIDER=qwen 选中 DashScope",
+          "[real-llm-core-coverage][helper][qwen]") {
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "qwen");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "deepseek_present_but_overridden");
+  EnvGuard dashscope_guard("DASHSCOPE_API_KEY", "test_dashscope_key_q1");
+
+  const auto cfg = agenticdsl::test::real_llm_config();
+  REQUIRE(cfg.provider == "qwen");
+  REQUIRE(cfg.model == "qwen-plus");
+  REQUIRE(cfg.api_url == "https://dashscope.aliyuncs.com");
+  REQUIRE(cfg.api_endpoint == "/compatible-mode/v1/chat/completions");
+  REQUIRE(cfg.api_key == "test_dashscope_key_q1");
+  REQUIRE(cfg.api_key_env == "DASHSCOPE_API_KEY");
+}
+
+TEST_CASE("helper: 显式覆盖缺 key 时不回退到别家",
+          "[real-llm-core-coverage][helper][qwen]") {
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "qwen");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "deepseek_would_work_but_must_not_be_used");
+  EnvGuard dashscope_guard("DASHSCOPE_API_KEY", "");
+
+  const auto resolved = agenticdsl::test::resolve_real_llm_env();
+  REQUIRE_FALSE(resolved.ok);
+  REQUIRE(resolved.error.find("DASHSCOPE_API_KEY") != std::string::npos);
+}
+
+TEST_CASE("helper: 未知的 provider 覆盖 → 报出合法取值",
+          "[real-llm-core-coverage][helper][qwen]") {
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "openai-ish");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "ds_key");
+
+  const auto resolved = agenticdsl::test::resolve_real_llm_env();
+  REQUIRE_FALSE(resolved.ok);
+  REQUIRE(resolved.error.find("valid: deepseek | minimax | qwen") != std::string::npos);
+}
+
+TEST_CASE("helper: 隐式链不含 qwen（只有 DashScope 时必须显式 opt-in）",
+          "[real-llm-core-coverage][helper][qwen]") {
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "");
+  EnvGuard mm_guard("MINIMAX_API_KEY", "");
+  EnvGuard dashscope_guard("DASHSCOPE_API_KEY", "test_dashscope_key_q2");
+
+  // 既有 12 个 must_realllm binary 是对着 deepseek 调校的 ⇒ 不允许静默换 provider。
+  const auto resolved = agenticdsl::test::resolve_real_llm_env();
+  REQUIRE_FALSE(resolved.ok);
+  REQUIRE(resolved.error.find("HYDRAFORGE_REAL_LLM_PROVIDER=qwen") != std::string::npos);
 }
