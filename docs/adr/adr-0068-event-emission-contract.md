@@ -183,7 +183,7 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | `user.input` | ChatSession | 用户输入提交后 | `session_id`, `input` | ✅ |
 | `app.shutdown` | main / 应用入口 | 退出流程开始 | — | ✅ |
 | `harness.turn.start` | harness (L4 内部结构) | 每次 provider 响应开始 | `turn`, `step` | ✅ (ADR-0090 登记; 取代 `loop.turn.start`) |
-| `harness.turn.end` | harness (L4 内部结构) | 每次 provider 响应结束 | `turn`, `decision` | ✅ (ADR-0090; 取代 `loop.turn.end`) |
+| `harness.turn.end` | harness (L4 内部结构) | 每次 provider 响应结束 | `turn`, `decision`, `text`, `tool_results[]`（`{tool, ok, tool_call_id}`；2026-11-30 增后两者，Pi #4） | ✅ (ADR-0090; 取代 `loop.turn.end`) |
 | `harness.turn.decision` | harness (L4 内部结构) | 决策点 | `decision`, `tool?` | ✅ (ADR-0090; 取代 `loop.decision`; 2026-11-29 更正为三段式主题名，无决策变更) |
 | `harness.run.done` | harness (L4 内部结构) | run 完成 | `session_id`, `stop_reason` | ✅ (ADR-0090; 取代 `loop.done`) |
 | `harness.run.error` | harness (L4 内部结构) | run 异常 | `error_code`, `message` | ✅ (ADR-0090; 取代 `loop.error`) |

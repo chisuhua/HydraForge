@@ -10,8 +10,10 @@
 > **2026-11-30 事实订正**：本行原文「ADR-0090 … ❌ Not Implemented」已过期 —— ADR-0090 于 2026-11-30
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：harness turn 体（`pdk/chat_session/src/agent_harness.{h,cpp}`）、
 > turn/run 边界与 `agent_settled` 终态、`max_turns` 生效、`harness.*` 事件单点发射、用量账本（逐 turn 累加 tokens/cost）。
-> **未落地**：#4 turn.end 载荷（message + toolResults）、#5/#6 队列边界注入与中止回吐、#18 usage entry 持久化、
+> **未落地**：#5/#6 队列边界注入与中止回吐、#18 usage entry 持久化、
 > #38 嵌套调用链 ID；ADR-0090 判据 V4（真实 LLM）受账户余额阻塞、V5/V7/V8 未完成。
+> **2026-11-30 #4 已落地**：`harness.turn.end` 载荷增 `text` + `tool_results`（摘要 `{tool, ok, tool_call_id}`，含 `tool_search`）；
+> 测试 `test_agent_harness` 的 `[pi-4]` 用例。
 > **2026-11-30 真实 LLM 验收通过**：`scripts/acceptance/phase1-coding-agent.sh --provider qwen` 在 DashScope
 > `qwen-plus` 上跑通 objective §六.1 的三步工具链（`turns=6, settled, 9 次工具调用, tokens=11673`），
 > 并两次暴露了 mock 测不到的阻断缺陷（工具参数未展平 / assistant.tool_calls 未回填）—— 两者已修。

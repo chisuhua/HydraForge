@@ -37,7 +37,7 @@
 | 1 | turn = 一次 assistant 响应 + 其派生的全部 tool call/result | ❌ | **✅** | `agent_harness.cpp:296-297`（turn = provider 响应次数）；`:338-381`（工具执行后派生下一轮） | — |
 | 2 | run 可含多个 turn | ❌ | **✅** | `agent_harness.cpp:242-249`（`max_turns` 循环 + `stop_reason=max_turns`） | — |
 | 3 | 独立「已静止」终态 | 🟡 | **✅** | `agent_harness.cpp:322`（`stop_reason="settled"`）+ `harness.run.done` 主题 | — |
-| 4 | `turn_start/end` 事件，end 带 message + toolResults | 🟡 | 🟡 | 事件已单点归 harness：`agent_harness.cpp:275`（start）/ `:305,323,381`（end） | **载荷只有 `turn`/`decision`，不含 message + toolResults** |
+| 4 | `turn_start/end` 事件，end 带 message + toolResults | 🟡 | **✅** | 事件单点归 harness；`harness.turn.end` 载荷 = `turn` + `decision` + `text`（本轮 assistant 文本）+ `tool_results`（`{tool, ok, tool_call_id}` 摘要，含 `tool_search`）；`examples/pdk_chat_demo/tests/test_agent_harness.cpp`（`[pi-4]`） | — （摘要不含完整结果，符合「事件不重复承载工具输出」） |
 | 5 | steering / follow-up 双队列，语义分层 | 🟡 | 🟡 | 双队列在：`chat_session.cpp:242-245` | **消费点仍是输入循环**（`:964-973`），harness 侧零引用（`agent_harness.*` grep 无 steering/follow_up）⇒ 未在 turn 边界注入 |
 | 6 | 中止 run 且把排队消息回吐 | 🟡 | 🟡 | 中止语义在：`agent_harness.cpp:252-259`（`stop_reason=cancelled`） | **队列内容不回吐**（无「回吐到输入侧」路径）。⚠️ 与 ADR-0090 V5 是**不同半边**：V5 只覆盖「消息仍可被读取（不丢）」，本条对齐 objective §六.1 判据 6（「回到输入侧」）⇒ V5 的「不丢」半边机制已在、缺用例；「回吐」半边未实现 |
 | 18 | 「不进上下文但计统计」的 usage entry | ❌ | 🟡 | 账本真实值：`agent_harness.cpp:298-299`（tokens/cost 逐 turn 累加）+ `agent_harness.h:58` | **未落为可回放 entry**（`session_manager` 零 usage 写入）⇒ 只能进程内统计 |
@@ -60,9 +60,9 @@
 | | ✅ | 🟡 | ❌ | ⚠ | 加权覆盖 |
 |---|----|----|----|----|----------|
 | 基线（2026-11-27） | 3 | 31 | 32 | 4 | 18.5/70 = 26.4% |
-| **现状（2026-11-30，含 #34/#35/#39/#43）** | **13** | **26** | **27** | **4** | **26.0/70 = 37.1%** |
+| **现状（2026-11-30，含 #34/#35/#39/#43/#4）** | **14** | **25** | **27** | **4** | **26.5/70 = 37.9%** |
 
-Phase 1 的 16 条：基线加权 5.5 → 现状 15.0（**+9.5**）。转为 ✅ 的 10 条：#1 #2 #3 #32 #33 #34 #35 #39 #40 #43。
+Phase 1 的 16 条：基线加权 5.5 → 现状 15.5（**+10.0**）。转为 ✅ 的 11 条：#1 #2 #3 #4 #32 #33 #34 #35 #39 #40 #43。
 > **范围调整**：#18 已于 2026-11-30 移出 Phase 1（归 Phase 2 的 2.2）⇒ **Phase 1 现为 15 条**，
 > 出口 O1 门相应改为 **≥ 18**（见 roadmap 1.3 / Phase 1 出口表）。
 
@@ -70,8 +70,8 @@ Phase 1 的 16 条：基线加权 5.5 → 现状 15.0（**+9.5**）。转为 ✅
 
 | 判据 | 阈值 | 实际 | 结论 |
 |------|------|------|------|
-| 加权覆盖率 | ≥ 39% | 34.3% | ❌ 未达 |
-| O1（✅ 累计） | **≥ 18**（#18 已移出 Phase 1，见 roadmap 1.3 的范围调整） | 13（余 5 条 = #4 #5 #6 #37 #38） | ❌ 未达 |
+| 加权覆盖率 | ≥ 39% | 37.9% | ❌ 未达 |
+| O1（✅ 累计） | **≥ 18**（#18 已移出 Phase 1，见 roadmap 1.3 的范围调整） | 14（余 4 条 = #5 #6 #37 #38） | ❌ 未达 |
 | 验收任务（三步工具链，turn ≥ 3） | objective §六.1 | **2026-11-30 实跑通过**（`scripts/acceptance/phase1-coding-agent.sh`，DashScope qwen-plus）：`turns=6 / settled / 9 次工具调用 / tokens=11673 / DONE.txt 含 FIXED / 验收侧 ctest 通过` —— 7/7 判据 | ✅ **达成** |
 | 回归 | ctest 不降 | 275/275 PASS（连续 2 次） | ✅ |
 | 新增 case | ≥ 12（真实 LLM ≥ 2） | mock 侧远超；**真实 LLM 0** | 🟡 部分 |
@@ -85,7 +85,6 @@ Phase 1 的 16 条：基线加权 5.5 → 现状 15.0（**+9.5**）。转为 ✅
 
 | 缺口 | 归属 | 触发条件 |
 |------|------|----------|
-| #4 turn.end 载荷补 message + toolResults | 1.1 剩余项 | payload 扩展，不新增主题 |
 | #5 #6 队列边界注入 + 中止回吐 | 1.1 剩余项 | 需定义「turn 边界注入」对 harness 的输入契约。（ADR-0090 V5 只覆盖 #6 的「不丢」半边 —— 机制已在、缺用例；「回吐」半边未实现） |
 | #18 usage entry 持久化 | **Phase 2 / 2.2 压缩 v2**（2026-11-30 作者裁决 B：移出 Phase 1 —— 它的真实消费者是压缩阈值与成本报表，提前实现会得到「没有读者的 entry」） | 1.5 已落地「JSONL 单写者 + 写入与内存同源」，但未引入 usage entry 类型 |
 | #38 嵌套调用链 ID | 后续 | 与 MCP/子 agent 一起做 |

@@ -261,6 +261,50 @@ TEST_CASE("harness reports unregistered tools explicitly instead of silently dro
   REQUIRE(cap.has("harness.run.error"));
 }
 
+TEST_CASE("harness.turn.end carries assistant text and tool result summaries",
+          "[agent-harness][events][pi-4]") {
+  auto registry = make_registry();
+  EventCapture cap;
+
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {tool_response("c1", "demo/echo", R"({"input":"hi"})"),
+                      text_response("all done")};
+
+  AgentHarness harness(registry, cap.bus.get());
+  harness.set_provider(provider);
+  harness.set_config(HarnessConfig{});
+
+  auto result = harness.run("hello", {}, "sess-4");
+  cap.drain();
+  REQUIRE(result.ok);
+
+  // 两次 turn.end：先 tool_call（带 1 条结果摘要），再 respond（无工具结果）
+  std::vector<nlohmann::json> ends;
+  for (size_t i = 0; i < cap.topics.size(); ++i) {
+    if (cap.topics[i] == "harness.turn.end") ends.push_back(cap.payloads[i]);
+  }
+  REQUIRE(ends.size() == 2);
+
+  const auto& tool_turn = ends[0];
+  REQUIRE(tool_turn.contains("text"));
+  REQUIRE(tool_turn.contains("tool_results"));
+  REQUIRE(tool_turn["decision"] == "tool_call");
+  REQUIRE(tool_turn["tool_results"].is_array());
+  REQUIRE(tool_turn["tool_results"].size() == 1);
+  const auto& tr = tool_turn["tool_results"][0];
+  REQUIRE(tr["tool"] == "demo/echo");
+  REQUIRE(tr["ok"] == true);
+  REQUIRE(tr["tool_call_id"] == "c1");
+  // 摘要**不含**完整结果（避免事件膨胀）
+  REQUIRE_FALSE(tr.contains("data"));
+
+  const auto& final_turn = ends[1];
+  REQUIRE(final_turn["decision"] == "respond");
+  REQUIRE(final_turn["text"] == "all done");
+  REQUIRE(final_turn["tool_results"].is_array());
+  REQUIRE(final_turn["tool_results"].empty());
+}
+
 TEST_CASE("harness emits the five registered event topics", "[agent-harness][events]") {
   auto registry = make_registry();
   EventCapture cap;

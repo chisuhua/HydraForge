@@ -306,7 +306,13 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.ok = false;
       out.stop_reason = "error";
       out.error_message = resp.error_message.empty() ? "provider error" : resp.error_message;
-      emit(bus_, "harness.turn.end", {{"turn", turn}, {"decision", "error"}}, session_id);
+      // #4：turn.end 带本轮 assistant 文本 + 工具结果摘要（provider 失败 ⇒ 无工具结果）。
+      emit(bus_, "harness.turn.end",
+           {{"turn", turn},
+            {"decision", "error"},
+            {"text", resp.text},
+            {"tool_results", nlohmann::json::array()}},
+           session_id);
       emit(bus_, "harness.run.error",
            {{"error_code", "ProviderError"}, {"message", out.error_message}}, session_id);
       return out;
@@ -328,7 +334,12 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       out.response = resp.text;
       out.ok = true;
       out.stop_reason = "settled";
-      emit(bus_, "harness.turn.end", {{"turn", turn}, {"decision", "respond"}}, session_id);
+      emit(bus_, "harness.turn.end",
+           {{"turn", turn},
+            {"decision", "respond"},
+            {"text", resp.text},
+            {"tool_results", nlohmann::json::array()}},
+           session_id);
       break;
     }
 
@@ -386,7 +397,26 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       conversation.push_back(std::move(m));
     }
 
-    emit(bus_, "harness.turn.end", {{"turn", turn}, {"decision", "tool_call"}}, session_id);
+    // #4：本轮工具结果摘要（只放 {tool, ok, tool_call_id}；完整结果在 transcript 与
+    // `tool.execution.end` 里 —— 避免事件体积随工具输出膨胀）。
+    nlohmann::json tool_results = nlohmann::json::array();
+    for (const auto& outcome : batch.outcomes) {
+      tool_results.push_back({{"tool", outcome.call.name},
+                              {"ok", outcome.result.ok},
+                              {"tool_call_id", outcome.call.id}});
+    }
+    for (const auto& call : search_calls) {
+      // `tool_search` 是 harness 内建检索，也会以 role:"tool" 回填 ⇒ 一并计入本轮结果摘要。
+      tool_results.push_back(
+          {{"tool", kToolSearchName}, {"ok", true}, {"tool_call_id", call.id}});
+    }
+
+    emit(bus_, "harness.turn.end",
+         {{"turn", turn},
+          {"decision", "tool_call"},
+          {"text", resp.text},
+          {"tool_results", std::move(tool_results)}},
+         session_id);
   }
 
   // 消息折叠（§二.7）：一次 chat 内的多 turn 折叠为一条 assistant 消息。
