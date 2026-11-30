@@ -18,6 +18,7 @@
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/tool_approval.h"   // ToolApprovalGate（1.4b3）
+#include "agenticdsl/tools/tool_execution_backend.h"   // 可替换执行后端（#34 接线点）
 #include "agenticdsl/tools/tool_output_truncation.h"   // 输出截断契约（ADR-0091 §二.2.5 / #39）
 #include "agenticdsl/tools/tool_specs.h"   // ChatMessage 经 llm_types 引入
 #include "core/types/tool_result.h"
@@ -129,7 +130,8 @@ inline ToolExecutionBatch execute_tool_calls(
     const std::string& session_id = "", IInteractionBus* bus = nullptr,
     const std::function<bool(const std::string&)>& is_model_hidden = {},
     const ToolApprovalGate& approval_gate = {},
-    const ToolOutputLimit& output_limit = {}) {
+    const ToolOutputLimit& output_limit = {},
+    IToolExecutionBackend* backend = nullptr) {
   ToolExecutionBatch batch;
   batch.outcomes.reserve(calls.size());
   batch.tool_messages.reserve(calls.size());
@@ -149,20 +151,30 @@ inline ToolExecutionBatch execute_tool_calls(
     if (const auto it = meta_by_name.find(call.name); it != meta_by_name.end()) {
       tool_meta = &it->second;
     }
-    // #43：注解随 start 事件进审计 payload（未知工具则不带）
-    detail::emit_tool_event(bus, "tool.execution.start", session_id, call.name,
-                            true, 0, std::nullopt, tool_meta);
-    const auto started = std::chrono::steady_clock::now();
-
     // 审批门控（1.4b3）：`kModelOnly` 工具执行前必须过审批；未注入 gate ⇒ 默认拒绝。
     // 判定顺序 hidden → 未注册 → 审批 ⇒ hidden 工具不暴露「它需要审批」这一信息。
     bool approval_denied = false;
-    if (tool_meta != nullptr && tool_meta->exposure == ToolExposure::kModelOnly) {
+    // 注入后端时，`kModelOnly` 的审批由后端的执行策略承担（同一份 gate 会被适配成 ApprovalCallback）
+    // ⇒ 这里不再重复调用 gate（否则同一个工具会被问两次）。
+    if (backend == nullptr && tool_meta != nullptr &&
+        tool_meta->exposure == ToolExposure::kModelOnly) {
       approval_denied = !(approval_gate && approval_gate(call, *tool_meta));
     }
 
     const bool hidden = is_model_hidden && is_model_hidden(call.name);
-    if (hidden || approval_denied || !registry.has_tool(call.name)) {
+    // 本地拒绝（hidden / 审批拒绝 / 未注册）的调用**不会**进入后端 ⇒ 事件必须由本回路发，
+    // 否则「每条定论调用必有 end」（§五 V3/V9）在这些路径上失守。
+    const bool local_reject = hidden || approval_denied || !registry.has_tool(call.name);
+    // 单点发射（ADR-0091 §二.2.4）：注入后端且**交给后端执行**时由后端发 start/end，这里不发。
+    const bool emit_here = (backend == nullptr) || local_reject;
+    // #43：注解随 start 事件进审计 payload（未知工具则不带）
+    if (emit_here) {
+      detail::emit_tool_event(bus, "tool.execution.start", session_id, call.name,
+                              true, 0, std::nullopt, tool_meta);
+    }
+    const auto started = std::chrono::steady_clock::now();
+
+    if (local_reject) {
       outcome.result.ok = false;
       outcome.result.error_code =
           approval_denied ? ErrorCode::PermissionDenied : ErrorCode::ToolNotRegistered;
@@ -172,6 +184,17 @@ inline ToolExecutionBatch execute_tool_calls(
                                 ? "Tool '" + call.name + "' requires approval and was denied"
                                 : "Tool '" + call.name + "' is not registered"}};
       outcome.result.data = nlohmann::json::object();
+    } else if (backend != nullptr) {
+      // 注入后端：校验 / 审批 / 审计 / 事件全部由它负责（ADR-0091 §二.2.3/§二.2.4）
+      try {
+        outcome.result = backend->execute(call, *tool_meta);
+      } catch (const std::exception& e) {
+        outcome.result.ok = false;
+        outcome.result.error_code = ErrorCode::Unknown;
+        outcome.result.meta = nlohmann::json{
+            {"error_code", "Unknown"}, {"error_message", e.what()}};
+        outcome.result.data = nlohmann::json::object();
+      }
     } else {
       try {
         // 参数展平：模型给的是 JSON 对象，工具要的是扁平 string map（见 apply_tool_arguments）
@@ -216,10 +239,12 @@ inline ToolExecutionBatch execute_tool_calls(
                              std::chrono::steady_clock::now() - started)
                              .count();
     outcome.result.latency_ms = static_cast<std::uint64_t>(elapsed);
-    detail::emit_tool_event(bus, "tool.execution.end", session_id, call.name,
-                            outcome.result.ok,
-                            static_cast<std::uint64_t>(elapsed),
-                            outcome.result.error_code);
+    if (emit_here) {
+      detail::emit_tool_event(bus, "tool.execution.end", session_id, call.name,
+                              outcome.result.ok,
+                              static_cast<std::uint64_t>(elapsed),
+                              outcome.result.error_code);
+    }
 
     // 回填消息：内容 = 结果 JSON（含错误），tool_call_id 原样带回（协议闭环）
     ChatMessage msg;

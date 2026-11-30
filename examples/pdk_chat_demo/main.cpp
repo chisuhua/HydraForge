@@ -46,6 +46,7 @@
 
 // adr-0070: DECLARE_COMMAND 治理路径 (L4 用户输入层入口, 区别于 L2 Tool)
 #include <common/tools/command_registry.h>
+#include <common/tools/coordinator_backend.h>
 #include <common/tools/tool_coordinator.h>
 #include <common/policy/agent_mode_policy.h>
 #include "commands/command_globals.h"
@@ -526,6 +527,20 @@ int main(int argc, char* argv[]) {
 
     config.session.enable_input_thread = true;
     hydraforge::pdk::g_cancellation_registry = std::make_shared<hydraforge::pdk::CancellationRegistry>();
+
+    // #34 / ADR-0091 §二.2.3+§二.2.4：把 ToolCoordinator 接进 **chat 主路径**。
+    // 之后工具调用的 4 步校验（schema/coercion/required/business）、layer check、审批、审计与
+    // `tool.execution.*` 事件全部由 Coordinator 负责；执行回路不再自己发事件（单点发射）。
+    // 生命周期：必须在 session 之前声明 ⇒ 晚于 session 析构。
+    std::unique_ptr<agenticdsl::CoordinatorBackend> tool_backend;
+    {
+        auto backend_policy = std::make_shared<agenticdsl::AgentModePolicy>();
+        tool_backend = std::make_unique<agenticdsl::CoordinatorBackend>(
+            engine->get_tool_registry(), std::move(backend_policy),
+            /*gate=*/agenticdsl::ToolApprovalGate{},   // 空 ⇒ model_only 默认拒绝（1.4b3 语义）
+            bus, resolved_session_id,
+            /*caller_layer=*/"workflow");
+    }
     // T1.9: 启动时清理 >24h 的 stale session 文件（1.5：覆盖 .jsonl 树 + legacy .json 快照）
     // 排除本次正在使用的会话 —— 否则「--session <旧 id>」会把它自己的文件删掉。
     hydraforge::pdk::ChatSession::cleanup_stale(config.session.persist_dir, 86400,
@@ -540,6 +555,9 @@ int main(int argc, char* argv[]) {
         std::make_unique<agenticdsl::StderrLogger>(),
         session_manager.get()  // Change 2: JSONL 持久化/恢复 (观察者, 不持有)
     );
+
+    // #34：把执行后端注入 harness（仅 enable_turn_loop 时生效；关闭时走 legacy loop/run）
+    session.set_tool_backend(tool_backend.get());
 
     // 7.1 harness turn 体 provider 注入 (ADR-0090 §二.4)
     //     同一实例：engine 持有且**已装饰** CostTrackingDecorator ⇒

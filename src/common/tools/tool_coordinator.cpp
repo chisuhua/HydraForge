@@ -459,9 +459,23 @@ ToolResult ToolCoordinator::execute(
     }
   }
 
+  // 发射 tool.execution.start (ADR-0068 §决策 3) + 建立 end 守卫。
+  //
+  // ⚠️ 位置：**在 4 步校验之前**（2026-11-30 调整）。ADR-0091 §二.2.4 的契约是
+  //   「**每个**工具调用都有终态事件 `tool.execution.end`」（未知/非法参数也要发），
+  //   而 §五 V9 明确要求「1 成功 + 1 未知 + 1 非法参数 ⇒ 3 条 end 全发」。
+  //   校验拒绝的调用也是「定论调用」⇒ 必须 start+end 成对出现（此前只发 tool.audit.denied，
+  //   在 V9 的判据下会少一条 end）。
+  //   语义因此明确为「start = 本次调用已被受理进入处理」，不是「即将调用工具」。
+  emit_tool_execution_event(bus_, "tool.execution.start", tool_name,
+                            ctx.caller_layer, request_id, ctx.session_id,
+                            true, 0);
+  // #35：`tool.execution.end` 的唯一发射点 —— 从此起**任何**退出路径（校验/layer/审批拒绝、
+  // 工具抛异常、正常返回）都保证有 end，且与上面的 start 严格配对。
+  ExecutionEndGuard end_guard(bus_, tool_name, ctx.caller_layer, request_id, ctx.session_id);
+
   // ===== ADR-0073 D3: 4 步 sanitization pipeline =====
-  // 插入点: pre-hooks 之后, tool.execution.start 之前 —
-  // 校验拒绝的调用从未真正 "start", 不应产生 execution.start 事件.
+  // 插入点: pre-hooks 之后、start 之后（拒绝对也会 start+end，见上）。
   // V2 legacy (input_schema 无值): 跳过 step 1-3, step 4 业务规则仍然生效.
   {
     nlohmann::json args_json = nlohmann::json::object();
@@ -624,17 +638,6 @@ ToolResult ToolCoordinator::execute(
       effective_args[k] = v.is_string() ? v.get<std::string>() : v.dump();
     }
   }
-
-  // 发射 tool.execution.start (ADR-0068 §决策 3, 在 layer/approval 决策前先记录意图)
-  emit_tool_execution_event(bus_, "tool.execution.start", tool_name,
-                            ctx.caller_layer, request_id, ctx.session_id,
-                            true, 0);
-
-  // #35：`tool.execution.end` 的唯一发射点 —— 从这里起**任何**退出路径（layer/审批拒绝、
-  // 工具抛异常、正常返回）都保证有 end，且与上面的 start 严格配对。
-  // ⚠️ 构造点必须在 start 之后：4 步校验的拒绝发生在 start **之前**（工具尚未进入执行意图），
-  // 那些拒绝由 `tool.audit.denied` 记录 —— 在那里发 end 会造出「无 start 的 end」。
-  ExecutionEndGuard end_guard(bus_, tool_name, ctx.caller_layer, request_id, ctx.session_id);
 
   // ===== Step 1: Layer check (ADR-0004 §8 矩阵 via layer_profile.h) =====
   try {

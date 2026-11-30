@@ -22,6 +22,7 @@
 #include "agenticdsl/contract/illm_turn.h"
 #include "agenticdsl/contract/tool_exposure_policy.h"
 #include "agenticdsl/contract/tool_approval.h"
+#include "agenticdsl/tools/tool_execution_backend.h"   // IToolExecutionBackend（#34）
 #include "agenticdsl/tools/tool_output_truncation.h"   // ToolOutputLimit（1.6 / #39）
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/llm_protocol.h"
@@ -45,6 +46,9 @@ struct HarnessConfig {
   std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
   /// 审批门控（1.4b3）：`kModelOnly` 工具执行前必须过它；**空 ⇒ 默认拒绝**（安全默认）。
   agenticdsl::ToolApprovalGate approval_gate;
+  /// 工具执行后端（#34）：非空时校验/审批/审计/事件全部交给它（ADR-0091 §二.2.3/§二.2.4）；
+  /// 空 = 走内建执行回路（不校验 schema，事件由回路自己发）。生命周期由宿主保证。
+  agenticdsl::IToolExecutionBackend* tool_backend = nullptr;
   /// 输出截断（1.6 / ADR-0091 §二.2.5，Pi #39）：50KB / 2000 行先到者；`dump_root` 空 = 不落盘。
   /// 默认值即契约阈值 —— 不配置也生效（否则长输出会直接冲爆上下文）。
   agenticdsl::ToolOutputLimit tool_output_limit;
@@ -79,6 +83,9 @@ class AgentHarness {
 
   /// 注入审批门控（1.4b3）：`kModelOnly` 工具执行前必须过它；**空 ⇒ 默认拒绝**。
   void set_approval_gate(agenticdsl::ToolApprovalGate gate);
+
+  /// 注入工具执行后端（#34）：校验/审批/审计/事件全交给它（单点发射）。
+  void set_tool_backend(agenticdsl::IToolExecutionBackend* backend);
 
   /// 执行一次 run：从 user_input 到 agent_settled（或 max_turns / 错误）。
   ///

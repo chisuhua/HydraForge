@@ -451,11 +451,12 @@ TEST_CASE("every decisive call emits exactly one tool.execution.end (#35)",
     auto result = coord.execute(schema_meta, f.make_ctx(), {{"port", "8080"}});
     REQUIRE_FALSE(result.ok);
     REQUIRE(result.error_code == ErrorCode::InvalidParams);
-    // 4 步校验的拒绝发生在 `tool.execution.start` **之前**（工具尚未进入执行意图）
-    // ⇒ 这一档不产生 start/end（否则会出现「无 start 的 end」），审计由 tool.audit.denied 承担。
+    // ADR-0091 §二.2.4/§五 V9：校验拒绝也是「定论调用」⇒ 必须 start+end 成对，
+    // 并保留 tool.audit.denied 作为拒绝原因（2026-11-30 起 start 提前到 4 步校验之前）。
     auto pair = inspect(bus.topics, bus.events);
-    REQUIRE(pair.starts == 0);
-    REQUIRE(pair.ends == 0);
+    REQUIRE(pair.starts == 1);
+    REQUIRE(pair.ends == 1);
+    REQUIRE(pair.end_ok == false);
     bool denied = false;
     for (const auto& t : bus.topics) {
       if (t == "tool.audit.denied") denied = true;

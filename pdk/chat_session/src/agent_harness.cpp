@@ -192,6 +192,10 @@ void AgentHarness::set_llm_call_consumer(std::function<bool()> consumer) {
   llm_call_consumer_ = std::move(consumer);
 }
 
+void AgentHarness::set_tool_backend(agenticdsl::IToolExecutionBackend* backend) {
+  config_.tool_backend = backend;
+}
+
 void AgentHarness::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
   config_.approval_gate = std::move(gate);
 }
@@ -354,7 +358,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     auto batch = agenticdsl::execute_tool_calls(
         registry_, exec_calls, session_id, bus_,
         [this](const std::string& name) { return is_hidden_tool(name); },
-        config_.approval_gate, config_.tool_output_limit);
+        config_.approval_gate, config_.tool_output_limit, config_.tool_backend);
 
     // 检索结果：名字 + 一行描述（**不含 schema**）；模型对返回的名字按名调用即可激活。
     std::vector<agenticdsl::ChatMessage> search_messages;

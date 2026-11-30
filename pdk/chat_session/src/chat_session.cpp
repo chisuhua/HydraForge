@@ -451,6 +451,12 @@ void ChatSession::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provid
     }
 }
 
+void ChatSession::set_tool_backend(agenticdsl::IToolExecutionBackend* backend) {
+    if (impl_->harness_) {
+        impl_->harness_->set_tool_backend(backend);
+    }
+}
+
 void ChatSession::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
     if (impl_->harness_) {
         impl_->harness_->set_approval_gate(std::move(gate));
