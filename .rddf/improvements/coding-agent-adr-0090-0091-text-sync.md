@@ -4,7 +4,14 @@
 **阶段**: pi-alignment Phase 1 收尾（治理面） | **分类**: governance | **类型**: chore
 **主题**: ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（T2/T3 已 ship 2026-11-30；T1 文本已对齐但行为裁决转入 `coding-agent-harness-transcript-topics`）
+
+> **2026-11-30 收尾记录**：T2（`entry_tool` 归属订正）与 T3（ADR-0091 V10 载体表述）已随 commit `cd9013f` 落地，
+> 审稿链见 `.rddf/reviews/adr-0090.md` §六 / `.rddf/reviews/adr-0091.md` §八（oracle 首轮 REJECT 的 4 项已闭环）。
+> **T1 只能算「文本对齐」**：ADR-0090 §七.2 已按 §二.6 改为「延后裁决」，但**裁决本身**（`harness.*` 是否落盘 transcript）
+> 是一次行为变更，已按 oracle 建议转入独立承接载体 `coding-agent-harness-transcript-topics`（🔴 OPEN）⇒
+> 本提案**不按 SHIPPED 关闭**（AC 原「三项完成即 SHIPPED」按 oracle 意见修正为「T1 文本对齐 + 载体建立后才 SHIPPED」，
+> 现已满足）；待裁决落定后由该载体收尾。
 
 > **来源链路**：2026-11-30 ADR 状态翻牌（❌ Not Implemented → 🟡 Partial）批次的审稿链：
 > oracle 第 1 轮 APPROVE → critic 第 1 轮 REJECT（1 BLOCKER + 7 SHOULD_FIX + 5 NIT）→ critic 第 2 轮
@@ -31,11 +38,16 @@
 
 ## Acceptance Criteria
 
-- [ ] T1/T2/T3 各有一条决策章修订记录（作者批准 + 24h cooling-off 的审计留痕）。
-- [ ] 修订后 `docs/adr/adr-0090-*.md` 与 `adr-0091-*.md` 内部不再有「§二 与 §七.2 互相矛盾」的表述。
-- [ ] ADR-0091 §五 V10 的勾选正文与实际载体一致（不再字面写 `AgentConfig::tools` 能表达 deferred/hidden）。
-- [ ] `python3 tools/adr_lint.py` / `python3 tools/docs_drift_audit.py` 仍全绿。
+- [x] T1/T2/T3 各有一条决策章修订记录（作者批准 + 24h cooling-off 的审计留痕）。
+  > **2026-11-30**：作者批准 = 用户指令「切 architect 处理 T1/T2/T3」，并**明确覆盖 24h cooling-off**；
+  > 留痕见 commit `cd9013f` 与 `.rddf/reviews/adr-0090.md` §六 / `.rddf/reviews/adr-0091.md` §八。
+  > ⚠️ **T1 只闭环了「文本对齐」**：裁决（`harness.*` 是否落盘）转入 `coding-agent-harness-transcript-topics`。
+- [x] 修订后 `docs/adr/adr-0090-*.md` 与 `adr-0091-*.md` 内部不再有「§二 与 §七.2 互相矛盾」的表述。
+- [x] ADR-0091 §五 V10 的勾选正文与实际载体一致（不再字面写 `AgentConfig::tools` 能表达 deferred/hidden）。
+- [x] `python3 tools/adr_lint.py` / `python3 tools/docs_drift_audit.py` 仍全绿（2026-11-30 实测）。
 - [ ] 本提案的 `## Status` 在全部 3 项完成后转 ✅ SHIPPED（per AGENTS.md 模式 #10）。
+  > **未勾**：T1 的行为裁决仍开放（承接载体 `coding-agent-harness-transcript-topics`）⇒ 本提案保持 🟡 PARTIAL，
+  > 待该载体落地后与本提案一并收口（避免 oracle 指出的「孤儿待办」形态）。
 
 ## Capabilities
 

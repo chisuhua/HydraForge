@@ -85,6 +85,7 @@
 | [adr-0070-declare-command](adr-0070-declare-command.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | wave-1 | PlanExecute循环；ForkJoin循环 |
 | [adr-0072-flip-to-partial](adr-0072-flip-to-partial.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | post-6c | ADR-0072 翻牌治理证据链补建;实施先于翻牌异常关闭 |
 | [adr-0073-partial-flip](adr-0073-partial-flip.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | phase-6b | ADR-0073 状态同步 + 实施范围审计 |
+| [coding-agent-adr-0090-0091-text-sync](coding-agent-adr-0090-0091-text-sync.md) | 🟡 PARTIAL（T2/T3 已 ship 2026-11-30；T1 文本已对齐但行为裁决转入 `coding-agent-harness-transcript-topics`） | 🟠 P1 | pi-alignment Phase 1 收尾（治理面） | ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。 |
 | [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 PARTIAL（2026-11-30：1.2 已落地协议层与执行回路；ADR-0091 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
 | [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 PARTIAL（2026-11-30：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
 | [from-roadmap-phase-6c-control-plane-eval](from-roadmap-phase-6c-control-plane-eval.md) | 🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology) | P1 | phase-6c | 启动条件评估；Control Plane决策树 |
@@ -93,10 +94,10 @@
 | [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [coding-agent-adr-0090-0091-text-sync](coding-agent-adr-0090-0091-text-sync.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 1 收尾（治理面） | ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。 |
 | [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.2） | 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要 |
 | [coding-agent-context-assembly](coding-agent-context-assembly.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.1） | 请求组装：system prompt 分段 + AGENTS.md 发现 + 技能按需加载 + 上下文编辑 |
 | [coding-agent-extension-surface](coding-agent-extension-surface.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.2） | 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容 |
+| [coding-agent-harness-transcript-topics](coding-agent-harness-transcript-topics.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 1 收尾（治理面 → 行为变更） | `harness.turn.*` / `harness.run.*` 是否进入 **transcript**（`<id>.v1.jsonl`，`SessionWriter`）；若进，哪些主题、用什么判别字段、与折叠模式如何共存 |
 | [coding-agent-interfaces](coding-agent-interfaces.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
 | [coding-agent-mcp-client](coding-agent-mcp-client.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.1 + 4.4） | MCP client（stdio + Streamable HTTP），工具进入统一工具管道 |
 | [coding-agent-model-metadata](coding-agent-model-metadata.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P2（2.0 切片）+ P4（4.2） | 模型目录（contextWindow/价格/模态）+ thinking level + 虚拟模型路由 |
@@ -136,7 +137,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 96 份** — SHIPPED 40 · PARTIAL-SHIPPED 2 · PARTIAL 12 · OPEN 15 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 97 份** — SHIPPED 40 · PARTIAL-SHIPPED 2 · PARTIAL 13 · OPEN 15 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
