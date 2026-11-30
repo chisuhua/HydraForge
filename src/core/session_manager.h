@@ -126,6 +126,9 @@ inline constexpr const char* kSessionFileExt = ".jsonl";
 class SessionManager {
  public:
   /// @brief 构造 — dir 为 session 文件存储根目录, 自动 create_directories
+  ///
+  /// `~` 开头的路径会按 `$HOME` 展开（用户路径约定 ⇒ 真实路径；见
+  /// `common/utils/path_expansion.h`）—— 不展开会在当前工作目录下写出字面 `~/` 目录。
   explicit SessionManager(std::filesystem::path dir);
 
   /// @brief 析构 — 关闭当前打开的文件 (如有) — 头文件外定义 (PIMPL-lite)

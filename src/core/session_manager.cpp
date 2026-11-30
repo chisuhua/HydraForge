@@ -26,6 +26,7 @@
 
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/contract/iinteraction_bus.h"
+#include "common/utils/path_expansion.h"  // `~` 展开（与 ChatSession 共用单一实现）
 #include "core/types/tool_result.h"
 
 namespace agenticdsl {
@@ -48,7 +49,10 @@ std::string to_hex(uint64_t v) {
 }  // namespace
 
 SessionManager::SessionManager(std::filesystem::path dir)
-    : dir_(std::move(dir)) {
+    // `~` 展开：config.json 的 persist_dir 是用户路径（"~/.hydraforge/sessions/"），
+    // 不展开会在 cwd 下写出字面 `~/` 目录（demo 实测）。展开逻辑与 ChatSession 共用
+    // 单一实现（common/utils/path_expansion.h），避免两处再次分叉。
+    : dir_(agenticdsl::expand_home_path(dir.string())) {
   std::error_code ec;
   std::filesystem::create_directories(dir_, ec);
   // ec 容忍 — 若目录已存在则 no-op; 若真失败, 后续 open() 会抛异常

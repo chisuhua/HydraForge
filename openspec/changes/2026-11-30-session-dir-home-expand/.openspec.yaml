@@ -1,0 +1,16 @@
+schema: 1
+created: 2026-11-30
+goal: 让 `~` 开头的持久化路径只有一份展开实现，并修掉 SessionManager 不展开导致 cwd 出现字面 `~/` 目录的缺陷。
+affected_areas:
+  - src/common/utils
+  - src/core
+  - pdk/chat_session
+  - tests
+x-tracker:
+  status: draft
+  priority: p2
+  owner: solo-dev
+  roadmap_theme: pi-alignment-phase-1.5
+  adr_refs:
+    - docs/adr/adr-0079-unified-session-4scope.md (persist_dir 契约)
+  scope_note: 只做 `~` 展开的单源化与 SessionManager 修复；不改 0700/0600 权限、不改 JSONL 格式。

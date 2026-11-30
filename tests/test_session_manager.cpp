@@ -757,3 +757,62 @@ TEST_CASE("SessionManager getters are const and thread-safe (100x concurrent)",
   for (auto& t : ts) t.join();
   REQUIRE(mismatches.load() == 0);
 }
+// ===== `~` 展开（用户路径约定 → 真实路径）=====
+//
+// RAII：临时改 HOME 并在析构时还原（env 是**进程级全局** ⇒ 必须还原，
+// 否则同 binary 内后续 case 会被污染）。
+class HomeGuard {
+ public:
+  explicit HomeGuard(const std::string& value) {
+    if (const char* p = std::getenv("HOME")) saved_ = p;
+    ::setenv("HOME", value.c_str(), 1);
+  }
+  ~HomeGuard() {
+    if (saved_.empty()) {
+      ::unsetenv("HOME");
+    } else {
+      ::setenv("HOME", saved_.c_str(), 1);
+    }
+  }
+  HomeGuard(const HomeGuard&) = delete;
+  HomeGuard& operator=(const HomeGuard&) = delete;
+
+ private:
+  std::string saved_;
+};
+
+// RAII：临时切 cwd 并在析构时还原 —— 断言「cwd 下不得出现字面 `~` 目录」时必须
+// 独占一个 cwd，否则上一次（含缺陷版本）跑出的残留会让本 case 假失败。
+class CwdGuard {
+ public:
+  explicit CwdGuard(const fs::path& where) : saved_(fs::current_path()) {
+    fs::current_path(where);
+  }
+  ~CwdGuard() {
+    std::error_code ec;
+    fs::current_path(saved_, ec);
+  }
+  CwdGuard(const CwdGuard&) = delete;
+  CwdGuard& operator=(const CwdGuard&) = delete;
+
+ private:
+  fs::path saved_;
+};
+
+TEST_CASE("SessionManager expands a leading ~ against HOME",
+          "[session_manager][path][home_expansion]") {
+  TempDirGuard home("home");
+  TempDirGuard workdir("cwd");
+  HomeGuard home_guard(home.path.string());
+  CwdGuard cwd_guard(workdir.path);
+
+  {
+    agenticdsl::SessionManager mgr("~/sessions");
+    REQUIRE(mgr.dir() == home.path / "sessions");
+    mgr.open("s1");
+    REQUIRE(fs::exists(home.path / "sessions" / "s1.jsonl"));
+  }
+  // 关键回归：旧实现不展开 ⇒ 会在**当前工作目录**下写出字面 `~` 目录
+  // （demo 实测：cwd 出现 `~/.hydraforge/sessions/`）。
+  REQUIRE_FALSE(fs::exists(workdir.path / "~"));
+}

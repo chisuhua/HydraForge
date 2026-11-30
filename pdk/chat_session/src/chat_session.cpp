@@ -24,6 +24,7 @@
 
 #include "agenticdsl/pdk/chat_session.h"
 #include "agenticdsl/policy/path_policy.h"   // 1.6：截断落盘根的 PathPolicy（ADR-0004）
+#include "common/utils/path_expansion.h"     // `~` 展开（与 SessionManager 共用单一实现）
 #include "core/session_writer.h"             // transcript（ADR-0079 D6；本文件的 enable_transcript 开关）
 
 #include <atomic>
@@ -75,14 +76,11 @@ std::string ptr_to_str(void* p) {
     return ss.str();
 }
 
-// T1.2: 展开 ~ 为 HOME 目录 (优先 HOME env, fallback getpwuid)
+// T1.2: 展开 ~ 为 HOME 目录 —— 委托给公共实现（common/utils/path_expansion.h）。
+// 两处各写一份时曾漏展开（SessionManager 侧未展开 ⇒ cwd 下出现字面 `~/` 目录），
+// 故收敛为单一实现；语义差异：`~user` 形式不再被误展开成 `$HOME` + "user/..."。
 std::string expand_home(const std::string& path) {
-    if (path.empty() || path[0] != '~') return path;
-    const char* home = std::getenv("HOME");
-    if (home && home[0] != '\0') {
-        return std::string(home) + path.substr(1);
-    }
-    return path;
+    return agenticdsl::expand_home_path(path);
 }
 
 // T1.10: 创建目录权限 0700
