@@ -5,7 +5,12 @@
 **主题**: `harness.turn.*` / `harness.run.*` 是否进入 **transcript**（`<id>.v1.jsonl`，`SessionWriter`）；若进，哪些主题、用什么判别字段、与折叠模式如何共存
 **Baseline items**: 无（Pi 70 条之外；由 ADR-0090 事件面搬迁引出）
 
-## Status: 🔴 OPEN
+## Status: ✅ CLOSED（2026-11-30，裁决 **C：不落盘**；D 条拆出为 `coding-agent-transcript-enablement`）
+
+> **收尾记录**：作者裁决 **C**（`harness.*` 不进入 transcript 白名单），已写入 ADR-0090 §二.6 并新增「修订记录 2026-11-30」
+> （commit `f662225`；oracle 审稿见 `.rddf/reviews/adr-0090.md` §七）。白名单保持 13 项、零代码。
+> 原**D 条**（chat 路径启用 `SessionWriter`）已拆独立提案 `coding-agent-transcript-enablement`（🟠 P1, OPEN）——
+> 它与本裁决正交（启用 ≠ 加主题），且 C 裁决明确「启用后无需复审」。
 
 > **来源链路**：ADR-0090 §二.6 定「**不要动** `session_writer` 白名单，`harness.*` 是否落盘 **另行裁决**（本 ADR 不要求）」；
 > §七.2 原写作「同步新 topic」与之物理互斥。2026-11-30 T1 已把 §七.2 对齐为「延后裁决」，
@@ -81,9 +86,9 @@ T1 的 `backlog:` 指针必须指向一个**真实存在**的提案（即本文�
 
 ## Acceptance Criteria
 
-- [ ] 作者对 **D（先做/不做）× A / B / C** 做出书面裁决；结论写入 ADR-0090 §二.6（含理由与生效日期），
+- [x] 作者对 **D（先做/不做）× A / B / C** 做出书面裁决；结论写入 ADR-0090 §二.6（含理由与生效日期），
       并去掉「另行裁决」字样。按决策章惯例走 architect + 作者批准 + 24h cooling-off（或显式 override 留痕）。
-- [ ] 若选 A/B：**消费路径已存在**（D 已落地，或明确「由 `SessionWriter::read()` 的调用方消费」并给出该调用方）；
+- [ ] N/A（未选 A/B）。若选 A/B：**消费路径已存在**（D 已落地，或明确「由 `SessionWriter::read()` 的调用方消费」并给出该调用方）；
       否则必须先回答「谁在什么命令/测试里能观测到新落盘条目」，答不出即改判 C。
 - [ ] 若选 A/B：新增条目**可判别** —— `type` 新值 **或** 记录新增 `topic`/`source` 字段，并有一条 `read()` 后的断言测试。
 - [ ] 若选 A/B：同批更新 `kWhitelistedTopicCount` + 两个含「13」的测试用例 + ADR-0079 v1.1 D6 表（amendment 留痕）。
@@ -94,9 +99,9 @@ T1 的 `backlog:` 指针必须指向一个**真实存在**的提案（即本文�
       一条可复制命令 × 输出 `行数 / 字节数 / 是否触发 rotation`；并明确「**不承诺跨 rotation 回放**」
       （`rotate_if_needed()` 会 rename 主文件，而 `SessionWriter::read()` 只打开主文件 ⇒ 长 run 溢出后回放会丢前半段），
       或把该缺口列为前置缺陷另行立项。
-- [ ] 若选 C：ADR-0090 §二.6 不再有「另行裁决」，且 §七.2 / §五 V8 两处指针同步。
-- [ ] 裁决落地后**回填宿主提案**：`coding-agent-adr-0090-0091-text-sync.md` 的 `## Status`（PARTIAL → 结论）+ 两处 ADR 指针。
-- [ ] `python3 tools/gen-improvement-index.py --check` 一致；`adr_lint` 通过；`docs_drift_audit` 0 DRIFT。
+- [x] 若选 C（**已选**）：ADR-0090 §二.6 不再有「另行裁决」，且 §七.2 / §五 V8 两处指针同步。
+- [x] 裁决落地后**回填宿主提案**：`coding-agent-adr-0090-0091-text-sync.md` 的 `## Status`（PARTIAL → 结论）+ 两处 ADR 指针。
+- [x] `python3 tools/gen-improvement-index.py --check` 一致；`adr_lint` 通过；`docs_drift_audit` 0 DRIFT。
 
 ## Capabilities
 

@@ -55,6 +55,7 @@
 | [chat-slash-commands-migration](chat-slash-commands-migration.md) | ✅ SHIPPED (2026-08-09, Wave 1 + 间接 ship) | P1 | wave-1 | PlanExecute循环 |
 | [chat-streaming-slash-tui](chat-streaming-slash-tui.md) | ✅ SHIPPED (2026-08-07, Wave 2-B) | P1 | wave-2 | PlanExecute循环 |
 | [cli-args-cxxopts](cli-args-cxxopts.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | wave-3 | PlanExecute循环 |
+| [coding-agent-adr-0090-0091-text-sync](coding-agent-adr-0090-0091-text-sync.md) | ✅ SHIPPED（2026-11-30：T1/T2/T3 全部闭合；T1 的裁决结论 = 裁决为否，见 ADR-0090「修订记录 2026-11-30」） | 🟠 P1 | pi-alignment Phase 1 收尾（治理面） | ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。 |
 | [consolidate-loop-phases-to-shared-helpers](consolidate-loop-phases-to-shared-helpers.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
 | [context-compactor](context-compactor.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-4 (re-activated 2026-08-12，原 wave-2 延迟至前置条件 ship) | canonical topic registry |
 | [control-plane-eval-c2-alignment](control-plane-eval-c2-alignment.md) | ✅ SHIPPED (2026-09-03, Sprint 25 Change #2) | P0 | post-6c | scripts/control-plane-eval.py C2 脚本与决策树对齐;--relaxed 模式;保住复评机制信号价值 |
@@ -85,7 +86,6 @@
 | [adr-0070-declare-command](adr-0070-declare-command.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | wave-1 | PlanExecute循环；ForkJoin循环 |
 | [adr-0072-flip-to-partial](adr-0072-flip-to-partial.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | post-6c | ADR-0072 翻牌治理证据链补建;实施先于翻牌异常关闭 |
 | [adr-0073-partial-flip](adr-0073-partial-flip.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | phase-6b | ADR-0073 状态同步 + 实施范围审计 |
-| [coding-agent-adr-0090-0091-text-sync](coding-agent-adr-0090-0091-text-sync.md) | 🟡 PARTIAL（T2/T3 已 ship 2026-11-30；T1 文本已对齐但行为裁决转入 `coding-agent-harness-transcript-topics`） | 🟠 P1 | pi-alignment Phase 1 收尾（治理面） | ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。 |
 | [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 PARTIAL（2026-11-30：1.2 已落地协议层与执行回路；ADR-0091 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
 | [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 PARTIAL（2026-11-30：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
 | [from-roadmap-phase-6c-control-plane-eval](from-roadmap-phase-6c-control-plane-eval.md) | 🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology) | P1 | phase-6c | 启动条件评估；Control Plane决策树 |
@@ -97,13 +97,13 @@
 | [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.2） | 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要 |
 | [coding-agent-context-assembly](coding-agent-context-assembly.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.1） | 请求组装：system prompt 分段 + AGENTS.md 发现 + 技能按需加载 + 上下文编辑 |
 | [coding-agent-extension-surface](coding-agent-extension-surface.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.2） | 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容 |
-| [coding-agent-harness-transcript-topics](coding-agent-harness-transcript-topics.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 1 收尾（治理面 → 行为变更） | `harness.turn.*` / `harness.run.*` 是否进入 **transcript**（`<id>.v1.jsonl`，`SessionWriter`）；若进，哪些主题、用什么判别字段、与折叠模式如何共存 |
 | [coding-agent-interfaces](coding-agent-interfaces.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
 | [coding-agent-mcp-client](coding-agent-mcp-client.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.1 + 4.4） | MCP client（stdio + Streamable HTTP），工具进入统一工具管道 |
 | [coding-agent-model-metadata](coding-agent-model-metadata.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P2（2.0 切片）+ P4（4.2） | 模型目录（contextWindow/价格/模态）+ thinking level + 虚拟模型路由 |
 | [coding-agent-session-ux-trust](coding-agent-session-ux-trust.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.3） | 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明 |
 | [coding-agent-streaming-real](coding-agent-streaming-real.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.3） | 真增量流式（网络层 delta）、UTF-8 安全切分、sink 生命周期 |
 | [coding-agent-tool-discovery-tiering](coding-agent-tool-discovery-tiering.md) | 🔴 OPEN | 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | pi-alignment P1（1.4） | 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现 |
+| [coding-agent-transcript-enablement](coding-agent-transcript-enablement.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 1 收尾（行为变更） | 在 chat 路径启用 `SessionWriter`（transcript 落盘），补齐 `conversation.*` 的发射方，并修掉该 sink 的析构/隔离缺陷 |
 | [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [h-d-m-transition-guard](h-d-m-transition-guard.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
 | [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
@@ -130,6 +130,7 @@
 | [rsi-anti-cheat-real-llm](rsi-anti-cheat-real-llm.md) | ⛔ SUPERSEDED (2026-10-15, dual-agent 调研阻断) | 🟠 P1 |  |  |
 | [from-roadmap-phase-7-control-http-sse](from-roadmap-phase-7-control-http-sse.md) | ⛔ DESCOPED (2026-09-02, Phase 7c) | P2 | phase-7 | HTTP+SSE；SSE transport |
 | [adr-0072-d4-env-vars-redaction](adr-0072-d4-env-vars-redaction.md) | ⛔ CLOSED (2026-10-16 dual-agent review, per Pattern #10 hygiene) | 🟠 P1 | post-6c | env_vars 字段 secrets redaction 协议 (与 ADR-0068 §3.1 api_key 同类) |
+| [coding-agent-harness-transcript-topics](coding-agent-harness-transcript-topics.md) | ✅ CLOSED（2026-11-30，裁决 **C：不落盘**；D 条拆出为 `coding-agent-transcript-enablement`） | 🟠 P1 | pi-alignment Phase 1 收尾（治理面 → 行为变更） | `harness.turn.*` / `harness.run.*` 是否进入 **transcript**（`<id>.v1.jsonl`，`SessionWriter`）；若进，哪些主题、用什么判别字段、与折叠模式如何共存 |
 | [real-llm-loop-level-e2e-followup](real-llm-loop-level-e2e-followup.md) | ✅ CLOSED (2026-10-09 by consolidate-loop-phases-to-shared-helpers) | ✅ CLOSED |  |  |
 | [chat-async-io-steering](chat-async-io-steering.md) | ⛔ CANCELLED (DECOMPOSED 2026-08-08) (2026-10-14 audit verification) | P2 | wave-3 | PlanExecute循环；ForkJoin循环 |
 | [fix-flatten-layers-comment-drift](fix-flatten-layers-comment-drift.md) | ⛔ CANCELLED (placeholder-archived 2026-09-25) (2026-10-14 audit verification) | P3 (cosmetic docs drift) |  |  |
@@ -137,7 +138,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 97 份** — SHIPPED 40 · PARTIAL-SHIPPED 2 · PARTIAL 13 · OPEN 15 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 2 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 98 份** — SHIPPED 41 · PARTIAL-SHIPPED 2 · PARTIAL 12 · OPEN 15 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
