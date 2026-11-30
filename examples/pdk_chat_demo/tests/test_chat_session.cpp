@@ -20,7 +20,7 @@ TEST_CASE("ChatConfig::from_json parses valid config", "[chat_session]") {
     REQUIRE(cfg.app_id == "pdk_chat_demo");
     REQUIRE(cfg.agent.loop_type == "react");
     REQUIRE(cfg.agent.provider == "deepseek");
-    REQUIRE(cfg.agent.model == "deepseek-v4-flash");
+    REQUIRE(cfg.agent.model == "deepseek-chat");
     REQUIRE(cfg.agent.max_turns == 50);
     REQUIRE(cfg.agent.timeout_ms == 300000);
     REQUIRE(cfg.agent.budget_limit_usd == 1.0);
@@ -41,7 +41,7 @@ TEST_CASE("ChatConfig::validate rejects bad config", "[chat_session]") {
 TEST_CASE("ChatConfig::override_provider switches provider and model", "[chat_session]") {
     ChatConfig cfg = ChatConfig::from_json("../config.json");
     REQUIRE(cfg.agent.provider == "deepseek");
-    REQUIRE(cfg.agent.model == "deepseek-v4-flash");
+    REQUIRE(cfg.agent.model == "deepseek-chat");
 
     cfg.override_provider("openai", "gpt-4o");
     REQUIRE(cfg.agent.provider == "openai");
