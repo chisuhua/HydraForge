@@ -75,9 +75,21 @@ SessionWriter::SessionWriter(SessionWriterConfig config,
     : config_(std::move(config)), bus_(std::move(bus)) {
   std::error_code ec;
   std::filesystem::create_directories(config_.writer_dir, ec);
+  // 权限：transcript 含用户输入与模型输出 ⇒ 目录 0700 / 文件 0600（不受 umask 影响）。
+  {
+    std::error_code pec;
+    std::filesystem::permissions(config_.writer_dir,
+                                 std::filesystem::perms::owner_all,
+                                 std::filesystem::perm_options::replace, pec);
+  }
   writer_path_ = config_.writer_dir / (config_.session_id + ".v1.jsonl");
   file_.open(writer_path_, std::ios::out | std::ios::app);
   if (file_.is_open()) {
+    std::error_code pec;
+    std::filesystem::permissions(writer_path_,
+                                 std::filesystem::perms::owner_read |
+                                     std::filesystem::perms::owner_write,
+                                 std::filesystem::perm_options::replace, pec);
     file_.seekp(0, std::ios::end);
     current_file_size_ = static_cast<std::uint64_t>(file_.tellp());
   }
@@ -91,8 +103,19 @@ SessionWriter::~SessionWriter() { stop(); }
 
 void SessionWriter::stop() {
   if (!running_.exchange(false)) return;
+  // 生命周期顺序（Pattern #9「drain before destroy」）：
+  //   1) 等 bus 把在飞的 callback 排空（否则 unsubscribe 后仍可能有回调正在执行 [this]）；
+  //   2) 取消订阅；
+  //   3) 唤醒 flush 线程并 join；
+  //   4) 强刷 + 关闭文件（否则停机时的最后一批记录被静默丢弃）。
+  if (bus_) bus_->wait_for_drain();
+  if (bus_ && subscription_token_ != 0) {
+    bus_->unsubscribe(subscription_token_);
+    subscription_token_ = 0;
+  }
   buffer_cv_.notify_all();
   if (flush_thread_.joinable()) flush_thread_.join();
+  flush_sync();  // running_ 已置 false ⇒ 剩余 buffer 由本次同步刷写（flush_loop 已退出）
   if (file_.is_open()) {
     file_.flush();
     file_.close();
@@ -132,7 +155,7 @@ void SessionWriter::append(const std::string& type,
 
 void SessionWriter::subscribe_to_bus() {
   if (!bus_) return;
-  bus_->subscribe("*", [this](const BusEvent& event) {
+  subscription_token_ = bus_->subscribe("*", [this](const BusEvent& event) {
     on_bus_event(event);
   });
 }
@@ -145,13 +168,20 @@ void SessionWriter::on_bus_event(const BusEvent& event) {
   std::string type = topic_to_type(event.topic);
   if (type.empty()) return;
 
+  // 会话隔离（ADR-0079 D6「只写当前会话相关事件」）：事件若声明了 session_id 且与
+  // 本 writer 的 session 不同 ⇒ 丢弃；未声明则接受（兼容既有无 session_id 的发射方）。
+  if (!config_.session_id.empty() && event.payload.meta.is_object()) {
+    const std::string event_sid = event.payload.meta.value("session_id", std::string{});
+    if (!event_sid.empty() && event_sid != config_.session_id) return;
+  }
+
   // role 提取：仅 conversation.* 有 role 字段
   std::string role;
   if (type == "conversation") {
     role = (event.topic == "conversation.user_message") ? "user" : "assistant";
   }
 
-  // payload：直接从 ToolResult::data 复制
+  // payload：直接取 ToolResult::data（meta 不落盘 ⇒ 需要进 transcript 的字段必须放 data）
   append(type, role, event.payload.data);
 }
 

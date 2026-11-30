@@ -24,6 +24,7 @@
 
 #include "agenticdsl/pdk/chat_session.h"
 #include "agenticdsl/policy/path_policy.h"   // 1.6：截断落盘根的 PathPolicy（ADR-0004）
+#include "core/session_writer.h"             // transcript（ADR-0079 D6；本文件的 enable_transcript 开关）
 
 #include <atomic>
 #include <condition_variable>
@@ -32,6 +33,7 @@
 #include <thread>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -286,6 +288,28 @@ public:
     std::string last_node_id_;   // 分支链尾, 供 append 挂 parent_id
     std::string active_session_id_;  // SessionManager 侧 session_id (JSONL 文件名)
 
+    // transcript（SessionWriter）：enable_transcript 开启时自持；`harness.*` 不经此路径
+    // （ADR-0090 §二.6 裁决为否）。
+    bool enable_transcript_ = false;
+    std::string transcript_dir_expanded;
+    std::unique_ptr<agenticdsl::SessionWriter> transcript_;
+
+    /// 按当前 session_id 创建/重建 writer（load_from_disk 换 id 后必须重建，否则文件名仍是旧 id）。
+    void reset_transcript_writer(const std::string& session_id) {
+        if (!enable_transcript_ || !bus) return;
+        if (transcript_) {
+            transcript_->stop();
+            transcript_.reset();
+        }
+        agenticdsl::SessionWriterConfig cfg;
+        cfg.session_writer_enabled = true;  // 仅语义标注：SessionWriter ctor 不读此字段，gate 在 enable_transcript_
+        cfg.session_id = session_id;
+        cfg.writer_dir = transcript_dir_expanded.empty()
+                             ? std::filesystem::path(persist_dir_expanded) / "transcripts"
+                             : std::filesystem::path(transcript_dir_expanded);
+        transcript_ = std::make_unique<agenticdsl::SessionWriter>(cfg, bus);
+    }
+
     Impl(
         agenticdsl::DSLEngine* e,
         std::shared_ptr<agenticdsl::IInteractionBus> b,
@@ -308,6 +332,10 @@ public:
         input_(input ? std::move(input) : std::make_unique<agenticdsl::StdinInputSource>()),
         logger_(logger ? std::move(logger) : std::make_unique<agenticdsl::StderrLogger>()),
         session_manager_(session_manager) {
+        // transcript 开关（默认关）：gate 只在这里；SessionWriterConfig::session_writer_enabled
+        // 目前不被 SessionWriter 读取，不要拿它当开关。
+        enable_transcript_ = s.enable_transcript;
+        transcript_dir_expanded = expand_home(s.transcript_dir);
         // harness turn 体 (ADR-0090): 与 ChatSession 同生命周期。
         // provider 未注入前 harness 不可用 ⇒ chat() 走既有 DSL 路径。
         if (registry) {
@@ -457,6 +485,7 @@ ChatSession::ChatSession(
     std::ostringstream oss;
     oss << "sess_" << std::hex << dis(gen) << dis(gen);
     session_id_ = oss.str();
+    impl_->reset_transcript_writer(session_id_);  // transcript 关闭时 no-op
 
     // T1 线程安全: budget.checked 回调仅置 atomic flag, 不触 TUI
     if (impl_->bus) {
@@ -572,6 +601,13 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     // 2. emit "user.input" 事件 (ADR-0068 §4 — args=业务字段, meta=trace context)
     impl_->bus->emit(agenticdsl::EventBuilder("user.input")
         .args(nlohmann::json{{"input", user_input}})
+        .meta(nlohmann::json{{"session_id", session_id_}})
+        .build());
+
+    // 2b. transcript 的对话行（ADR-0079 v1.1 D6：`conversation.user_message`）。
+    // payload 必须自带 session_id —— SessionWriter 只写 `payload.data`，meta 不落盘。
+    impl_->bus->emit(agenticdsl::EventBuilder("conversation.user_message")
+        .args(nlohmann::json{{"session_id", session_id_}, {"content", user_input}})
         .meta(nlohmann::json{{"session_id", session_id_}})
         .build());
 
@@ -778,6 +814,22 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         impl_->persist_messages(impl_->messages, messages_before, session_id_);
     }
 
+    // transcript 的 assistant 行（ADR-0079 v1.1 D6）：仅成功且文本非空白时写；
+    // 失败轮只留 user 行（不把错误当对话写入）。
+    if (result.success) {
+        const bool non_blank = std::any_of(result.response.begin(), result.response.end(),
+                                           [](unsigned char c) { return !std::isspace(c); });
+        if (non_blank) {
+            impl_->bus->emit(agenticdsl::EventBuilder("conversation.assistant_message")
+                .args(nlohmann::json{{"session_id", session_id_},
+                                     {"content", result.response},
+                                     {"steps", result.total_steps},
+                                     {"tokens", result.total_tokens}})
+                .meta(nlohmann::json{{"session_id", session_id_}})
+                .build());
+        }
+    }
+
     impl_->emit_topic("chat.turn.end",
                nlohmann::json{{"session_id", session_id_},
                               {"turn_count", static_cast<int>(impl_->messages.size() / 2)},
@@ -789,6 +841,13 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
 
 std::vector<nlohmann::json> ChatSession::history() const {
     return impl_->messages;
+}
+
+void ChatSession::flush_transcript() {
+    if (!impl_->transcript_) return;
+    // 事件经 bus 异步分发 ⇒ 先等分发线程排空，再同步刷盘；否则刚 emit 的行可能还没进 writer 缓冲。
+    if (impl_->bus) impl_->bus->wait_for_drain();
+    impl_->transcript_->flush_sync();
 }
 
 // === T1: Session 持久化实现 ===
@@ -808,6 +867,7 @@ bool ChatSession::load_from_disk(const std::string& session_id) {
         if (session_id.empty()) return false;
         if (impl_->restore_from_jsonl(session_id)) {
             session_id_ = session_id;
+            impl_->reset_transcript_writer(session_id_);
             return true;
         }
         if (!impl_->persist_dir_expanded.empty()) {
@@ -828,6 +888,7 @@ bool ChatSession::load_from_disk(const std::string& session_id) {
                 }
                 if (impl_->restore_from_jsonl(session_id)) {
                     session_id_ = session_id;
+                    impl_->reset_transcript_writer(session_id_);
                     return true;
                 }
             }
@@ -877,6 +938,7 @@ bool ChatSession::load_from_disk(const std::string& session_id) {
 
     // T1.7 provider_mode reconcile: 恢复 history 但用本次 provider
     session_id_ = j.value("session_id", session_id);
+    impl_->reset_transcript_writer(session_id_);
     impl_->messages.clear();
     if (j.contains("history") && j["history"].is_array()) {
         for (const auto& msg : j["history"]) {

@@ -17,6 +17,9 @@ struct CliOptions {
   ///        --no-tools（排除名单，逗号分隔）追加到暴露度策略的 excludes。
   std::string tools;
   std::string no_tools;
+  /// 启用 transcript（SessionWriter，`<persist_dir>/transcripts/<session_id>.v1.jsonl`）。
+  /// 默认 false（与库默认一致）；`harness.*` 不在白名单（ADR-0090 §二.6）。
+  bool transcript = false;
 };
 struct CliParseResult {
   bool ok = false;

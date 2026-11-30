@@ -23,6 +23,17 @@ make -j$(nproc)
 
 编译完成后 `build/examples/pdk_chat_demo/pdk_chat_demo` 可用。
 
+### transcript（会话日志，可选）
+
+加 `--transcript` 会把 D6 白名单 13 个主题写入
+`<persist_dir>/transcripts/<session_id>.v1.jsonl`（目录 0700 / 文件 0600；默认**关**）。
+⚠️ `harness.*` **不在**白名单内（ADR-0090 §二.6，2026-11-30 裁决为否）⇒ 开启 `enable_turn_loop` 时
+transcript 只含 `conversation.*`。`session_id` 为运行时 `sess_<hex>`（`--session` 恢复时等于被恢复的 id）。
+
+```bash
+./build/examples/pdk_chat_demo/pdk_chat_demo --mock --transcript
+```
+
 ## 运行
 
 ### Mock 模式（CI 验证，零依赖）

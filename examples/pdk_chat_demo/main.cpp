@@ -533,18 +533,14 @@ int main(int argc, char* argv[]) {
     // `tool.execution.*` 事件全部由 Coordinator 负责；执行回路不再自己发事件（单点发射）。
     // 生命周期：必须在 session 之前声明 ⇒ 晚于 session 析构。
     std::unique_ptr<agenticdsl::CoordinatorBackend> tool_backend;
-    {
-        auto backend_policy = std::make_shared<agenticdsl::AgentModePolicy>();
-        tool_backend = std::make_unique<agenticdsl::CoordinatorBackend>(
-            engine->get_tool_registry(), std::move(backend_policy),
-            /*gate=*/agenticdsl::ToolApprovalGate{},   // 空 ⇒ model_only 默认拒绝（1.4b3 语义）
-            bus, resolved_session_id,
-            /*caller_layer=*/"workflow");
-    }
     // T1.9: 启动时清理 >24h 的 stale session 文件（1.5：覆盖 .jsonl 树 + legacy .json 快照）
     // 排除本次正在使用的会话 —— 否则「--session <旧 id>」会把它自己的文件删掉。
+    // ⚠️ transcript 落在 <persist_dir>/transcripts/（子目录），不在此清理范围（扩展名 .v1.jsonl 也不匹配）。
     hydraforge::pdk::ChatSession::cleanup_stale(config.session.persist_dir, 86400,
                                                 resolved_session_id);
+
+    // --transcript：显式 opt-in（默认关，与库默认一致）
+    config.session.enable_transcript = cli_options.transcript;
 
     hydraforge::pdk::ChatSession session(
         engine.get(), bus, &engine->get_tool_registry(),
@@ -556,19 +552,6 @@ int main(int argc, char* argv[]) {
         session_manager.get()  // Change 2: JSONL 持久化/恢复 (观察者, 不持有)
     );
 
-    // #34：把执行后端注入 harness（仅 enable_turn_loop 时生效；关闭时走 legacy loop/run）
-    session.set_tool_backend(tool_backend.get());
-
-    // 7.1 harness turn 体 provider 注入 (ADR-0090 §二.4)
-    //     同一实例：engine 持有且**已装饰** CostTrackingDecorator ⇒
-    //     - 用量经 BudgetController 记账（§二.5 的前提：装饰器 record_llm_call 已生效；
-    //       调用数上限 try_consume_llm_call 属 B1.5 用量账本批次）；
-    //     - 与 loop/run 的 DSL 路径共用一个 provider ⇒ 不双计、不分裂 mock 脚本。
-    //     开关 enable_turn_loop 默认关闭 ⇒ 注入本身无行为影响。
-    if (auto* provider = engine->get_llm_provider()) {
-        session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(*provider));
-    }
-
     // T1.4: --session <id> 从磁盘恢复
     if (!session_id_to_load.empty()) {
         if (session.load_from_disk(session_id_to_load)) {
@@ -578,6 +561,30 @@ int main(int argc, char* argv[]) {
             std::cout << "[main] Session not found/corrupted, starting new: "
                       << session.session_id() << std::endl;
         }
+    }
+
+    // #34 / ADR-0091 §二.2.3+§二.2.4：把 ToolCoordinator 接进 **chat 主路径**。
+    // ⚠️ 必须在 `load_from_disk` **之后**构造：恢复会话会改写 `session_id_`，而 transcript
+    //    的会话隔离按 session_id 过滤 ⇒ Coordinator 的 id 必须与 ChatSession 一致，否则
+    //    `tool.execution.*` 行会被 transcript 丢弃。
+    {
+        auto backend_policy = std::make_shared<agenticdsl::AgentModePolicy>();
+        tool_backend = std::make_unique<agenticdsl::CoordinatorBackend>(
+            engine->get_tool_registry(), std::move(backend_policy),
+            /*gate=*/agenticdsl::ToolApprovalGate{},   // 空 ⇒ model_only 默认拒绝（1.4b3 语义）
+            bus, session.session_id(),
+            /*caller_layer=*/"workflow");
+    }
+    // #34：把执行后端注入 harness（仅 enable_turn_loop 时生效；关闭时走 legacy loop/run）
+    session.set_tool_backend(tool_backend.get());
+
+    // 7.1 harness turn 体 provider 注入 (ADR-0090 §二.4)
+    //     同一实例：engine 持有且**已装饰** CostTrackingDecorator ⇒
+    //     - 用量经 BudgetController 记账（§二.5 的前提：装饰器 record_llm_call 已生效）；
+    //     - 与 loop/run 的 DSL 路径共用一个 provider ⇒ 不双计、不分裂 mock 脚本。
+    //     开关 enable_turn_loop 默认关闭 ⇒ 注入本身无行为影响。
+    if (auto* provider = engine->get_llm_provider()) {
+        session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(*provider));
     }
 
     std::cout << "[main] Session started: " << session.session_id() << std::endl;

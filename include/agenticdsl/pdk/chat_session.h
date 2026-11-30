@@ -152,6 +152,13 @@ struct SessionConfig {
     // 在交互终端 (stdin=TTY) 下永久阻塞 → ctest TIMEOUT kill。
     // 生产入口 main.cpp 显式置 true; 需要 stdin 的测试显式置 true。
     bool enable_input_thread = false;  // single-reader mode (chat-async-io-consumer-loop)
+
+    // transcript（SessionWriter）—— 默认关（fail-safe，AGENTS.md 模式 #5）。
+    // 开启后会把 D6 白名单 13 个主题（conversation.* / llm.* / tool.execution.* 等）写入
+    // `<transcript_dir>/<session_id>.v1.jsonl`。⚠️ `harness.*` **不在**白名单内（ADR-0090 §二.6，2026-11-30 裁决为否）。
+    bool enable_transcript = false;
+    // 空 = `<persist_dir>/transcripts/`（与 session 树 <id>.jsonl 分离，避免 list_sessions/cleanup_stale 误伤）。
+    std::string transcript_dir;
 };
 
 struct PluginConfig {
@@ -282,6 +289,10 @@ public:
     ChatResult chat(const std::string& user_input, std::stop_token token);
 
     const std::string& session_id() const { return session_id_; }
+
+    /// 把 transcript（`SessionWriter`）的缓冲区同步刷到磁盘。未启用 transcript 时为 no-op。
+    /// 供宿主在关键节点（退出 / 测试读取前）保证可读；正常读取也可先析构（析构会 drain + flush）。
+    void flush_transcript();
 
     std::vector<nlohmann::json> history() const;
 

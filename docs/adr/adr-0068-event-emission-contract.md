@@ -181,6 +181,8 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | 主题 | Owner 模块 | 强制发射点 | Payload 必填字段 | 状态 |
 |------|-----------|-----------|-----------------|------|
 | `user.input` | ChatSession | 用户输入提交后 | `session_id`, `input` | ✅ |
+| `conversation.user_message` | ChatSession | `chat()` 追加用户消息后（transcript 用） | `session_id`, `content` | ✅ (ADR-0079 D6 已有映射；2026-11-30 补发射方 + transcript 启用) |
+| `conversation.assistant_message` | ChatSession | `chat()` 成功且响应文本非空白（transcript 用） | `session_id`, `content`, `steps`, `tokens` | ✅ (同上) |
 | `app.shutdown` | main / 应用入口 | 退出流程开始 | — | ✅ |
 | `harness.turn.start` | harness (L4 内部结构) | 每次 provider 响应开始 | `turn`, `step` | ✅ (ADR-0090 登记; 取代 `loop.turn.start`) |
 | `harness.turn.end` | harness (L4 内部结构) | 每次 provider 响应结束 | `turn`, `decision`, `text`, `tool_results[]`（`{tool, ok, tool_call_id}`；2026-11-30 增后两者，Pi #4） | ✅ (ADR-0090; 取代 `loop.turn.end`) |

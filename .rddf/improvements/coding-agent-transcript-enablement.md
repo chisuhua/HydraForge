@@ -5,7 +5,16 @@
 **主题**: 在 chat 路径启用 `SessionWriter`（transcript 落盘），补齐 `conversation.*` 的发射方，并修掉该 sink 的析构/隔离缺陷
 **Baseline items**: 无（Pi 70 条之外）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-11-30）
+
+> **实现**：`SessionWriter` 修订阅 token / `stop()` drain+unsubscribe / session 过滤 / 0700-0600 权限；
+> `SessionConfig::enable_transcript`（默认关）+ `transcript_dir`；ChatSession 自持 writer 并在 `load_from_disk` 后重建；
+> `conversation.user_message|assistant_message` 发射（payload 自带 `session_id`）；
+> `ChatSession::flush_transcript()` = `wait_for_drain()` + `flush_sync()`；demo `--transcript`。
+> **测试**：`tests/test_pdk_chat_session_transcript.cpp` 7 例（默认关 / 行内容 / C 裁决守卫 / 单 writer / 跨会话隔离 /
+> 失败轮 / 权限）；全量 **280/280 PASS**；`--mock` 验收冒烟 OK；真跑 `--transcript --mock` 实测落盘
+> `<HOME>/.hydraforge/sessions/transcripts/sess_<hex>.v1.jsonl`。
+> **OpenSpec**：`openspec/changes/archive/2026-11-30-transcript-enablement/`（5 文件，strict valid）。
 
 > **来源链路**：ADR-0090 §二.6 的 `harness.*` 落盘裁决为否（2026-11-30，见该 ADR「修订记录 2026-11-30」）；
 > 但「transcript 到底有没有人写」是**另一件事**：`DSLEngine::enable_session_writer()`（`src/core/engine.cpp:228`）
@@ -100,6 +109,9 @@
 - **兼容性**：库默认关 ⇒ 既有用户零影响；`SessionWriter` 的过滤/析构修复对既有单测可见（`test_session_writer` 需补 `session_id` 语义断言）。
 - **已知边界（不修）**：同一 `session_id` 多 writer（跨进程/重复加载）会 append 同一文件并互相破坏 rotation（无锁文件）；
   `read()` 不读 `.1-.3` ⇒ 不承诺跨 rotation 回放；`.1/.2/.3` 不被 `cleanup_stale` 清理（扩展名不匹配）。
+  **另（本提案范围外的既有缺陷，实施时实测暴露）**：demo 的 `SessionManager` 用**未展开**的
+  `config.session.persist_dir`（`"~/.hydraforge/sessions/"`）⇒ 在 cwd 下写出字面 `~/` 目录。
+  transcript 侧已用 `persist_dir_expanded` 规避；会话树侧未修（属 demo 既有问题，另行处理）。
 - **估时**：**1.5–2 天**（实现 1 + 测试 0.5–0.8 + 文档 0.2）。
 - **依赖**：无。
 

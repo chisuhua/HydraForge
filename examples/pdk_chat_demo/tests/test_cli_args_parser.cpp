@@ -22,9 +22,9 @@ TEST_CASE("parser accepts mock mode", "[cli][stage3]") {
   CHECK_FALSE(result.options.offline);
 }
 
-TEST_CASE("declaration table contains exactly the twelve flags", "[cli][stage3]") {
+TEST_CASE("declaration table contains exactly the thirteen flags", "[cli][stage3]") {
   const auto& table = pdk_chat_demo::cli_flag_declarations();
-  REQUIRE(table.size() == 12);  // 1.4b2 增 --tools / --no-tools
+  REQUIRE(table.size() == 13);  // 1.4b2 增 --tools / --no-tools；transcript 批次增 --transcript
   CHECK(table[0].long_name == "mock");
   CHECK(table[1].long_name == "session");
   CHECK(table[2].long_name == "print");
@@ -36,6 +36,7 @@ TEST_CASE("declaration table contains exactly the twelve flags", "[cli][stage3]"
   CHECK(table[10].long_name == "tools");
   CHECK(table[11].long_name == "no-tools");
   CHECK(table[9].long_name == "allow-training-capture");
+  CHECK(table[12].long_name == "transcript");
 }
 
 TEST_CASE("--tools and --no-tools parse into the tool exposure options",

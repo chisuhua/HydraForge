@@ -63,7 +63,7 @@ class SessionWriter {
   // 在 bus 上注册 subscribe
   void subscribe_to_bus();
 
-  // 处理一个事件（emit 路径，bus 回调 + D6 filter）
+  // 处理一个事件（emit 路径，bus 回调 + D6 filter + session 隔离）
   void on_bus_event(const BusEvent& event);
 
   // flush 线程入口
@@ -80,6 +80,9 @@ class SessionWriter {
 
   SessionWriterConfig config_;
   std::shared_ptr<IInteractionBus> bus_;
+
+  // subscribe 返回值：stop() 中必须 unsubscribe，否则 sink 析构后 bus 仍回调 [this]（UAF）。
+  std::size_t subscription_token_ = 0;
 
   std::filesystem::path writer_path_;
 

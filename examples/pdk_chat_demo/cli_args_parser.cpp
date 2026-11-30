@@ -23,6 +23,9 @@ const std::vector<CliFlagSpec>& cli_flag_declarations() {
      "Comma-separated tool whitelist (overrides agent.tools from config.json)", CliDestination::tools},
     {"no-tools", "", CliValueKind::string, "LIST",
      "Comma-separated tool exclusion list (names or prefixes ending with *)", CliDestination::no_tools},
+    {"transcript", "", CliValueKind::flag, "",
+     "Write a session transcript (SessionWriter, D6 whitelist) under <persist_dir>/transcripts/",
+     CliDestination::transcript},
   };
   return table;
 }
@@ -47,6 +50,7 @@ CliParseResult parse_cli_args(int argc, char* argv[]) {
       result.options.print = parsed["print"].as<bool>();
       result.options.offline = parsed["offline"].as<bool>();
       result.options.allow_training_capture = parsed["allow-training-capture"].as<bool>();
+      result.options.transcript = parsed["transcript"].as<bool>();
       if (parsed.count("session")) result.options.session_id = parsed["session"].as<std::string>();
       if (parsed.count("provider")) result.options.provider = parsed["provider"].as<std::string>();
       if (parsed.count("fork")) result.options.fork_node_id = parsed["fork"].as<std::string>();
