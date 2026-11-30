@@ -136,9 +136,10 @@
 - 「暴露哪些工具」由 `coding-agent-tool-discovery-tiering` 决定 ⇒ **依赖关系，不是正交**。
 - `AgentConfig::tools` 今天只是 `std::vector<std::string>`（仅名字，`include/agenticdsl/pdk/chat_session.h:125`），且 `chat_session.cpp:585` 已把它当 `loop_args["tools"]` 传下去（**V-F1（`2f89345`）/ B1.2（`d044290`）起 `loop/run` 真正消费该参数**，`pdk/loop_agent/src/pdk_entry.cpp:779-798`）⇒ 落地原生协议时该结构必须能表达「暴露哪些 + deferred/hidden」，与 tiering 的活动集是**同一个数据结构**。
   > **2026-11-30 事实订正（就地指针，不改本决策）**：1.4 的实际分档载体是 `ToolMetadata::exposure`（4 档）+
-  > `ToolExposurePolicy` + `HarnessConfig::tools`（`chat_session.cpp:315` 把 `agent_cfg.tools` 拷入 `hcfg.tools`）；
+  > `ToolExposurePolicy` + `HarnessConfig::tools`（`chat_session.cpp:315` 声明、`:318` 把 `agent_cfg.tools` 拷入 `hcfg.tools`）；
   > **活动集的唯一来源仍是 `AgentConfig::tools`**（经拷贝传递）⇒ 本决策的「同一来源」性质成立，
   > 差异只在「deferred/hidden 的表达位置」⇒ 载体表述订正见 §五 V10 的事实订正括注。
+  > **读法**：本决策句里的「该结构」读作**声明集载体**（`tool_declarations.h` 的组装结果），不是 `AgentConfig::tools` 本身。
 - **落地顺序（已决策）**：**1.2（本 ADR）先落地**，声明集 = **全部带 `input_schema` 的已注册工具**（不引入活动集/deferred，只打通 `AgentConfig::tools` 直通 + schema 下发）；**1.4（`coding-agent-tool-discovery-tiering`）再收窄**为活动集/分层/搜索，并把该结构扩为可表达 deferred/hidden。理由：1.2 不被 tiering 阻塞，「工具清单下发」的收益先兑现；tiering 的收窄是纯增量。
 
 ### 2.6 工具元数据的真实缺口
@@ -232,11 +233,10 @@
 - [ ] **V7**（A 阶段，协议标注粒度）：fallback 路径的事件里 `protocol=free_text` 落在 `ToolResult.meta` 的**哪个键**必须写死；provider 支持但调用失败时**不得**降级；F 阶段的 `protocol` 取值单列且**不得**与 `free_text` 混用。
 - [ ] **V8**（A 阶段，fallback 正向可用性）：能力表判定为不支持的 provider ⇒ 走文本解析路径且模型仍能成功调用一次工具。
 - [x] **V9**（A 阶段，混合并行）：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，且回填顺序 = 调用顺序。
-- [x] **V10**（A 阶段，声明集来源）：声明集来源（`AgentConfig::tools` 经 `HarnessConfig::tools` 传递）能表达「暴露哪些 + deferred/hidden」（与 `coding-agent-tool-discovery-tiering` 协同），且未暴露的工具不出现在 provider 的 `tools` 字段里；实现不支持 metadata 时**显式降级**为「仅名字 + 一句话描述」，**不得静默发送空 `tools`**。
-  > **2026-11-30 事实订正（判据载体，无决策变更）**：分档能力**未**落在 `AgentConfig::tools`（它仍是 `vector<string>` 名字列表），
-  > 而是落在 `ToolMetadata::exposure`（4 档）+ `ToolExposurePolicy`（规则/排除）+ `HarnessConfig::tools`（点名活动集），
-  > 由 `tool_declarations.h` 组装出声明集。**判据的功能要求全部兑现**（未暴露者不入 `tools` 字段 / 无 schema 显式降级 / 不静默发空 `tools`），
-  > 只是载体与签批时的措辞不同。
+- [x] **V10**（A 阶段，声明集来源）：声明集（**`tool_declarations.h` 组装**；活动集唯一来源 = `AgentConfig::tools` → `HarnessConfig::tools`，`pdk/chat_session/src/chat_session.cpp:315` 声明 / `:318` 拷贝）**能表达**「暴露哪些 + deferred/hidden」（与 `coding-agent-tool-discovery-tiering` 协同），且未暴露的工具不出现在 provider 的 `tools` 字段里；实现不支持 metadata 时**显式降级**为「仅名字 + 一句话描述」，**不得静默发送空 `tools`**。
+  > **2026-11-30 事实订正（判据载体，无决策变更，T3）**：谓词与条件一字未变；删掉的是错误的**主语括注**（`AgentConfig::tools` 只是名字列表，不承载分档）。
+  > 分档载体 = `ToolMetadata::exposure`（4 档）+ `ToolExposurePolicy`（规则/排除）+ `HarnessConfig::tools`（点名活动集），
+  > 由 `tool_declarations.h` 组装出声明集。**判据的功能要求全部兑现**（未暴露者不入 `tools` 字段 / 无 schema 显式降级 / 不静默发空 `tools`）。
 
 ---
 
