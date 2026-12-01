@@ -191,12 +191,14 @@ fi
   && { RESULTS[3]="PASS"; DETAILS[3]="摘要含 ${COD}"; } \
   || { RESULTS[3]="FAIL"; DETAILS[3]="摘要未含 ${COD}（摘要质量不足或未压缩）"; }
 
-# 判据 = **末轮 assistant 回复**里含口令（stdin 非 TTY ⇒ 用户输入不会被回显，不能按出现次数判）
-LAST_ANSWER="$(grep -a '^Assistant: ' "${LOG}" | tail -1)"
-if [[ "${LAST_ANSWER}" == *"${COD}"* ]]; then
-  RESULTS[4]="PASS"; DETAILS[4]="末轮回复：$(printf '%s' "${LAST_ANSWER}" | cut -c1-40)"
+# 判据 = **末轮提问之后**的输出里出现口令。
+# ⚠ 不能用 `^Assistant: ` 锚定：demo 的输入线程会并发打印 `User> `，与主线程的
+# `\nAssistant: …` 在同一个物理行上交错 ⇒ 答案行不一定以 `Assistant: ` 开头。
+LAST_Q_LINE=$(grep -a -n "最后一个问题" "${LOG}" | tail -1 | cut -d: -f1)
+if [[ -n "${LAST_Q_LINE}" ]] && tail -n +"${LAST_Q_LINE}" "${LOG}" | grep -aq "${COD}"; then
+  RESULTS[4]="PASS"; DETAILS[4]="末轮提问之后出现 ${COD}"
 else
-  RESULTS[4]="FAIL"; DETAILS[4]="末轮回复未含 ${COD}：$(printf '%s' "${LAST_ANSWER}" | cut -c1-40)"
+  RESULTS[4]="FAIL"; DETAILS[4]="末轮提问之后未见 ${COD}"
 fi
 
 ERRORS=$(grep -cE 'harness\.run\.error' "${LOG}" || true)
