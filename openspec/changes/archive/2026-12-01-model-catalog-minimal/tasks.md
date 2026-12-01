@@ -54,6 +54,6 @@
 - [x] 5.3 `.rddf/improvements/coding-agent-model-metadata.md` 的 `## Status` 更新
       （🟡 PARTIAL：第 1 项切片已交付；其余仍归 Phase 4）
 - [x] 5.4 `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md` §十 进度表：Phase 2 行 + §四 2.0 标 ✅
-- [ ] 5.5 commit（带 `[Reverse Indicator]` 5 字段）
-- [ ] 5.6 归档：`git mv openspec/changes/2026-12-01-model-catalog-minimal openspec/changes/archive/`
+- [x] 5.5 commit（带 `[Reverse Indicator]` 5 字段）
+- [x] 5.6 归档：`git mv openspec/changes/2026-12-01-model-catalog-minimal openspec/changes/archive/`
       + `docs/active-status.md` 登记（archive 在 `.gitignore` 内 ⇒ 需 `git add -f` 才会进 git）
