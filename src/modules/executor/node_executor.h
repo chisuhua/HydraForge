@@ -79,8 +79,16 @@ public:
     }
 
     // ADR-0072 D1 阶段 B: stream 注入点 (raw pointer, no ownership, 与 set_tool_coordinator 一致)
+    //
+    // ⚠️ **所有权契约（Phase 2.3 明确化，接管 fix-stream-handle-sink-lifecycle）**：
+    //   - NodeExecutor **不拥有** sink，也**不延长**其生命周期；
+    //   - 调用方 MUST 保证 sink 在「含 `stream: true` 节点的整次执行」期间存活
+    //     （典型做法：sink 是调用方栈上的对象，`execute_*` 返回后才析构）；
+    //   - 执行结束后 MUST 调用 `set_stream_sink(nullptr)` 或确保 sink 不再被使用 ——
+    //     否则下一次执行会写到已析构的对象（UAF）。
+    //   - 当前**无生产调用方**（只有 `tests/test_stream_runtime.cpp` 注入栈对象）；
+    //     若将来有跨执行的长生命周期消费者，应改为 `shared_ptr` 持有（届时再改签名）。
     void set_stream_sink(IStreamHandle* sink) { stream_sink_ = sink; }
-
 private:
     // P1.T4: IToolRegistry& (依赖倒置, 通过 has_tool/call_tool/call_llm_tool 多态分派)
     IToolRegistry& tool_registry_;

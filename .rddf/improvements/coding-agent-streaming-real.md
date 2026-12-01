@@ -5,7 +5,26 @@
 **主题**: 真增量流式（网络层 delta）、UTF-8 安全切分、sink 生命周期
 **Baseline items**: （无；Pi 的流式行为未单列 70 条，不计覆盖率）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-01，接管 3 个既有提案）
+
+**Ship evidence**（2026-12-01，Pi 对齐 Phase 2.3）：
+
+- ✅ **provider 层真增量**：`CloudStreamingGenerationStream` —— httplib `ContentReceiver` 在字节到达时
+  喂 `SSEDecoder`；请求在 worker 线程上，`next()` 从 mutex+cv 缓冲取。`generate_stream` 不再
+  `do_post` 下全文。取消先置 `cancel_` 再 join；非 2xx 以 `error()` 暴露（不再静默空流）。
+  守卫 `tests/test_streaming_real_delta.cpp`（4 例 / 16 assertions）：
+  **首 delta < 总时长 30%** / CJK 跨网络分片不乱码 / 取消 < 200ms / 500 → `ServerError`。
+- ✅ **UTF-8 码点边界切片**（接管 `fix-stream-handle-utf8-chunk-boundary`）：
+  `include/agenticdsl/stream/utf8_chunk.h`；`node_executor` 两处切片改用。
+  守卫 `tests/test_utf8_chunk.cpp`（8 例 / 71 assertions）。
+- ✅ **sink 所有权契约**（接管 `fix-stream-handle-sink-lifecycle`）：roadmap 原文是
+  「`shared_ptr` **或**明确 owner」，取后者 —— `set_stream_sink` 注释写死不拥有/不延长/用后置空，
+  并注明「出现跨执行的长生命周期消费者时改 `shared_ptr`」。**API 未改**：`set_stream_sink`
+  零生产调用方（只有 `tests/test_stream_runtime.cpp` 注入栈对象），不为不存在的消费者改签名。
+- ⏸ **未做**：`message_update` delta-only —— 仓库里不存在该主题，它是 `--mode json`
+  （Phase 3.1 / #66）的事件面，现在造会是死代码。
+- **不计覆盖率**：Pi 未单列流式条目。
+- 归档 `openspec/changes/archive/2026-12-01-streaming-real/`。
 
 ## Why
 

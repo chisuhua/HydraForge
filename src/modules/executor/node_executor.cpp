@@ -6,6 +6,7 @@
 #include "common/utils/template_renderer.h" // 引入 InjaTemplateRenderer (for rendering)
 #include "core/types/tool_result.h" // Phase 1 Sprint 1a (S1a.T2): ToolResult envelope parsing (ADR-0023)
 #include "agenticdsl/tools/tool_chain.h" // Pi #38: 工具调用链 ID 传播
+#include "agenticdsl/stream/utf8_chunk.h" // Phase 2.3: UTF-8 码点边界切片（CJK/emoji 不乱码）
 #include "modules/parser/markdown_parser.h" // Stage 4 Task 20: 仅在 .cpp 内用于默认 shim，不再被 header 引入
 #include "scheduler/execution_session.h" // C12 §4 + §6.0: BudgetExceededException (executor 不调用 session_ 方法, 避免链接循环)
 #include "yield_stream_bridge.h" // C12 §6a: IGenerationStream pull-based bridge
@@ -166,9 +167,9 @@ Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx) 
         }
         // 切片输出值推送至 sink
         std::string text = new_context[node->output_keys[0]].dump();
-        for (size_t offset = 0; offset < text.size(); offset += kStreamChunkSize) {
-            stream_sink_->push(text.substr(offset,
-                std::min(kStreamChunkSize, text.size() - offset)));
+        // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
+        for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
+            stream_sink_->push(std::move(chunk));
         }
         stream_sink_->close(std::nullopt);
         return new_context;
@@ -279,9 +280,9 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
         process_output_keys(new_context, node->output_keys, tool_result.data);
         // 切片 tool_result.data.dump() 推送至 sink
         std::string text = tool_result.data.dump();
-        for (size_t offset = 0; offset < text.size(); offset += kStreamChunkSize) {
-            stream_sink_->push(text.substr(offset,
-                std::min(kStreamChunkSize, text.size() - offset)));
+        // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
+        for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
+            stream_sink_->push(std::move(chunk));
         }
         stream_sink_->close(std::nullopt);
         return new_context;

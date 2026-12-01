@@ -134,6 +134,10 @@ private:
   // === 流实现（PIMPL forward）===
   class CloudGenerationStream;  // 实际实现在 .cpp 中
   friend class CloudGenerationStream;
+
+  // Phase 2.3：真增量流（边到边解析 SSE，不再「先下全文再切片」）。
+  class CloudStreamingGenerationStream;
+  friend class CloudStreamingGenerationStream;
 };
 
 } // namespace agenticdsl

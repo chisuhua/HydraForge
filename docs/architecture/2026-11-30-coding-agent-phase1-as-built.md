@@ -90,6 +90,24 @@
 
 ---
 
+## 二.3、Phase 2.3（真实流式）落地（2026-12-01）
+
+| 批次 | 内容 | 代码落点 | 守卫 |
+|------|------|----------|------|
+| **2.3** 真实流式 | **provider 层真增量**：`CloudStreamingGenerationStream` 用 httplib 的 `ContentReceiver` 在字节到达时喂 `SSEDecoder`（请求跑在 worker 线程，`next()` 从 mutex+cv 缓冲取）；**取消**先置 `cancel_` 再 join；**非 2xx ⇒ `error()`**（不再静默空流）；**UTF-8 按码点切分**（`utf8_chunks`）+ `node_executor` 两处改用；**sink 所有权契约**写死 | `src/common/llm/cloud_adapter.{h,cpp}`；`include/agenticdsl/stream/utf8_chunk.h`（新建）；`src/modules/executor/node_executor.{h,cpp}` | `tests/test_streaming_real_delta.cpp`（4 例 / 16 assertions：首 delta < 总时长 30% / CJK 跨分片 / 取消 / 非 2xx）+ `tests/test_utf8_chunk.cpp`（8 例 / 71 assertions） |
+
+**关键口径**：
+
+- **为什么必须 worker 线程**：`IGenerationStream::next()` 是 pull 语义，而 httplib 同步 POST 在调用线程阻塞读完
+  ⇒ 不换线程就还是「等全文」。这是本批唯一的架构性取舍。
+- **流式路径不重试**：一旦吐过 delta，重放会重复内容 ⇒ 失败只以 `error()` 暴露（非流式路径的重试一字未改）。
+- **sink 改 `shared_ptr` 未做**（roadmap 的「`shared_ptr` **或**明确 owner」取后者）：`set_stream_sink`
+  零生产调用方 ⇒ 不为不存在的消费者改签名；契约已写死，将来有跨执行消费者（3.1 的 JSON 模式）再改。
+- **`message_update` 未做**：仓库里不存在该主题，它是 `--mode json`（3.1 / #66）的事件面 —— 现在造会是死代码。
+- **不计覆盖率**：Pi 未单列流式条目 ⇒ 加权停在 47.9%。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。

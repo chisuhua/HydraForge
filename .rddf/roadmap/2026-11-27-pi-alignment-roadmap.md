@@ -215,7 +215,15 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 
 **条目**：#19–#25、#27、#28、#30（#26 不采用、#29/#31 ⚠ 不计，见 §九.2）**+ #18**（usage entry，2026-11-30 从 Phase 1 移入 —— 它的真实消费者是压缩阈值与成本报表）。**承接提案**：`coding-agent-compaction-v2`。
 
-### 2.3 真实流式（P1，4 天，接管 3 个既有提案）
+### 2.3 真实流式（P1，4 天，接管 3 个既有提案）✅ **已 ship（2026-12-01）**
+
+> 交付：`CloudStreamingGenerationStream`（httplib `ContentReceiver` + worker 线程 + mutex/cv，
+> 边到边解析 SSE）+ UTF-8 码点边界切片（`include/agenticdsl/stream/utf8_chunk.h`）+
+> sink 所有权契约（roadmap 的「`shared_ptr` **或**明确 owner」取后者：零生产调用方，不为不存在的消费者改签名）。
+> 守卫 `tests/test_streaming_real_delta.cpp`（4 例：首 delta < 总时长 30% / CJK 跨分片 / 取消 / 非 2xx）
+> + `tests/test_utf8_chunk.cpp`（8 例 / 71 assertions）。
+> **未做**：`message_update` delta-only（该主题不存在，属 3.1 的 `--mode json`）。
+> 归档：`openspec/changes/archive/2026-12-01-streaming-real/`。
 
 - provider 层走 HTTP 增量读取（SSE chunk → delta 事件），不再「阻塞拿全文再切片」。
 - UTF-8 边界安全（按码点切分）；sink 生命周期 RAII（`shared_ptr` 或明确 owner）。
@@ -441,7 +449,7 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 | 0 | 🟡 部分完成 | 26.4% | 3 | 基线记录 | 0.3 收口 ✅；0.7 测试门 ✅；0.1/0.2 ADR **已签批**（❌ Not Implemented = 决策定案、实现待 Phase 1 的 change；审稿链 oracle+critic 3/2 轮） |
 | 0.7 | ✅ 完成 | 26.4% | 3 | `dsl-test-first-harness` | 29 语义 + 9 元循环 + 冒烟 + 7 个 known-defect；矩阵见 `tests/AGENTS.md` |
 | 1 | ✅ **出口 5/5 达成** | **40.7%**（目标 ≥39）✅ | **18**（目标 ≥18）✅ | objective §六.1 ✅ 已跑通 | 1.1–1.6 全部落地（含 #4/#5/#6/#37/#38 收尾）；真实 LLM 的 ctest case ×2 已于 2026-12-01 补齐（`must_realllm`，qwen 显式 override）；ADR-0090 的 C 裁决（`harness.*` **不**落 transcript）与 transcript 启用（D）已收口；逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` |
-| 2 | 🟡 **进行中**（2.0 ✅ / 2.1 核心 ✅ / 2.2–2.3 待做） | **47.9%**（实测；目标 ≥61） | **24**（目标 ≥39） | objective §六.1（Phase 2 出口要求「压缩后仍完成 + 规则文件生效」） | 2.0 最小模型目录 + 2.1 请求组装已 ship（`test_model_catalog` + `test_pdk_chat_session_request_assembly`）；剩余 2.1 的 #11/#12/#16/#17、2.2 压缩 v2（**先过 ADR 门**）、2.3 真实流式 |
+| 2 | 🟡 **进行中**（2.0 ✅ / 2.1 核心 ✅ / 2.3 ✅ / 2.2 待做） | **47.9%**（实测；目标 ≥61） | **24**（目标 ≥39） | objective §六.1（Phase 2 出口要求「压缩后仍完成 + 规则文件生效」） | 2.0 最小模型目录 / 2.1 请求组装 / 2.3 真实流式已 ship；剩余 2.1 的 #11/#12/#16/#17 + **2.2 压缩 v2（先过 ADR 门）**（2.3 不计覆盖率） |
 | 3 | ⚪ 未开始 | 77.9%（目标 ≥75） | 53 | objective §六.1 | D3/D5 先签批 |
 | 4 | ⚪ 未开始 | 91.4%（目标 ≥88） | **64 ≥ 60** | objective §六.1 | D4 先签批；4.4 在 4.3 之后 |
 

@@ -21,6 +21,9 @@
 #include <stop_token>
 #include <thread>
 #include <utility>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 
 namespace agenticdsl {
 
@@ -116,10 +119,189 @@ private:
   std::unique_ptr<SSEDecoder> decoder_;
 };
 
+namespace {
+
+/// 流式路径的状态码 → LLMError 映射。
+///
+/// 与 `map_http_error` 的差别：流式路径的响应体已被 ContentReceiver 消费，
+/// 拿不到 body 做 message 提取 ⇒ 只按状态码分类（错误码语义与 map_http_error 一致）。
+LLMError llm_error_for_status(int status_code) {
+  const std::string msg = "HTTP " + std::to_string(status_code);
+  if (status_code == 401 || status_code == 403) {
+    return LLMError{LLMError::Code::AuthenticationError, msg};
+  }
+  if (status_code == 429) {
+    return LLMError{LLMError::Code::RateLimited, msg};
+  }
+  if (status_code >= 500) {
+    return LLMError{LLMError::Code::ServerError, msg};
+  }
+  return LLMError{LLMError::Code::InvalidRequest, msg};
+}
+
+}  // namespace
+
+// =====================================================================
+// Phase 2.3：真增量流（接管 adr-0072-d1-stream-v2-true-streaming）
+//
+// 与 `CloudGenerationStream` 的区别：后者先把**完整响应体**下载下来，再把 body
+// 当 SSE 文本切片回放 —— 用户感知是「等完 → 突然全出」。本类用 httplib 的
+// `ContentReceiver` 在**字节到达时**就喂给 SSEDecoder 并吐出 delta。
+//
+// 线程模型：`IGenerationStream::next()` 是 pull 语义，而 httplib 的同步 POST 会在
+// 调用线程里阻塞读完整个响应 ⇒ 请求必须跑在 worker 线程，`next()` 从共享缓冲取
+// （mutex + cv）。receiver 把到达的字节追加进 `pending_` 并通知。
+//
+// 取消：`next()` 观察到 stop_token ⇒ 置 `cancel_` ⇒ receiver 返回 false ⇒
+// httplib 中止读取 ⇒ worker 退出。析构同样置 `cancel_` 并 join（先取消后 join，
+// 与 TimerService 的同族坑一致：**顺序不能反**）。
+//
+// 重试：**流式路径不重试** —— 一旦吐过 delta，重放会产生重复内容。失败以
+// `error()` 暴露（非流式路径仍有 `do_post` 的指数退避重试）。
+// =====================================================================
+class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream {
+ public:
+  CloudStreamingGenerationStream(LLMConfig config, std::string endpoint,
+                                 httplib::Headers headers, std::string body)
+      : config_(std::move(config)),
+        endpoint_(std::move(endpoint)),
+        headers_(std::move(headers)),
+        body_(std::move(body)),
+        decoder_(std::make_unique<SSEDecoder>()) {
+    worker_ = std::thread([this]() { worker_main(); });
+  }
+
+  ~CloudStreamingGenerationStream() override {
+    // ⚠️ 顺序：先置取消再 join（反了会等满 read timeout 才返回）。
+    cancel_.store(true);
+    cv_.notify_all();
+    if (worker_.joinable()) worker_.join();
+  }
+
+  std::optional<std::string> next(std::stop_token token) override {
+    std::unique_lock<std::mutex> lk(mu_);
+    for (;;) {
+      if (token.stop_requested()) {
+        cancel_.store(true);
+        active_ = false;
+        cv_.notify_all();
+        return std::nullopt;
+      }
+      if (!active_) return std::nullopt;
+
+      // 把新到的原始字节喂给增量解码器（feed/next 都只在 consumer 线程调用）。
+      if (!pending_.empty()) {
+        std::string chunk = std::move(pending_);
+        pending_.clear();
+        lk.unlock();
+        decoder_->feed(chunk);
+        lk.lock();
+      }
+
+      while (auto ev = decoder_->next()) {
+        if (ev->data == "[DONE]") {
+          active_ = false;
+          return std::nullopt;
+        }
+        if (auto delta = parse_delta(ev->data); delta.has_value()) {
+          return delta;
+        }
+      }
+
+      if (finished_) {
+        active_ = false;
+        return std::nullopt;
+      }
+      // 用带超时的等待轮询 stop_token（stop_token 不参与 cv 的谓词）。
+      cv_.wait_for(lk, std::chrono::milliseconds(20));
+    }
+  }
+
+  bool is_active() const override {
+    std::lock_guard<std::mutex> lk(mu_);
+    return active_;
+  }
+
+  std::optional<LLMError> error() const override {
+    std::lock_guard<std::mutex> lk(mu_);
+    return err_;
+  }
+
+ private:
+  /// 从一条 SSE data 载荷里取 `choices[0].delta.content`。
+  /// 解析失败 ⇒ nullopt（跳过该事件，不把原始 JSON 当文本吐出去）。
+  static std::optional<std::string> parse_delta(const std::string& data) {
+    if (data.empty()) return std::nullopt;
+    try {
+      const auto j = nlohmann::json::parse(data);
+      if (!j.contains("choices") || !j["choices"].is_array() ||
+          j["choices"].empty()) {
+        return std::nullopt;
+      }
+      const auto& choice = j["choices"][0];
+      if (!choice.contains("delta") || !choice["delta"].is_object()) {
+        return std::nullopt;
+      }
+      const auto& delta = choice["delta"];
+      if (delta.contains("content") && delta["content"].is_string()) {
+        return delta["content"].get<std::string>();
+      }
+    } catch (...) {
+      return std::nullopt;
+    }
+    return std::nullopt;
+  }
+
+  void worker_main() {
+    httplib::Client cli(config_.api_url);
+    cli.set_connection_timeout(config_.timeout_seconds);
+    cli.set_read_timeout(config_.timeout_seconds);
+    cli.set_write_timeout(config_.timeout_seconds);
+
+    // 真正的增量读取：receiver 在每个网络分片上被调用（而不是等 build 完 body）。
+    auto res = cli.Post(
+        endpoint_, headers_, body_, "application/json",
+        [this](const char* data, size_t data_length) {
+          if (cancel_.load()) return false;
+          {
+            std::lock_guard<std::mutex> lk(mu_);
+            pending_.append(data, data_length);
+          }
+          cv_.notify_all();
+          return true;
+        });
+
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!res) {
+      if (!cancel_.load()) {
+        err_ = LLMError{LLMError::Code::NetworkError, "stream connection failed"};
+      }
+    } else if (res->status < 200 || res->status >= 300) {
+      err_ = llm_error_for_status(res->status);
+    }
+    finished_ = true;
+    cv_.notify_all();
+  }
+
+  LLMConfig config_;
+  std::string endpoint_;
+  httplib::Headers headers_;
+  std::string body_;
+  std::unique_ptr<SSEDecoder> decoder_;  ///< 仅 consumer 线程访问
+
+  mutable std::mutex mu_;
+  std::condition_variable cv_;
+  std::string pending_;      ///< 未喂给解码器的原始字节
+  bool finished_ = false;    ///< worker 已结束（成功或失败）
+  bool active_ = true;
+  std::optional<LLMError> err_;
+  std::atomic<bool> cancel_{false};
+  std::thread worker_;
+};
+
 // =====================================================================
 // CloudLLMAdapter 构造与配置
 // =====================================================================
-
 CloudLLMAdapter::CloudLLMAdapter(LLMConfig config)
     : config_(std::move(config)),
       resolved_api_key_(config_.resolve_api_key()) {}
@@ -458,17 +640,12 @@ CloudLLMAdapter::generate_stream(const GenerationRequest& req,
   }
 
   std::string body = build_request_body(req, /*stream=*/true);
-  auto http_resp = do_post(config_.api_endpoint, body, true, token);
-
-  if (http_resp.network_error || http_resp.status_code < 200 ||
-      http_resp.status_code >= 300) {
-    // 出错时仍返回流实例，body 携带错误信息
-    std::string err_body =
-        "{\"error\":{\"message\":\"" + http_resp.error_message + "\"}}";
-    return std::make_unique<CloudGenerationStream>(err_body, false);
-  }
-
-  return std::make_unique<CloudGenerationStream>(http_resp.body, true);
+  // Phase 2.3：真增量传输（边到边解析 SSE）——
+  // 不再走 `do_post` 下全文再切片；首 token 在第一个网络分片到达时就能吐出。
+  auto headers_vec = build_headers(/*stream=*/true);
+  httplib::Headers headers(headers_vec.begin(), headers_vec.end());
+  return std::make_unique<CloudStreamingGenerationStream>(
+      config_, config_.api_endpoint, std::move(headers), std::move(body));
 }
 
 } // namespace agenticdsl
