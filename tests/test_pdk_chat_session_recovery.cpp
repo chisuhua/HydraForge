@@ -210,10 +210,10 @@ TEST_CASE("E2E-3 fork branch keeps per-branch records isolated after reload",
     sm.open(sm_session_id);
     sm.load_jsonl();
 
-    // 分支叶定位 (真实语义, 与 plan 假设不同):
-    // get_branch_leaf 的定义是 "该分支内无子节点的节点"。
-    // fork 之后 main 的末端节点被 branch-B 的子节点引用 → 不再是叶子 → 返回空。
-    REQUIRE(sm.get_branch_leaf("main").empty());
+    // 分支叶定位 (ADR-0079 v1.3 D17 P2): 叶 = **该分支在文件序上最后一条** entry。
+    // 旧实现取「任意无子节点者」⇒ fork 之后 main 的末端被 branch-B 引用 ⇒ 旧枝**丢叶**
+    // （换枝后旧分支无法再被恢复/续写）。新口径下 main 仍保有换枝点作为叶。
+    REQUIRE(sm.get_branch_leaf("main") == last_a_id);
     const std::string leaf_b = sm.get_branch_leaf(branch_b_id);
     REQUIRE_FALSE(leaf_b.empty());
     REQUIRE(leaf_b != last_a_id);

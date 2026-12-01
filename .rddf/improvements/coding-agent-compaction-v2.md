@@ -5,7 +5,21 @@
 **主题**: 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要
 **Baseline items**: #19 #20 #21 #22 #23 #24 #25 #27 #28 #30（#26 不采用；#29 #31 ⚠ 不计）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED (2026-12-01)
+
+- **change**: `openspec/changes/archive/2026-12-01-compaction-v2-adr0079/`
+- **ADR**: `docs/adr/adr-0079-v1-3-amendment-append-only-compaction.md`（✅ Approved，作者显式覆盖 cooling-off）
+- **落地**：`SessionNode.type/meta`（D11）· `project_context()` 表驱动投影（D12）· `append_compaction_entry()`（D13）·
+  `src/core/compaction.{h,cpp}`（切点白名单 / 固定摘要模板 / token 估算）· chat 路径两处检查点 + 一次溢出恢复 ·
+  `usage` / `model_change` / `context_edit` / `branch_summary` entry · P1 计数器 seed · P2 分支叶确定性 ·
+  `compact()` 退役（抛错）· `/compact` 改走新路径 · 事件面 `context.compact.{before,success,failed}` + `session.entry.unknown_type`
+- **测试**：`test_session_compaction_entries`（18 cases）· `test_compaction_cut_point`（9）·
+  `test_pdk_chat_session_compaction`（8）· `test_session_manager_preconditions`（5）；全量 288/288 PASS
+- **未覆盖（诚实边界）**：
+  - **V19 摘要质量**：机制层已测（超阈值 ⇒ 压缩 ⇒ 继续完成），但「目标与关键决定在摘要中可查」依赖真实 LLM
+    摘要质量 ⇒ 属 Phase 2 出口验收脚本（`scripts/acceptance/`）范围，**未在本 change 落**。
+  - **#28 触发点**：`switch_branch_with_summary()` 已提供并有测试；`/tree` 命令仍是 stub ⇒ 交互层换枝尚未接线。
+  - **Pi #26**（超长单条 user span 双摘要）**不采用**（baseline 明示）。
 
 ## Why
 

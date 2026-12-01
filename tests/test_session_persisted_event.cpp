@@ -158,7 +158,7 @@ TEST_CASE("session.persisted skipped when bus_ is null",
   REQUIRE_NOTHROW(mgr.flush_append(node));
 }
 
-TEST_CASE("session.persisted payload contains all 4 ADR-0068 fields",
+TEST_CASE("session.persisted payload contains all 5 ADR-0068 fields",
           "[session_manager][event][persisted][payload]") {
   TempDirGuard tmp("payload");
   SessionManager mgr(tmp.path);
@@ -174,11 +174,14 @@ TEST_CASE("session.persisted payload contains all 4 ADR-0068 fields",
 
   REQUIRE(bus->events.size() == 1);
   const auto& args = bus->events[0].args;
-  // 严格 4 字段, 不多不少
-  REQUIRE(args.size() == 4);
+  // 严格 5 字段, 不多不少（ADR-0079 v1.3 §七：additive `type` —— 订阅方据此区分
+  // compaction / usage 等非消息 entry）
+  REQUIRE(args.size() == 5);
   REQUIRE(args["session_id"].is_string());
   REQUIRE(args["node_id"].is_string());
   REQUIRE(args["branch_id"].is_string());
+  REQUIRE(args["type"].is_string());
+  REQUIRE(args["type"].get<std::string>() == "message");
   REQUIRE(args["timestamp"].is_number());
   REQUIRE(args["timestamp"].get<uint64_t>() > 0);
 }

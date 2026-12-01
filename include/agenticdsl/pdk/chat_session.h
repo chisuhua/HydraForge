@@ -112,7 +112,27 @@
 #include <core/engine.h>
 #include <core/session_manager.h>
 
+#include <cstddef>
+#include <functional>
+
 namespace hydraforge::pdk {
+
+/// 压缩检查点的一次请求（Pi #30：宿主据此决定是否放行）。
+struct CompactionRequest {
+    std::string session_id;
+    std::size_t tokens_before = 0;
+    std::size_t threshold = 0;
+    /// `before_prompt` | `turn_boundary` | `overflow` | `manual`
+    std::string reason;
+};
+
+/// 宿主对压缩的裁决（#30：可拦截 / 取消）。
+enum class CompactionDecision { kProceed, kCancel };
+
+/// 压缩前门控（返回 kCancel ⇒ 本次不压缩，发 `context.compact.failed`）。
+using CompactionGate = std::function<CompactionDecision(const CompactionRequest&)>;
+/// 摘要生成的可替换实现（返回空串 ⇒ 视为失败，不发 compaction entry）。
+using CompactionSummarizer = std::function<std::string(const std::string& prompt)>;
 
 namespace detail {
 // 路由 helper (Oracle C2 抽离): 静态上下文统一入口。set 时走 ILogger, 未 set 时
@@ -151,6 +171,16 @@ struct AgentConfig {
     bool load_context_files = false;
     /// 上下文文件的工作目录（空 = 当前工作目录）。祖先链止于最近的含 `.git` 的目录。
     std::string context_work_dir;
+
+    // === 压缩 v2（Phase 2.2 / ADR-0079 v1.3 / Pi #19 #20 #27）===
+    /// 自动压缩总开关。默认 **true**（与 Pi 一致：长会话必须能自己压缩），
+    /// 但只在 harness 路径（`enable_turn_loop` + 已注入 provider）且 `session_manager` 可用时生效。
+    /// 回滚路径：置 false ⇒ 不再自动压缩（历史文件无需迁移）。
+    bool compaction_enabled = true;
+    /// `contextWindow - reserve` 里的 reserve（Pi 默认 16384）。
+    std::int64_t compaction_reserve_tokens = 16384;
+    /// 保留区目标（Pi 默认 20000）：切点从链尾累计到此值。
+    std::size_t compaction_keep_recent_tokens = 20000;
 };
 
 struct SessionConfig {
@@ -283,6 +313,25 @@ public:
     /// **不注入 ⇒ 默认拒绝**（安全默认：没有审批人就不该执行「需审批」的工具）。
     /// 返回 true = 放行；false = 拒绝（`ErrorCode::PermissionDenied`，`tool.execution.end` 照发）。
     void set_approval_gate(agenticdsl::ToolApprovalGate gate);
+
+    // === 压缩 v2（Phase 2.2 / ADR-0079 v1.3 / Pi #30）===
+    /// 注入压缩前门控（空 = 一律放行）。返回 `kCancel` ⇒ 本次压缩被取消并记 `context.compact.failed`。
+    void set_compaction_gate(CompactionGate gate);
+    /// 替换摘要生成方式（空 = 用注入的 turn provider 生成）。返回空串视为失败。
+    void set_compaction_summarizer(CompactionSummarizer summarizer);
+    /// 手动触发一次压缩（`/compact` 用）。
+    /// @return 落盘摘要的字节数；0 = 未压缩（未超阈值 / 无 provider / 被门控取消 / 失败）
+    std::size_t compact_now();
+
+    /// 换枝并留下分支摘要（Pi #28 / ADR-0079 v1.3 D18）。
+    ///
+    /// 语义：把**当前分支的叶**作为「被弃路径的叶」生成摘要，追加一条 `branch_summary`
+    /// entry（`parent_id` = 换枝点、`branch_id` = 目标分支），再切到目标分支并用投影重建历史。
+    /// ⇒ 换枝后新枝上下文含该摘要（`role == "user"`），旧枝在「文件序最后一条」口径下仍保有其叶。
+    ///
+    /// @param branch_id 目标分支（必须已存在）
+    /// @return 落盘摘要的字节数；0 = 未换枝（无 SessionManager / 无 provider / 摘要失败）
+    std::size_t switch_branch_with_summary(const std::string& branch_id);
 
     // Request cancellation of any in-flight chat operation.
     void request_stop();

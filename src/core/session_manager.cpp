@@ -21,12 +21,15 @@
 #include <chrono>       // std::chrono
 #include <cstring>      // std::strerror
 #include <fstream>      // std::ifstream/ofstream
+#include <functional>   // std::function（投影的未知类型回调）
 #include <sstream>      // std::ostringstream (id 生成)
 #include <unordered_set>  // std::unordered_set
 
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/contract/iinteraction_bus.h"
+#include "common/log/log.h"
 #include "common/utils/path_expansion.h"  // `~` 展开（与 ChatSession 共用单一实现）
+#include "core/compaction.h"              // 摘要模板（投影产出 user 摘要消息）
 #include "core/types/tool_result.h"
 
 namespace agenticdsl {
@@ -43,6 +46,147 @@ std::string to_hex(uint64_t v) {
     v >>= 4;
   }
   std::reverse(out.begin(), out.end());
+  return out;
+}
+
+/// 解析 `<prefix><hex>` 形式的 id 后缀（ADR-0079 v1.3 D17 P1 的 seed 用）。
+/// 不匹配前缀 / 含非 hex 字符 ⇒ false。
+bool parse_hex_suffix(const std::string& s, const std::string& prefix, uint64_t* out) {
+  if (s.size() <= prefix.size()) return false;
+  if (s.compare(0, prefix.size(), prefix) != 0) return false;
+  uint64_t v = 0;
+  for (std::size_t i = prefix.size(); i < s.size(); ++i) {
+    const char c = s[i];
+    int d = 0;
+    if (c >= '0' && c <= '9') {
+      d = c - '0';
+    } else if (c >= 'a' && c <= 'f') {
+      d = c - 'a' + 10;
+    } else if (c >= 'A' && c <= 'F') {
+      d = c - 'A' + 10;
+    } else {
+      return false;
+    }
+    v = v * 16 + static_cast<uint64_t>(d);
+  }
+  *out = v;
+  return true;
+}
+
+/// entry 的**有效类型**（ADR-0079 v1.3 D12 的投影分派键）。
+///
+/// 兼容层：`rename_session` 在 D11 之前把 `type` 写在 **content 内**
+/// （`{"type":"session_meta", ...}`）⇒ 该形状按 `session_meta` 处理（不进上下文）。
+std::string effective_entry_type(const SessionNode& n) {
+  if (!n.type.empty() && n.type != "message") return n.type;
+  if (n.content.is_object() && n.content.contains("type") &&
+      n.content["type"].is_string() &&
+      n.content["type"].get<std::string>() == "session_meta") {
+    return "session_meta";
+  }
+  return "message";
+}
+
+/// 把一条 entry 链投影成**进入模型上下文的消息序列**（D12 的六步）。
+///
+/// 纯函数（除未知类型的告警外无副作用）⇒ 调用方负责在锁外调用。
+std::vector<nlohmann::json> project_path(
+    const std::vector<SessionNode>& path,
+    const std::function<void(const SessionNode&)>& on_unknown_type) {
+  std::vector<nlohmann::json> out;
+  if (path.empty()) return out;
+
+  // 1) 链上**最新**（最深）的 compaction 生效（R2）；更早的不产出消息。
+  std::size_t apply_idx = path.size();
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    if (effective_entry_type(path[i]) == "compaction") apply_idx = i;
+  }
+
+  std::size_t begin = 0;
+  if (apply_idx != path.size()) {
+    // 2) K = first_kept_entry_id；不可达 ⇒ 保留区为空（R1）
+    std::string k;
+    if (path[apply_idx].meta.is_object() && path[apply_idx].meta.contains("first_kept_entry_id") &&
+        path[apply_idx].meta["first_kept_entry_id"].is_string()) {
+      k = path[apply_idx].meta["first_kept_entry_id"].get<std::string>();
+    }
+    begin = apply_idx;
+    for (std::size_t i = 0; i < apply_idx; ++i) {
+      if (path[i].id == k) {
+        begin = i;
+        break;
+      }
+    }
+    // 3) 摘要置顶：system 快照（可选）→ 摘要（user）
+    if (path[apply_idx].meta.is_object()) {
+      const auto& m = path[apply_idx].meta;
+      if (m.contains("system_message") && m["system_message"].is_string()) {
+        const std::string sys = m["system_message"].get<std::string>();
+        if (!sys.empty()) out.push_back({{"role", "system"}, {"content", sys}});
+      }
+      if (m.contains("summary") && m["summary"].is_string()) {
+        const std::string summary = m["summary"].get<std::string>();
+        if (!summary.empty()) {
+          out.push_back({{"role", "user"},
+                         {"content", compaction::render_summary_message(summary)}});
+        }
+      }
+    }
+  }
+
+  // 4) 逐 entry 投影（保留区 = [begin, apply_idx) ∪ (apply_idx, end)）
+  std::unordered_map<std::string, nlohmann::json> edits;  // target_id → replacement（后者胜）
+  std::vector<std::pair<std::string, nlohmann::json>> emitted;  // (entry id, message)
+  for (std::size_t i = begin; i < path.size(); ++i) {
+    if (i == apply_idx) continue;
+    const SessionNode& n = path[i];
+    const std::string t = effective_entry_type(n);
+    if (t == "message") {
+      if (!n.content.is_object()) continue;  // 兼容：非对象 content 不是消息
+      emitted.emplace_back(n.id, n.content);
+    } else if (t == "branch_summary") {
+      std::string summary;
+      if (n.meta.is_object() && n.meta.contains("summary") && n.meta["summary"].is_string()) {
+        summary = n.meta["summary"].get<std::string>();
+      }
+      if (!summary.empty()) {
+        emitted.emplace_back(
+            n.id, nlohmann::json{{"role", "user"},
+                                 {"content", compaction::render_branch_summary_message(summary)}});
+      }
+    } else if (t == "context_edit") {
+      if (!n.meta.is_object()) continue;
+      const std::string target = n.meta.contains("target_id") && n.meta["target_id"].is_string()
+                                     ? n.meta["target_id"].get<std::string>()
+                                     : std::string{};
+      if (target.empty()) continue;
+      edits[target] = n.meta.contains("replacement") ? n.meta["replacement"]
+                                                     : nlohmann::json(nullptr);
+    } else if (t == "usage" || t == "model_change" || t == "session_meta" ||
+               t == "compaction") {
+      continue;  // 不进上下文（usage 计统计，其余为元数据）
+    } else {
+      // 未知 type：跳过 + 告警（本仓刻意偏离 Pi 的静默 return []，见 D12 表末行）
+      if (on_unknown_type) on_unknown_type(n);
+    }
+  }
+
+  // 5) 应用 context_edit（只作用于保留集；同一 target 后者胜）
+  for (auto& [id, msg] : emitted) {
+    auto it = edits.find(id);
+    if (it == edits.end()) {
+      out.push_back(std::move(msg));
+      continue;
+    }
+    if (it->second.is_null()) continue;  // replacement == null ⇒ 目标完全不进上下文
+    nlohmann::json replaced = msg;
+    if (it->second.is_object() && it->second.contains("content")) {
+      replaced["content"] = it->second["content"];
+    } else {
+      replaced["content"] = it->second;
+    }
+    out.push_back(std::move(replaced));
+  }
   return out;
 }
 
@@ -107,6 +251,10 @@ SessionHandle SessionManager::open(const std::string& session_id) {
 
   current_session_id_ = session_id;
   current_path_ = path;
+  // D17 P1：从文件 seed 计数器（跨进程重开 ⇒ next_node_id 不与文件内任何 id 冲突）。
+  // 同时把 current_file_last_id_ 设为文件里的最后一条（append 默认 parent 的来源）。
+  current_file_last_id_.clear();
+  seed_counters_from_file();
 
   SessionHandle h;
   h.session_id = session_id;
@@ -167,12 +315,16 @@ void SessionManager::flush_append(const SessionNode& node) {
                    .args({{"session_id", session_id},
                           {"node_id", node.id},
                           {"branch_id", node.branch_id},
+                          // ADR-0079 v1.3 §七：订阅方据此区分 compaction / usage 等非消息 entry
+                          {"type", node.type.empty() ? "message" : node.type},
                           {"timestamp", now_ms}})
                    .build());
   }
 
   std::lock_guard<std::mutex> idx_lock(index_mutex_);
   nodes_[node.id] = node;
+  node_order_.push_back(node.id);
+  current_file_last_id_ = node.id;
   if (!node.parent_id.empty()) {
     children_[node.parent_id].insert(node.id);
   }
@@ -203,6 +355,8 @@ std::vector<SessionNode> SessionManager::load_jsonl() {
 
   std::string line;
   std::unordered_set<std::string> seen;
+  uint64_t max_node = 0;
+  uint64_t max_branch = 0;
   while (std::getline(in, line)) {
     // 崩溃安全: 跳过不完整最后一行 (无 '\n' 结尾)
     if (line.empty()) continue;
@@ -219,6 +373,14 @@ std::vector<SessionNode> SessionManager::load_jsonl() {
           std::lock_guard<std::mutex> lock(index_mutex_);
           branches_[bm.branch_id] = bm;
         }
+        // D17 P1：分支元记录也承载 branch_id ⇒ 必须参与 seed（否则 fork 后未在该分支
+        // 追加节点时，重开进程会重用同一个 branch id）
+        {
+          uint64_t v = 0;
+          if (parse_hex_suffix(bm.branch_id, "branch_", &v) && v > max_branch) {
+            max_branch = v;
+          }
+        }
       } else {
         // SessionNode 记录
         SessionNode node;
@@ -226,24 +388,42 @@ std::vector<SessionNode> SessionManager::load_jsonl() {
         node.parent_id = j.value("parent_id", "");
         node.branch_id = j.value("branch_id", "main");
         node.content = j.value("content", nlohmann::json::object());
+        // D11：type 缺省 = message（老文件没有该键）；meta 缺省 null。
+        // ⚠ 默认值必须是 std::string —— `j.value("type", "message")` 的返回类型是
+        //   `const char*`，指向 JSON 对象内部的临时串 ⇒ 悬垂。
+        node.type = j.value("type", std::string{"message"});
+        node.meta = j.contains("meta") ? j["meta"] : nlohmann::json(nullptr);
         if (!node.id.empty() && seen.insert(node.id).second) {
-          std::lock_guard<std::mutex> lock(index_mutex_);
-          nodes_[node.id] = node;
-          if (!node.parent_id.empty()) {
-            children_[node.parent_id].insert(node.id);
+          {
+            std::lock_guard<std::mutex> lock(index_mutex_);
+            // 幂等：重复 load_jsonl()（同一 manager 多次读同一文件）不得把 id 重复塞进
+            // node_order_ —— 否则「分支叶 = 文件序最后一条」会随调用次数漂移。
+            const bool is_new = nodes_.find(node.id) == nodes_.end();
+            nodes_[node.id] = node;
+            if (is_new) node_order_.push_back(node.id);
+            current_file_last_id_ = node.id;
+            if (!node.parent_id.empty()) {
+              children_[node.parent_id].insert(node.id);
+            }
+            // 防御: 节点引用了未注册的分支, 自动创建占位 (常见于: 旧文件
+            // 只写节点未写 branch meta, 或用户从其他工具导入)
+            if (!node.branch_id.empty() &&
+                branches_.find(node.branch_id) == branches_.end()) {
+              BranchMeta placeholder;
+              placeholder.branch_id = node.branch_id;
+              placeholder.name = node.branch_id;
+              placeholder.forked_from_node = "";
+              placeholder.created_at = std::to_string(
+                  std::chrono::duration_cast<std::chrono::milliseconds>(
+                      std::chrono::system_clock::now().time_since_epoch()).count());
+              branches_[node.branch_id] = placeholder;
+            }
           }
-          // 防御: 节点引用了未注册的分支, 自动创建占位 (常见于: 旧文件
-          // 只写节点未写 branch meta, 或用户从其他工具导入)
-          if (!node.branch_id.empty() &&
-              branches_.find(node.branch_id) == branches_.end()) {
-            BranchMeta placeholder;
-            placeholder.branch_id = node.branch_id;
-            placeholder.name = node.branch_id;
-            placeholder.forked_from_node = "";
-            placeholder.created_at = std::to_string(
-                std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::system_clock::now().time_since_epoch()).count());
-            branches_[node.branch_id] = placeholder;
+          // D17 P1：顺手统计 id 最大值（不额外扫一遍文件）
+          uint64_t v = 0;
+          if (parse_hex_suffix(node.id, "node_", &v) && v > max_node) max_node = v;
+          if (parse_hex_suffix(node.branch_id, "branch_", &v) && v > max_branch) {
+            max_branch = v;
           }
           result.push_back(node);
         }
@@ -253,7 +433,74 @@ std::vector<SessionNode> SessionManager::load_jsonl() {
       continue;
     }
   }
+  // D17 P1：计数器只升不降（否则重开进程后 id 重用 ⇒ load_jsonl 的 seen 会静默丢弃后来的 entry）
+  if (max_node > 0) {
+    uint64_t cur = node_counter_.load(std::memory_order_relaxed);
+    while (max_node > cur &&
+           !node_counter_.compare_exchange_weak(cur, max_node,
+                                                std::memory_order_relaxed)) {
+    }
+  }
+  if (max_branch > 0) {
+    uint64_t cur = branch_counter_.load(std::memory_order_relaxed);
+    while (max_branch > cur &&
+           !branch_counter_.compare_exchange_weak(cur, max_branch,
+                                                  std::memory_order_relaxed)) {
+    }
+  }
   return result;
+}
+
+void SessionManager::seed_counters_from_file() {
+  if (current_path_.empty()) return;
+  std::ifstream in(current_path_);
+  if (!in.is_open()) return;
+
+  uint64_t max_node = 0;
+  uint64_t max_branch = 0;
+  std::string last_id;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty()) continue;
+    try {
+      const auto j = nlohmann::json::parse(line);
+      uint64_t v = 0;
+      // branch_id 在**两类**行上都可能出现（节点行 + 分支元记录）⇒ 都参与 seed，
+      // 否则「fork 后没有在该分支上追加任何节点」时会重用 branch id。
+      if (j.contains("branch_id") && j["branch_id"].is_string()) {
+        const std::string bid = j["branch_id"].get<std::string>();
+        if (parse_hex_suffix(bid, "branch_", &v) && v > max_branch) max_branch = v;
+      }
+      if (j.contains("type") && j["type"] == "branch") continue;  // 分支元记录不是 entry
+      if (j.contains("id") && j["id"].is_string()) {
+        const std::string id = j["id"].get<std::string>();
+        last_id = id;
+        if (parse_hex_suffix(id, "node_", &v) && v > max_node) max_node = v;
+      }
+    } catch (const nlohmann::json::parse_error&) {
+      continue;
+    }
+  }
+
+  // 只升不降：与 load_jsonl() 的 seed 幂等（重复调用不会回退计数器）
+  if (max_node > 0) {
+    uint64_t cur = node_counter_.load(std::memory_order_relaxed);
+    while (max_node > cur &&
+           !node_counter_.compare_exchange_weak(cur, max_node,
+                                                std::memory_order_relaxed)) {
+    }
+  }
+  if (max_branch > 0) {
+    uint64_t cur = branch_counter_.load(std::memory_order_relaxed);
+    while (max_branch > cur &&
+           !branch_counter_.compare_exchange_weak(cur, max_branch,
+                                                  std::memory_order_relaxed)) {
+    }
+  }
+  if (!last_id.empty()) {
+    // ⚠ 调用方（open()）已持 index_mutex_ ⇒ 此处**不得**再加锁（std::mutex 不可重入）
+    current_file_last_id_ = last_id;
+  }
 }
 
 const SessionNode* SessionManager::find_node(const std::string& id) const {
@@ -300,11 +547,12 @@ std::optional<std::pair<BranchMeta, SessionNode>> SessionManager::get_branch_lea
   auto it = branches_.find(branch_id);
   if (it == branches_.end()) return std::nullopt;
   std::string leaf_id;
-  for (const auto& kv : nodes_) {
-    if (kv.second.branch_id != branch_id) continue;
-    auto child_it = children_.find(kv.first);
-    if (child_it == children_.end() || child_it->second.empty()) {
-      leaf_id = kv.first;
+  // D17 P2：文件序最后一条（确定性）
+  for (auto it = node_order_.rbegin(); it != node_order_.rend(); ++it) {
+    auto nit = nodes_.find(*it);
+    if (nit == nodes_.end()) continue;
+    if (nit->second.branch_id == branch_id) {
+      leaf_id = nit->second.id;
       break;
     }
   }
@@ -362,8 +610,13 @@ void SessionManager::switch_branch(const std::string& branch_id) {
 }
 
 std::string SessionManager::append_to_branch(const std::string& message) {
+  return append_to_branch(message, "");
+}
+
+std::string SessionManager::append_to_branch(const std::string& message,
+                                             const std::string& parent_id) {
   std::string branch_id;
-  std::string parent_id;
+  std::string parent;
   {
     std::lock_guard<std::mutex> idx_lock(index_mutex_);
     if (current_branch_.empty()) {
@@ -371,18 +624,21 @@ std::string SessionManager::append_to_branch(const std::string& message) {
           "SessionManager::append_to_branch: no current branch (call fork/switch_branch first)");
     }
     branch_id = current_branch_;
-    // 找该分支的叶子 (parent_id 来源)
-    auto branch_it = branches_.find(branch_id);
-    if (branch_it != branches_.end()) {
-      parent_id = branch_it->second.forked_from_node;
-    }
-    // 找分支内最后一个节点 (有子节点的作为下一个 parent)
-    for (const auto& kv : nodes_) {
-      if (kv.second.branch_id == branch_id) {
-        auto child_it = children_.find(kv.first);
-        if (child_it == children_.end() || child_it->second.empty()) {
-          parent_id = kv.first;
+    // D17 P2：显式 parent 优先；否则取该分支**文件序最后一条**（确定性）。
+    if (!parent_id.empty()) {
+      parent = parent_id;
+    } else {
+      for (auto it = node_order_.rbegin(); it != node_order_.rend(); ++it) {
+        auto nit = nodes_.find(*it);
+        if (nit == nodes_.end()) continue;
+        if (nit->second.branch_id == branch_id) {
+          parent = nit->second.id;
+          break;
         }
+      }
+      if (parent.empty()) {
+        auto branch_it = branches_.find(branch_id);
+        if (branch_it != branches_.end()) parent = branch_it->second.forked_from_node;
       }
     }
   }
@@ -390,7 +646,7 @@ std::string SessionManager::append_to_branch(const std::string& message) {
   const std::string node_id = next_node_id();
   SessionNode node;
   node.id = node_id;
-  node.parent_id = parent_id;
+  node.parent_id = parent;
   node.branch_id = branch_id;
   node.content = {{"message", message}};
   flush_append(node);
@@ -404,90 +660,130 @@ std::string SessionManager::current_branch() const {
 
 // ==================== Task 4: compact ====================
 void SessionManager::compact() {
-  std::lock_guard<std::mutex> lock(write_mutex_);
-  if (current_path_.empty()) return;
+  // ADR-0079 v1.3 D15：重写式压缩**退役**。
+  //
+  // 旧实现把活跃分支拷到 `<id>.jsonl.tmp` 再 rename 覆盖 ⇒ 非活跃分支、换枝历史前缀
+  // **被不可逆删除**（缺陷 A/B），且 `.backup` 是唯一副本。压缩现在改为
+  // 「追加一条 `compaction` entry + 投影」（D12/D13）⇒ 原始 entry 永不改写。
+  //
+  // 刻意**不留两套语义**：保留重写行为会让新 entry 的 `type` / `meta` 被抹掉（旧代码
+  // 只写 4 个键）⇒ 直接违反 INV-1。
+  throw std::runtime_error(
+      "SessionManager::compact() 已退役（ADR-0079 v1.3 D15）：压缩改为追加 compaction "
+      "entry，请改用 append_compaction_entry() + project_context()");
+}
 
-  // 1) 备份原文件 (best-effort, 容错)
-  std::error_code ec;
-  std::filesystem::copy(current_path_, current_path_.string() + ".backup",
-                        std::filesystem::copy_options::overwrite_existing, ec);
-  // 容忍备份失败 (后续 compact 会被重试)
+// ==================== ADR-0079 v1.3 D11/D12/D13: entry 类型 + 投影 ====================
 
-  // 2) 收集活跃分支记录 (current_branch_ + 自身节点)
-  std::string active_branch;
-  std::vector<SessionNode> active_nodes;
-  std::vector<BranchMeta> active_branches;
-  {
-    std::lock_guard<std::mutex> idx_lock(index_mutex_);
-    active_branch = current_branch_;
-    for (const auto& kv : nodes_) {
-      if (kv.second.branch_id == active_branch) {
-        active_nodes.push_back(kv.second);
-      }
-    }
-    for (const auto& kv : branches_) {
-      if (kv.first == active_branch) {
-        active_branches.push_back(kv.second);
-      }
-    }
+std::string SessionManager::last_entry_id() const {
+  std::lock_guard<std::mutex> lock(index_mutex_);
+  return current_file_last_id_;
+}
+
+std::string SessionManager::append_typed_entry(const std::string& type,
+                                               nlohmann::json meta,
+                                               const std::string& parent_id) {
+  if (type.empty() || type == "message") {
+    throw std::runtime_error(
+        "SessionManager::append_typed_entry: type must be a non-message type");
   }
+  SessionNode node;
+  node.id = next_node_id();
+  node.parent_id = parent_id.empty() ? last_entry_id() : parent_id;
+  node.branch_id = current_branch();
+  if (node.branch_id.empty()) node.branch_id = "main";
+  // D11：非消息 entry 的 content 恒为 null（老读取器按 `is_object()` 过滤 ⇒ 干净降级）
+  node.content = nullptr;
+  node.type = type;
+  node.meta = std::move(meta);
+  flush_append(node);
+  return node.id;
+}
 
-  // 3) 写临时文件: fd+write+fsync (与 flush_append 同样的 crash-safe 语义)
-  const auto temp_path = current_path_.string() + ".tmp";
-  int fd = ::open(temp_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-  if (fd < 0) {
-    throw std::system_error(
-        errno, std::generic_category(),
-        "SessionManager::compact: ::open temp file failed");
+std::string SessionManager::append_compaction_entry(const CompactionSpec& spec,
+                                                    const std::string& parent_id) {
+  if (spec.summary.empty()) {
+    throw std::runtime_error(
+        "SessionManager::append_compaction_entry: summary must not be empty");
   }
-  auto write_line = [fd](const std::string& line) {
-    const std::string payload = line + "\n";
-    const ssize_t n = ::write(fd, payload.data(), payload.size());
-    if (n < 0 || static_cast<size_t>(n) != payload.size()) {
-      const int saved = errno;
-      ::close(fd);
-      throw std::system_error(
-          saved, std::generic_category(),
-          "SessionManager::compact: ::write failed");
-    }
+  nlohmann::json meta{
+      {"summary", spec.summary},
+      {"first_kept_entry_id", spec.first_kept_entry_id},
+      {"tokens_before", spec.tokens_before}};
+  if (!spec.usage.is_null()) meta["usage"] = spec.usage;
+  if (!spec.system_message.empty()) meta["system_message"] = spec.system_message;
+  return append_typed_entry("compaction", std::move(meta), parent_id);
+}
+
+std::string SessionManager::append_usage_entry(nlohmann::json usage,
+                                               const std::string& parent_id) {
+  nlohmann::json meta = nlohmann::json::object();
+  if (usage.is_object()) {
+    meta = std::move(usage);
+  } else if (!usage.is_null()) {
+    meta["usage"] = std::move(usage);
+  }
+  return append_typed_entry("usage", std::move(meta), parent_id);
+}
+
+std::string SessionManager::append_model_change_entry(const std::string& provider,
+                                                      const std::string& model,
+                                                      const std::string& parent_id) {
+  nlohmann::json meta{{"model", model}};
+  if (!provider.empty()) meta["provider"] = provider;
+  return append_typed_entry("model_change", std::move(meta), parent_id);
+}
+
+std::string SessionManager::append_context_edit_entry(const std::string& target_id,
+                                                      nlohmann::json replacement,
+                                                      const std::string& parent_id) {
+  if (target_id.empty()) {
+    throw std::runtime_error(
+        "SessionManager::append_context_edit_entry: target_id must not be empty");
+  }
+  nlohmann::json meta{{"target_id", target_id},
+                      {"replacement", std::move(replacement)}};
+  return append_typed_entry("context_edit", std::move(meta), parent_id);
+}
+
+std::string SessionManager::append_branch_summary_entry(const std::string& from_id,
+                                                        const std::string& summary,
+                                                        nlohmann::json usage,
+                                                        const std::string& parent_id) {
+  if (summary.empty()) {
+    throw std::runtime_error(
+        "SessionManager::append_branch_summary_entry: summary must not be empty");
+  }
+  nlohmann::json meta{{"from_id", from_id}, {"summary", summary}};
+  if (!usage.is_null()) meta["usage"] = std::move(usage);
+  return append_typed_entry("branch_summary", std::move(meta), parent_id);
+}
+
+std::vector<nlohmann::json> SessionManager::project_context(
+    const std::string& leaf_node_id) const {
+  // build_context_entries 内部持 index_mutex_ 取快照后返回副本 ⇒ 投影在**锁外**计算
+  // （ADR D16 S4：禁止持 index_mutex_ 计算投影后再调 flush_append）。
+  const std::vector<SessionNode> path = build_context_entries(leaf_node_id);
+  if (path.empty()) return {};
+
+  const std::string session_id = current_path_.empty() ? std::string{} : current_path_.stem().string();
+  auto on_unknown = [this, &session_id](const SessionNode& n) {
+    // 本仓刻意偏离 Pi 的静默 return []（D12 表末行）：未知 type 意味着版本错配或文件损坏，
+    // 静默丢弃会让问题不可见。代价是多一条事件面。
+    LOG_WARN("SessionManager::project_context: unknown entry type '" << n.type
+             << "' (entry " << n.id << ") — skipped");
+    if (!bus_) return;
+    const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+    bus_->emit(EventBuilder("session.entry.unknown_type", ToolResult{})
+                   .args({{"session_id", session_id},
+                          {"entry_id", n.id},
+                          {"type", n.type},
+                          {"timestamp", now_ms}})
+                   .build());
   };
-  for (const auto& node : active_nodes) {
-    write_line(node.to_json().dump());
-  }
-  for (const auto& bm : active_branches) {
-    write_line(bm.to_json().dump());
-  }
-  // fsync 强制将 page cache 刷到磁盘, 保证 rename 后新文件可见
-  ::fsync(fd);
-  ::close(fd);
-
-  // 4) atomic rename
-  std::filesystem::rename(temp_path, current_path_, ec);
-  if (ec) {
-    throw std::system_error(ec.value(), std::generic_category(),
-        "SessionManager::compact: rename failed");
-  }
-
-  // 5) 更新 in-memory 索引: 仅保留活跃分支
-  std::lock_guard<std::mutex> idx_lock(index_mutex_);
-  std::unordered_map<std::string, SessionNode> new_nodes;
-  std::unordered_map<std::string, std::unordered_set<std::string>> new_children;
-  for (const auto& node : active_nodes) {
-    new_nodes[node.id] = node;
-    if (!node.parent_id.empty()) {
-      new_children[node.parent_id].insert(node.id);
-    }
-  }
-  nodes_ = std::move(new_nodes);
-  children_ = std::move(new_children);
-  // branches_ 保留 active_branch, 移除其他; current_branch_ 保持
-  std::unordered_map<std::string, BranchMeta> new_branches;
-  if (branches_.count(active_branch)) {
-    new_branches[active_branch] = branches_[active_branch];
-  }
-  branches_ = std::move(new_branches);
-  // current_branch_ 在持久文件后已无意义, 但保留值以防外部代码读取
-  // (append_to_branch 等会在 nodes_ 缺失时走 load_jsonl 兜底)
+  return project_path(path, on_unknown);
 }
 
 // ==================== Task 5: build_context_entries ====================
@@ -514,12 +810,12 @@ std::vector<SessionNode> SessionManager::build_context_entries(
 std::string SessionManager::get_branch_leaf(const std::string& branch_id) const {
   std::lock_guard<std::mutex> lock(index_mutex_);
   if (branches_.find(branch_id) == branches_.end()) return "";
-  for (const auto& kv : nodes_) {
-    if (kv.second.branch_id != branch_id) continue;
-    auto child_it = children_.find(kv.first);
-    if (child_it == children_.end() || child_it->second.empty()) {
-      return kv.first;
-    }
+  // D17 P2：分支叶 = 该分支在**文件序**上最后一条（append-only ⇒ 文件序即时间序）。
+  // 旧实现扫 `nodes_`（unordered_map）取「任意」无子节点者 ⇒ 多叶时结果随哈希序变化。
+  for (auto it = node_order_.rbegin(); it != node_order_.rend(); ++it) {
+    auto nit = nodes_.find(*it);
+    if (nit == nodes_.end()) continue;
+    if (nit->second.branch_id == branch_id) return nit->second.id;
   }
   return "";
 }

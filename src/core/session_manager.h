@@ -42,21 +42,50 @@ namespace agenticdsl {
  *   - parent_id: 父节点 id; 空字符串表示根
  *   - branch_id: 当前分支标识 (Decision 2: 嵌入每条记录, 避免单独索引)
  *   - content:   业务载荷 (nlohmann::json — message / tool result / metadata 等)
+ *   - type:      entry 类型 (ADR-0079 v1.3 D11); 缺省 "message"
+ *   - meta:      类型专属载荷 (D11); 缺省 null ⇒ 写出时省略该键
+ *
+ * ⚠ 两个新字段**末尾追加** ⇒ 既有的 4 参聚合初始化
+ *   (`SessionNode{id, parent, branch, content}`) 仍可编译且语义不变。
  */
 struct SessionNode {
   std::string id;
   std::string parent_id;
   std::string branch_id;
   nlohmann::json content;
+  /// entry 类型（D11 的 6 类 + 未知类型）；`message` 是唯一会写 `content` 的类型。
+  std::string type = "message";
+  /// 类型专属载荷；`null` ⇒ 省略键（消息行因此逐字节不变）。
+  nlohmann::json meta = nullptr;
 
   /// 序列化为单行 JSON (不含换行符, 由 writer 负责添加 "\n")
+  ///
+  /// 写出规则（ADR-0079 v1.3 D11）：`message` 不写 `type`、`meta == null` 不写 `meta`
+  /// ⇒ 消息行与 v1.2 及以前**逐字节相同**（老读取器零迁移可读）。
   nlohmann::json to_json() const {
-    return nlohmann::json{
+    nlohmann::json j{
         {"id", id},
         {"parent_id", parent_id},
         {"branch_id", branch_id},
         {"content", content}};
+    if (type != "message") j["type"] = type;
+    if (!meta.is_null()) j["meta"] = meta;
+    return j;
   }
+};
+
+/**
+ * @brief 压缩 entry 的载荷 (ADR-0079 v1.3 D13)
+ *
+ * 压缩 = **追加一条 `type: "compaction"` 的 entry**（永不重写文件）。
+ * `first_kept_entry_id` 是保留区起点 ⇒ 投影据此跳过被压缩区。
+ */
+struct CompactionSpec {
+  std::string summary;                 ///< 摘要正文（≤ 2 KiB，D16 S1）
+  std::string first_kept_entry_id;     ///< 保留区起点（第一个保留的 entry id）
+  std::size_t tokens_before = 0;       ///< 压缩前的上下文 token 数
+  nlohmann::json usage = nullptr;      ///< 生成摘要的 LLM 调用用量（可选）
+  std::string system_message;          ///< 压缩边界的 system 快照（可选，Pi #25）
 };
 
 /**
@@ -228,13 +257,70 @@ class SessionManager {
   /// @throw std::runtime_error 无当前分支或 ID 生成失败
   std::string append_to_branch(const std::string& message);
 
+  /// @brief 追加节点到当前分支（显式 parent，ADR-0079 v1.3 D17 P2）
+  /// @param message 消息正文
+  /// @param parent_id 父节点 id；空 ⇒ 取该分支的文件序最后一条（无则空根）
+  std::string append_to_branch(const std::string& message,
+                               const std::string& parent_id);
+
   /// @brief 获取当前分支
   std::string current_branch() const;
 
+  // ==================== ADR-0079 v1.3 D11/D12/D13: entry 类型 + 投影 ====================
+  /**
+   * @brief 追加一条**非消息** entry（ADR-0079 v1.3 D11）
+   *
+   * `content` 恒为 `null`，载荷放 `meta`；`parent_id` 空 ⇒ 取「文件序最后一条」
+   * （append-only ⇒ 文件序即时间序）。
+   *
+   * @return 新 entry 的 id
+   */
+  std::string append_typed_entry(const std::string& type, nlohmann::json meta,
+                                 const std::string& parent_id = "");
+
+  /// @brief 追加 `compaction` entry（D13）；返回新 entry id
+  std::string append_compaction_entry(const CompactionSpec& spec,
+                                      const std::string& parent_id = "");
+
+  /// @brief 追加 `usage` entry（Pi #18；不进上下文但计统计）
+  std::string append_usage_entry(nlohmann::json usage,
+                                 const std::string& parent_id = "");
+
+  /// @brief 追加 `model_change` entry（Pi #17；不进上下文）
+  std::string append_model_change_entry(const std::string& provider,
+                                        const std::string& model,
+                                        const std::string& parent_id = "");
+
+  /// @brief 追加 `context_edit` entry（Pi #16）
+  /// @param replacement 目标的新内容；`null` ⇒ 目标完全不进上下文
+  std::string append_context_edit_entry(const std::string& target_id,
+                                        nlohmann::json replacement,
+                                        const std::string& parent_id = "");
+
+  /// @brief 追加 `branch_summary` entry（Pi #28）
+  /// @param from_id 被弃路径的叶；`parent_id` 应为换枝点
+  std::string append_branch_summary_entry(const std::string& from_id,
+                                          const std::string& summary,
+                                          nlohmann::json usage = nullptr,
+                                          const std::string& parent_id = "");
+
+  /**
+   * @brief 投影：把 leaf 到根的 entry 链转成**进入模型上下文的消息序列**
+   *        （ADR-0079 v1.3 D12，表驱动）
+   *
+   * 与 `build_context_entries()` 并列：后者返回**原始链**（`/tree` 与回放用），
+   * 本函数返回**投影**（模型实际看到的）。压缩摘要置顶、被压缩区跳过、
+   * `context_edit` 只改投影、`usage` / `model_change` / `session_meta` / 未知 type 不进上下文。
+   */
+  std::vector<nlohmann::json> project_context(const std::string& leaf_node_id) const;
+
+  /// @brief 文件序最后一条 entry 的 id（空 = 无 entry）
+  std::string last_entry_id() const;
+
   // ==================== Task 4: compact ====================
-  /// @brief 压缩: 仅保留当前活跃分支链, 其余分支移除
-  /// 步骤: 1) 复制原文件到 .backup; 2) 重写 JSONL 仅含活跃分支记录
-  /// (atomic: 临时文件 + rename)
+  /// @brief 【已退役】重写式压缩 —— ADR-0079 v1.3 D15
+  /// @throw std::runtime_error 恒抛（改用 append_compaction_entry）
+  [[deprecated("ADR-0079 v1.3 D15: 压缩改为追加 compaction entry, 请用 append_compaction_entry()")]]
   void compact();
 
   // ==================== Task 5: build_context_entries ====================
@@ -273,6 +359,11 @@ class SessionManager {
   // flush_append 内部版本 (用于 branch meta 写入, 不触发 session.persisted 事件)
   void flush_append_internal(const BranchMeta& bm);
 
+  /// 从当前文件 seed `node_counter_` / `branch_counter_`（ADR-0079 v1.3 D17 P1）
+  /// 只升不降；文件不存在 / 解析失败 ⇒ no-op。
+  /// ⚠ 调用方 MUST 已持 `index_mutex_`（本函数会写 `current_file_last_id_`）或保证无并发访问。
+  void seed_counters_from_file();
+
   // 公共成员:
  public:
   std::filesystem::path dir_;          // session 文件根目录
@@ -289,6 +380,13 @@ class SessionManager {
   std::string current_branch_;          // switch_branch 设置, 默认 "main"
   // children: parent_id → set of child node_ids (用于 build_context_entries + branch_leaf)
   std::unordered_map<std::string, std::unordered_set<std::string>> children_;
+  /// 文件序 id 列表（ADR-0079 v1.3 D17 P2）：分支叶 = 该分支在此列表里**最后**出现的一条。
+  /// append-only ⇒ 文件序即时间序，故「最后一条」是确定性的（unordered_map 迭代序不是）。
+  std::vector<std::string> node_order_;
+  /// 当前 session **文件**的文件序最后一条 entry id（`open()` 清空，`load_jsonl()` /
+  /// `flush_append()` 维护）。与 `node_order_` 分开是因为后者是 manager 级的全局追加序，
+  /// 而「追加到当前文件末尾」必须只看本文件（宿主可能先后 open 过多个 session）。
+  std::string current_file_last_id_;
 
   // Task 7: 事件总线 (flush_append 成功后发射 session.persisted)
   std::shared_ptr<class IInteractionBus> bus_;

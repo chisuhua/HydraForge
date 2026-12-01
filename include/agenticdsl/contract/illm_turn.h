@@ -46,6 +46,9 @@ struct TurnResponse {
   std::string text;
   std::vector<ToolCall> tool_calls;
   TurnUsage usage;
+  /// provider 的原始结束原因（如 `"stop"` / `"length"` / `"tool_calls"`）。
+  /// 空 = provider 未提供。`"length"` 表示**输出被截断**（可恢复，见 ADR-0079 v1.3 #27）。
+  std::string finish_reason;
   /// `ok == false` 时非空（可读原因，供模型/用户修复）。
   std::string error_message;
 };

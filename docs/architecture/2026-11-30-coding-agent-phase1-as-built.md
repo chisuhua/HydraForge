@@ -90,6 +90,26 @@
 
 ---
 
+## 二.4、Phase 2.2（压缩 v2）落地（2026-12-01）
+
+| 批次 | 内容 | 代码落点 | 守卫 |
+|------|------|----------|------|
+| **2.2** 压缩 v2（#18/#19-#25/#27/#28/#30） | **append-only 压缩**：`compaction` entry（`summary` / `first_kept_entry_id` / `tokens_before` / `usage` / `system_message`）+ **表驱动投影**（摘要置顶、跳过被压缩区、`context_edit` 只改投影、非消息类型不进上下文、未知 type 告警）；**切点**（尾部累计 `keepRecentTokens` + 白名单 + 禁止切在 tool result）；**迭代压缩**（从上一轮 `first_kept` 起算）；**chat 两处检查点**（新 prompt 前 / 每轮 provider 调用前）+ **一次溢出恢复**（`finish_reason=length`）；`usage` / `model_change` / `context_edit` / `branch_summary` entry；**P1** 计数器从文件 seed；**P2** 分支叶 = 文件序最后一条；`compact()` 退役 | `src/core/session_manager.{h,cpp}`（`type`/`meta` + `project_context` + 4 类 entry API + P1/P2）；`src/core/compaction.{h,cpp}`（切点 / 摘要模板 / token 估算）；`pdk/chat_session/src/chat_session.cpp`（`maybe_compact` / `compact_now` / `switch_branch_with_summary` / 投影恢复）；`pdk/chat_session/src/agent_harness.{h,cpp}`（turn 边界检查点 + `stop_reason=length`）；`include/agenticdsl/contract/illm_turn.h`（`finish_reason`，additive）；`examples/pdk_chat_demo/commands/compact_command.cpp` | `test_session_compaction_entries`（18 例）· `test_compaction_cut_point`（9）· `test_pdk_chat_session_compaction`（8）· `test_session_manager_preconditions`（5） |
+
+**关键口径**：
+
+- **原始 entry 永不改写**（INV-1）：压缩只追加一条 entry；旧的重写式 `compact()` 直接抛错（`[[deprecated]]`），
+  因为它会把新 entry 的 `type` / `meta` 抹掉 —— 保留两套语义等于自相矛盾。
+- **消息行逐字节不变**：`type` 仅在非 `message` 时写出、`meta` 仅在非 `null` 时写出 ⇒ 老读取器零迁移可读，
+  新文件被老读取器读 = 全量原始历史（`content` 为 `null` 的 entry 被 `is_object()` 过滤）。
+- **摘要以 `user` 角色进入上下文**（Pi 同款），`meta.system_message` 才是 system 且排在摘要**之前**。
+- **投影是唯一真相**：压缩的输入是投影、压缩后内存历史由投影重算（禁止手工 push 摘要）；
+  `restore_from_jsonl` 与 `hydrate_from_resume` **两条**恢复路径都已改接投影。
+- **诚实边界**：V19（摘要质量可查）依赖真实 LLM，属出口验收脚本；#28 的交互触发点（`/tree`）仍是 stub
+  （`switch_branch_with_summary()` 已提供并被测试）。
+
+---
+
 ## 二.3、Phase 2.3（真实流式）落地（2026-12-01）
 
 | 批次 | 内容 | 代码落点 | 守卫 |
@@ -118,6 +138,7 @@
 | **现状（2026-11-30，含 #34/#35/#39/#43/#4/#5/#6/#37/#38）** | **18** | **21** | **27** | **4** | **28.5/70 = 40.7%** |
 | **现状（2026-12-01，+ Phase 2.0 的 #51）** | **19** | **21** | **26** | **4** | **29.5/70 = 42.1%** |
 | **现状（2026-12-01，+ Phase 2.1 的 #7/#8/#9/#10/#62）** | **24** | **19** | **24** | **3** | **33.5/70 = 47.9%** |
+| **现状（2026-12-01，+ Phase 2.2 的 #18/#19-#25/#27/#28/#30）** | **35** | **14** | **18** | **3** | **42.0/70 = 60.0%** |
 
 Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
 （#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。

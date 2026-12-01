@@ -56,6 +56,7 @@
 | [chat-streaming-slash-tui](chat-streaming-slash-tui.md) | ✅ SHIPPED (2026-08-07, Wave 2-B) | P1 | wave-2 | PlanExecute循环 |
 | [cli-args-cxxopts](cli-args-cxxopts.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | wave-3 | PlanExecute循环 |
 | [coding-agent-adr-0090-0091-text-sync](coding-agent-adr-0090-0091-text-sync.md) | ✅ SHIPPED（2026-11-30：T1/T2/T3 全部闭合；T1 的裁决结论 = 裁决为否，见 ADR-0090「修订记录 2026-11-30」） | 🟠 P1 | pi-alignment Phase 1 收尾（治理面） | ADR-0090 / ADR-0091 **决策章**里 3 处与实现现状不一致的表述 —— 修订决策文本须切 architect + 作者批准 + 24h cooling-off，故本提案只登记、不擅自改。 |
+| [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | ✅ SHIPPED (2026-12-01) | 🟠 P1 | pi-alignment P2（2.2） | 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要 |
 | [coding-agent-streaming-real](coding-agent-streaming-real.md) | ✅ SHIPPED（2026-12-01，接管 3 个既有提案） | 🟠 P1 | pi-alignment P2（2.3） | 真增量流式（网络层 delta）、UTF-8 安全切分、sink 生命周期 |
 | [coding-agent-transcript-enablement](coding-agent-transcript-enablement.md) | ✅ SHIPPED（2026-11-30） | 🟠 P1 | pi-alignment Phase 1 收尾（行为变更） | 在 chat 路径启用 `SessionWriter`（transcript 落盘），补齐 `conversation.*` 的发射方，并修掉该 sink 的析构/隔离缺陷 |
 | [consolidate-loop-phases-to-shared-helpers](consolidate-loop-phases-to-shared-helpers.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
@@ -98,7 +99,6 @@
 | [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [coding-agent-compaction-v2](coding-agent-compaction-v2.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P2（2.2） | 压缩语义对齐 Pi：追加 entry、切点白名单、迭代压缩、overflow 恢复、分支摘要 |
 | [coding-agent-extension-surface](coding-agent-extension-surface.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.2） | 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容 |
 | [coding-agent-interfaces](coding-agent-interfaces.md) | 🔴 OPEN | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
 | [coding-agent-mcp-client](coding-agent-mcp-client.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.1 + 4.4） | MCP client（stdio + Streamable HTTP），工具进入统一工具管道 |
@@ -138,7 +138,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 98 份** — SHIPPED 43 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 11 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 98 份** — SHIPPED 44 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 10 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

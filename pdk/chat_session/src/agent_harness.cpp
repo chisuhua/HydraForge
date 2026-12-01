@@ -204,6 +204,11 @@ void AgentHarness::set_pending_snapshot(std::function<std::vector<std::string>()
   pending_snapshot_ = std::move(snapshot);
 }
 
+void AgentHarness::set_turn_boundary_hook(
+    std::function<std::optional<std::vector<agenticdsl::ChatMessage>>()> hook) {
+  turn_boundary_hook_ = std::move(hook);
+}
+
 void AgentHarness::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
   config_.approval_gate = std::move(gate);
 }
@@ -258,6 +263,8 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
 
   // 会话内累积的对话（assistant / tool 回填）；每轮请求 = system 索引 + 历史 + 用户 + 本段。
   std::vector<ChatMessage> conversation;
+  // 历史可被 turn 边界检查点替换（压缩后重投影）。默认 = 传入的历史副本。
+  std::vector<ChatMessage> hist = history;
 
   const int max_turns = config_.max_turns > 0 ? config_.max_turns : 1;
 
@@ -278,6 +285,16 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       emit(bus_, "harness.run.error",
            {{"error_code", "Cancelled"}, {"message", out.error_message}}, session_id);
       return out;
+    }
+
+    // Pi #20「工具批次后」检查点（ADR-0079 v1.3）：从第 2 轮起，在调用 provider 前
+    // 给宿主一次压缩机会。宿主返回新历史 ⇒ 用它替换（run 内 conversation 不动）。
+    // ⚠ 跳过条件（#21）：本分支只在**还有下一轮**时到达 —— settled 的那一轮直接 break，
+    //   因此「批次终止且无排队」不会触发压缩。
+    if (out.turns > 0 && turn_boundary_hook_) {
+      if (auto refreshed = turn_boundary_hook_(); refreshed.has_value()) {
+        hist = std::move(*refreshed);
+      }
     }
 
     // §二.5：harness 直连 provider 的调用必须计入调用数上限（否则预算只覆盖 DSL 内部调用）。
@@ -309,7 +326,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
          session_id);
 
     agenticdsl::TurnRequest req;
-    req.messages = assemble_messages(history, user_input, conversation, decl.deferred);
+    req.messages = assemble_messages(hist, user_input, conversation, decl.deferred);
     req.tools = decl.declared;
     // 1.4b2a：存在尚未激活的 deferred 工具时，把 harness 内建的 `tool_search` 一起声明给模型
     // （它是 harness 能力，不是 registry 工具 ⇒ 不进 registry，避免跨会话泄漏）。
@@ -367,7 +384,9 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       }
       out.response = resp.text;
       out.ok = true;
-      out.stop_reason = "settled";
+      // ADR-0079 v1.3 #27：provider 因输出上限截断 ⇒ 可恢复（宿主做一次压缩 + 重跑）。
+      // 这不是 provider 错误 ⇒ ok 仍为 true，但 stop_reason 必须可区分。
+      out.stop_reason = (resp.finish_reason == "length") ? "length" : "settled";
       emit(bus_, "harness.turn.end",
            {{"turn", turn},
             {"decision", "respond"},

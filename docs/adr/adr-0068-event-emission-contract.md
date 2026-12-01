@@ -198,10 +198,13 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | `tool.execution.start` | ToolCoordinator | call_tool 入口 | `tool`, `layer` | ✅ |
 | `tool.execution.end` | **harness**（ADR-0091 改派；原 ToolCoordinator） | 工具调用返回（含失败路径） | `tool`, `ok`, `duration_ms`, `error_code?` | ✅ (payload 增 `error_code` + 失败也发 end, per ADR-0091) |
 | `session.persist_request` | ChatSession | 持久化请求发出 | `session_id` | ✅ |
-| `session.persisted` | SessionManager | 写盘成功 | `session_id`, `node_id`, `branch_id`, `timestamp` | ✅ (v2 ship) |
+| `session.persisted` | SessionManager | 写盘成功 | `session_id`, `node_id`, `branch_id`, `type`, `timestamp` | ✅ (v2 ship；`type` 由 ADR-0079 v1.3 §七追加 —— 订阅方据此区分 `compaction` / `usage` 等非消息 entry) |
 | `budget.checked` | ChatSession / budget_agent | 预算检查后 | `remaining`, `exceeded` | ✅ |
 | `context.compact.before` | ContextCompactor (L0) | on_compact_before() | `session_id`, `tokens_before` | ✅ `src/core/context_compactor.cpp:45-51` |
 | `context.compact.after` | ContextCompactor (L0) | on_compact_after() | `session_id`, `tokens_before`, `tokens_after`, `compression_ratio` | ✅ `src/core/context_compactor.cpp:81-89` |
+| `context.compact.success` | ChatSession（压缩 v2 路径） | 压缩 entry 落盘后 | `session_id`, `tokens_before`, `tokens_after`, `summary_length`, `first_kept_entry_id`, `reason` | ✅ ADR-0079 v1.3（`pdk/chat_session/src/chat_session.cpp`） |
+| `context.compact.failed` | ChatSession（压缩 v2 路径） | 取消 / 无 provider / 摘要失败 / 无切点 | `session_id`, `reason`, `tokens_before`, `detail?` | ✅ ADR-0079 v1.3（同上） |
+| `session.entry.unknown_type` | SessionManager（投影） | 投影遇到未知 entry type | `session_id`, `entry_id`, `type`, `timestamp` | ✅ ADR-0079 v1.3（本仓刻意偏离 Pi 的静默丢弃） |
 | `tool.audit.invoked` | ToolCoordinator | 审批通过后 | `tool`, `args_keys` | ✅ `src/common/tools/tool_coordinator.cpp:307` |
 | `tool.audit.completed` | ToolCoordinator | 工具返回后 | `tool`, `ok` | ✅ `src/common/tools/tool_coordinator.cpp:376` |
 | `tool.audit.denied` | ToolCoordinator | 拒绝时 | `tool`, `reason` | ✅ `src/common/tools/tool_coordinator.cpp:240,265,290` |

@@ -126,7 +126,7 @@ SessionWriter 独立于 EventLog（ADR-0080），职责：
 - **写入**：append conversation/attempt/step/execution/convergence 记录到 JSONL
 - **读取**：build_context_from_session() 重建 LayeredContext
 - **分支**：fork_session() 创建新文件，记录 parent_session_id
-- **压缩**：compact_session() 合并冗余记录（保留语义）
+- **压缩**：追加一条 `compaction` entry（保留全部原始 entry）+ 投影规则；**落点是 `SessionManager`（会话树）而非 `SessionWriter`（事件流）**（**修订 by ADR-0079 v1.3 D15**：原表述「compact_session() 合并冗余记录」在实现上不存在，且「合并」与 append-only 不变量冲突）
 
 EventLog（ADR-0080）订阅全局 bus "*"，SessionWriter 只写当前会话相关事件（精选子集）。
 
@@ -224,7 +224,7 @@ std::string SessionStore::extract(const std::string& node_id);
 ## 不变量
 
 1. **单一数据源**：每个 conversation 的真相只有一份 — `.v1.jsonl` 文件
-2. **追加only**：JSONL 文件只追加，不修改已写入的行（compact 除外）
+2. **追加only**：JSONL 文件只追加，不修改已写入的行（**修订 by ADR-0079 v1.3 D15**：删除「compact 除外」—— 压缩改为追加 `compaction` entry，不再重写文件）
 3. **原子写入**：每条记录一次 write() + fsync()，保证崩溃安全
 4. **层级完整性**：
    - 每个 attempt 属于一个 conversation
@@ -362,7 +362,7 @@ struct ConvergenceScore {
 
 ## 附录 C：文件格式版本演进策略
 
-- **v1**（当前）：JSONL 追加，无压缩
+- **v1**（当前）：JSONL 追加；**压缩 = 追加 `compaction` entry + 投影**（**修订 by ADR-0079 v1.3 D15**）
 - **v2**（未来）：引入增量快照（每 N 条记录一个 checkpoint）
 - **v3**（未来）：引入列式存储（Parquet）用于大规模会话分析
 

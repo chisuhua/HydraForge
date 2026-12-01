@@ -554,31 +554,41 @@ TEST_CASE("SessionManager::get_root_node returns parent-less node",
 
 // ==================== Task 4: compact ====================
 
-TEST_CASE("SessionManager::compact keeps only active branch and creates backup",
-          "[session_manager][task4][compact]") {
-  TempDirGuard tmp("task4_compact");
+// ==================== Task 4（已改写）：ADR-0079 v1.3 D15 退役重写式压缩 ====================
+//
+// 旧用例把「非活跃分支被移出主文件」断言为**契约**；ADR-0079 v1.3 判其为缺陷 A
+// （压缩不可逆地删掉非活跃分支与换枝历史前缀）⇒ 压缩改为「追加 compaction entry + 投影」。
+// 下面 4 个用例覆盖新契约：不重写、不删 entry、不产生 .backup、只追加一条。
+
+TEST_CASE("SessionManager::compact is retired and refuses to rewrite",
+          "[session_manager][task4][compact_retired]") {
+  TempDirGuard tmp("task4_compact_retired");
   agenticdsl::SessionManager mgr(tmp.path);
   mgr.open("s");
   mgr.flush_append(make_node("root", ""));
   mgr.flush_append(make_node("n1", "root"));
 
-  mgr.fork("n1", "explore");
-  mgr.flush_append(make_node("n2", "n1"));  // explore branch
+  const auto jsonl_path = tmp.path / "s.jsonl";
+  std::ifstream in_before(jsonl_path);
+  const std::string before((std::istreambuf_iterator<char>(in_before)),
+                           std::istreambuf_iterator<char>());
+  in_before.close();
 
-  mgr.switch_branch("main");
-  // 切换回 main 后 compact
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+  REQUIRE_THROWS_AS(mgr.compact(), std::runtime_error);
+#pragma GCC diagnostic pop
 
-  // 验证 .backup 存在
-  fs::path backup_path = tmp.path / "s.jsonl.backup";
-  mgr.compact();
-  REQUIRE(fs::exists(backup_path));
+  std::ifstream in_after(jsonl_path);
+  const std::string after((std::istreambuf_iterator<char>(in_after)),
+                          std::istreambuf_iterator<char>());
+  REQUIRE(after == before);                                  // 文件未被改写
+  REQUIRE_FALSE(fs::exists(tmp.path / "s.jsonl.backup"));    // 不再产生 .backup
 }
 
-// Task 4 ship: 3 个新测试 (compact 去除废弃分支 / .backup 内容 / append-only 不变量)
-
-TEST_CASE("SessionManager::compact removes inactive branch messages from JSONL",
-          "[session_manager][task4][compact_remove]") {
-  TempDirGuard tmp("task4_compact_remove");
+TEST_CASE("append-only compaction keeps inactive branch entries",
+          "[session_manager][task4][compact_keeps_branches]") {
+  TempDirGuard tmp("task4_compact_keeps");
   agenticdsl::SessionManager mgr(tmp.path);
   mgr.open("s");
   mgr.flush_append(make_node("root", ""));
@@ -586,134 +596,90 @@ TEST_CASE("SessionManager::compact removes inactive branch messages from JSONL",
   mgr.flush_append(make_node("n2", "n1"));
   mgr.flush_append(make_node("n3", "n2"));
 
-  // fork at n2 -> explore; append 2 messages to fork
   const auto explore_id = mgr.fork("n2", "explore");
   REQUIRE_FALSE(explore_id.empty());
   const auto fork_msg1 = mgr.append_to_branch("fork msg 1");
   const auto fork_msg2 = mgr.append_to_branch("fork msg 2");
-  REQUIRE_FALSE(fork_msg1.empty());
-  REQUIRE_FALSE(fork_msg2.empty());
-
   mgr.switch_branch("main");
-  REQUIRE(mgr.current_branch() == "main");
 
-  mgr.compact();
+  agenticdsl::CompactionSpec spec;
+  spec.summary = "summary of the main branch";
+  spec.first_kept_entry_id = "n2";
+  spec.tokens_before = 123;
+  const auto comp_id = mgr.append_compaction_entry(spec);
+  REQUIRE_FALSE(comp_id.empty());
 
-  // 读 compact 后 JSONL
-  const auto jsonl_path = tmp.path / "s.jsonl";
-  std::ifstream in(jsonl_path);
+  // 文件里**所有** entry 仍在（含非活跃分支）
+  std::ifstream in(tmp.path / "s.jsonl");
   REQUIRE(in.is_open());
-
   std::unordered_set<std::string> ids_seen;
-  bool found_main_branch_meta = false;
-  bool found_fork_msg1 = false;
-  bool found_fork_msg2 = false;
-  bool found_explore_branch_meta = false;
+  bool found_compaction = false;
   std::string line;
   while (std::getline(in, line)) {
     if (line.empty()) continue;
     auto parsed = nlohmann::json::parse(line);
-    if (parsed.contains("type") && parsed["type"] == "branch") {
-      const auto bid = parsed.value("branch_id", "");
-      if (bid == "main") found_main_branch_meta = true;
-      if (bid == explore_id) found_explore_branch_meta = true;
-    } else {
-      const auto id = parsed.value("id", "");
-      ids_seen.insert(id);
-      if (id == fork_msg1) found_fork_msg1 = true;
-      if (id == fork_msg2) found_fork_msg2 = true;
+    if (parsed.contains("type") && parsed["type"] == "branch") continue;
+    const std::string id = parsed.value("id", std::string{});
+    ids_seen.insert(id);
+    if (id == comp_id) {
+      found_compaction = true;
+      REQUIRE(parsed["type"].get<std::string>() == "compaction");
+      REQUIRE(parsed["content"].is_null());
+      REQUIRE(parsed["meta"]["first_kept_entry_id"].get<std::string>() == "n2");
     }
   }
-
-  // 主分支记录完整保留
+  REQUIRE(found_compaction);
   REQUIRE(ids_seen.count("root") == 1);
   REQUIRE(ids_seen.count("n1") == 1);
   REQUIRE(ids_seen.count("n2") == 1);
   REQUIRE(ids_seen.count("n3") == 1);
-  REQUIRE(found_main_branch_meta);
-
-  // fork 分支消息被移除
-  REQUIRE_FALSE(found_fork_msg1);
-  REQUIRE_FALSE(found_fork_msg2);
-  REQUIRE_FALSE(found_explore_branch_meta);
+  REQUIRE(ids_seen.count(fork_msg1) == 1);   // 非活跃分支**保留**
+  REQUIRE(ids_seen.count(fork_msg2) == 1);
 }
 
-TEST_CASE("SessionManager::compact creates .backup file with pre-compact content",
-          "[session_manager][task4][compact_backup]") {
-  TempDirGuard tmp("task4_compact_backup");
+TEST_CASE("append-only compaction never creates a .backup",
+          "[session_manager][task4][compact_no_backup]") {
+  TempDirGuard tmp("task4_compact_no_backup");
+  agenticdsl::SessionManager mgr(tmp.path);
+  mgr.open("s");
+  mgr.flush_append(make_node("root", ""));
+  mgr.flush_append(make_node("n1", "root"));
+
+  agenticdsl::CompactionSpec spec;
+  spec.summary = "s";
+  spec.first_kept_entry_id = "n1";
+  mgr.append_compaction_entry(spec);
+
+  REQUIRE_FALSE(fs::exists(tmp.path / "s.jsonl.backup"));
+}
+
+TEST_CASE("append-only compaction adds exactly one line",
+          "[session_manager][task4][compact_line_count]") {
+  TempDirGuard tmp("task4_compact_lines");
   agenticdsl::SessionManager mgr(tmp.path);
   mgr.open("s");
   mgr.flush_append(make_node("root", ""));
   mgr.flush_append(make_node("n1", "root"));
   mgr.flush_append(make_node("n2", "n1"));
-  mgr.flush_append(make_node("n3", "n2"));
 
-  const auto explore_id = mgr.fork("n2", "explore");
-  mgr.append_to_branch("fork msg 1");
-  mgr.append_to_branch("fork msg 2");
-  mgr.switch_branch("main");
-
-  // count lines before compact
   const auto jsonl_path = tmp.path / "s.jsonl";
-  std::ifstream in_before(jsonl_path);
-  REQUIRE(in_before.is_open());
-  int pre_compact_count = 0;
-  std::string line;
-  while (std::getline(in_before, line)) {
-    if (!line.empty()) ++pre_compact_count;
-  }
-  in_before.close();
-  REQUIRE(pre_compact_count > 0);
+  auto count_lines = [&jsonl_path]() {
+    std::ifstream in(jsonl_path);
+    int n = 0;
+    std::string line;
+    while (std::getline(in, line)) {
+      if (!line.empty()) ++n;
+    }
+    return n;
+  };
+  const int before = count_lines();
 
-  // .backup should not exist yet
-  const auto backup_path = tmp.path / "s.jsonl.backup";
-  REQUIRE_FALSE(fs::exists(backup_path));
+  agenticdsl::CompactionSpec spec;
+  spec.summary = "s";
+  spec.first_kept_entry_id = "n2";
+  mgr.append_compaction_entry(spec);
 
-  mgr.compact();
-
-  // .backup exists
-  REQUIRE(fs::exists(backup_path));
-
-  // .backup line count equals pre-compact line count
-  std::ifstream in_backup(backup_path);
-  REQUIRE(in_backup.is_open());
-  int backup_count = 0;
-  while (std::getline(in_backup, line)) {
-    if (!line.empty()) ++backup_count;
-  }
-  REQUIRE(backup_count == pre_compact_count);
-}
-
-TEST_CASE("SessionManager::compact preserves append-only invariant",
-          "[session_manager][task4][compact_invariant]") {
-  TempDirGuard tmp("task4_compact_invariant");
-  agenticdsl::SessionManager mgr(tmp.path);
-  mgr.open("s");
-  mgr.flush_append(make_node("root", ""));
-  mgr.flush_append(make_node("n1", "root"));
-  mgr.flush_append(make_node("n2", "n1"));
-  mgr.flush_append(make_node("n3", "n2"));
-
-  const auto explore_id = mgr.fork("n2", "explore");
-  mgr.append_to_branch("fork msg 1");
-  mgr.append_to_branch("fork msg 2");
-  mgr.switch_branch("main");
-
-  mgr.compact();
-
-  // 文件行数 == 剩余 committed record 数
-  // 预期: 4 main nodes (root, n1, n2, n3) + 1 main branch meta = 5 行
-  const auto jsonl_path = tmp.path / "s.jsonl";
-  std::ifstream in(jsonl_path);
-  REQUIRE(in.is_open());
-
-  int line_count = 0;
-  std::string line;
-  while (std::getline(in, line)) {
-    if (!line.empty()) ++line_count;
-  }
-
-  REQUIRE(line_count == 5);
+  REQUIRE(count_lines() == before + 1);
 }
 
 TEST_CASE("SessionManager::dir() returns the directory passed at construction",

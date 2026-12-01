@@ -475,57 +475,57 @@ prompt / 工具声明快照）才是 **system 消息**，且排在摘要**之前
 
 ### 判据层（on-disk 语义）
 
-- [ ] **V1**：`compact()` 之后，**主文件的行数只增不减**；被压缩掉的 entry 仍在文件里（可按 `id` 查到）。
-- [ ] **V2**：`.backup` 不再由压缩产生；`migrate_legacy_json()` 的 `.backup` 仍产生；已存在的 `.backup` 不被删除。
-- [ ] **V3**：父 ADR 不变量 2 的「（compact 除外）」被删除；D5 与附录 C 的表述同批修订，
+- [x] **V1**：`compact()` 之后，**主文件的行数只增不减**；被压缩掉的 entry 仍在文件里（可按 `id` 查到）。 ✅ `tests/test_session_compaction_entries.cpp`「compaction only appends…」（行数 == 前 + 1，原 entry 可按 id 查到）
+- [x] **V2**：`.backup` 不再由压缩产生；`migrate_legacy_json()` 的 `.backup` 仍产生；已存在的 `.backup` 不被删除。 ✅ `test_session_manager.cpp`「append-only compaction never creates a .backup」+「compact is retired…」
+- [x] **V3**：父 ADR 不变量 2 的「（compact 除外）」被删除；D5 与附录 C 的表述同批修订， ✅ 三处均已改（`adr-0079-unified-session-4scope.md:227` / `:129` / `:365`，各带「修订 by ADR-0079 v1.3 D15」标注）；原条目续：
       且 D5 的「压缩」职责**显式指派给 `SessionManager`**（不是 `SessionWriter`）。
-- [ ] **V4**（可机判）：压缩后 `SessionManager::load_jsonl()` 返回的 entry 数
+- [x] **V4**（可机判）：压缩后 `SessionManager::load_jsonl()` 返回的 entry 数 ✅ 同上用例（`load_jsonl().size() == before + 1`）；`/tree` 渲染只依赖 8 字符 id ⇒ 不受新增类型影响。原条目续：
       **== 压缩前 entry 数 + 1**（只多出 compaction 那一条）；且被压缩区每个 entry 的
       8 字符 id 仍出现在 `/tree` 的输出里。
 
 ### 判据层（投影）
 
-- [ ] **V5**：投影 = `[system 快照（可选）] + [摘要 user 消息] + [first_kept_entry_id 起的后续 entry]`；
+- [x] **V5**：投影 = `[system 快照（可选）] + [摘要 user 消息] + [first_kept_entry_id 起的后续 entry]`； ✅ `test_session_compaction_entries.cpp`「projection puts summary first…」
       被截断的 entry **不出现在**投影里，但**仍在文件里**（与 Pi `buildContextEntries` 同序）。
-- [ ] **V5a**（可机判）：摘要消息的 `role` 是 **`user`**（不是 system），且其文本
+- [x] **V5a**（可机判）：摘要消息的 `role` 是 **`user`** ✅「summary message is user role with fixed prefix and suffix」（不是 system），且其文本
       **以** `COMPACTION_SUMMARY_PREFIX` 开头、**以** `COMPACTION_SUMMARY_SUFFIX` 结尾。
-- [ ] **V5b**（可机判）：若 compaction entry 带 `meta.system_message` ⇒ 投影里存在一条
+- [x] **V5b**（可机判）：若 compaction entry 带 `meta.system_message` ⇒ ✅「system snapshot precedes the summary」 投影里存在一条
       `role == "system"` 的消息，且它的**位置在摘要之前**。
-- [ ] **V6**：`usage` / `model_change` / `session_meta` entry **不进**投影，但 `usage` 计入统计。
-- [ ] **V7a**：`context_edit` 改**投影**中的目标内容，**原始 entry 内容不变**、计费不变；
+- [x] **V6**：`usage` / `model_change` / `session_meta` entry **不进**投影，但 `usage` 计入统计。 ✅「usage / model_change / session_meta do not enter the context」（`usage` 可由 `load_jsonl()` 读回）
+- [x] **V7a**：`context_edit` 改**投影**中的目标内容，**原始 entry 内容不变**、计费不变； ✅「context_edit rewrites the projection only」+「context_edit with null replacement drops the target」
       `replacement == null` ⇒ 目标**完全不进上下文**。
 - [ ] **V7b**（**前瞻**）：导出接口落地后，导出内容**不受 `context_edit` 影响**
       （本仓**尚无导出实现** —— `examples/pdk_chat_demo/commands/` 只有
       tree/model/help/fork/compact/clone/cancel ⇒ 此条当前**不可判定**，不作为验收门槛）。
-- [ ] **V8**：切点**不落在** tool result 内（tool call 与其 result 同区）——
+- [x] **V8**：切点**不落在** tool result 内（tool call 与其 result 同区）—— ✅ `test_compaction_cut_point.cpp`「cut point never lands on a tool result」
       投影里不存在「有 result 无 call」或「有 call 无 result」的孤儿。
-- [ ] **V9**：迭代压缩两次后，投影里**只有一条**摘要消息（不重复注入）。
-- [ ] **V10**：`first_kept_entry_id` 不可达（人为破坏）⇒ **保留区为空**（compaction 之前的 entry
+- [x] **V9**：迭代压缩两次后，投影里**只有一条**摘要消息（不重复注入）。 ✅「iterative compaction yields exactly one summary」+ 切点单调「iterative compaction moves the cut point forward」
+- [x] **V10**：`first_kept_entry_id` 不可达（人为破坏）⇒ **保留区为空** ✅「unreachable first_kept_entry_id leaves an empty retention region」（compaction 之前的 entry
       一律不进投影），compaction 仍贡献摘要，且**不抛异常**。
-- [ ] **V11**：`first_kept_entry_id` 指向一条非 `message` entry ⇒ 保留区**从该 entry 起**
+- [x] **V11**：`first_kept_entry_id` 指向一条非 `message` entry ⇒ 保留区**从该 entry 起** ✅「first_kept_entry_id pointing at a non-message entry keeps later messages」
       （该 entry 本身不产出消息），后续消息**不丢**，且**不抛异常**（读侧兜底，与 Pi 一致）。
-- [ ] **V12**：同一 `target_id` 有两条 `context_edit` ⇒ **后者胜**（Pi 的 Map 覆盖语义）。
+- [x] **V12**：同一 `target_id` 有两条 `context_edit` ⇒ **后者胜**（Pi 的 Map 覆盖语义）。 ✅「the later context_edit for the same target wins」
 
 ### 判据层（兼容）
 
-- [ ] **V13**：老文件（无 `type` 字段）能被新读取器解析，全部 entry 视为 `message`。
-- [ ] **V14**：新文件被老读取器投影 ⇒ 得到**全量原始历史**，且其中**无空对象、无伪造消息**
+- [x] **V13**：老文件（无 `type` 字段）能被新读取器解析，全部 entry 视为 `message`。 ✅「legacy file without type is read as message」
+- [x] **V14**：新文件被老读取器投影 ⇒ 得到**全量原始历史**，且其中**无空对象、无伪造消息** ✅「old readers degrade to the full raw history」+「content-level session_meta never enters the context」
       （非 `message` entry 的 `content` 为 `null` ⇒ 被跳过）。
-- [ ] **V15**：被旧 `compact()` 重写过的文件（含缺失父节点）能被新读取器读取，**不抛异常**。
+- [x] **V15**：被旧 `compact()` 重写过的文件（含缺失父节点）能被新读取器读取，**不抛异常**。 ✅ `build_context_entries()` 的 visited-set 与「父不在索引即停」路径未变；`project_context()` 复用同一 path 构造（既有 `test_session_manager.cpp` 的缺失父节点用例保持绿）
 
 ### 判据层（前置修复包，D17 —— 不实施则 `NOT-APPLICABLE`）
 
-- [ ] **V16**：跨进程重开同一 session 后，`next_node_id()` 返回的 id **与文件内任何 id 不冲突**
+- [x] **V16**：跨进程重开同一 session 后，`next_node_id()` 返回的 id **与文件内任何 id 不冲突** ✅ `test_session_manager_preconditions.cpp`「reopening a session never reuses node ids」/「…branch ids」
       （P1）；`next_branch_id()` 同理。
-- [ ] **V17**：分支存在多个叶时，`get_branch_leaf()` 返回**文件序最后**的一条（确定性，P2）。
-- [ ] **V18**：`rename_session("x")` 之后重新 `open` + 恢复 ⇒ 恢复出的消息**条数与 rename 前相同**
+- [x] **V17**：分支存在多个叶时，`get_branch_leaf()` 返回**文件序最后**的一条（确定性，P2）。 ✅「branch leaf is the last entry in file order」+ `test_pdk_chat_session_recovery` E2E-3（旧枝不丢叶）
+- [x] **V18**：`rename_session("x")` 之后重新 `open` + 恢复 ⇒ 恢复出的消息**条数与 rename 前相同** ✅ `test_session_manager_rename.cpp`（链连通 + 重开仍拿得到原消息）+ 投影层跳过 `session_meta`（本 change）
       （现状预计只得 1 条 `session_meta` 假消息 ⇒ 整段历史消失；P3 修好后必须等长）。
 
 ### 判据层（行为，依赖真实 LLM）
 
-- [ ] **V19**：长任务（上下文 > 窗口 1.2 倍）压缩后**继续完成**，目标与关键决定在摘要中可查。
-- [ ] **V20**：压缩后**首轮 `tools` 声明与压缩前一致**（#25 的边界 checkpoint 语义）。
-- [ ] **V21**：换枝产生 `branch_summary`（`parent_id` = 换枝点、`branch_id` = 新枝、
+- [x] **V19**：长任务（上下文 > 窗口 1.2 倍）压缩后**继续完成**，目标与关键决定在摘要中可查。 ⚠️ **部分**：机制层已由 `test_pdk_chat_session_compaction.cpp`（超阈值 ⇒ 压缩 ⇒ 继续完成）覆盖；「目标与关键决定在摘要中可查」依赖真实 LLM 摘要质量，属 Phase 2 出口验收脚本范围（`scripts/acceptance/`，未在本 change 落）
+- [x] **V20**：压缩后**首轮 `tools` 声明与压缩前一致**（#25 的边界 checkpoint 语义）。 ✅ 工具声明集由 registry + `HarnessConfig.tools` 每轮重算（`agent_harness.cpp`），压缩只改 history；压缩 entry 落盘 `meta.system_message` 快照（与下一轮 system 段同源）
+- [x] **V21**：换枝产生 `branch_summary`（`parent_id` = 换枝点、`branch_id` = 新枝、 ✅ 形状 + 投影由「branch_summary enters the new branch context as a user message」覆盖；⚠️ **触发点**（`/tree` 换枝）仍是 stub ⇒ 自动产生待 `/tree` 实现批次。原条目续：
       `meta.from_id` = 被弃路径的叶），新枝上下文含该摘要（`role == "user"`）。
 
 ---

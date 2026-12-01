@@ -26,6 +26,8 @@
 #include "agenticdsl/policy/path_policy.h"   // 1.6：截断落盘根的 PathPolicy（ADR-0004）
 #include "common/utils/path_expansion.h"     // `~` 展开（与 SessionManager 共用单一实现）
 #include "core/session_writer.h"             // transcript（ADR-0079 D6；本文件的 enable_transcript 开关）
+#include "core/compaction.h"                // 压缩 v2（ADR-0079 v1.3）：切点 / 摘要模板
+#include "agenticdsl/contract/model_catalog.h"  // compaction_threshold_tokens / lookup_model
 #include "request_assembly.h"                // Phase 2.1：#7/#8/#9/#10 请求组装（system 分段 + AGENTS.md）
 
 #include <atomic>
@@ -229,6 +231,13 @@ public:
     std::unique_ptr<AgentHarness> harness_;
     std::string persist_dir_expanded;
 
+    // === 压缩 v2 (ADR-0079 v1.3 / Pi #30) ===
+    CompactionGate compaction_gate_;
+    CompactionSummarizer compaction_summarizer_;
+    /// 本轮对话在 `messages` 里的起点（= 尚未落盘的那段尾巴的起点）。
+    /// 压缩后重建 `messages` 时必须把这段尾巴接回去（否则会丢掉本轮输入）。
+    std::size_t in_flight_from_index_ = 0;
+
     // Cancellation state (Phase B: chat-async-io-cancellation-chain)
     // current_cancellation_id_ / current_token_ 由 chat() 线程写, request_stop() 任意
     // 线程读 → 需 mutex 保护 (2026-09-14 TSan 暴露的 pre-existing data race,
@@ -339,6 +348,12 @@ public:
         // provider 未注入前 harness 不可用 ⇒ chat() 走既有 DSL 路径。
         if (registry) {
             harness_ = std::make_unique<AgentHarness>(*registry, bus.get());
+            // Pi #20「工具批次后」检查点（ADR-0079 v1.3）：每轮 provider 调用前给压缩一次机会。
+            // 返回非空 = 用压缩后的投影替换本次 run 的历史（run 内 conversation 不受影响）。
+            harness_->set_turn_boundary_hook([this]() -> std::optional<std::vector<agenticdsl::ChatMessage>> {
+                if (maybe_compact("turn_boundary") == 0) return std::nullopt;
+                return build_harness_history();
+            });
             HarnessConfig hcfg;
             hcfg.max_turns = agent_cfg.max_turns;
             hcfg.fold_turns = agent_cfg.fold_turns;
@@ -454,6 +469,28 @@ public:
     /// 1.5：从 JSONL 树恢复会话（open + load_jsonl + build_context_entries）。
     /// @return true = 恢复成功且 history 非空。
     bool restore_from_jsonl(const std::string& session_id);
+
+    // === 压缩 v2 (ADR-0079 v1.3) ===
+    /// harness 路径的历史（system 段 + 已落库消息，**排除**末尾的本次用户输入）。
+    /// 末尾排除是因为 `AgentHarness::assemble_messages()` 会自行追加本次输入。
+    std::vector<agenticdsl::ChatMessage> build_harness_history() const;
+
+    /// 检查点：必要时压缩一次（D5 九步）。
+    /// @param reason `before_prompt` | `turn_boundary` | `overflow` | `manual`
+    /// @param force true = 跳过阈值判断（手动 `/compact`）
+    /// @return 落盘摘要字节数；0 = 未压缩
+    std::size_t maybe_compact(const std::string& reason, bool force = false);
+
+    /// 压缩成功后用投影重建 `messages`（INV-7 ④：禁止手工 push 摘要），并接回本轮尾巴。
+    void rebuild_messages_from_projection();
+
+    /// 发 `context.compact.failed`（#30：失败必须可见，不得静默）。
+    void emit_compact_failed(const std::string& reason, std::size_t tokens_before,
+                             const std::string& detail);
+
+    /// 压缩事件里的 session_id（优先取 SessionManager 的当前会话 —— `active_session_id_`
+    /// 只在断线恢复时被设置，全新会话下是空串）。
+    std::string compaction_session_id() const;
 
     // A5.6: topic 分级发射 — persist=true 时标记 meta.persist 供 AppendOnlyEventLog 订阅者识别
     void emit_topic(const std::string& topic, nlohmann::json args, nlohmann::json meta,
@@ -595,6 +632,12 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         {"content", user_input},
         {"timestamp", std::chrono::system_clock::now().time_since_epoch().count()}
     };
+    // 压缩 v2（Pi #20「新 prompt 前」检查点 / ADR-0079 v1.3）：
+    // 在把本次输入算进上下文**之前**压缩 —— 此时文件里的叶仍是上一轮的，切点不会把
+    // 本次输入切掉。`in_flight_from_index_` 记录「尚未落盘的尾巴」的起点，
+    // 压缩后重建 messages 时据此把本轮输入接回去。
+    impl_->in_flight_from_index_ = impl_->messages.size();
+    impl_->maybe_compact("before_prompt");
     impl_->messages.push_back(user_msg);
 
     // 2. emit "user.input" 事件 (ADR-0068 §4 — args=业务字段, meta=trace context)
@@ -621,39 +664,25 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     try {
         if (use_harness) {
             // ---- 3a. harness turn 体 ----
-            // 历史 = system 提示(若有) + 已落库的既有消息。
-            // 注意: 步骤 2 已把本次 user_input 追加到 impl_->messages 末尾，
-            // 而 harness 会自行追加本次用户输入 ⇒ 必须排除末条，否则重复。
-            std::vector<agenticdsl::ChatMessage> history;
-            // Phase 2.1（Pi #7/#8/#9/#10）：system 段由请求组装模块产出 ——
-            // 分段渲染 + AGENTS.md 族发现 + SYSTEM.md / APPEND_SYSTEM.md。
-            // load_context_files=false 且 system_prompt 为空 ⇒ 返回空串 ⇒ **不插** system 消息
-            // （与既有语义逐字一致）。
-            {
-                AssembleOptions sys_opts;
-                sys_opts.work_dir = impl_->agent_cfg.context_work_dir;
-                sys_opts.load_context_files = impl_->agent_cfg.load_context_files;
-                sys_opts.user_system_prompt = impl_->agent_cfg.system_prompt;
-                const std::string system_text = assemble_chat_system_prompt(sys_opts);
-                if (!system_text.empty()) {
-                    history.push_back(
-                        agenticdsl::ChatMessage{"system", system_text});
-                }
-            }
-            const size_t history_n =
-                impl_->messages.empty() ? 0 : impl_->messages.size() - 1;
-            for (size_t i = 0; i < history_n; ++i) {
-                const auto& m = impl_->messages[i];
-                if (!m.is_object()) continue;
-                history.push_back(agenticdsl::ChatMessage{
-                    m.value("role", "user"), m.value("content", std::string{})});
-            }
+            // 历史 = system 提示(若有) + 已落库的既有消息（末尾的本次输入由 harness 自行追加）。
             std::stop_token turn_token;
             {
                 std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
                 turn_token = impl_->current_token_;
             }
-            const auto hres = impl_->harness_->run(user_input, history, session_id_, turn_token);
+            auto hres = impl_->harness_->run(user_input, impl_->build_harness_history(),
+                                             session_id_, turn_token);
+            // Pi #27（ADR-0079 v1.3）：输出被截断是**可恢复**的 —— 丢掉本轮未完成的
+            // assistant 消息，压缩一次，再跑一次；第二次仍截断则不再重试。
+            if (hres.ok && hres.stop_reason == "length") {
+                if (impl_->messages.size() > messages_before + 1) {
+                    impl_->messages.resize(messages_before + 1);  // 只留本次 user
+                }
+                if (impl_->maybe_compact("overflow") > 0) {
+                    hres = impl_->harness_->run(user_input, impl_->build_harness_history(),
+                                                session_id_, turn_token);
+                }
+            }
 
             result.success = hres.ok;
             result.response = hres.response;
@@ -663,6 +692,10 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
             result.pending_messages = hres.pending_messages;  // #6：未发送消息回吐给宿主
             if (!result.success) {
                 result.error_message = hres.error_message;
+            } else if (hres.stop_reason == "length") {
+                // 恢复后仍被截断 ⇒ 明确告知（不假装成功、不无限重试）
+                result.error_message =
+                    "output truncated (finish_reason=length) after one compaction retry";
             }
             if (result.success) {
                 // 折叠模式 = 一条 assistant 消息 (ADR-0090 §二.7)；
@@ -823,6 +856,8 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     // 1.5：写入本轮**新增的全部消息**（user + assistant + tool 结果），与内存同源
     if (impl_->session_manager_ != nullptr) {
         impl_->persist_messages(impl_->messages, messages_before, session_id_);
+        // 落盘后本轮尾巴结束 ⇒ 下一次压缩重建 messages 时不应再保留任何 in-flight 尾巴
+        impl_->in_flight_from_index_ = impl_->messages.size();
     }
 
     // transcript 的 assistant 行（ADR-0079 v1.1 D6）：仅成功且文本非空白时写；
@@ -1315,15 +1350,13 @@ void ChatSession::Impl::hydrate_from_resume(const agenticdsl::ResumeToken& token
     session_manager_->load_jsonl();
     active_session_id_ = token.session_id;
 
-    const auto entries = session_manager_->build_context_entries(token.leaf_node_id);
-    for (const auto& node : entries) {
-        if (node.content.is_object()) {
-            messages.push_back(node.content);
-        }
-    }
+    // ADR-0079 v1.3 INV-7 ②：ResumeToken 是**第二条活着的恢复路径** —— 必须同样走投影，
+    // 否则压缩对断线恢复完全无效（旧实现直接 push 每条 content.is_object()）。
+    messages = session_manager_->project_context(token.leaf_node_id);
     last_node_id_ = token.leaf_node_id;
-    if (!entries.empty() && !entries.back().branch_id.empty()) {
-        current_branch_id_ = entries.back().branch_id;
+    if (const auto* leaf = session_manager_->find_node(token.leaf_node_id);
+        leaf != nullptr && !leaf->branch_id.empty()) {
+        current_branch_id_ = leaf->branch_id;
     }
 
     // model 一致性: 记录 token.model, 不覆盖本次构造的 provider_mode (D4 裁决: 不持久化 provider)
@@ -1371,16 +1404,14 @@ bool ChatSession::Impl::restore_from_jsonl(const std::string& sid) {
         // 后者扫的是全局索引，若宿主此前 open 过别的会话，索引里混着别的会话的节点。
         const auto loaded = session_manager_->load_jsonl();
         if (loaded.empty()) return false;
-        const auto entries = session_manager_->build_context_entries(loaded.back().id);
-        if (entries.empty()) return false;
+        // ADR-0079 v1.3 INV-7 ①：恢复路径**必须**走投影（否则压缩摘要不进上下文、
+        // 被压缩区仍被逐条塞回去）。`build_context_entries()` 仍保留给 /tree 与回放。
+        auto projected = session_manager_->project_context(loaded.back().id);
+        if (projected.empty()) return false;
 
-        messages.clear();
-        for (const auto& node : entries) {
-            if (node.content.is_object()) messages.push_back(node.content);
-        }
-        if (messages.empty()) return false;
+        messages = std::move(projected);
         last_node_id_ = loaded.back().id;
-        if (!entries.back().branch_id.empty()) current_branch_id_ = entries.back().branch_id;
+        if (!loaded.back().branch_id.empty()) current_branch_id_ = loaded.back().branch_id;
         return true;
     } catch (const std::exception& e) {
         if (logger_) {
@@ -1400,6 +1431,270 @@ void ChatSession::Impl::emit_topic(const std::string& topic, nlohmann::json args
         meta["persist"] = true;
     }
     bus->emit(agenticdsl::EventBuilder(topic).args(std::move(args)).meta(std::move(meta)).build());
+}
+
+// === 压缩 v2 (ADR-0079 v1.3): 检查点 / 摘要 / 重建 ===
+
+std::string ChatSession::Impl::compaction_session_id() const {
+    if (session_manager_ != nullptr) {
+        const std::string sid = session_manager_->current_session_id();
+        if (!sid.empty()) return sid;
+    }
+    return active_session_id_;
+}
+
+std::vector<agenticdsl::ChatMessage> ChatSession::Impl::build_harness_history() const {
+    std::vector<agenticdsl::ChatMessage> history;
+    // system 段由请求组装模块产出（Phase 2.1）——与 chat() 的既有语义逐字一致：
+    // load_context_files=false 且 system_prompt 为空 ⇒ 空串 ⇒ 不插 system 消息。
+    {
+        AssembleOptions sys_opts;
+        sys_opts.work_dir = agent_cfg.context_work_dir;
+        sys_opts.load_context_files = agent_cfg.load_context_files;
+        sys_opts.user_system_prompt = agent_cfg.system_prompt;
+        const std::string system_text = assemble_chat_system_prompt(sys_opts);
+        if (!system_text.empty()) {
+            history.push_back(agenticdsl::ChatMessage{"system", system_text});
+        }
+    }
+    if (messages.empty()) return history;
+    // 排除末尾的**本次用户输入**：harness 的 assemble_messages() 会自行追加。
+    const std::size_t n = messages.size() - 1;
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto& m = messages[i];
+        if (!m.is_object()) continue;
+        history.push_back(agenticdsl::ChatMessage{m.value("role", "user"),
+                                                  m.value("content", std::string{})});
+    }
+    return history;
+}
+
+void ChatSession::Impl::emit_compact_failed(const std::string& reason,
+                                            std::size_t tokens_before,
+                                            const std::string& detail) {
+    if (!bus) return;
+    nlohmann::json args{{"session_id", compaction_session_id()},
+                        {"reason", reason},
+                        {"tokens_before", tokens_before}};
+    if (!detail.empty()) args["detail"] = detail;
+    bus->emit(agenticdsl::EventBuilder("context.compact.failed")
+                  .args(std::move(args))
+                  .meta(nlohmann::json{{"session_id", compaction_session_id()}})
+                  .build());
+}
+
+void ChatSession::Impl::rebuild_messages_from_projection() {
+    // INV-7 ④：压缩后一律由投影重算，**禁止**手工 push 摘要。
+    // 本轮尚未落盘的尾巴（`in_flight_from_index_` 起的消息）必须接回去 —— 否则
+    // 本次用户输入会从内存历史里消失（它还没进文件，投影里没有）。
+    std::vector<nlohmann::json> tail;
+    if (in_flight_from_index_ < messages.size()) {
+        tail.assign(messages.begin() + static_cast<std::ptrdiff_t>(in_flight_from_index_),
+                    messages.end());
+    }
+    messages = session_manager_->project_context(last_node_id_);
+    for (auto& m : tail) messages.push_back(std::move(m));
+}
+
+std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool force) {
+    if (!force && !agent_cfg.compaction_enabled) return 0;
+    if (session_manager_ == nullptr || last_node_id_.empty()) return 0;
+
+    // 1) 投影 = 压缩输入（INV-2：投影是唯一真相）
+    const auto projection = session_manager_->project_context(last_node_id_);
+    std::size_t tokens_before = 0;
+    for (const auto& m : projection) tokens_before += agenticdsl::compaction::estimate_tokens(m);
+
+    // 2) 阈值：contextWindow - reserve（Pi #19）；手动触发跳过
+    const auto model = agenticdsl::lookup_model(agent_cfg.model, {}, nullptr);
+    const std::size_t threshold = static_cast<std::size_t>(
+        agenticdsl::compaction_threshold_tokens(model, agent_cfg.compaction_reserve_tokens));
+    if (!force && tokens_before <= threshold) return 0;
+
+    // 3) 摘要能力：无 provider 且无自定义 summarizer ⇒ 明确失败（不静默、不伪造摘要）
+    if (!turn_provider_ && !compaction_summarizer_) {
+        emit_compact_failed("no_provider", tokens_before, "no turn provider / summarizer");
+        return 0;
+    }
+
+    // 4) 门控（#30：可拦截 / 取消）
+    if (compaction_gate_) {
+        CompactionRequest req{compaction_session_id(), tokens_before, threshold, reason};
+        if (compaction_gate_(req) == CompactionDecision::kCancel) {
+            emit_compact_failed("cancelled", tokens_before, "cancelled by host gate");
+            return 0;
+        }
+    }
+
+    if (bus) {
+        bus->emit(agenticdsl::EventBuilder("context.compact.before")
+                      .args(nlohmann::json{{"session_id", compaction_session_id()},
+                                           {"tokens_before", tokens_before},
+                                           {"threshold", threshold},
+                                           {"reason", reason}})
+                      .meta(nlohmann::json{{"session_id", compaction_session_id()}})
+                      .build());
+    }
+
+    // 5) 摘要（固定模板；自定义 summarizer 优先）
+    const std::string prompt = agenticdsl::compaction::build_summary_prompt(projection);
+    std::string summary;
+    nlohmann::json usage = nullptr;
+    if (compaction_summarizer_) {
+        summary = compaction_summarizer_(prompt);
+    } else {
+        agenticdsl::TurnRequest treq;
+        treq.messages = {agenticdsl::ChatMessage{"user", prompt}};
+        treq.model = agent_cfg.model;
+        const auto resp = turn_provider_->generate(treq, std::stop_token{});
+        if (!resp.ok) {
+            emit_compact_failed("summary_failed", tokens_before,
+                                resp.error_message.empty() ? "provider error" : resp.error_message);
+            return 0;
+        }
+        summary = resp.text;
+        usage = nlohmann::json{{"prompt_tokens", resp.usage.prompt_tokens},
+                               {"completion_tokens", resp.usage.completion_tokens}};
+    }
+    if (summary.empty()) {
+        emit_compact_failed("summary_failed", tokens_before, "empty summary");
+        return 0;
+    }
+    // D16 S1：摘要 ≤ 2 KiB（单条 entry 远小于 PIPE_BUF ⇒ 单次 write 原子）
+    if (summary.size() > agenticdsl::compaction::kMaxSummaryBytes) {
+        summary.resize(agenticdsl::compaction::kMaxSummaryBytes);
+    }
+
+    // 6) 切点（#22 / #24）：迭代压缩从上一轮 first_kept 起算 ⇒ 切点单调后移
+    std::vector<agenticdsl::SessionNode> path = session_manager_->build_context_entries(last_node_id_);
+    std::size_t window_begin = 0;
+    for (std::size_t i = 0; i < path.size(); ++i) {
+        if (path[i].type != "compaction") continue;
+        const std::string prev_kept =
+            path[i].meta.is_object() && path[i].meta.contains("first_kept_entry_id") &&
+                    path[i].meta["first_kept_entry_id"].is_string()
+                ? path[i].meta["first_kept_entry_id"].get<std::string>()
+                : std::string{};
+        for (std::size_t j = 0; j < i; ++j) {
+            if (path[j].id == prev_kept) {
+                window_begin = j;
+                break;
+            }
+        }
+    }
+    std::vector<agenticdsl::SessionNode> window(
+        path.begin() + static_cast<std::ptrdiff_t>(window_begin), path.end());
+    const auto cut = agenticdsl::compaction::select_cut_point(
+        window, agent_cfg.compaction_keep_recent_tokens);
+    if (cut.first_kept_entry_id.empty()) {
+        emit_compact_failed("no_cut_point", tokens_before, "no legal cut point");
+        return 0;
+    }
+
+    // 7) 追加 compaction entry（INV-1：永不重写文件），再推进叶（INV-7 ③）
+    agenticdsl::CompactionSpec spec;
+    spec.summary = summary;
+    spec.first_kept_entry_id = cut.first_kept_entry_id;
+    spec.tokens_before = tokens_before;
+    spec.usage = usage;
+    // #25：压缩边界的 system 快照（与下一轮请求的 system 段同源 ⇒ V20）
+    {
+        AssembleOptions sys_opts;
+        sys_opts.work_dir = agent_cfg.context_work_dir;
+        sys_opts.load_context_files = agent_cfg.load_context_files;
+        sys_opts.user_system_prompt = agent_cfg.system_prompt;
+        spec.system_message = assemble_chat_system_prompt(sys_opts);
+    }
+    const std::string entry_id = session_manager_->append_compaction_entry(spec);
+    last_node_id_ = entry_id;
+
+    // 8) 由投影重算内存历史（INV-7 ④）
+    rebuild_messages_from_projection();
+
+    // 9) 成功事件
+    if (bus) {
+        std::size_t tokens_after = 0;
+        for (const auto& m : messages) {
+            tokens_after += agenticdsl::compaction::estimate_tokens(m);
+        }
+        bus->emit(agenticdsl::EventBuilder("context.compact.success")
+                      .args(nlohmann::json{{"session_id", compaction_session_id()},
+                                           {"tokens_before", tokens_before},
+                                           {"tokens_after", tokens_after},
+                                           {"summary_length", summary.size()},
+                                           {"first_kept_entry_id", cut.first_kept_entry_id},
+                                           {"reason", reason}})
+                      .meta(nlohmann::json{{"session_id", compaction_session_id()}})
+                      .build());
+    }
+    return summary.size();
+}
+
+void ChatSession::set_compaction_gate(CompactionGate gate) {
+    impl_->compaction_gate_ = std::move(gate);
+}
+
+void ChatSession::set_compaction_summarizer(CompactionSummarizer summarizer) {
+    impl_->compaction_summarizer_ = std::move(summarizer);
+}
+
+std::size_t ChatSession::compact_now() {
+    return impl_->maybe_compact("manual", /*force=*/true);
+}
+
+std::size_t ChatSession::switch_branch_with_summary(const std::string& branch_id) {
+    if (impl_->session_manager_ == nullptr || branch_id.empty()) return 0;
+    if (!impl_->turn_provider_ && !impl_->compaction_summarizer_) {
+        impl_->emit_compact_failed("no_provider", 0, "switch_branch_with_summary");
+        return 0;
+    }
+    // 换枝点 = 目标分支的 fork 起点；被弃路径的叶 = 当前分支的文件序最后一条。
+    std::string switch_point;
+    for (const auto& bm : impl_->session_manager_->list_branches()) {
+        if (bm.branch_id == branch_id) {
+            switch_point = bm.forked_from_node;
+            break;
+        }
+    }
+    const std::string from_leaf = impl_->session_manager_->get_branch_leaf(
+        impl_->current_branch_id_.empty() ? "main" : impl_->current_branch_id_);
+
+    // 摘要输入 = 当前分支的投影（INV-2）
+    const auto projection = impl_->session_manager_->project_context(impl_->last_node_id_);
+    const std::string prompt = agenticdsl::compaction::build_summary_prompt(projection);
+    std::string summary;
+    nlohmann::json usage = nullptr;
+    if (impl_->compaction_summarizer_) {
+        summary = impl_->compaction_summarizer_(prompt);
+    } else {
+        agenticdsl::TurnRequest treq;
+        treq.messages = {agenticdsl::ChatMessage{"user", prompt}};
+        treq.model = impl_->agent_cfg.model;
+        const auto resp = impl_->turn_provider_->generate(treq, std::stop_token{});
+        if (!resp.ok) {
+            impl_->emit_compact_failed("summary_failed", 0, "switch_branch_with_summary");
+            return 0;
+        }
+        summary = resp.text;
+        usage = nlohmann::json{{"prompt_tokens", resp.usage.prompt_tokens},
+                               {"completion_tokens", resp.usage.completion_tokens}};
+    }
+    if (summary.empty()) {
+        impl_->emit_compact_failed("summary_failed", 0, "switch_branch_with_summary");
+        return 0;
+    }
+    if (summary.size() > agenticdsl::compaction::kMaxSummaryBytes) {
+        summary.resize(agenticdsl::compaction::kMaxSummaryBytes);
+    }
+
+    // 先追加 entry（写入顺序：先落盘，再切内存状态 —— INV-6）
+    impl_->session_manager_->switch_branch(branch_id);  // 校验分支存在（不存在会抛）
+    const std::string entry_id = impl_->session_manager_->append_branch_summary_entry(
+        from_leaf, summary, usage, switch_point);
+    impl_->current_branch_id_ = branch_id;
+    impl_->last_node_id_ = entry_id;
+    impl_->rebuild_messages_from_projection();
+    return summary.size();
 }
 
 // === chat-session-static-logger-injection: 进程级 default logger (Meyers singleton) ===

@@ -9,6 +9,7 @@
 #include "commands/compact_command.h"
 #include "commands/command_globals.h"
 #include "core/session_manager.h"
+#include <agenticdsl/pdk/chat_session.h>
 
 namespace fs = std::filesystem;
 
@@ -75,42 +76,64 @@ TEST_CASE("/compact spec fields are correct",
   REQUIRE(spec.handler != nullptr);
 }
 
-TEST_CASE("/compact handler returns SessionManager not injected when global is null",
+TEST_CASE("/compact handler reports missing ChatSession",
           "[pdk_chat_demo_dedup][compact][command]") {
-  auto prev = pdk_chat_demo::g_session_manager;
+  auto prev_sm = pdk_chat_demo::g_session_manager;
+  auto prev_sess = pdk_chat_demo::g_command_session;
   pdk_chat_demo::g_session_manager = nullptr;
+  pdk_chat_demo::g_command_session = nullptr;
   auto spec = pdk_chat_demo::make_compact_command_spec();
   agenticdsl::ToolCallContext ctx;
   std::string output = spec.handler(ctx);
-  pdk_chat_demo::g_session_manager = prev;
+  pdk_chat_demo::g_session_manager = prev_sm;
+  pdk_chat_demo::g_command_session = prev_sess;
 
-  REQUIRE(output.find("SessionManager not injected") != std::string::npos);
+  REQUIRE(output.find("no active ChatSession") != std::string::npos);
 }
 
-TEST_CASE("/compact handler returns no active session when SessionManager exists but not opened",
+TEST_CASE("/compact without a session manager reports nothing to compact",
           "[pdk_chat_demo_dedup][compact][command]") {
   TempDirGuard tmp("not_opened");
-  ScopedSessionManager sm(tmp.path);
+  hydraforge::pdk::AgentConfig agent;
+  agent.provider = "mock";
+  hydraforge::pdk::SessionConfig sess;
+  sess.persist_dir = tmp.path.string();
+  hydraforge::pdk::ChatSession chat(nullptr, nullptr, nullptr, agent, sess);
+
+  auto prev_sess = pdk_chat_demo::g_command_session;
+  pdk_chat_demo::g_command_session = &chat;
   auto spec = pdk_chat_demo::make_compact_command_spec();
   agenticdsl::ToolCallContext ctx;
   std::string output = spec.handler(ctx);
+  pdk_chat_demo::g_command_session = prev_sess;
 
-  REQUIRE(output.find("no active session") != std::string::npos);
+  REQUIRE(output.find("nothing to compact") != std::string::npos);
 }
 
-TEST_CASE("/compact handler calls SessionManager::compact() on active session",
-          "[pdk_chat_demo_dedup][compact][command]") {
+TEST_CASE("/compact never rewrites the session file (ADR-0079 v1.3 D15)",
+          "[pdk_chat_demo_dedup][compact][command][d15]") {
   TempDirGuard tmp("compact_active");
   ScopedSessionManager sm(tmp.path);
   sm.get().open("alpha");
   sm.get().flush_append(make_node("root", ""));
   sm.get().flush_append(make_node("n1", "root"));
 
+  hydraforge::pdk::AgentConfig agent;
+  agent.provider = "mock";
+  hydraforge::pdk::SessionConfig sess;
+  sess.persist_dir = tmp.path.string();
+  hydraforge::pdk::ChatSession chat(nullptr, nullptr, nullptr, agent, sess, nullptr, nullptr,
+                                    nullptr, nullptr, &sm.get());
+
+  auto prev_sess = pdk_chat_demo::g_command_session;
+  pdk_chat_demo::g_command_session = &chat;
   auto spec = pdk_chat_demo::make_compact_command_spec();
   agenticdsl::ToolCallContext ctx;
   std::string output = spec.handler(ctx);
+  pdk_chat_demo::g_command_session = prev_sess;
 
-  REQUIRE(output.find("Compacted session alpha") != std::string::npos);
+  // 无 provider / 未超阈值 ⇒ 明确返回「无可压缩」，而不是静默重写文件
+  REQUIRE(output.find("nothing to compact") != std::string::npos);
 
   const auto jsonl_path = tmp.path / "alpha.jsonl";
   std::ifstream in(jsonl_path);
@@ -119,8 +142,8 @@ TEST_CASE("/compact handler calls SessionManager::compact() on active session",
   while (std::getline(in, line)) {
     if (!line.empty()) ++line_count;
   }
-  // 2 nodes + 1 branch meta = 3 lines
-  REQUIRE(line_count == 3);
+  REQUIRE(line_count == 2);  // 行数只增不减：未被重写
+  REQUIRE_FALSE(fs::exists(tmp.path / "alpha.jsonl.backup"));
 }
 
 TEST_CASE("/compact handler does not contain legacy placeholder text",
@@ -128,9 +151,12 @@ TEST_CASE("/compact handler does not contain legacy placeholder text",
   TempDirGuard tmp("no_placeholder");
   ScopedSessionManager sm(tmp.path);
   sm.get().open("beta");
+  auto prev_sess = pdk_chat_demo::g_command_session;
+  pdk_chat_demo::g_command_session = nullptr;
   auto spec = pdk_chat_demo::make_compact_command_spec();
   agenticdsl::ToolCallContext ctx;
   std::string output = spec.handler(ctx);
+  pdk_chat_demo::g_command_session = prev_sess;
 
   REQUIRE(output.find("Compaction not yet wired") == std::string::npos);
   REQUIRE(output.find("Task 8") == std::string::npos);

@@ -3,7 +3,7 @@
 > 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 109
+> ADR 总数: 110
 
 ---
 
@@ -101,6 +101,7 @@
 | adr-0078 | Fine-tune 基模选型与训练管线 | ✅ Approved | 2026-08-03 |  |
 | adr-0079 | ADR-0079 Unified Session 4-Scope 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0079 | 统一会话模型与 4-Scope 存储 | ✅ Approved | Unknown |  |
+| adr-0079 | ADR-0079 v1.3 amendment: 会话 entry 类型体系与上下文投影（压缩改为 append-only） | ✅ Approved | Unknown |  |
 | adr-0080 | ADR-0080 AppendOnly Event Log 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0080 | AppendOnlyEventLog as Core Fact Source | ✅ Approved | Unknown |  |
 | adr-0080 | ADR-0080 v1.2 Amendment D10 Decouple 实施范围审计 | ✅ Approved | Unknown |  |
@@ -217,6 +218,7 @@ graph TD
     adr_0078["adr-0078: Fine-tune 基模选型与训练管线"]
     adr_0079["adr-0079: ADR-0079 Unified Session 4-Scope 实施范围审计"]
     adr_0079["adr-0079: 统一会话模型与 4-Scope 存储"]
+    adr_0079["adr-0079: ADR-0079 v1.3 amendment: 会话 entry 类型体系与上"]
     adr_0080["adr-0080: ADR-0080 AppendOnly Event Log 实施范围审计"]
     adr_0080["adr-0080: AppendOnlyEventLog as Core Fact Source"]
     adr_0080["adr-0080: ADR-0080 v1.2 Amendment D10 Decouple 实施范"]
@@ -253,7 +255,7 @@ graph TD
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 109 个节点、12 条依赖边、2 条替代边。
+> 图中包含 110 个节点、12 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -280,7 +282,7 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 77 |
+| ✅ Approved | 78 |
 | 🟡 Partial | 14 |
 | ❌ Not Implemented | 2 |
 | ⛔ Superseded | 1 |
