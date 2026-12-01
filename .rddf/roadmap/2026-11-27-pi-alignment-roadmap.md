@@ -248,7 +248,7 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 
 ## 五、Phase 3 — 接口与扩展（3 周）
 
-**开工前置**：**D5（接口优先级：先 JSON 后 RPC）签批后才开工 3.1**；**D3（扩展模型：.so + 事件，不引 TS）签批后才开工 3.2**（审计 S3）。
+**开工前置**：**D5（接口优先级：先 JSON 后 RPC）签批后才开工 3.1** —— ✅ **D5 已于 2026-12-01 由作者批准**（记录见 `openspec/changes/archive/2026-12-01-interfaces-json/`）；**D3（扩展模型：.so + 事件，不引 TS）签批后才开工 3.2**（审计 S3）。
 
 ### 3.1 接口（P2，6 天）
 
@@ -449,9 +449,14 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 | 0 | 🟡 部分完成 | 26.4% | 3 | 基线记录 | 0.3 收口 ✅；0.7 测试门 ✅；0.1/0.2 ADR **已签批**（❌ Not Implemented = 决策定案、实现待 Phase 1 的 change；审稿链 oracle+critic 3/2 轮） |
 | 0.7 | ✅ 完成 | 26.4% | 3 | `dsl-test-first-harness` | 29 语义 + 9 元循环 + 冒烟 + 7 个 known-defect；矩阵见 `tests/AGENTS.md` |
 | 1 | ✅ **出口 5/5 达成** | **40.7%**（目标 ≥39）✅ | **18**（目标 ≥18）✅ | objective §六.1 ✅ 已跑通 | 1.1–1.6 全部落地（含 #4/#5/#6/#37/#38 收尾）；真实 LLM 的 ctest case ×2 已于 2026-12-01 补齐（`must_realllm`，qwen 显式 override）；ADR-0090 的 C 裁决（`harness.*` **不**落 transcript）与 transcript 启用（D）已收口；逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` |
-| 2 | ✅ **出口 4/4 达成**（2.0 ✅ / 2.1 全部 ✅ / 2.2 ✅ / 2.3 ✅） | **64.3%**（目标 ≥61）✅ | **39**（目标 ≥39）✅ | objective §六.1 ✅（压缩后仍完成：`scripts/acceptance/phase2-compaction.sh` 6/6，qwen-plus 实跑；规则文件生效：Phase 1 已验） | 2.0 最小模型目录 / 2.1 请求组装（含尾巴 #11/#12/#16/#17）/ **2.2 压缩 v2（ADR-0079 v1.3 ✅ Approved）** / 2.3 真实流式 全部 ship；回归 drop_ratio 0%（288/288 PASS） |
-| 3 | ⚪ 未开始 | 77.9%（目标 ≥75） | 53 | objective §六.1 | D3/D5 先签批 |
+| 2 | ✅ **出口 4/4 达成**（2.0 ✅ / 2.1 全部 ✅ / 2.2 ✅ / 2.3 ✅） | **62.9%**（目标 ≥61）✅ | **39**（目标 ≥39）✅ | objective §六.1 ✅（压缩后仍完成：`scripts/acceptance/phase2-compaction.sh` 6/6，qwen-plus 实跑；规则文件生效：Phase 1 已验） | 2.0 最小模型目录 / 2.1 请求组装（含尾巴 #11/#12/#16/#17）/ **2.2 压缩 v2（ADR-0079 v1.3 ✅ Approved）** / 2.3 真实流式 全部 ship；回归 drop_ratio 0%（288/288 PASS） |
+| 3 | 🟡 **进行中**（3.1 前半 ✅ / 3.1 RPC 待做 / 3.2 待 D3） | **66.4%**（目标 ≥75） | **43**（目标 ≥53） | objective §六.1（print/json 跑通 ✅；插件阻断工具待 3.2） | 3.1 前半 ship：`--print` / `--mode json`（严格 JSONL + `message_update` delta-only）/ 有序关闭 / SDK `dispose()` / 删死 flag `--offline`（`openspec/changes/archive/2026-12-01-interfaces-json/`）；剩余 `--mode rpc`（#67/#68）+ 3.2 扩展事件面（D3 先签批） |
 | 4 | ⚪ 未开始 | 91.4%（目标 ≥88） | **64 ≥ 60** | objective §六.1 | D4 先签批；4.4 在 4.3 之后 |
+
+> **2026-12-01 覆盖口径修正**：Phase 2 行的加权值此前误记为 64.3%（45.0/70）。按
+> ✅=1 / 🟡=0.5 / ⚠=0 复算，`39 + 10×0.5 = 44.0` ⇒ **62.9%**。出口判据（≥61% / O1 ≥39）
+> 不受影响；Phase 3.1 前半 +4 条（#65/#66/#69/#70，其中三条由 🟡 转 ✅）⇒ `43 + 7×0.5 = 46.5`
+> = **66.4%**。
 
 ---
 

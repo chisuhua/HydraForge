@@ -29,7 +29,9 @@ TEST_CASE("--help shows generated usage and exits 0", "[cli][stage3][e2e]") {
   bool has_print = output.find("-p") != std::string::npos || output.find("--print") != std::string::npos;
   CHECK(has_print);
   CHECK(output.find("--provider") != std::string::npos);
-  CHECK(output.find("--offline") != std::string::npos);
+  CHECK(output.find("--mode") != std::string::npos);
+  // Pi #65：死 flag `--offline` 已删除
+  CHECK(output.find("--offline") == std::string::npos);
   CHECK(output.find("--fork") != std::string::npos);
   CHECK(output.find("--name") != std::string::npos);
 }

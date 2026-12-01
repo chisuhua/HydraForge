@@ -5,7 +5,23 @@
 **主题**: print / JSON / RPC / SDK 四种接口共用同一 agent + session
 **Baseline items**: #65 #66 #67 #68 #69 #70
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（3.1 前半已 ship 2026-12-01；`--mode rpc` 与 #67/#68 待做）
+
+**Ship evidence**（`openspec/changes/archive/2026-12-01-interfaces-json/`）：
+
+- ✅ **#65 共用同一 agent/session**：`interactive` / `print` / `json` 三模式共用同一 `ChatSession` +
+  事件总线 + 持久化路径，差异只在「输入从哪来、结果写到哪」。非 TTY 自动降级到 `print`；
+  死 flag `--offline` 已删除（`--help` 不再撒谎）。
+- ✅ **#66 严格 JSONL**：`JsonEventHandler` —— 首行 session header、`seq` 连续、
+  `message_update` **delta-only**、`result` / `shutdown` 前 `wait_for_drain()`（否则异步总线会让
+  `result` 抢到更小的 `seq`，实测）、stdout 只放协议。
+- ✅ **#69 有序关闭**：EOF ⇒ `eof`；第一次信号 ⇒ 优雅退出；**第二次信号 ⇒ `_Exit(130)`**。
+- ✅ **#70 SDK `dispose()`**：幂等；取消在途 run、关输入线程、释放 provider/harness；
+  之后 `chat()` 恒失败且不再调 provider；demo 在 `dlclose` 插件前显式调用。
+- ⏸ **未做**：`--mode rpc`（#67）与命令-响应 `id` 关联（#68）—— D5 规定「先 JSON 再 RPC」，
+  属后续 change；「首个请求 system 快照 + patch 重放」（第 5 条统一事件模型的持久化部分）同理。
+- ⚠️ **诚实边界**：`message_update` 是「一轮一条 delta」的诚实版（消费方累加即得全文）。
+  真·增量需把 2.3 的 provider 层流式（**零生产调用方**）穿透到 harness —— 独立改进项。
 
 ## Why
 

@@ -180,6 +180,9 @@ fi
 echo "[acceptance] running (timeout ${TIMEOUT_SECS}s)…  log: ${LOG}"
 EXTRA_ARGS=()
 [[ ${MOCK} -eq 1 ]] && EXTRA_ARGS+=(--mock) || EXTRA_ARGS+=(--provider "${PROVIDER}")
+# Pi #65：stdin 是管道（非 TTY）⇒ 默认会降级到 print 模式；本脚本验的是交互式的
+# 事件日志（harness.* / user.input），故显式声明 interactive。
+EXTRA_ARGS+=(--mode interactive)
 ( cd "${RUN}" && printf '%s\n' "${PROMPT}" | \
     timeout "${TIMEOUT_SECS}" "${BIN}" "${EXTRA_ARGS[@]}" \
       --tools "fs/read,fs/list,fs/write,fs/exists,shell/exec" ) > "${LOG}" 2>&1

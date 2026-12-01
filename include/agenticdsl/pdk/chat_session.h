@@ -360,6 +360,14 @@ public:
     // Request cancellation of any in-flight chat operation.
     void request_stop();
 
+    /// 释放会话持有的运行时资源（**幂等**）。Pi #70 的 SDK 边界：
+    /// - 取消在途 run（`request_stop()`）并关闭输入线程；
+    /// - 释放 provider / harness 引用 ⇒ 宿主可安全卸载插件 `.so`；
+    /// - 之后 `chat()` 一律返回失败（`error_message == "session disposed"`），不再产生事件。
+    ///
+    /// ⚠ 调用方保证**没有并发的 `chat()`**（本方法不等待在途 run 结束，只请求取消）。
+    void dispose();
+
     // Wave 3-A Phase C: request model switch for next turn.
     // Returns true if accepted, false if rejected (e.g., mock mode + non-mock provider).
     bool request_model_switch(const std::string& provider_name);

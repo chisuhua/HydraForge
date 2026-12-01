@@ -164,6 +164,28 @@
 
 ---
 
+## 二.7、Phase 3.1 前半：print / json / 有序关闭 / SDK dispose（2026-12-01）
+
+| 条目 | 内容 | 代码落点 | 守卫 |
+|------|------|----------|------|
+| **#65 三种接口共用同一 agent/session** | `interactive` / `print` / `json` 共用同一 `ChatSession`、同一事件总线、同一持久化路径；模式差异只有「输入从哪来、结果写到哪」。非 TTY 自动降级到 `print`；死 flag `--offline` 删除 | `examples/pdk_chat_demo/{cli_options.h,cli_args_parser.{h,cpp},main.cpp}` | `test_cli_args_parser`（24 例）· `test_pdk_chat_demo_modes`（7 例） |
+| **#66 严格 JSONL 事件流** | 首行 session header；`seq` 连续；`message_update` **delta-only**；`result` / `shutdown` 前 `wait_for_drain()` 保证同轮事件先落地；stdout 只放协议 | `examples/pdk_chat_demo/json_event_handler.{h,cpp}` | 同上 |
+| **#69 有序关闭** | EOF ⇒ `reason=eof`；第一次信号 ⇒ 优雅退出（`reason=signal`）；**第二次信号 ⇒ `_Exit(130)`** | `examples/pdk_chat_demo/main.cpp`（`signal_handler`） | 同上（E2E 断言 `shutdown` 行） |
+| **#70 SDK `dispose()`** | 幂等；取消在途 run、关输入线程、释放 provider/harness；之后 `chat()` 恒失败且不再调 provider；demo 在 `dlclose` 插件前显式调用 | `include/agenticdsl/pdk/chat_session.h` · `pdk/chat_session/src/chat_session.cpp` | `test_pdk_chat_session_dispose`（4 例 / 13 assertions） |
+
+**关键口径**：
+
+- **不是四套实现**：`print` / `json` 只是「输入出口不同」，engine / 插件 / `ToolCoordinator` /
+  harness / 压缩逐字共用 —— 基线 #65 的判据就是这个。
+- **`message_update` 是 delta-only 的诚实版**：一轮一条 `delta`（消费方累加即得全文，绝不重发历史）。
+  真·增量需要把 provider 层流式（2.3 ship 但**零生产调用方**）穿透到 harness —— 独立改进项。
+- **顺序不靠运气**：`InMemoryBus` 是异步派发，不 drain 时 `result` 会拿到比 `message_update` 更小的
+  `seq`（实测）。写 `result` / `shutdown` 前调 `bus->wait_for_drain()`。
+- **`dispose()` 不等待在途 `chat()`**：等它就是死锁风险（`chat()` 可能在宿主自己的线程上）。
+  文档明写调用方保证无并发 chat。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
@@ -175,7 +197,13 @@
 | **现状（2026-12-01，+ Phase 2.0 的 #51）** | **19** | **21** | **26** | **4** | **29.5/70 = 42.1%** |
 | **现状（2026-12-01，+ Phase 2.1 的 #7/#8/#9/#10/#62）** | **24** | **19** | **24** | **3** | **33.5/70 = 47.9%** |
 | **现状（2026-12-01，+ Phase 2.2 的 #18/#19-#25/#27/#28/#30）** | **35** | **14** | **18** | **3** | **42.0/70 = 60.0%** |
-| **现状（2026-12-01，+ Phase 2.1 尾巴的 #11/#12/#16/#17）** | **39** | **10** | **18** | **3** | **45.0/70 = 64.3%** |
+| **现状（2026-12-01，+ Phase 2.1 尾巴的 #11/#12/#16/#17）** | **39** | **10** | **18** | **3** | **44.0/70 = 62.9%** |
+| **现状（2026-12-01，+ Phase 3.1 前半的 #65/#66/#69/#70）** | **43** | **7** | **17** | **3** | **46.5/70 = 66.4%** |
+
+
+> **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
+> `39 ✅ / 10 🟡` 不自洽（`39 + 10×0.5 = 44.0`）。已改为 **62.9%**；Phase 2 出口判据
+> （≥61% / O1 ≥39）结论不变。Phase 3.1 前半 +4 条（#65/#66/#69/#70）⇒ **46.5/70 = 66.4%**。
 
 Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
 （#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。

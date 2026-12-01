@@ -280,6 +280,8 @@ public:
     // Input thread (async producer)
     std::thread input_thread_;
     std::atomic<bool> stop_input_thread_{false};
+    /// Pi #70：`dispose()` 之后的会话不再接受 `chat()`（幂等标记）。
+    std::atomic<bool> disposed_{false};
 
     // === Sprint 30 timer (D9 lazy) ===
     agenticdsl::ITimerService* timer_ = nullptr;
@@ -590,6 +592,29 @@ void ChatSession::request_stop() {
                     nlohmann::json{{"session_id", session_id_}}, /*persist=*/true);
 }
 
+void ChatSession::dispose() {
+  // 幂等：第二次调用直接返回（`exchange` 保证只有第一个调用者做清理）。
+  if (impl_->disposed_.exchange(true, std::memory_order_acq_rel)) return;
+
+  // ① 取消在途 run（若正在跑），让 provider 的 stop_token 生效
+  request_stop();
+
+  // ② 关输入线程（与 ~Impl 的 ③④⑤ 同序：置位 → close 源 → notify → join）
+  impl_->stop_input_thread_.store(true, std::memory_order_release);
+  if (impl_->input_) impl_->input_->close();
+  impl_->input_cv_.notify_all();
+  if (impl_->input_thread_.joinable()) impl_->input_thread_.join();
+
+  // ③ 释放运行时引用：宿主随后可以卸载插件 .so（harness / provider 可能持有
+  //    plugin 内的 function pointer，先于 dlclose 释放才不会悬垂）。
+  impl_->harness_.reset();
+  impl_->turn_provider_.reset();
+
+  impl_->emit_topic("session.disposed",
+                    nlohmann::json{{"session_id", session_id_}},
+                    nlohmann::json{{"session_id", session_id_}}, /*persist=*/false);
+}
+
 bool ChatSession::request_model_switch(const std::string& provider_name) {
   if (provider_name.empty()) return false;
   if (impl_->provider_mode == "mock" && provider_name != "mock") {
@@ -613,6 +638,13 @@ ChatResult ChatSession::chat(const std::string& user_input) {
 
 ChatResult ChatSession::chat(const std::string& user_input, std::stop_token token) {
     ChatResult result;
+
+    // Pi #70：dispose 之后不再接受新 run（幂等、不产生事件）。
+    if (impl_->disposed_.load(std::memory_order_acquire)) {
+        result.success = false;
+        result.error_message = "session disposed";
+        return result;
+    }
 
     // Pi #12：prompt 模板在「变成 user message 之前」展开（`/name args` ⇒ 模板正文，
     // `$ARGUMENTS` 被替换）。模板来自 `<work_dir>/.hydraforge/prompts/*.md` 与

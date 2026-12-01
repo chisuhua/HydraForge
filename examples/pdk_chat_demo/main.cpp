@@ -18,6 +18,7 @@
 #include "cli_args_parser.h"
 #include "dsl_validator.h"
 #include "event_handler.h"
+#include "json_event_handler.h"   // Pi #66：`--mode json` 的协议输出
 
 #include <common/io/stderr_logger.h>
 #include <common/io/stdin_input_source.h>
@@ -75,6 +76,9 @@ agenticdsl::IInteractionBus* g_bus = nullptr;
 // Async-signal-safe shutdown flag. Set by signal_handler, observed by main loop.
 // MUST be initialized before std::signal() is called at line 462-463.
 std::atomic<bool> g_shutdown_requested{false};
+// Pi #69 有序关闭：第一次信号 = 优雅退出；第二次信号 = 立即退出（`_Exit` 是
+// async-signal-safe 的，不走析构 —— 用户已经在催了，就别再管 plugin 卸载顺序）。
+volatile std::sig_atomic_t g_signal_count = 0;
 
 void unload_all_plugins(hydraforge::PluginLoader& loader) {
     for (const auto& info : loader.list_loaded()) {
@@ -89,7 +93,77 @@ void signal_handler(int /*sig*/) {
     // tool_registry_ 声明 → 反向析构时 tool_registry_ 先析构 → ToolRegistry
     // 隐式析构 std::function 回调目标时 plugin .so 已被 dlclose() → SIGSEGV）。
     // 审计依据：docs/audits/2026-08-08-chat-async-io-steering-pre-approval.md
+    if (++g_signal_count >= 2) {
+        std::_Exit(130);
+    }
     g_shutdown_requested.store(true, std::memory_order_release);
+}
+
+/// Pi #65/#66：非交互模式的一次性 / 逐行执行。
+///
+/// - `print`：把 positional（或整个 stdin）当成**一条** prompt；stdout 只输出最终 assistant 文本；
+/// - `json`：逐行读 stdin（一行一轮），stdout 只输出协议 JSONL（见 `JsonEventHandler`）。
+///
+/// 三种模式共用同一个 `ChatSession` / 事件总线 —— 接口只是「怎么喂输入、怎么出结果」的差异。
+/// @return 进程退出码（0 成功 / 1 运行失败 / 2 用法错误）
+int run_non_interactive(const std::string& mode, const pdk_chat_demo::CliOptions& cli,
+                        hydraforge::pdk::ChatSession& session,
+                        const std::shared_ptr<agenticdsl::IInteractionBus>& bus,
+                        std::ostream* out, const std::string& provider,
+                        const std::string& model) {
+    if (mode == "print") {
+        std::string prompt;
+        for (const auto& part : cli.positional) {
+            if (!prompt.empty()) prompt.push_back(' ');
+            prompt += part;
+        }
+        if (prompt.empty()) {
+            std::ostringstream oss;
+            oss << std::cin.rdbuf();
+            prompt = oss.str();
+            // `echo "x" | demo -p` 的 prompt 不该带尾随换行
+            while (!prompt.empty() && (prompt.back() == '\n' || prompt.back() == '\r')) {
+                prompt.pop_back();
+            }
+        }
+        if (prompt.empty()) {
+            std::cerr << "[main] --print requires a prompt (positional argument or stdin)"
+                      << std::endl;
+            return 2;
+        }
+        const auto result = session.chat(prompt);
+        if (!result.success) {
+            std::cerr << "[main] " << result.error_message << std::endl;
+            return 1;
+        }
+        (*out) << result.response << '\n';
+        out->flush();
+        return 0;
+    }
+
+    // json
+    pdk_chat_demo::JsonEventHandler json(bus, out);
+    json.emit_session_header(session.session_id(), provider, model,
+                             std::filesystem::current_path().string());
+    int exit_code = 0;
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (g_shutdown_requested.load(std::memory_order_acquire)) break;
+        if (line.empty()) continue;
+        json.emit_input(line);
+        const auto result = session.chat(line);
+        // 总线是**异步**派发的：不排空就写 `result`，会让 `message_update` 排到它后面
+        // （消费方按顺序解析就会拿到「结果先于增量」）。`wait_for_drain` 是 ADR-0068 的
+        // 既定契约（Pattern #9），这里用它保证「一轮的事件全部落地后才写结果行」。
+        bus->wait_for_drain();
+        json.emit_result(result.success, result.response, result.total_steps,
+                         result.total_tokens, result.cost_usd, result.error_message);
+        if (!result.success) exit_code = 1;
+    }
+    const bool by_signal = g_shutdown_requested.load(std::memory_order_acquire);
+    bus->wait_for_drain();
+    json.emit_shutdown(by_signal ? "signal" : "eof", exit_code);
+    return exit_code;
 }
 
 struct StartupCleanupGuard {
@@ -139,6 +213,15 @@ int main(int argc, char* argv[]) {
     if (!cli.ok) { std::cerr << "[main] " << cli.error << std::endl; return 2; }
     if (cli.show_help) { std::cout << cli.help << std::endl; return 0; }
     const auto& cli_options = cli.options;
+    // Pi #65/#66：输出模式（`--mode` > `--print` > stdin 是否 TTY；非 TTY 自动降级到 print）。
+    // 三种模式共用同一个 ChatSession / 事件总线 —— 不是三套实现。
+    const std::string mode =
+        pdk_chat_demo::resolve_cli_mode(cli_options, ::isatty(STDIN_FILENO) != 0);
+    const bool interactive_mode = (mode == "interactive");
+    // print / json 模式下 stdout **只放协议**：诊断全部走 stderr。
+    // `proto_out` 持有**原始** stdout 的 buffer，`std::cout` 被重定向到 stderr。
+    std::ostream proto_out(std::cout.rdbuf());
+    if (!interactive_mode) std::cout.rdbuf(std::cerr.rdbuf());
     const bool mock_mode = cli_options.mock;
     const std::string& session_id_to_load = cli_options.session_id;
 
@@ -498,7 +581,13 @@ int main(int argc, char* argv[]) {
     hydraforge::pdk::ChatSession::set_default_logger(
         std::make_unique<agenticdsl::StderrLogger>());
 
-    pdk_chat_demo::EventHandler handler(bus);
+    // interactive：人类可读事件日志走 stdout；print/json：事件日志走 stderr（stdout 留给协议）
+    std::unique_ptr<pdk_chat_demo::EventHandler> handler;
+    if (mode == "interactive") {
+        handler = std::make_unique<pdk_chat_demo::EventHandler>(bus);
+    } else {
+        handler = std::make_unique<pdk_chat_demo::EventHandler>(bus, &std::cerr);
+    }
 
     // ============================================================
     // 7. ChatSession 初始化（使用 engine 内部 registry）
@@ -529,7 +618,9 @@ int main(int argc, char* argv[]) {
     }
     pdk_chat_demo::g_session_manager = session_manager.get();
 
-    config.session.enable_input_thread = true;
+    // Pi #65：只有 interactive 模式需要 stdin 读线程（print/json 由 main 自己读，
+    // 两处同时读 stdin 会互相偷行）。
+    config.session.enable_input_thread = interactive_mode;
     hydraforge::pdk::g_cancellation_registry = std::make_shared<hydraforge::pdk::CancellationRegistry>();
 
     // #34 / ADR-0091 §二.2.3+§二.2.4：把 ToolCoordinator 接进 **chat 主路径**。
@@ -644,15 +735,20 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    std::cout << std::endl << "User> " << std::flush;
-
     // ============================================================
-    // 8. 信号处理 + 交互循环
-    // §7.3: 用 pop_next_input (single-reader 模式) 替代 std::getline
+    // 8. 信号处理 + 按模式分派（Pi #65：interactive / print / json 共用同一 session）
+    // §7.3: interactive 用 pop_next_input (single-reader 模式) 替代 std::getline
     //        main loop 只从 queue 消费，input thread 是 stdin 唯一 reader
     // ============================================================
     std::signal(SIGINT, signal_handler);
     std::signal(SIGTERM, signal_handler);
+
+    int exit_code = 0;
+    if (!interactive_mode) {
+        exit_code = run_non_interactive(mode, cli_options, session, bus, &proto_out,
+                                        config.agent.provider, config.agent.model);
+    } else {
+    std::cout << std::endl << "User> " << std::flush;
 
     while (true) {
         // §7.4: distinguish timeout vs shutdown explicitly
@@ -734,6 +830,7 @@ int main(int argc, char* argv[]) {
 
         std::cout << std::endl << "User> " << std::flush;
     }
+    }  // end of interactive-only loop
 
     // T1.3.3: shutdown 前显式检查 budget alert flag (防止 dispatch 未完成)
     if (session.consume_budget_alert()) {
@@ -750,9 +847,12 @@ int main(int argc, char* argv[]) {
     //    dangling function pointer → SIGSEGV
     // ============================================================
     bus->emit(agenticdsl::EventBuilder("app.shutdown").build());
+    // Pi #70 SDK 边界：显式释放会话持有的运行时引用（harness / provider）——
+    // 它们可能持有 plugin 内的 function pointer，必须先于 dlclose 释放。
+    session.dispose();
     guard.reset_engine();
     unload_all_plugins(loader);
     std::cout << std::endl << "[main] Goodbye!" << std::endl;
 
-    return 0;
+    return exit_code;
 }

@@ -19,7 +19,7 @@ TEST_CASE("parser accepts mock mode", "[cli][stage3]") {
   REQUIRE(result.ok);
   CHECK(result.options.mock);
   CHECK_FALSE(result.options.print);
-  CHECK_FALSE(result.options.offline);
+  CHECK(result.options.mode.empty());
 }
 
 TEST_CASE("declaration table contains exactly the fourteen flags", "[cli][stage3]") {
@@ -31,7 +31,7 @@ TEST_CASE("declaration table contains exactly the fourteen flags", "[cli][stage3
   CHECK(table[2].long_name == "print");
   CHECK(table[2].short_name == "p");
   CHECK(table[3].long_name == "provider");
-  CHECK(table[4].long_name == "offline");
+  CHECK(table[4].long_name == "mode");
   CHECK(table[5].long_name == "fork");
   CHECK(table[6].long_name == "name");
   CHECK(table[10].long_name == "tools");
@@ -61,13 +61,14 @@ TEST_CASE("--tools and --no-tools parse into the tool exposure options",
 }
 
 TEST_CASE("all declarations map to CliOptions", "[cli][stage3]") {
-  const auto result = parse({"pdk_chat_demo", "--mock", "--session", "demo-session", "-p", "--provider", "deepseek", "--offline"});
+  const auto result = parse({"pdk_chat_demo", "--mock", "--session", "demo-session", "-p",
+                             "--provider", "deepseek", "--mode", "json"});
   REQUIRE(result.ok);
   CHECK(result.options.mock);
   CHECK(result.options.session_id == "demo-session");
   CHECK(result.options.print);
   CHECK(result.options.provider == "deepseek");
-  CHECK(result.options.offline);
+  CHECK(result.options.mode == "json");
 }
 
 TEST_CASE("optional values have explicit defaults", "[cli][stage3]") {
@@ -75,7 +76,8 @@ TEST_CASE("optional values have explicit defaults", "[cli][stage3]") {
   REQUIRE(result.ok);
   CHECK_FALSE(result.options.mock);
   CHECK_FALSE(result.options.print);
-  CHECK_FALSE(result.options.offline);
+  CHECK(result.options.mode.empty());
+  CHECK(result.options.positional.empty());
   CHECK(result.options.session_id.empty());
   CHECK(result.options.provider.empty());
 }
@@ -89,12 +91,57 @@ TEST_CASE("mock and session remain independent", "[cli][stage3]") {
   CHECK(result.options.session_id == "demo-session");
 }
 
-TEST_CASE("offline is not mock", "[cli][stage3]") {
-  char a[] = "pdk_chat_demo"; char b[] = "--offline"; char* argv[] = {a, b};
-  const auto result = pdk_chat_demo::parse_cli_args(2, argv);
+TEST_CASE("--mode json is not mock", "[cli][stage3]") {
+  char a[] = "pdk_chat_demo"; char b[] = "--mode"; char c[] = "json";
+  char* argv[] = {a, b, c};
+  const auto result = pdk_chat_demo::parse_cli_args(3, argv);
   REQUIRE(result.ok);
-  CHECK(result.options.offline);
+  CHECK(result.options.mode == "json");
   CHECK_FALSE(result.options.mock);
+}
+
+// Pi #65：`--offline` 是死 flag（无本地模型路径），已从 CLI 表面删除。
+TEST_CASE("--offline is gone from the CLI surface", "[cli][pi-65]") {
+  const auto result = parse({"pdk_chat_demo", "--offline"});
+  CHECK_FALSE(result.ok);
+  CHECK(result.error.find("offline") != std::string::npos);
+}
+
+TEST_CASE("--mode rejects an unknown value", "[cli][pi-65]") {
+  const auto result = parse({"pdk_chat_demo", "--mode", "rpc"});
+  CHECK_FALSE(result.ok);
+  CHECK(result.error.find("interactive|print|json") != std::string::npos);
+}
+
+// Pi #65：位置参数（print 模式的 prompt）。stub cxxopts 曾让 flag 吞掉紧随其后的
+// 非 '-' 参数（`-p "prompt"` 的 prompt 被静默丢弃）—— 本用例锁住修复。
+TEST_CASE("positional arguments survive a preceding flag", "[cli][pi-65]") {
+  const auto result = parse({"pdk_chat_demo", "-p", "hello", "world"});
+  REQUIRE(result.ok);
+  CHECK(result.options.print);
+  REQUIRE(result.options.positional.size() == 2);
+  CHECK(result.options.positional[0] == "hello");
+  CHECK(result.options.positional[1] == "world");
+
+  const auto long_form = parse({"pdk_chat_demo", "--print", "hello"});
+  REQUIRE(long_form.ok);
+  REQUIRE(long_form.options.positional.size() == 1);
+  CHECK(long_form.options.positional[0] == "hello");
+}
+
+// Pi #65：模式优先级 = 显式 `--mode` > `--print` > stdin 是否 TTY（非 TTY 降级到 print）。
+TEST_CASE("resolve_cli_mode follows mode > print > tty", "[cli][pi-65]") {
+  pdk_chat_demo::CliOptions explicit_mode;
+  explicit_mode.mode = "json";
+  CHECK(pdk_chat_demo::resolve_cli_mode(explicit_mode, true) == "json");
+
+  pdk_chat_demo::CliOptions print_flag;
+  print_flag.print = true;
+  CHECK(pdk_chat_demo::resolve_cli_mode(print_flag, true) == "print");
+
+  pdk_chat_demo::CliOptions bare;
+  CHECK(pdk_chat_demo::resolve_cli_mode(bare, true) == "interactive");
+  CHECK(pdk_chat_demo::resolve_cli_mode(bare, false) == "print");
 }
 
 TEST_CASE("invalid input returns a diagnostic and nonzero parse status", "[cli][stage3]") {

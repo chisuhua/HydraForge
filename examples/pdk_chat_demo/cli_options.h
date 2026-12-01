@@ -1,11 +1,15 @@
 #pragma once
 #include <string>
+#include <vector>
 
 namespace pdk_chat_demo {
 struct CliOptions {
   bool mock = false;
+  /// 一次性执行（`--print` / `-p`）。等价于 `--mode print`。
   bool print = false;
-  bool offline = false;
+  /// 输出模式：`interactive` / `print` / `json`。空 = 按 stdin 是否 TTY 自动判定
+  /// （TTY ⇒ interactive；非 TTY ⇒ print，与 Pi 的「非 TTY 自动降级」一致）。
+  std::string mode;
   bool allow_training_capture = false;  // Phase 2: --allow-training-capture (Training-mode distillation capture)
   std::string session_id;
   std::string provider;
@@ -23,6 +27,8 @@ struct CliOptions {
   /// Phase 2.1（Pi #9）：关闭上下文文件读取（`AGENTS.md` 族 + `SYSTEM.md` / `APPEND_SYSTEM.md`）。
   /// CLI 侧**默认开启**（库侧默认关，见 AgentConfig::load_context_files 的说明）。
   bool no_context_files = false;
+  /// 位置参数（Pi #65 `--print` 的 prompt；多段以单个空格拼接）。
+  std::vector<std::string> positional;
 };
 struct CliParseResult {
   bool ok = false;

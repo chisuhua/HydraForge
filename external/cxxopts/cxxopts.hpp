@@ -166,15 +166,11 @@ public:
         key = arg.substr(0, eq_pos);
         value = arg.substr(eq_pos + 1);
       } else if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-') {
+        // 值的消费推迟到「确认该 spec 需要值」之后 —— 否则 flag 会吞掉紧随其后的
+        // 位置参数（`-p "prompt"` 的 prompt 会被静默丢弃；与 cxxopts 真实行为不符）。
         key = arg;
-        if (i + 1 < argc && argv[i + 1][0] != '-') {
-          value = argv[++i];
-        }
       } else if (arg.size() == 2 && arg[0] == '-') {
         key = std::string("-") + arg[1];
-        if (i + 1 < argc && argv[i + 1][0] != '-') {
-          value = argv[++i];
-        }
       } else {
         result.positional_.push_back(arg);
         continue;
@@ -197,6 +193,9 @@ public:
           if (!specs_[idx].second) {
             result.values_[key].bool_value = true;
           } else {
+            if (value.empty() && i + 1 < argc && argv[i + 1][0] != '-') {
+              value = argv[++i];
+            }
             if (value.empty()) {
               throw std::runtime_error("option '" + key + "' argument missing");
             }

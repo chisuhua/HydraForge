@@ -174,8 +174,12 @@ HydraForge 的资产更厚（PathPolicy / ShellGuard / SecureToolRegistry / IApp
 
 > **2026-11-28 更新**：D1 已由 `docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md` 正式化（D1 = C++ Harness 持有，与上表建议一致）；
 > D2 已由 `docs/adr/adr-0091-native-tool-calling-protocol.md` 正式化（原生 function calling 为默认 + 文本解析 fallback，与上表建议一致）。
-> D3/D4/D5 仍未决策；D4（安全默认值）在 1.4b3 已部分落地为 `model_only` 档 + 默认拒绝的审批缝，
+> D3/D4 仍未决策；D4（安全默认值）在 1.4b3 已部分落地为 `model_only` 档 + 默认拒绝的审批缝，
 > 但**审批 UI / 策略来源**（`ToolCoordinator` 接线）仍待 D4 正式化。
+>
+> **2026-12-01 更新**：**D5 已由作者批准**（`先 JSON（事件流），再 RPC`）。决策与落地记录见
+> `openspec/changes/archive/2026-12-01-interfaces-json/` —— Phase 3.1 前半（`--print` / `--mode json` /
+> 有序关闭 / SDK `dispose()`）已按该顺序 ship；`--mode rpc` 与 #67/#68 留后续 change。
 
 ---
 

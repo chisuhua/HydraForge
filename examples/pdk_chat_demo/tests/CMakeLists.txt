@@ -55,6 +55,33 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+# test_pdk_chat_demo_modes - Pi #65/#66：interactive / print / json 三种输出模式
+add_executable(test_pdk_chat_demo_modes
+    test_pdk_chat_demo_modes.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_pdk_chat_demo_modes PRIVATE
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_pdk_chat_demo_modes PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+target_compile_definitions(test_pdk_chat_demo_modes PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+    PDK_CHAT_DEMO_PATH="${PROJECT_BINARY_DIR}/examples/pdk_chat_demo/pdk_chat_demo"
+)
+add_test(
+    NAME test_pdk_chat_demo_modes
+    COMMAND test_pdk_chat_demo_modes
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/..
+)
+set_tests_properties(test_pdk_chat_demo_modes PROPERTIES TIMEOUT 300)
+
 # test_pdk_chat_demo_cli_args - E2E CLI process tests (Task 3)
 add_executable(test_pdk_chat_demo_cli_args
     test_pdk_chat_demo_cli_args.cpp

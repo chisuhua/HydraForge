@@ -74,7 +74,10 @@ SubprocessResult run_with_stdin(const std::string& stdin_text,
             close(stdin_fd);
         }
 
-        execl(PDK_CHAT_DEMO_PATH, "pdk_chat_demo", "--mock", (char*)nullptr);
+        // Pi #65：非 TTY stdin 默认降级到 print 模式；本文件验的是 **interactive**
+        // 单读线程语义（user.input 事件日志），故显式声明模式。
+        execl(PDK_CHAT_DEMO_PATH, "pdk_chat_demo", "--mock", "--mode", "interactive",
+              (char*)nullptr);
         _exit(127);
     }
     close(out_pipe[1]);
@@ -195,7 +198,10 @@ TEST_CASE("§7.4 regression: live stdin with delays — main loop survives 500ms
         close(in_pipe[0]);
         dup2(out_pipe[1], STDOUT_FILENO);
         close(out_pipe[1]);
-        execl(PDK_CHAT_DEMO_PATH, "pdk_chat_demo", "--mock", (char*)nullptr);
+        // Pi #65：非 TTY stdin 默认降级到 print 模式；本文件验的是 **interactive**
+        // 单读线程语义（user.input 事件日志），故显式声明模式。
+        execl(PDK_CHAT_DEMO_PATH, "pdk_chat_demo", "--mock", "--mode", "interactive",
+              (char*)nullptr);
         _exit(127);
     }
     close(in_pipe[0]);
