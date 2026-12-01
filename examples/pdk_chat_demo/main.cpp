@@ -197,6 +197,9 @@ int main(int argc, char* argv[]) {
             std::cout << "[main] System prompt overridden (len="
                       << config.agent.system_prompt.size() << ")" << std::endl;
         }
+        // Phase 2.1（Pi #9）：CLI 侧**默认**读上下文文件（AGENTS.md 族 + SYSTEM.md / APPEND_SYSTEM.md）；
+        // 库侧 `AgentConfig::load_context_files` 默认 false（fail-safe：库不该在用户不知情时读文件）。
+        config.agent.load_context_files = !cli_options.no_context_files;
         // 1.4b2：工具暴露度策略（$HOME/.hydraforge/tools.json）+ CLI 覆盖
         //   --tools    : 白名单（逗号分隔）覆盖 config.json 的 agent.tools
         //   --no-tools : 排除名单（逗号分隔，名字或 * 前缀）⇒ 视同 hidden

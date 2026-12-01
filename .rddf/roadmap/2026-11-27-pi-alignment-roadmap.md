@@ -180,7 +180,14 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 **验收**：`ContextCompactor` 阈值随模型变化；未知模型走默认且日志可查。
 **条目**：#51。**承接提案**：`coding-agent-model-metadata`（第 1 项切片；Phase 4 只做 thinking / 路由 / 多模态）。
 
-### 2.1 请求组装（P1，4 天）
+### 2.1 请求组装（P1，4 天）✅ **核心已 ship（2026-12-01）；#11/#12/#16/#17 留后续**
+
+> 交付：#7/#8/#9/#10/#62 —— `pdk/chat_session/src/request_assembly.{h,cpp}`（分段 + patch +
+> AGENTS.md 发现 + SYSTEM.md/APPEND_SYSTEM.md）+ `--no-context-files` + `docs/security.md`；
+> 守卫 `tests/test_pdk_chat_session_request_assembly.cpp`（14 例 / 37 assertions）。
+> **未在本批**：#11 技能注入（需资源发现目录约定，与 3.2 的 #56/#57 同源）、#12 prompt 模板展开（3.2 的 #58）、
+> #16 `context_edit` / #17 model 变更 entry（需 `SessionManager` 新 entry 类型，与 2.2 的 compaction entry 同层）。
+> 归档：`openspec/changes/archive/2026-12-01-request-assembly/`。
 
 - system prompt 分段（preamble / tools / rules / docs / project_context / skills / cwd），支持按名 patch。
 - **AGENTS.md 发现**：工作目录 + 祖先链；`AGENTS.override.md` 同目录替换；`--no-context-files` 关闭。
@@ -434,7 +441,7 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 | 0 | 🟡 部分完成 | 26.4% | 3 | 基线记录 | 0.3 收口 ✅；0.7 测试门 ✅；0.1/0.2 ADR **已签批**（❌ Not Implemented = 决策定案、实现待 Phase 1 的 change；审稿链 oracle+critic 3/2 轮） |
 | 0.7 | ✅ 完成 | 26.4% | 3 | `dsl-test-first-harness` | 29 语义 + 9 元循环 + 冒烟 + 7 个 known-defect；矩阵见 `tests/AGENTS.md` |
 | 1 | ✅ **出口 5/5 达成** | **40.7%**（目标 ≥39）✅ | **18**（目标 ≥18）✅ | objective §六.1 ✅ 已跑通 | 1.1–1.6 全部落地（含 #4/#5/#6/#37/#38 收尾）；真实 LLM 的 ctest case ×2 已于 2026-12-01 补齐（`must_realllm`，qwen 显式 override）；ADR-0090 的 C 裁决（`harness.*` **不**落 transcript）与 transcript 启用（D）已收口；逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` |
-| 2 | 🟡 **进行中**（2.0 ✅ / 2.1–2.3 待做） | **42.1%**（实测；目标 ≥61） | **19**（目标 ≥39） | objective §六.1（Phase 2 出口要求「压缩后仍完成 + 规则文件生效」） | 2.0 最小模型目录已 ship（#51 ✅，`tests/test_model_catalog.cpp`）；2.1 请求组装 / 2.2 压缩 v2（**先过 ADR 门**）/ 2.3 真实流式 |
+| 2 | 🟡 **进行中**（2.0 ✅ / 2.1 核心 ✅ / 2.2–2.3 待做） | **47.9%**（实测；目标 ≥61） | **24**（目标 ≥39） | objective §六.1（Phase 2 出口要求「压缩后仍完成 + 规则文件生效」） | 2.0 最小模型目录 + 2.1 请求组装已 ship（`test_model_catalog` + `test_pdk_chat_session_request_assembly`）；剩余 2.1 的 #11/#12/#16/#17、2.2 压缩 v2（**先过 ADR 门**）、2.3 真实流式 |
 | 3 | ⚪ 未开始 | 77.9%（目标 ≥75） | 53 | objective §六.1 | D3/D5 先签批 |
 | 4 | ⚪ 未开始 | 91.4%（目标 ≥88） | **64 ≥ 60** | objective §六.1 | D4 先签批；4.4 在 4.3 之后 |
 

@@ -5,7 +5,20 @@
 **主题**: 请求组装：system prompt 分段 + AGENTS.md 发现 + 技能按需加载 + 上下文编辑
 **Baseline items**: #7 #8 #9 #10 #11 #12 #16 #17 #62
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（核心已 ship 2026-12-01；#11 技能注入与 #16/#17 留后续）
+
+**Ship evidence**（2026-12-01，Pi 对齐 Phase 2.1）：
+
+- ✅ **已交付**：#7 请求四要素（system 段真实组装）/ **#8 system prompt 分段 + 按名 patch** /
+  **#9 AGENTS.md 发现**（工作目录 + 祖先链，`AGENTS.override.md` 同目录替换，祖先链止于 `.git`）/
+  **#10 `SYSTEM.md` 替换 + `APPEND_SYSTEM.md` 追加** / **#62 上下文文件不受信任门控**（+ `docs/security.md`）。
+  落点 `pdk/chat_session/src/request_assembly.{h,cpp}`；守卫 `tests/test_pdk_chat_session_request_assembly.cpp`
+  （14 例 / 37 assertions）。归档 `openspec/changes/archive/2026-12-01-request-assembly/`。
+  **验收判据达成**：首个请求的 system 段可含 `AGENTS.md` 内容（端到端用例断言）。
+- ⏸ **未交付**：**#11 技能注入**（name/description/path + `/skill:<name>` 全文）需「资源发现目录约定」
+  + frontmatter 解析，与 Phase 3.2 的 #56/#57 同源；**#16 `context_edit`** / **#17 model 变更落 entry**
+  需 `SessionManager` 新 entry 类型（与 2.2 的 compaction entry 同层）。`skills` / `project_context`
+  两段已在接口里留占位（空串 ⇒ 不渲染）。
 
 ## Why
 

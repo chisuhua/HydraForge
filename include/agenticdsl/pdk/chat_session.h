@@ -141,6 +141,16 @@ struct AgentConfig {
     std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
     int timeout_ms = 300000;
     double budget_limit_usd = 1.0;
+
+    // === 请求组装（Phase 2.1 / Pi #7 #8 #9 #10）===
+    /// 是否读取上下文文件（`AGENTS.md` 族 + `SYSTEM.md` / `APPEND_SYSTEM.md`）。
+    ///
+    /// ⚠️ **库侧默认 false**（fail-safe，AGENTS.md 模式 #5）：库被嵌进别的程序时，
+    /// 不该在用户不知情时读取工作目录及其祖先的文件。生产入口 `main.cpp` 显式置 true
+    /// （`--no-context-files` 关闭）。仅在 harness 路径（`enable_turn_loop`）生效。
+    bool load_context_files = false;
+    /// 上下文文件的工作目录（空 = 当前工作目录）。祖先链止于最近的含 `.git` 的目录。
+    std::string context_work_dir;
 };
 
 struct SessionConfig {

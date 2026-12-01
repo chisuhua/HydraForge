@@ -1,0 +1,111 @@
+// pdk/chat_session/src/request_assembly.h
+// 请求组装（Phase 2.1 / Pi #7 #8 #9 #10 #62）。
+//
+// 职责：把「模型看到的规则输入」从**单一字符串**升级为**具名分段**，并负责上下文文件的发现：
+//   - system prompt 分段 + 按名 patch（#8）
+//   - 上下文文件发现：工作目录 + 祖先链，AGENTS.override.md 同目录替换（#9）
+//   - SYSTEM.md 替换 / APPEND_SYSTEM.md 追加（#10）
+//   - 上下文文件不受项目信任门控（#62，事实成立 ⇒ 文档化，见 docs/security.md）
+//
+// 边界（刻意不做，见 openspec/changes/2026-12-01-request-assembly/proposal.md「Out of Scope」）：
+//   - 技能注入（#11）：`skills` 段留占位，内容由后续批次填
+//   - prompt 模板展开（#12，属 Phase 3.2 的 #58）
+//   - context_edit / model 变更 entry（#16/#17，需 SessionManager 新 entry 类型）
+//
+// 设计依据：openspec/changes/2026-12-01-request-assembly/design.md
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace hydraforge::pdk {
+
+/// system prompt 的分段（渲染顺序固定，见 render_system_prompt）。
+struct SystemPromptSections {
+  std::string preamble;         ///< 身份 / 行为约定（CLI --system-prompt 或 SYSTEM.md）
+  std::string tools;            ///< [available tools] 索引（harness 注入）
+  std::string rules;            ///< AGENTS.md 族内容（上下文文件）
+  std::string docs;             ///< 额外文档段（当前由 SYSTEM.md/APPEND 承载，本段预留）
+  std::string project_context;  ///< 预留（Phase 3.2 的资源发现）
+  std::string skills;           ///< 预留（#11 技能注入）
+  std::string cwd;              ///< 工作目录
+};
+
+/// 渲染：非空分段按固定顺序拼接，段间恰好一个空行；空分段不产生任何字符。
+std::string render_system_prompt(const SystemPromptSections& sections);
+
+/// 按名 patch。
+///
+/// 三态语义（design.md D4）：
+///   - `std::nullopt`  ⇒ **保持原样**（不动该段）
+///   - `std::optional{""}` ⇒ **删除该段**
+///   - 其它值            ⇒ **替换该段**
+///
+/// 用 optional 而不是「空串表示不动」的原因：「删除某段」是真实需求，
+/// 而「不动」与「删成空」必须可区分。
+struct SystemPromptPatch {
+  std::optional<std::string> preamble;
+  std::optional<std::string> tools;
+  std::optional<std::string> rules;
+  std::optional<std::string> docs;
+  std::optional<std::string> project_context;
+  std::optional<std::string> skills;
+  std::optional<std::string> cwd;
+};
+
+/// 应用 patch（纯函数）。
+SystemPromptSections apply_patch(const SystemPromptSections& base,
+                                 const SystemPromptPatch& patch);
+
+/// 上下文文件发现的选项。
+struct ContextDiscoveryOptions {
+  /// 工作目录（空 ⇒ 当前工作目录）。
+  std::string work_dir;
+  /// true ⇒ 完全不读上下文文件（`--no-context-files`）。
+  bool no_context_files = false;
+};
+
+/// 一个已发现的上下文文件。
+struct ContextFile {
+  std::string path;     ///< 绝对路径（便于诊断）
+  std::string content;  ///< 文件内容
+};
+
+/// 发现上下文文件（design.md D2）。
+///
+/// 规则：
+///   - 从工作目录沿祖先链向上，**每个目录只取一个**文件；
+///   - 候选顺序：`AGENTS.override.md` → `AGENTS.md` → `AGENTS.MD` → `CLAUDE.md`；
+///   - 多个目录的结果按「**外层 → 内层**」拼接；
+///   - 祖先链**止于最近的含 `.git` 的目录**；找不到 `.git` ⇒ 只用工作目录（不向 `/` 爬）；
+///   - 文件不存在 / 不可读 ⇒ 跳过（上下文文件是可选输入，缺它不该中断会话）。
+std::vector<ContextFile> discover_context_files(const ContextDiscoveryOptions& opts);
+
+/// `SYSTEM.md`（替换 preamble）/ `APPEND_SYSTEM.md`（追加到末尾）的内容。
+struct SystemFiles {
+  std::string replace;
+  std::string append;
+};
+
+/// 读取工作目录下的 SYSTEM.md / APPEND_SYSTEM.md（不存在 ⇒ 空串）。
+SystemFiles load_system_files(const std::string& work_dir);
+
+/// 一站式组装选项（供 ChatSession 调用）。
+struct AssembleOptions {
+  /// 工作目录（空 ⇒ 当前工作目录）。
+  std::string work_dir;
+  /// 是否读取上下文文件（**库侧默认 false**，见 design.md D5）。
+  bool load_context_files = false;
+  /// 用户给的 system prompt（非空 ⇒ 作为 `preamble`）。
+  std::string user_system_prompt;
+  /// 额外追加段（CLI `--append-system-prompt`；追加在最后）。
+  std::string append_system_prompt;
+};
+
+/// 组装最终 system 文本。
+///
+/// 返回空串 ⇒ 调用方**不应**注入 system 消息（与既有「system_prompt 为空则不插 system」一致）。
+std::string assemble_chat_system_prompt(const AssembleOptions& opts);
+
+}  // namespace hydraforge::pdk

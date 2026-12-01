@@ -26,6 +26,7 @@
 #include "agenticdsl/policy/path_policy.h"   // 1.6：截断落盘根的 PathPolicy（ADR-0004）
 #include "common/utils/path_expansion.h"     // `~` 展开（与 SessionManager 共用单一实现）
 #include "core/session_writer.h"             // transcript（ADR-0079 D6；本文件的 enable_transcript 开关）
+#include "request_assembly.h"                // Phase 2.1：#7/#8/#9/#10 请求组装（system 分段 + AGENTS.md）
 
 #include <atomic>
 #include <condition_variable>
@@ -624,8 +625,20 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
             // 注意: 步骤 2 已把本次 user_input 追加到 impl_->messages 末尾，
             // 而 harness 会自行追加本次用户输入 ⇒ 必须排除末条，否则重复。
             std::vector<agenticdsl::ChatMessage> history;
-            if (!impl_->agent_cfg.system_prompt.empty()) {
-                history.push_back(agenticdsl::ChatMessage{"system", impl_->agent_cfg.system_prompt});
+            // Phase 2.1（Pi #7/#8/#9/#10）：system 段由请求组装模块产出 ——
+            // 分段渲染 + AGENTS.md 族发现 + SYSTEM.md / APPEND_SYSTEM.md。
+            // load_context_files=false 且 system_prompt 为空 ⇒ 返回空串 ⇒ **不插** system 消息
+            // （与既有语义逐字一致）。
+            {
+                AssembleOptions sys_opts;
+                sys_opts.work_dir = impl_->agent_cfg.context_work_dir;
+                sys_opts.load_context_files = impl_->agent_cfg.load_context_files;
+                sys_opts.user_system_prompt = impl_->agent_cfg.system_prompt;
+                const std::string system_text = assemble_chat_system_prompt(sys_opts);
+                if (!system_text.empty()) {
+                    history.push_back(
+                        agenticdsl::ChatMessage{"system", system_text});
+                }
             }
             const size_t history_n =
                 impl_->messages.empty() ? 0 : impl_->messages.size() - 1;

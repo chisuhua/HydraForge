@@ -26,6 +26,10 @@ const std::vector<CliFlagSpec>& cli_flag_declarations() {
     {"transcript", "", CliValueKind::flag, "",
      "Write a session transcript (SessionWriter, D6 whitelist) under <persist_dir>/transcripts/",
      CliDestination::transcript},
+    // Phase 2.1（Pi #9）：追加在表尾，避免既有下标漂移
+    {"no-context-files", "", CliValueKind::flag, "",
+     "Do not read AGENTS.md / SYSTEM.md / APPEND_SYSTEM.md into the system prompt",
+     CliDestination::no_context_files},
   };
   return table;
 }
@@ -51,6 +55,7 @@ CliParseResult parse_cli_args(int argc, char* argv[]) {
       result.options.offline = parsed["offline"].as<bool>();
       result.options.allow_training_capture = parsed["allow-training-capture"].as<bool>();
       result.options.transcript = parsed["transcript"].as<bool>();
+      result.options.no_context_files = parsed["no-context-files"].as<bool>();
       if (parsed.count("session")) result.options.session_id = parsed["session"].as<std::string>();
       if (parsed.count("provider")) result.options.provider = parsed["provider"].as<std::string>();
       if (parsed.count("fork")) result.options.fork_node_id = parsed["fork"].as<std::string>();

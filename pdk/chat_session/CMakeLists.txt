@@ -11,6 +11,7 @@ add_library(pdk_chat_session STATIC
     src/cancellation_globals.cpp
     src/chat_session.cpp
     src/agent_harness.cpp            # ADR-0090: harness turn 体 (L4 内部结构)
+    src/request_assembly.cpp         # Phase 2.1: 请求组装 (#7/#8/#9/#10 system 分段 + AGENTS.md)
 )
 
 target_include_directories(pdk_chat_session PUBLIC

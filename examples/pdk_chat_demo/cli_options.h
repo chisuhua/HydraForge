@@ -20,6 +20,9 @@ struct CliOptions {
   /// 启用 transcript（SessionWriter，`<persist_dir>/transcripts/<session_id>.v1.jsonl`）。
   /// 默认 false（与库默认一致）；`harness.*` 不在白名单（ADR-0090 §二.6）。
   bool transcript = false;
+  /// Phase 2.1（Pi #9）：关闭上下文文件读取（`AGENTS.md` 族 + `SYSTEM.md` / `APPEND_SYSTEM.md`）。
+  /// CLI 侧**默认开启**（库侧默认关，见 AgentConfig::load_context_files 的说明）。
+  bool no_context_files = false;
 };
 struct CliParseResult {
   bool ok = false;
