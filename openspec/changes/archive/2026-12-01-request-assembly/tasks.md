@@ -36,5 +36,5 @@
 - [x] 5.3 5 个守卫全绿
 - [x] 5.4 文档同步：as-built §二.2 / §三 覆盖率 / §四；baseline §三.1 实测表；roadmap §四 2.1 + §十；
       improvement `coding-agent-context-assembly` 的 `## Status`
-- [ ] 5.5 commit（带 `[Reverse Indicator]`）
-- [ ] 5.6 归档（`git mv` + `git add -f`）+ `docs/active-status.md` 登记
+- [x] 5.5 commit（带 `[Reverse Indicator]`）
+- [x] 5.6 归档（`git mv` + `git add -f`）+ `docs/active-status.md` 登记
