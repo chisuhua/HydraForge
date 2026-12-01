@@ -7,8 +7,10 @@
 #ifndef AGENTICDSL_CORE_CONTEXT_COMPACTOR_H
 #define AGENTICDSL_CORE_CONTEXT_COMPACTOR_H
 
+#include "agenticdsl/contract/model_catalog.h"
 #include "agenticdsl/types/context_compactor.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -25,16 +27,39 @@ class ContextCompactorImpl;
 class ContextCompactorImpl final : public IContextCompactor {
 public:
   /**
-   * @brief 构造函数
+   * @brief 构造函数（显式阈值）
    * @param threshold          触发压缩的 token 阈值
    * @param llm                LLM 提供者
    * @param bus                事件总线
+   *
+   * ⚠️ 既有路径，行为不变。阈值与模型脱钩（由调用方自行保证）。
    */
   ContextCompactorImpl(size_t threshold,
                       std::shared_ptr<ILLMProvider> llm,
                       std::shared_ptr<IInteractionBus> bus);
 
+  /**
+   * @brief 构造函数（按模型算阈值 —— Phase 2.0 / Pi 条目 #51）
+   * @param model_id           物理模型 id（空 = 用保守默认窗口）
+   * @param llm                LLM 提供者
+   * @param bus                事件总线
+   * @param reserve_tokens     压缩预留 token 数（默认 16384）
+   *
+   * 阈值 = 该模型窗口换算而来（见 model_catalog.h::compaction_threshold_tokens）。
+   * 未收录模型 ⇒ 保守默认窗口 + 一次 LOG_WARN 告警。
+   */
+  ContextCompactorImpl(std::string model_id,
+                      std::shared_ptr<ILLMProvider> llm,
+                      std::shared_ptr<IInteractionBus> bus,
+                      std::int64_t reserve_tokens = agenticdsl::kDefaultReserveTokens);
+
   ~ContextCompactorImpl() override;
+
+  /// 当前生效的压缩触发阈值（tokens）。
+  std::int64_t threshold_tokens() const;
+
+  /// 当前生效的模型条目（`source` 标明取值来源：静态表 / provider 自述 / 保守默认）。
+  const agenticdsl::ModelDescriptor& model() const;
 
   void on_compact_before(const std::string& session_id,
                          size_t tokens_before) override;

@@ -10,7 +10,9 @@
 #include "agenticdsl/contract/bus_event.h"
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/contract/iinteraction_bus.h"
+#include "agenticdsl/contract/model_catalog.h"
 #include "common/llm/llm_types.h"
+#include "common/log/log.h"
 
 #include <nlohmann/json.hpp>
 #include <chrono>
@@ -22,6 +24,8 @@ struct ContextCompactorImpl::Impl {
   size_t compact_threshold_tokens_;
   std::shared_ptr<ILLMProvider> llm_provider_;
   std::shared_ptr<IInteractionBus> event_bus_;
+  /// Phase 2.0 / Pi #51：阈值所依据的模型条目（source 标明取值来源）。
+  agenticdsl::ModelDescriptor model_;
 
   Impl(size_t threshold,
        std::shared_ptr<ILLMProvider> llm,
@@ -29,6 +33,21 @@ struct ContextCompactorImpl::Impl {
       : compact_threshold_tokens_(threshold),
         llm_provider_(std::move(llm)),
         event_bus_(std::move(bus)) {}
+
+  Impl(std::string model_id,
+       std::int64_t reserve_tokens,
+       std::shared_ptr<ILLMProvider> llm,
+       std::shared_ptr<IInteractionBus> bus)
+      : llm_provider_(std::move(llm)), event_bus_(std::move(bus)) {
+    // 未收录模型 ⇒ 保守默认 + 告警（告警写 stderr 日志 ⇒ 「日志可查」）。
+    model_ = agenticdsl::lookup_model(
+        model_id, {},
+        [this](const std::string& message) {
+          LOG_WARN("ContextCompactor: " << message);
+        });
+    compact_threshold_tokens_ = static_cast<size_t>(
+        agenticdsl::compaction_threshold_tokens(model_, reserve_tokens));
+  }
 };
 
 ContextCompactorImpl::ContextCompactorImpl(
@@ -36,6 +55,22 @@ ContextCompactorImpl::ContextCompactorImpl(
     std::shared_ptr<ILLMProvider> llm,
     std::shared_ptr<IInteractionBus> bus)
     : impl_(std::make_unique<Impl>(threshold, std::move(llm), std::move(bus))) {}
+
+ContextCompactorImpl::ContextCompactorImpl(
+    std::string model_id,
+    std::shared_ptr<ILLMProvider> llm,
+    std::shared_ptr<IInteractionBus> bus,
+    std::int64_t reserve_tokens)
+    : impl_(std::make_unique<Impl>(model_id, reserve_tokens, std::move(llm),
+                                   std::move(bus))) {}
+
+std::int64_t ContextCompactorImpl::threshold_tokens() const {
+  return static_cast<std::int64_t>(impl_->compact_threshold_tokens_);
+}
+
+const agenticdsl::ModelDescriptor& ContextCompactorImpl::model() const {
+  return impl_->model_;
+}
 
 ContextCompactorImpl::~ContextCompactorImpl() = default;
 

@@ -55,6 +55,24 @@
 
 ---
 
+## 二.1、Phase 2.0（最小模型目录）落地（2026-12-01）
+
+| 批次 | 内容 | 代码落点 | 守卫 |
+|------|------|----------|------|
+| **2.0** 最小模型目录（#51） | `ModelDescriptor`（`context_window` / `max_output` / 输入模态 / 价格 / **取值来源**）+ 内置静态表 + `lookup_model`（provider 自述覆盖）+ 未收录 ⇒ 保守默认 + 告警 + `compaction_threshold_tokens`（含下限保护）；`ContextCompactor` 新增按模型 id 构造的路径（阈值随模型变化） | `include/agenticdsl/contract/model_catalog.h`（header-only，L3）；`src/common/llm/model_catalog_adapter.{h,cpp}`（`ModelInfo`→`ModelDescriptor`）；`src/core/context_compactor.{h,cpp}`；`src/common/llm/cloud_adapter.cpp`（`available_models` 的 4096 占位值改为查目录） | `tests/test_model_catalog.cpp`（13 例 / 50 assertions） |
+
+**关键口径**：
+
+- **取值优先级 = provider 自述 > 静态表 > 保守默认**（#51 的语义是「按实际物理模型」⇒ 谁在跑听谁的）。
+  前提是 provider 自述可信 ⇒ 同批修掉了 `cloud_adapter` 的 4096 占位值（它原本会让 `qwen-plus`
+  的窗口从 131072 被覆盖成 4096）。
+- **保守默认窗口 = 16384**；预留 16384 时阈值退化为半窗（下限保护）——
+  否则 `4096 - 16384 < 0` 会让 `should_compact()` **恒真**（每轮都压缩）。
+- **`0.0` 价格 = 未知，不是免费**；`currency` 区分 CNY/USD（不做汇率换算）。
+- 本批次**没有**把阈值接进 chat 主路径 —— 那是 2.2（压缩 v2）的检查点批次。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
@@ -63,6 +81,7 @@
 |---|----|----|----|----|----------|
 | 基线（2026-11-27） | 3 | 31 | 32 | 4 | 18.5/70 = 26.4% |
 | **现状（2026-11-30，含 #34/#35/#39/#43/#4/#5/#6/#37/#38）** | **18** | **21** | **27** | **4** | **28.5/70 = 40.7%** |
+| **现状（2026-12-01，+ Phase 2.0 的 #51）** | **19** | **21** | **26** | **4** | **29.5/70 = 42.1%** |
 
 Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
 （#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。
@@ -99,6 +118,8 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 缺口 | 归属 | 触发条件 |
 |------|------|----------|
 | #18 usage entry 持久化 | **Phase 2 / 2.2 压缩 v2**（2026-11-30 作者裁决 B：移出 Phase 1 —— 它的真实消费者是压缩阈值与成本报表，提前实现会得到「没有读者的 entry」） | 1.5 已落地「JSONL 单写者 + 写入与内存同源」，但未引入 usage entry 类型 |
+| 压缩阈值未接进 chat 主路径 | **Phase 2 / 2.2 压缩 v2**（2.0 只交付「按模型算阈值」的能力与数据；检查点在 2.2） | `ContextCompactor` 的 model-id 构造路径已就绪（§二.1），但 `ChatSession`/`AgentHarness` 尚未在会话里创建/消费它 |
+| `ModelInfo` 不携带 `max_output` / 价格 | **Phase 4 / 4.2 模型元数据与路由** | L1 适配器遇这两个字段只能留 0（未知）；2.0 用静态表兜底 |
 | 真实 LLM 的 ctest case ≥ 2 | ~~环境 / 出口剩余项~~ **✅ 已关闭（2026-12-01）** | 见 §三.1：`HYDRAFORGE_REAL_LLM_PROVIDER`（qwen 显式 opt-in）+ 2 个 `must_realllm` case。⚠ 仍存在：examples 树的 frozen helper 不认该 override ⇒ 那 4 个 `test_e2e_real_llm*` 在只有 DashScope 的机器上仍会因 DeepSeek 402 失败（环境问题，另行处理） |
 
 ---

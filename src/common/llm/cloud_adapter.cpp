@@ -8,6 +8,8 @@
 #include "cloud_adapter.h"
 #include "sse_stream.h"
 
+#include "agenticdsl/contract/model_catalog.h"  // Phase 2.0 / Pi #51：窗口按目录查真实值
+
 // HTTPS 支持由**全局编译定义** CPPHTTPLIB_OPENSSL_SUPPORT 提供（见根 CMakeLists）。
 // ⚠️ 不要在本 TU 里 #define：httplib 是 header-only，宏只在一个 TU 生效会造成
 //    inline 符号的 ODR 违例（实测 ClientImpl 析构 SIGSEGV，2026-11-28）。
@@ -435,13 +437,15 @@ CloudLLMAdapter::available_models() const {
     // Anthropic 支持 vision
     caps.push_back(ModelCapability::Vision);
   }
-  std::int64_t ctx_window = 4096;
-  if (config_.provider == "openai" && config_.model.find("gpt-4o") != std::string::npos) {
-    ctx_window = 128000;  // gpt-4o default
-  } else if (config_.provider == "anthropic") {
-    ctx_window = 200000;  // claude-3-5 default
-  }
   std::string model_name = config_.model.empty() ? std::string("unknown-cloud-model") : config_.model;
+  // Phase 2.0 / Pi #51：窗口按目录查真实值（未收录 ⇒ 保守默认 16384）。
+  //
+  // ⚠️ NOT redundant: 原实现硬编码 ctx_window = 4096，而本函数自己的注释写的是
+  //    「cloud provider 通常提供大上下文」—— 代码与注释自相矛盾。该占位值会让
+  //    「provider 自述覆盖」把 qwen-plus 的窗口从 131072 压到 4096
+  //    ⇒ 压缩阈值 4096 - 16384 < 0 ⇒ 压缩永远触发。
+  //    详见 openspec/changes/2026-12-01-model-catalog-minimal/design.md D2。
+  std::int64_t ctx_window = agenticdsl::lookup_model(model_name).context_window;
   return {ModelInfo(std::move(model_name), std::move(caps), ctx_window, config_.provider)};
 }
 

@@ -5,7 +5,18 @@
 **主题**: 模型目录（contextWindow/价格/模态）+ thinking level + 虚拟模型路由
 **Baseline items**: #13 #45 #46 #47 #48 #50（#49 不采用；#51 前移到路线图 2.0 最小模型目录）
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（第 1 项切片 ✅ 已 ship 2026-12-01；其余归 Phase 4）
+
+**Ship evidence**（2026-12-01，Pi 对齐 Phase 2.0）：
+
+- ✅ **第 1 项「模型目录」的最小切片**（`contextWindow` / `maxOutput` / 输入模态 / 价格 + 取值来源）：
+  `include/agenticdsl/contract/model_catalog.h`（header-only，L3）+ `src/common/llm/model_catalog_adapter.{h,cpp}`
+  + `src/core/context_compactor.{h,cpp}` 的 model-id 构造路径 + `cloud_adapter` 的 4096 占位值修正。
+  守卫 `tests/test_model_catalog.cpp`（13 例 / 50 assertions）。
+  归档 `openspec/changes/archive/2026-12-01-model-catalog-minimal/`。
+  **AC-1 已覆盖**（两个不同 `contextWindow` 的模型 ⇒ 两个不同压缩阈值）。
+- ⏸ **第 2–6 项**（thinking level / 采样覆盖 / 虚拟路由 / 实际物理模型记录 / 多模态请求构造）
+  仍归 **Phase 4（4.2）**，当前无工作项 —— 因此本提案整体为 🟡 而非 ✅。
 
 ## Why
 
