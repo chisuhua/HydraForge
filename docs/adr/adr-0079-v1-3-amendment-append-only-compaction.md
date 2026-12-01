@@ -1,11 +1,12 @@
 # ADR-0079 v1.3 amendment: 会话 entry 类型体系与上下文投影（压缩改为 append-only）
 
 **日期**: 2026-12-01
-**状态**: 🔍 **Proposed**（待作者批准 + 24h cooling-off；批准后方可实施）
+**状态**: ✅ **Approved**（2026-12-01 作者批准 + 显式覆盖 24h cooling-off）
 **父 ADR**: [adr-0079-unified-session-4scope.md](adr-0079-unified-session-4scope.md)（v1.1 amendment 2026-08-12 / v1.2 amendment 2026-08-20）
 **修订对象**: 父 ADR 不变量 2（`:227`）、决策 D5（`:126-129`）、附录 C（`:363-367`）
-**关联 change**: `backlog: coding-agent-compaction-v2`（立项后回填；architect 不创建 openspec change）
-**AC 映射**: 待立项后回填（change 未立项，暂缺）
+**关联 change**: `openspec/changes/2026-12-01-compaction-v2-adr0079/`（2.2 主体 + D17 P1/P2 + #16/#17/#18）；
+`openspec/changes/2026-12-01-fix-rename-session-chain/`（D17 P3，独立立项）
+**AC 映射**: §五 V1-V21 ⇒ 2.2 change 的 AC；V16-V18 ⇒ P3/P1/P2 的 AC（V16/V17 随 2.2，V18 随 P3）
 **审稿报告**: [.rddf/reviews/adr-0079-v1-3-append-only-compaction.md](../../../.rddf/reviews/adr-0079-v1-3-append-only-compaction.md)
 
 > **本 amendment 的定位**：父 ADR 立的是「统一会话模型与 4-Scope 存储」，其中「压缩」只有一句
@@ -22,16 +23,26 @@
 
 ## 状态
 
-**🔍 Proposed**（2026-12-01 起草；**待作者批准 + 24h cooling-off**；批准后方可实施）
+**✅ Approved**（2026-12-01 作者批准；**显式覆盖 24h cooling-off**）
 
 **起草依据**：Pi 对齐 roadmap Phase 2 的 2.2「压缩 v2」卡在 on-disk 语义变更
 （`.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md` §四 2.2）；
 提案 `.rddf/improvements/coding-agent-compaction-v2.md`（What Changes 第 1/5/7 项）；
 Pi 语义以本地源码 `/workspace/main/pi`（commit `e4f642449`）逐条取证（§1.4）。
 
-**审稿状态**：oracle 第 1 轮 ✅（REJECT，5 BLOCKER + 8 MAJOR，已全部并入）/
+**批准依据**：作者于 2026-12-01 显式批准本 amendment，并**显式覆盖 24h cooling-off**
+（用户指令原话：「批准 + 显式覆盖 24h cooling-off」）⇒ 实施不再等待冷却期满。
+⚠️ 覆盖的**风险由作者承担**：本 ADR 收掉父 ADR 不变量 2 的唯一例外（on-disk 语义变更），
+且 D17 的三项前置缺陷尚未修（其中 **P3 = `rename_session` 破坏链与恢复，是既有 Critical**
+⇒ 已单独立项 `2026-12-01-fix-rename-session-chain` 立即修）；
+P1 / P2 随 2.2 的 change `2026-12-01-compaction-v2-adr0079` 一起实施。
+
+**审稿留痕**：oracle 第 1 轮 ✅（REJECT，5 BLOCKER + 8 MAJOR，已全部并入）/
 critic 第 1 轮 ✅（REJECT，5 BLOCKER + 9 SHOULD_FIX，已全部并入）——
-留痕见 `.rddf/reviews/adr-0079-v1-3-append-only-compaction.md`。
+见 [.rddf/reviews/adr-0079-v1-3-append-only-compaction.md](../../../.rddf/reviews/adr-0079-v1-3-append-only-compaction.md)。
+
+**实施 change**：`openspec/changes/2026-12-01-compaction-v2-adr0079/`（2.2 主体 + D17 P1/P2 +
+`#16` / `#17` / `#18` 的 entry 形态）；P3 独立 change `openspec/changes/2026-12-01-fix-rename-session-chain/`。
 
 **实施前置**：本 ADR 获作者批准 + 24h cooling-off 满点 ⇒ 方可实施 2.2。
 
@@ -86,7 +97,7 @@ Pi 源码可在本地核对：`/workspace/main/pi`（commit `e4f642449`），
 | entry 类型清单 | `session-manager.ts:80-116`、`:183-193` | `message` / `thinking_level_change` / `model_change` / **`usage`** / **`compaction`** / **`branch_summary`** / `custom` / `custom_message` / **`context_edit`** / `label` / `session_info` |
 | 压缩 entry 字段 | `:91-104` | `{type, summary, firstKeptEntryId, tokensBefore, details?, usage?, fromHook?, systemMessage?}` |
 | 上下文构建 | `:476-514` `buildContextEntries()` | 从叶到根回溯（`buildSessionPath()` `:390-415`，`path.reverse()` ⇒ **root-first**）；**最新**的 compaction 胜出；结果 = **`[compaction]` + （`firstKeptEntryId` 起的保留区）+ （compaction 之后的 entry）** ⇒ **摘要置顶** |
-| 摘要的**消息形态** | `messages.ts:11-24`、`:179-192` `convertToLlm` | 摘要**不是 system 消息**：`createCompactionSummaryMessage()` 产出 `role:"compactionSummary"`，转 LLM 时是 **`role:"user"` + `COMPACTION_SUMMARY_PREFIX` + summary + `COMPACTION_SUMMARY_SUFFIX`**（前缀 = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n"）；`branch_summary` 同构（`BRANCH_SUMMARY_*`） |
+| 摘要的**消息形态** | `messages.ts:11-24`、`:179-192` `convertToLlm` | 摘要**不是 system 消息**：`createCompactionSummaryMessage()` 产出 `role:"compactionSummary"`，转 LLM 时是 **`role:"user"` + 固定前缀 + summary + 固定后缀**（模板常量见 D12）；`branch_summary` 同构 |
 | 压缩边界的 system 快照 | `session-manager.ts:103`、`:461-464` | `entry.systemMessage` 是**另一对象**（压缩边界的 prompt / 工具声明快照），投影为 **system 消息**且排在**摘要之前**：`[systemMessage, summary]` |
 | 投影 | `:521-543` `projectContextEntry()` | `context_edit` 逐 entry 生效：`replacement.content` 替换内容；**`replacement === null` ⇒ 该 entry 完全不进上下文** |
 | 投影编排 | `:546-576` `buildSessionProjection()` | `context_edit` 只在**保留集内**生效；`compaction && index > 0` ⇒ 旧 compaction 不再产出消息；同一 `targetId` 多条 edit ⇒ **后者胜**（按 `contextEntries` 顺序覆盖 Map） |
@@ -183,7 +194,7 @@ Pi 源码可在本地核对：`/workspace/main/pi`（commit `e4f642449`），
 | `session_meta` | **不进上下文**；承载会话名等元数据（由 D17 P3 迁入本体系） | 本仓新增（现状在 `content` 内，`:627`） |
 | **未知 `type`** | **不进上下文 + 发一条告警** | ⚠️ **Pi 是静默 `return []`**（`:465`）⇒ 告警是**本仓增强**（理由：未知 type 意味着版本错配或文件损坏，静默丢弃会让问题不可见）；**本仓刻意偏离 Pi 此处**，代价是多一条事件面 |
 
-**摘要消息模板（固定，照抄 Pi）**：
+**摘要消息模板（固定，照抄 Pi 的 `messages.ts:11-24`）**：
 
 ```
 COMPACTION_SUMMARY_PREFIX = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n"
@@ -378,7 +389,7 @@ prompt / 工具声明快照）才是 **system 消息**，且排在摘要**之前
 |--------|-----------|--------|------|
 | `context_edit` | `null` | `{target_id, replacement}`；`replacement` 为 `null` ⇒ 目标**完全不进上下文**；否则 `{content}` 替换目标内容 | 投影见 D12；同一 `target_id` 多条 ⇒ **后者胜** |
 | `model_change` | `null` | `{provider?, model}` | **不含** thinking level（thinking level 归 Phase 4 的 #45/#46，baseline #45 ❌ 无该概念） |
-| `usage` | `null` | `{kind?, provider?, model?, usage}` | Pi 的 `UsageEntry` 是独立 entry（`:80-89`） |
+| `usage` | `null` | `{kind?, provider?, model?, usage}` | Pi 的 usage entry 类型是独立的 entry（`:80-89`） |
 | `branch_summary` | `null` | `{from_id, summary, usage?}` | `meta.from_id` = **被弃路径的叶**；`parent_id` = **换枝点**；`branch_id` = **换到的那条分支**（Pi `:1622-1647`） |
 
 **语义兑现归属**：`context_edit`（Pi #16）/ `model_change`（Pi #17）/`usage`（Pi #18）/
@@ -395,7 +406,7 @@ prompt / 工具声明快照）才是 **system 消息**，且排在摘要**之前
 | 2 | **旁路文件**（`<id>.compactions.jsonl` 存压缩元数据） | ❌ 否决 | 压缩的**适用性**只能靠「分支 id + 文件位置」推断，跨 fork 必然歧义（Pi 靠 parent 链的结构性祖先关系消歧）；且违反父 ADR D1「单一 JSONL 流」 |
 | 3 | **版本化文件**（父 ADR D4 / 附录 C 预留的 `.v2.jsonl`） | ❌ 否决（本次） | 忠于 D4 字面，但**会话树**的实现用的是 `<id>.jsonl`（D4 的版本化文件名只被**事件流** `SessionWriter` 用了，§六）；采纳它要先给会话树补「版本化文件名 + 版本分发」整套；且压缩 entry 与早期 entry 被拆到两个文件 ⇒ 破坏单文件时序。**迁移成本另计**：改 `kSessionFileExt` 会让所有既有会话文件在升级瞬间「看不见」 |
 | 4 | **纯内存投影**（不改 on-disk，压缩只改内存 `messages`，恢复时重算） | ❌ 否决 | 恢复时**无法重算**：摘要需要 LLM 调用，且没有「压缩发生过」的持久证据 ⇒ 崩溃/重启后要么上下文爆掉、要么重新花钱摘要一次；Pi #23 要求的「可持久 entry」落空 |
-| 5 | **`usage` 作为 assistant message 上的字段**（Pi 的 `usage` 其实是独立 entry，但消息级用量是更轻的形态） | ❌ 否决 | Pi 源码确有独立的 `UsageEntry`（`:80-89`）⇒ 「entry」形态是 Pi 的事实；且「不进上下文但计统计」在 entry 形态下可判定（跳过 vs 投影）。⚠️ Pi 同时也在 assistant 消息上带 `usage` ⇒ 两者可并存，本仓按 Layer B 只做 entry 形态 |
+| 5 | **`usage` 作为 assistant message 上的字段**（Pi 的 `usage` 其实是独立 entry，但消息级用量是更轻的形态） | ❌ 否决 | Pi 源码确有独立的 usage entry 类型（`:80-89`）⇒ 「entry」形态是 Pi 的事实；且「不进上下文但计统计」在 entry 形态下可判定（跳过 vs 投影）。⚠️ Pi 同时也在 assistant 消息上带 `usage` ⇒ 两者可并存，本仓按 Layer B 只做 entry 形态 |
 | 6 | **append-only `compaction` entry + 表驱动投影**（本 ADR） | ✅ **采纳** | 原始 entry 全部保留 ⇒ 缺陷 A/B/C 同时消失；`/tree` 与导出读原始链，历史始终可见；`first_kept_entry_id` 让压缩**可回放**；投影规则与 Pi 源码逐条对应（§1.4）⇒ 对齐可核验；`context_edit` / `model_change` / `usage` / `branch_summary` 与 compaction 同层 ⇒ 投影语义只改一遍 |
 
 ---
@@ -563,7 +574,7 @@ prompt / 工具声明快照）才是 **system 消息**，且排在摘要**之前
 | `restore_from_jsonl()` | `pdk/chat_session/src/chat_session.cpp:1365-1392` | **改接** `project_context()`（INV-7 ①） |
 | `hydrate_from_resume()` | 同上 `:1311-1344`（调用点 `:396`） | **改接** `project_context()` + `last_node_id_` 推进（INV-7 ②③）—— **第二条活着的恢复路径** |
 | `persist_messages()` | 同上 `:1346-1363` | **改**：追加非消息 entry 后必须推进 `last_node_id_`（INV-7 ③） |
-| `rename_session()` | `src/core/session_manager.cpp:617-643` | **修**（D17 P3）：改为链节点 + 顶层 `type: "session_meta"` + 经 `flush_append` 写 |
+| `rename_session()` | `src/core/session_manager.cpp:617-643` | **已修**（2026-12-01，change `2026-12-01-fix-rename-session-chain`）：改为**链节点**（`parent_id` = 当前分支的叶）+ 经 `flush_append` 写（不再裸 `::write`）⇒ 链不再被截断、恢复不再丢历史、发 `session.persisted`。顶层 `type` 字段待 D11 |
 | `/compact` 命令 | `examples/pdk_chat_demo/commands/compact_command.cpp:21` | **改接**新路径（同批）；且**批准即停用**旧路径（D15） |
 | `IContextCompactor` / `CompactionRecord` | `include/agenticdsl/types/context_compactor.h:21-94` | **扩展**（实施 change）：需承载 `first_kept_entry_id` / `usage` / 摘要正文 |
 | `session.persisted` 事件 | `src/core/session_manager.cpp:160-172` + ADR-0068 附录 A（`adr-0068-event-emission-contract.md:201`） | **扩展**（additive）：args 增 `type` ⇒ 订阅方能区分 compaction / usage 等非消息 entry；**同批更新 ADR-0068 的 Registry 行**（字段清单是 Registry 内容，不只是主题登记） |
