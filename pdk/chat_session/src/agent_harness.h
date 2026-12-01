@@ -107,11 +107,14 @@ class AgentHarness {
 
   /// 每轮 provider 调用前的检查点（Pi #20「工具批次后」/ ADR-0079 v1.3）。
   ///
+  /// 参数 = **本次请求**的 token 估算（历史 + 用户输入 + 本轮已累积的 tool 回填）。
+  /// ⚠ 宿主的压缩对象是**已落盘**的投影，而 run 内的 `conversation` 尚未落盘 ——
+  /// 只看落盘量会漏掉「单次 run 内被工具输出撑爆」的场景，故把请求体量一并告知。
+  ///
   /// 返回 `nullopt` = 历史不变；返回非空 = **用新历史替换**本次 run 的 history
-  /// （宿主压缩后重投影的结果）。run 内的 `conversation`（本轮 assistant / tool 回填）
-  /// **不受影响** —— 它们尚未落盘，不属于任何压缩切点的范围。
-  void set_turn_boundary_hook(
-      std::function<std::optional<std::vector<agenticdsl::ChatMessage>>()> hook);
+  /// （宿主压缩后重投影的结果）。run 内的 `conversation` **不受影响**。
+  void set_turn_boundary_hook(std::function<std::optional<std::vector<agenticdsl::ChatMessage>>(
+                                  std::size_t request_tokens)> hook);
 
   /// 执行一次 run：从 user_input 到 agent_settled（或 max_turns / 错误）。
   ///
@@ -134,7 +137,8 @@ class AgentHarness {
   std::function<std::optional<std::string>()> steering_source_;      ///< #5（turn 边界取消息）
   std::function<std::vector<std::string>()> pending_snapshot_;       ///< #6（中止时队列快照）
   /// 每轮 provider 调用前的检查点（Pi #20「工具批次后」）：非空返回 = 替换本次 run 的历史。
-  std::function<std::optional<std::vector<agenticdsl::ChatMessage>>()> turn_boundary_hook_;
+  std::function<std::optional<std::vector<agenticdsl::ChatMessage>>(std::size_t)>
+      turn_boundary_hook_;
   /// 1.4b1：会话级「已激活」工具名（按需激活的 deferred 工具）。
   /// 刻意**不进 registry** —— registry 是引擎级且读路径未加锁，挂在它上面会跨会话泄漏。
   std::vector<std::string> activated_;

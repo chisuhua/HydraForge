@@ -142,6 +142,15 @@ ChatConfig ChatConfig::from_json(const std::string& path) {
         cfg.agent.max_turns = a.value("max_turns", 50);
         cfg.agent.timeout_ms = a.value("timeout_ms", 300000);
         cfg.agent.budget_limit_usd = a.value("budget_limit_usd", 1.0);
+        // 压缩 v2（ADR-0079 v1.3）：阈值 = contextWindow - reserve
+        cfg.agent.compaction_enabled = a.value("compaction_enabled", true);
+        cfg.agent.compaction_reserve_tokens =
+            a.value("compaction_reserve_tokens", static_cast<std::int64_t>(16384));
+        cfg.agent.compaction_keep_recent_tokens = a.value(
+            "compaction_keep_recent_tokens", static_cast<std::size_t>(20000));
+        // 请求组装（Phase 2.1）：上下文文件 + 技能 / prompt 模板同受该开关控制
+        cfg.agent.load_context_files = a.value("load_context_files", false);
+        cfg.agent.context_work_dir = a.value("context_work_dir", "");
     }
 
     if (j.contains("plugins")) {
@@ -172,7 +181,7 @@ ChatConfig ChatConfig::from_json(const std::string& path) {
     if (j.contains("session")) {
         auto& s = j["session"];
         cfg.session.persist_dir = s.value("persist_dir", "~/.hydraforge/sessions/");
-        cfg.session.compact_threshold_tokens = s.value("compact_threshold_tokens", 8000);
+        cfg.session.compact_threshold_tokens = s.value("compact_threshold_tokens", 0);
         cfg.session.branch_on_user_request = s.value("branch_on_user_request", true);
     }
 
@@ -352,10 +361,16 @@ public:
             harness_ = std::make_unique<AgentHarness>(*registry, bus.get());
             // Pi #20「工具批次后」检查点（ADR-0079 v1.3）：每轮 provider 调用前给压缩一次机会。
             // 返回非空 = 用压缩后的投影替换本次 run 的历史（run 内 conversation 不受影响）。
-            harness_->set_turn_boundary_hook([this]() -> std::optional<std::vector<agenticdsl::ChatMessage>> {
-                if (maybe_compact("turn_boundary") == 0) return std::nullopt;
-                return build_harness_history();
-            });
+            harness_->set_turn_boundary_hook(
+                [this](std::size_t request_tokens)
+                    -> std::optional<std::vector<agenticdsl::ChatMessage>> {
+                    // 决策用「本次请求体量」（含 run 内 tool 回填），压缩对象仍是已落盘投影 ——
+                    // 若落盘部分本身没有合法切点，maybe_compact 会返回 0（不会反复空转）。
+                    if (maybe_compact("turn_boundary", /*force=*/false, request_tokens) == 0) {
+                        return std::nullopt;
+                    }
+                    return build_harness_history();
+                });
             HarnessConfig hcfg;
             hcfg.max_turns = agent_cfg.max_turns;
             hcfg.fold_turns = agent_cfg.fold_turns;
@@ -480,8 +495,10 @@ public:
     /// 检查点：必要时压缩一次（D5 九步）。
     /// @param reason `before_prompt` | `turn_boundary` | `overflow` | `manual`
     /// @param force true = 跳过阈值判断（手动 `/compact`）
+    /// @param request_tokens_hint 本次请求的体量估算（turn 边界检查点用；0 = 不看它）
     /// @return 落盘摘要字节数；0 = 未压缩
-    std::size_t maybe_compact(const std::string& reason, bool force = false);
+    std::size_t maybe_compact(const std::string& reason, bool force = false,
+                              std::size_t request_tokens_hint = 0);
 
     /// 压缩成功后用投影重建 `messages`（INV-7 ④：禁止手工 push 摘要），并接回本轮尾巴。
     void rebuild_messages_from_projection();
@@ -1530,7 +1547,8 @@ void ChatSession::Impl::rebuild_messages_from_projection() {
     for (auto& m : tail) messages.push_back(std::move(m));
 }
 
-std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool force) {
+std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool force,
+                                             std::size_t request_tokens_hint) {
     if (!force && !agent_cfg.compaction_enabled) return 0;
     if (session_manager_ == nullptr || last_node_id_.empty()) return 0;
 
@@ -1539,11 +1557,19 @@ std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool for
     std::size_t tokens_before = 0;
     for (const auto& m : projection) tokens_before += agenticdsl::compaction::estimate_tokens(m);
 
-    // 2) 阈值：contextWindow - reserve（Pi #19）；手动触发跳过
-    const auto model = agenticdsl::lookup_model(agent_cfg.model, {}, nullptr);
-    const std::size_t threshold = static_cast<std::size_t>(
-        agenticdsl::compaction_threshold_tokens(model, agent_cfg.compaction_reserve_tokens));
-    if (!force && tokens_before <= threshold) return 0;
+    // 2) 阈值：显式覆盖优先，否则 contextWindow - reserve（Pi #19）；手动触发跳过
+    std::size_t threshold = 0;
+    if (session_cfg.compact_threshold_tokens > 0) {
+        threshold = static_cast<std::size_t>(session_cfg.compact_threshold_tokens);
+    } else {
+        const auto model = agenticdsl::lookup_model(agent_cfg.model, {}, nullptr);
+        threshold = static_cast<std::size_t>(
+            agenticdsl::compaction_threshold_tokens(model, agent_cfg.compaction_reserve_tokens));
+    }
+    // 决策体量 = max(已落盘投影, 本次请求体量) —— 单次 run 内被 tool 输出撑爆时，
+    // 落盘量可能远小于实际请求量（折叠模式下 tool 结果不进历史）。
+    const std::size_t decision_tokens = std::max(tokens_before, request_tokens_hint);
+    if (!force && decision_tokens <= threshold) return 0;
 
     // 3) 摘要能力：无 provider 且无自定义 summarizer ⇒ 明确失败（不静默、不伪造摘要）
     if (!turn_provider_ && !compaction_summarizer_) {

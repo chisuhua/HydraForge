@@ -185,7 +185,10 @@ struct AgentConfig {
 
 struct SessionConfig {
     std::string persist_dir = "~/.hydraforge/sessions/";
-    int compact_threshold_tokens = 8000;
+    /// 压缩阈值**显式覆盖**。`0`（默认）⇒ 由模型窗口推导
+    /// （`compaction_threshold_tokens(lookup_model(model), compaction_reserve_tokens)`）。
+    /// 非 0 ⇒ 直接用它（运维/验收需要一个与模型无关的确定性阈值时用）。
+    int compact_threshold_tokens = 0;
     bool branch_on_user_request = true;
     // ⚠️ 2026-09-09 默认值从 true 改为 false (fail-safe, AGENTS.md 模式 #5):
     // 默认 true 会让所有 SessionConfig{} 构造的 ChatSession 启动 stdin 读取线程,

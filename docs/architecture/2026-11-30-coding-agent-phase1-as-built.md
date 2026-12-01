@@ -144,6 +144,26 @@
 
 ---
 
+## 二.6、Phase 2 出口验收脚本（压缩后仍完成 / V19）（2026-12-01）
+
+| 项 | 内容 | 落点 |
+|----|------|------|
+| **V19 机判** | 4 轮对话（首轮给口令 + 两段大体量背景，末轮追问口令）⇒ 判据：① 发生过压缩（`compaction` entry + `first_kept_entry_id`）② 原始 entry 未丢（`first_kept` 行仍在 compaction 行之前）③ 压缩后仍 settled ④ **摘要正文含口令**（关键决定可查）⑤ 末轮回复含口令（压缩后仍可检索）⑥ 无 `run.error` | `scripts/acceptance/phase2-compaction.sh` |
+
+**实跑记录（2026-12-01，DashScope `qwen-plus`）**：`compactions=2 / first_kept=node_6`、
+摘要含 `COD-7F3A`、末轮回复 `COD-7F3A`、`stop=settled`、0 条 `run.error` ⇒ **6/6 PASS**。
+
+**跑出来的两个真实缺陷（已同批修）**：
+
+1. **阈值用了模型窗口**：`qwen-plus` 的 131072 窗口 ⇒ `window - 15000` 仍是 116k，
+   验收场景（≈2300 token）永远不触发。⇒ `SessionConfig::compact_threshold_tokens` 从
+   「未使用的 8000」改为「**显式覆盖，0 = 由模型推导**」。
+2. **turn 边界检查点只量已落盘投影**：折叠模式下 tool 结果不进历史 ⇒
+   「单次 run 内被工具输出撑爆」量不到。⇒ `turn_boundary_hook` 现在接收**本次请求体量**
+   （历史 + 输入 + run 内回填），决策取 `max(已落盘, 本次请求)`。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。

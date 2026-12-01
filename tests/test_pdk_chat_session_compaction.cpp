@@ -376,3 +376,23 @@ TEST_CASE("edit_context rejects an unknown entry id",
   REQUIRE(f.session->chat("q").success);
   REQUIRE_FALSE(f.session->edit_context("node_does_not_exist", std::string("x")));
 }
+
+TEST_CASE("SessionConfig::compact_threshold_tokens overrides the model-derived threshold",
+          "[compaction][chat][threshold-override]") {
+  Fixture f;
+  // 模型窗口推导的阈值远高于这两条短消息；显式覆盖到 1 ⇒ 必然触发
+  f.session.reset();
+  SessionConfig cfg = f.sess;
+  cfg.compact_threshold_tokens = 1;
+  auto session = std::make_unique<ChatSession>(nullptr, f.bus, &f.registry, f.agent, cfg,
+                                               nullptr, nullptr, nullptr, nullptr, &f.mgr);
+  session->set_provider(f.provider);
+
+  REQUIRE(session->chat("first").success);
+  REQUIRE(session->chat("second").success);
+  int n = 0;
+  for (const auto& node : f.mgr.load_jsonl()) {
+    if (node.type == "compaction") ++n;
+  }
+  REQUIRE(n >= 1);
+}

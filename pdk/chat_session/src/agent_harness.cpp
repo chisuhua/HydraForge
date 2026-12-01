@@ -207,7 +207,7 @@ void AgentHarness::set_pending_snapshot(std::function<std::vector<std::string>()
 void AgentHarness::set_model(const std::string& model) { config_.model = model; }
 
 void AgentHarness::set_turn_boundary_hook(
-    std::function<std::optional<std::vector<agenticdsl::ChatMessage>>()> hook) {
+    std::function<std::optional<std::vector<agenticdsl::ChatMessage>>(std::size_t)> hook) {
   turn_boundary_hook_ = std::move(hook);
 }
 
@@ -294,7 +294,12 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     // ⚠ 跳过条件（#21）：本分支只在**还有下一轮**时到达 —— settled 的那一轮直接 break，
     //   因此「批次终止且无排队」不会触发压缩。
     if (out.turns > 0 && turn_boundary_hook_) {
-      if (auto refreshed = turn_boundary_hook_(); refreshed.has_value()) {
+      // 本次请求的体量估算（4 chars ≈ 1 token，与 compaction::estimate_tokens 同口径）
+      std::size_t chars = user_input.size();
+      for (const auto& m : hist) chars += m.content.size();
+      for (const auto& m : conversation) chars += m.content.size();
+      const std::size_t request_tokens = (chars + 3) / 4;
+      if (auto refreshed = turn_boundary_hook_(request_tokens); refreshed.has_value()) {
         hist = std::move(*refreshed);
       }
     }
