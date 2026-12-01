@@ -619,27 +619,21 @@ void SessionManager::rename_session(const std::string& name) {
     throw std::runtime_error("SessionManager::rename_session called before open()");
   }
   if (name.empty()) return;
-  std::lock_guard<std::mutex> lock(write_mutex_);
+
+  // D17 P3：改名节点必须是**链节点**（parent = 当前分支的叶），否则链被截断 ——
+  // 沿 parent 链回溯的上下文重建只能拿到它自己 ⇒ 整段历史在恢复时消失
+  // （restore_from_jsonl 取「文件序最后一条」为叶，见 chat_session.cpp:1372）。
+  //
+  // ⚠️ 不在此处持 write_mutex_：flush_append 内部已经取（session_manager.h:125
+  // 「仅持有一把 write_mutex_, 无嵌套获取」）⇒ 持锁再调 = 自死锁。
   SessionNode meta_node;
   meta_node.id = next_node_id();
-  meta_node.parent_id = "";
+  meta_node.parent_id = get_branch_leaf(current_branch_.empty() ? "main" : current_branch_);
   meta_node.branch_id = current_branch_.empty() ? "main" : current_branch_;
+  // content 级 type 标记（顶层 type 字段由 ADR-0079 v1.3 的 D11 引入并迁移；
+  // 在那之前投影层按 content.type == "session_meta" 识别「不进上下文」的元数据）
   meta_node.content = nlohmann::json{{"type", "session_meta"}, {"name", name}};
-  const auto line = meta_node.to_json().dump() + "\n";
-  int fd = ::open(current_path_.c_str(), O_WRONLY | O_APPEND | O_CREAT, 0644);
-  if (fd < 0) {
-    throw std::system_error(
-        errno, std::generic_category(),
-        "SessionManager::rename_session: ::open(" + current_path_.string() + ") failed");
-  }
-  const ssize_t n = ::write(fd, line.data(), line.size());
-  ::fsync(fd);
-  ::close(fd);
-  if (n != static_cast<ssize_t>(line.size())) {
-    throw std::runtime_error("SessionManager::rename_session: short write");
-  }
-  std::lock_guard<std::mutex> idx_lock(index_mutex_);
-  nodes_[meta_node.id] = meta_node;
+  flush_append(meta_node);
 }
 
 // flush_append 内部版本 (用于 branch meta 写入, 不触发事件)
