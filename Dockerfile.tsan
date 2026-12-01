@@ -6,7 +6,7 @@
 # 设计依据：openspec/changes/2026-06-30-domain-worker-pool + ADR-0020 §2.2.1 P2
 #          + plan §3.3 H1 (TSan ASLR 已知遗留)
 # 作者：AgenticDSL Phase 1 Sprint 3
-# 最后修改日期：2026-06-19
+# 最后修改日期：2026-12-02（补 pkg-config / libssl-dev / pdk/ / tools/ / 运行时 libtsan）
 
 # === Stage 1: 编译 (build) ===
 FROM ubuntu:24.04 AS builder
@@ -15,12 +15,17 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV TSAN_OPTIONS="halt_on_error=1:abort_on_error=1:exitcode=66:second_deadlock_stack=1:history_size=7"
 
 # 安装编译工具链 (gcc-14 for C++23 完整支持)
+# ⚠ 2026-12-02：补 pkg-config / libssl-dev —— 根 CMakeLists.txt 有
+#   `find_package(PkgConfig REQUIRED)` 与 `find_package(OpenSSL REQUIRED)`，
+#   两者缺一 configure 即失败（此前该 job 因缺 pkg-config 长期红）。
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
         cmake \
         ninja-build \
         git \
         ca-certificates \
+        pkg-config \
+        libssl-dev \
         g++-14 \
         libstdc++-14-dev \
     && update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100 \
@@ -39,11 +44,15 @@ RUN echo 0 > /proc/sys/kernel/randomize_va_space 2>/dev/null || true
 WORKDIR /hydraforge
 
 # 复制源码 (利用 Docker 缓存: 先复制 CMakeLists, 依赖文件未变则不重 build)
+# ⚠ 2026-12-02：补 pdk/ 与 tools/ —— 根 CMakeLists.txt 有 `add_subdirectory(pdk)` 与
+#   `add_subdirectory(tools)`，缺目录时 configure 直接失败。
 COPY CMakeLists.txt CMakePresets.json ./
 COPY external ./external
 COPY include ./include
 COPY src ./src
 COPY tests ./tests
+COPY pdk ./pdk
+COPY tools ./tools
 COPY lib ./lib
 COPY llm_config.json ./
 
@@ -65,9 +74,14 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV TSAN_OPTIONS="halt_on_error=1:abort_on_error=1:exitcode=66:second_deadlock_stack=1:history_size=7"
 
 # 仅安装运行时依赖
+# ⚠ 2026-12-02：补 libssl-dev（libssl.so.3 / libcrypto.so.3 —— `ldd test_domain_worker_pool`
+#   两者都在）与 g++-14（提供与编译期**同版本**的 libtsan.so.2；漏掉会在 `docker run`
+#   时报 "error while loading shared libraries: libtsan.so.2"）。
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libstdc++6 \
         ca-certificates \
+        libssl-dev \
+        g++-14 \
     && rm -rf /var/lib/apt/lists/*
 
 # 禁用 ASLR
