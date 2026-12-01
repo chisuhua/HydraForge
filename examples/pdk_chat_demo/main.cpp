@@ -46,6 +46,7 @@
 
 // adr-0070: DECLARE_COMMAND 治理路径 (L4 用户输入层入口, 区别于 L2 Tool)
 #include <common/tools/command_registry.h>
+#include <pdk/chat_session/src/request_assembly.h>  // Pi #12：prompt 模板发现
 #include <common/tools/coordinator_backend.h>
 #include <common/tools/tool_coordinator.h>
 #include <common/policy/agent_mode_policy.h>
@@ -687,17 +688,27 @@ int main(int argc, char* argv[]) {
                     break;
                 }
                 std::cout << output << std::endl;
-            } else {
-                std::string name;
-                auto pos = input.find(' ');
-                auto part = (pos == std::string::npos) ? input.substr(1)
-                                                       : input.substr(1, pos - 1);
-                if (!part.empty()) name = part;
-                std::cout << "unknown command: /" << name
-                          << ". Type /help for list of commands." << std::endl;
+                std::cout << std::endl << "User> " << std::flush;
+                continue;
             }
-            std::cout << std::endl << "User> " << std::flush;
-            continue;
+            // 非内建命令：若是 prompt 模板（`.hydraforge/prompts/*.md`）⇒ 交给 chat
+            // （模板在「变成 user message 前」展开，Pi #12）；否则报未知命令。
+            {
+                const auto templates = hydraforge::pdk::discover_prompt_templates(
+                    hydraforge::pdk::PromptTemplateOptions{});
+                if (!hydraforge::pdk::expand_prompt_template(input, templates).has_value()) {
+                    std::string name;
+                    auto pos = input.find(' ');
+                    auto part = (pos == std::string::npos) ? input.substr(1)
+                                                           : input.substr(1, pos - 1);
+                    if (!part.empty()) name = part;
+                    std::cout << "unknown command: /" << name
+                              << ". Type /help for list of commands." << std::endl;
+                    std::cout << std::endl << "User> " << std::flush;
+                    continue;
+                }
+            }
+            // fall through 到下面的 session.chat(input)（chat 内部展开模板）
         }
 
         // §7.5.2: FollowUp → chat(input)

@@ -5,20 +5,27 @@
 **主题**: 请求组装：system prompt 分段 + AGENTS.md 发现 + 技能按需加载 + 上下文编辑
 **Baseline items**: #7 #8 #9 #10 #11 #12 #16 #17 #62
 
-## Status: 🟡 PARTIAL（核心已 ship 2026-12-01；#11 技能注入与 #16/#17 留后续）
+## Status: ✅ SHIPPED (2026-12-01)
 
-**Ship evidence**（2026-12-01，Pi 对齐 Phase 2.1）：
+**Ship evidence**：
 
-- ✅ **已交付**：#7 请求四要素（system 段真实组装）/ **#8 system prompt 分段 + 按名 patch** /
-  **#9 AGENTS.md 发现**（工作目录 + 祖先链，`AGENTS.override.md` 同目录替换，祖先链止于 `.git`）/
-  **#10 `SYSTEM.md` 替换 + `APPEND_SYSTEM.md` 追加** / **#62 上下文文件不受信任门控**（+ `docs/security.md`）。
-  落点 `pdk/chat_session/src/request_assembly.{h,cpp}`；守卫 `tests/test_pdk_chat_session_request_assembly.cpp`
-  （14 例 / 37 assertions）。归档 `openspec/changes/archive/2026-12-01-request-assembly/`。
-  **验收判据达成**：首个请求的 system 段可含 `AGENTS.md` 内容（端到端用例断言）。
-- ⏸ **未交付**：**#11 技能注入**（name/description/path + `/skill:<name>` 全文）需「资源发现目录约定」
-  + frontmatter 解析，与 Phase 3.2 的 #56/#57 同源；**#16 `context_edit`** / **#17 model 变更落 entry**
-  需 `SessionManager` 新 entry 类型（与 2.2 的 compaction entry 同层）。`skills` / `project_context`
-  两段已在接口里留占位（空串 ⇒ 不渲染）。
+- ✅ **2.1 核心**（`openspec/changes/archive/2026-12-01-request-assembly/`）：#7 请求四要素 /
+  **#8 分段 + 按名 patch** / **#9 AGENTS.md 发现**（工作目录 + 祖先链，`AGENTS.override.md` 同目录替换，
+  祖先链止于 `.git`）/ **#10 `SYSTEM.md` 替换 + `APPEND_SYSTEM.md` 追加** / **#62 不受信任门控**
+  （+ `docs/security.md`）。守卫 `tests/test_pdk_chat_session_request_assembly.cpp`。
+- ✅ **2.1 尾巴**（`openspec/changes/archive/2026-12-01-phase2-1-tail/`）：
+  **#11 技能注入** —— `discover_skills()` + `<available_skills>`（只注入 `name` / `description` / `location`，
+  全文由模型按 `location` 按需读取；项目级覆盖用户级；与上下文文件同受 `load_context_files` 门控）；
+  **#12 prompt 模板展开** —— `discover_prompt_templates()` + `expand_prompt_template()`，
+  在 `ChatSession::chat()` 构造 user message **之前**展开（`$ARGUMENTS` 替换 / 无占位符追加 / 未命中透传），
+  demo 的未知命令分支改为命中模板即交给 chat；
+  **#16 `context_edit`** —— `history_entry_ids()` + `edit_context(entry_id, replacement)`（只改投影、
+  原始 entry 与计费不变、`nullopt` ⇒ 目标消失、未知 id 拒绝）；
+  **#17 model 变更 entry** —— `set_model()` 更新实际生效模型 + 追加 `model_change` entry（不进上下文）。
+- ⚠️ **刻意未做**：`/skill:<name>` 强制加载全文语法 —— baseline #11 只要求「注入 name/description/path，
+  全文按需加载」，Pi 也没有该命令；模型按 `location` 自行 `read` 即可。thinking level 归 Phase 4（#45/#46）。
+- ⚠️ **仍未做**：第 6 条「把首个请求的 system prompt 持久化为 section 快照，后续按 patch 重放」——
+  与 2.2 的 `compaction.meta.system_message` 快照部分重叠；完整 patch 重放属后续批次。
 
 ## Why
 

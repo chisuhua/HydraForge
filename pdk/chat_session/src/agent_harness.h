@@ -78,6 +78,9 @@ class AgentHarness {
   void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
   void set_config(const HarnessConfig& config);
 
+  /// 运行期改模型（Pi #17：`model_change` entry 的落点是会话层，harness 只负责用它发请求）。
+  void set_model(const std::string& model);
+
   /// 每次 provider 调用前的一次性额度检查（ADR-0090 §二.5）。
   ///
   /// harness 直连 provider 的调用**不进** DSL 的 `max_llm_calls`，因此必须由注入方

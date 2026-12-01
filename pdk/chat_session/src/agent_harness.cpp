@@ -204,6 +204,8 @@ void AgentHarness::set_pending_snapshot(std::function<std::vector<std::string>()
   pending_snapshot_ = std::move(snapshot);
 }
 
+void AgentHarness::set_model(const std::string& model) { config_.model = model; }
+
 void AgentHarness::set_turn_boundary_hook(
     std::function<std::optional<std::vector<agenticdsl::ChatMessage>>()> hook) {
   turn_boundary_hook_ = std::move(hook);

@@ -300,3 +300,79 @@ TEST_CASE("switching branches leaves a branch summary in the new branch",
   }
   REQUIRE(has_branch_summary);
 }
+
+// ==================== Pi #17：模型变更落成 entry ====================
+
+TEST_CASE("set_model records a model_change entry and affects the next request",
+          "[compaction][chat][model-change][pi-17]") {
+  Fixture f;
+  REQUIRE(f.session->chat(big_text("a-")).success);
+  const auto before = f.mgr.load_jsonl().size();
+
+  REQUIRE(f.session->set_model("deepseek-chat"));
+
+  const auto loaded = f.mgr.load_jsonl();
+  REQUIRE(loaded.size() == before + 1);
+  REQUIRE(loaded.back().type == "model_change");
+  REQUIRE(loaded.back().meta["model"].get<std::string>() == "deepseek-chat");
+
+  // 下一轮请求用新模型
+  REQUIRE(f.session->chat("hello").success);
+  REQUIRE(f.provider->requests.back().model == "deepseek-chat");
+
+  // model_change 不进上下文
+  for (const auto& m : f.session->history()) {
+    if (!m.is_object() || !m.contains("content") || !m["content"].is_string()) continue;
+    REQUIRE(m["content"].get<std::string>() != "deepseek-chat");
+  }
+}
+
+// ==================== Pi #16：context_edit ====================
+
+TEST_CASE("edit_context rewrites the projection and keeps the original entry",
+          "[compaction][chat][context-edit][pi-16]") {
+  Fixture f;
+  REQUIRE(f.session->chat("first question").success);
+  REQUIRE(f.session->chat("second question").success);
+
+  const auto ids = f.session->history_entry_ids();
+  REQUIRE(ids.size() >= 3);  // user1 / assistant1 / user2 (+ assistant2 可能尚未刷新)
+  // 定位第一条 user 消息
+  const std::string target = ids[0];
+  REQUIRE_FALSE(target.empty());
+
+  REQUIRE(f.session->edit_context(target, std::string("EDITED-QUESTION")));
+
+  const auto hist = f.session->history();
+  REQUIRE_FALSE(hist.empty());
+  REQUIRE(hist[0]["content"].get<std::string>() == "EDITED-QUESTION");
+
+  // 原始 entry 不变（INV-3）
+  bool original_intact = false;
+  for (const auto& node : f.mgr.load_jsonl()) {
+    if (node.id != target) continue;
+    original_intact = node.content["content"].get<std::string>() == "first question";
+  }
+  REQUIRE(original_intact);
+}
+
+TEST_CASE("edit_context with null replacement drops the message from the context",
+          "[compaction][chat][context-edit][pi-16]") {
+  Fixture f;
+  REQUIRE(f.session->chat("secret question").success);
+  const auto ids = f.session->history_entry_ids();
+  REQUIRE_FALSE(ids.empty());
+
+  REQUIRE(f.session->edit_context(ids[0], std::nullopt));
+  for (const auto& m : f.session->history()) {
+    if (!m.is_object() || !m.contains("content") || !m["content"].is_string()) continue;
+    REQUIRE(m["content"].get<std::string>() != "secret question");
+  }
+}
+
+TEST_CASE("edit_context rejects an unknown entry id",
+          "[compaction][chat][context-edit][guard]") {
+  Fixture f;
+  REQUIRE(f.session->chat("q").success);
+  REQUIRE_FALSE(f.session->edit_context("node_does_not_exist", std::string("x")));
+}

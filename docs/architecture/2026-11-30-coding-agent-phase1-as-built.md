@@ -128,6 +128,22 @@
 
 ---
 
+## 二.5、Phase 2.1 尾巴（技能 / 模板 / 上下文编辑 / 模型 entry）落地（2026-12-01）
+
+| 批次 | 内容 | 代码落点 | 守卫 |
+|------|------|----------|------|
+| **2.1 尾巴**（#11 / #12 / #16 / #17） | **技能注入**：`<cwd>/.hydraforge/skills/*/SKILL.md` + `~/.hydraforge/skills/*/SKILL.md`，只注入 `name`/`description`/`location`（全文按需读）；**prompt 模板**：`prompts/*.md`，`/name args` 在 user message 构造**之前**展开（`$ARGUMENTS`）；**`context_edit`**：`history_entry_ids()` + `edit_context()`（只改投影）；**模型变更 entry**：`set_model()` 落 `model_change` 并让下一轮请求生效 | `pdk/chat_session/src/request_assembly.{h,cpp}`；`pdk/chat_session/src/chat_session.cpp`；`pdk/chat_session/src/agent_harness.{h,cpp}`；`include/agenticdsl/pdk/chat_session.h`；`src/core/session_manager.{h,cpp}`（`project_context_entries`）；`examples/pdk_chat_demo/main.cpp` | `test_pdk_chat_session_request_assembly`（20 例 / 71 assertions）· `test_pdk_chat_session_compaction`（12 例 / 73 assertions） |
+
+**关键口径**：
+
+- **技能只给元数据**：技能正文进上下文会让「技能数量」直接变成 token 成本 —— Pi 的
+  `<available_skills>` 设计目的就是让模型**按需**读文件。
+- **模板展开在 chat 入口**：事件、持久化、harness 请求看到的都是展开后的文本（不是「先发原文再补一轮」）。
+- **`context_edit` 只改投影**：原始 entry 与计费不变（INV-3），`nullopt` = 该消息彻底不进上下文。
+- **`set_model` ≠ provider 切换**：只改实际生效的模型名并留审计 entry；provider 运行时切换仍未接线。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
@@ -139,6 +155,7 @@
 | **现状（2026-12-01，+ Phase 2.0 的 #51）** | **19** | **21** | **26** | **4** | **29.5/70 = 42.1%** |
 | **现状（2026-12-01，+ Phase 2.1 的 #7/#8/#9/#10/#62）** | **24** | **19** | **24** | **3** | **33.5/70 = 47.9%** |
 | **现状（2026-12-01，+ Phase 2.2 的 #18/#19-#25/#27/#28/#30）** | **35** | **14** | **18** | **3** | **42.0/70 = 60.0%** |
+| **现状（2026-12-01，+ Phase 2.1 尾巴的 #11/#12/#16/#17）** | **39** | **10** | **18** | **3** | **45.0/70 = 64.3%** |
 
 Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
 （#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。

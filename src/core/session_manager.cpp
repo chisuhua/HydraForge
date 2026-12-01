@@ -90,10 +90,10 @@ std::string effective_entry_type(const SessionNode& n) {
 /// 把一条 entry 链投影成**进入模型上下文的消息序列**（D12 的六步）。
 ///
 /// 纯函数（除未知类型的告警外无副作用）⇒ 调用方负责在锁外调用。
-std::vector<nlohmann::json> project_path(
+std::vector<std::pair<std::string, nlohmann::json>> project_path(
     const std::vector<SessionNode>& path,
     const std::function<void(const SessionNode&)>& on_unknown_type) {
-  std::vector<nlohmann::json> out;
+  std::vector<std::pair<std::string, nlohmann::json>> out;
   if (path.empty()) return out;
 
   // 1) 链上**最新**（最深）的 compaction 生效（R2）；更早的不产出消息。
@@ -122,13 +122,13 @@ std::vector<nlohmann::json> project_path(
       const auto& m = path[apply_idx].meta;
       if (m.contains("system_message") && m["system_message"].is_string()) {
         const std::string sys = m["system_message"].get<std::string>();
-        if (!sys.empty()) out.push_back({{"role", "system"}, {"content", sys}});
+        if (!sys.empty()) out.emplace_back(std::string{}, nlohmann::json{{"role", "system"}, {"content", sys}});
       }
       if (m.contains("summary") && m["summary"].is_string()) {
         const std::string summary = m["summary"].get<std::string>();
         if (!summary.empty()) {
-          out.push_back({{"role", "user"},
-                         {"content", compaction::render_summary_message(summary)}});
+          out.emplace_back(std::string{}, nlohmann::json{
+              {"role", "user"}, {"content", compaction::render_summary_message(summary)}});
         }
       }
     }
@@ -175,7 +175,7 @@ std::vector<nlohmann::json> project_path(
   for (auto& [id, msg] : emitted) {
     auto it = edits.find(id);
     if (it == edits.end()) {
-      out.push_back(std::move(msg));
+      out.emplace_back(id, std::move(msg));
       continue;
     }
     if (it->second.is_null()) continue;  // replacement == null ⇒ 目标完全不进上下文
@@ -185,7 +185,7 @@ std::vector<nlohmann::json> project_path(
     } else {
       replaced["content"] = it->second;
     }
-    out.push_back(std::move(replaced));
+    out.emplace_back(id, std::move(replaced));
   }
   return out;
 }
@@ -759,7 +759,7 @@ std::string SessionManager::append_branch_summary_entry(const std::string& from_
   return append_typed_entry("branch_summary", std::move(meta), parent_id);
 }
 
-std::vector<nlohmann::json> SessionManager::project_context(
+std::vector<SessionManager::ProjectedEntry> SessionManager::project_context_entries(
     const std::string& leaf_node_id) const {
   // build_context_entries 内部持 index_mutex_ 取快照后返回副本 ⇒ 投影在**锁外**计算
   // （ADR D16 S4：禁止持 index_mutex_ 计算投影后再调 flush_append）。
@@ -783,7 +783,20 @@ std::vector<nlohmann::json> SessionManager::project_context(
                           {"timestamp", now_ms}})
                    .build());
   };
-  return project_path(path, on_unknown);
+  std::vector<ProjectedEntry> out;
+  for (auto& [id, msg] : project_path(path, on_unknown)) {
+    out.push_back(ProjectedEntry{std::move(id), std::move(msg)});
+  }
+  return out;
+}
+
+std::vector<nlohmann::json> SessionManager::project_context(
+    const std::string& leaf_node_id) const {
+  std::vector<nlohmann::json> out;
+  for (auto& e : project_context_entries(leaf_node_id)) {
+    out.push_back(std::move(e.message));
+  }
+  return out;
 }
 
 // ==================== Task 5: build_context_entries ====================

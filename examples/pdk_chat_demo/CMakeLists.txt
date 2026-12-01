@@ -47,6 +47,8 @@ target_include_directories(pdk_chat_demo_obj PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/commands
     ${CMAKE_CURRENT_SOURCE_DIR}/tools
     ${CMAKE_CURRENT_SOURCE_DIR}/tui
+    # Pi #12：prompt 模板发现（request_assembly.h 在 pdk/chat_session/src，未对外导出）
+    ${PROJECT_SOURCE_DIR}
 )
 target_link_libraries(pdk_chat_demo_obj PUBLIC
     agenticdsl_includes
@@ -64,6 +66,7 @@ target_include_directories(pdk_chat_demo PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/commands
     ${CMAKE_CURRENT_SOURCE_DIR}/tools
     ${CMAKE_CURRENT_SOURCE_DIR}/tui
+    ${PROJECT_SOURCE_DIR}
 )
 target_link_libraries(pdk_chat_demo PRIVATE
     pdk_chat_demo_obj

@@ -7,10 +7,12 @@
 //   - SYSTEM.md 替换 / APPEND_SYSTEM.md 追加（#10）
 //   - 上下文文件不受项目信任门控（#62，事实成立 ⇒ 文档化，见 docs/security.md）
 //
-// 边界（刻意不做，见 openspec/changes/2026-12-01-request-assembly/proposal.md「Out of Scope」）：
-//   - 技能注入（#11）：`skills` 段留占位，内容由后续批次填
-//   - prompt 模板展开（#12，属 Phase 3.2 的 #58）
-//   - context_edit / model 变更 entry（#16/#17，需 SessionManager 新 entry 类型）
+// 边界（刻意不做）：
+//   - 技能**全文**加载：只注入 name/description/location（Pi #11 的设计目的就是不让技能膨胀上下文）
+//   - `context_edit` / model 变更 entry（#16/#17）：属会话层（`SessionManager`），不在本模块
+//
+// 已落地：分段 + patch（#8）· 上下文文件发现（#9）· SYSTEM.md/APPEND（#10）· 技能注入（#11）·
+// prompt 模板展开（#12，`discover_prompt_templates` / `expand_prompt_template`）
 //
 // 设计依据：openspec/changes/2026-12-01-request-assembly/design.md
 #pragma once
@@ -107,5 +109,52 @@ struct AssembleOptions {
 ///
 /// 返回空串 ⇒ 调用方**不应**注入 system 消息（与既有「system_prompt 为空则不插 system」一致）。
 std::string assemble_chat_system_prompt(const AssembleOptions& opts);
+
+// ==================== Pi #11：技能注入（只注入 name / description / location） ====================
+//
+// 语义（对齐 Pi）：**目录**即技能，含 `SKILL.md` 的子目录是 skill root；
+// system 段只给「名字 + 一句话描述 + 路径」，全文由模型按需 `read` 加载。
+// ⇒ 上下文不因技能数量膨胀（Pi 的 `<available_skills>` 设计目的）。
+
+struct SkillEntry {
+  std::string name;         ///< 技能名（frontmatter `name:`，缺省 = 目录名）
+  std::string description;  ///< 一句话描述（frontmatter `description:`，缺省空）
+  std::string location;     ///< `SKILL.md` 的绝对路径（模型据此按需读取全文）
+};
+
+struct SkillDiscoveryOptions {
+  std::string work_dir;  ///< 工作目录（空 ⇒ 当前目录）
+  bool include_user_scope = true;  ///< 是否扫 `~/.hydraforge/skills`
+};
+
+/// 发现技能（项目级覆盖用户级同名技能）。
+std::vector<SkillEntry> discover_skills(const SkillDiscoveryOptions& opts);
+
+/// 渲染 `<available_skills>` 段（空列表 ⇒ 空串 ⇒ 不产生分段）。
+std::string render_skills_section(const std::vector<SkillEntry>& skills);
+
+// ==================== Pi #12：prompt 模板展开（在「变成 user message 前」） ====================
+//
+// 语义（对齐 Pi）：`prompts/*.md` 里的每个文件是一个模板，`/name args` 调用；
+// 模板内 `$ARGUMENTS` 被替换为参数（无占位符时参数追加到末尾）。
+// ⚠ 与 demo 的内建命令（`/compact` / `/model` …）不冲突：内建命令先被 CommandRegistry 消费，
+// 未命中的 `/x` 才走模板展开；模板也没命中 ⇒ 原文透传（不报错）。
+
+struct PromptTemplate {
+  std::string name;  ///< 文件名去掉 `.md`
+  std::string body;  ///< 模板正文
+  std::string path;  ///< 绝对路径（诊断用）
+};
+
+struct PromptTemplateOptions {
+  std::string work_dir;
+  bool include_user_scope = true;
+};
+
+std::vector<PromptTemplate> discover_prompt_templates(const PromptTemplateOptions& opts);
+
+/// 若 `input` 是 `/name ...` 且 `name` 命中模板 ⇒ 返回展开后的文本；否则 `nullopt`。
+std::optional<std::string> expand_prompt_template(
+    const std::string& input, const std::vector<PromptTemplate>& templates);
 
 }  // namespace hydraforge::pdk

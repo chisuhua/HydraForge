@@ -4,6 +4,7 @@
 #include "request_assembly.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -162,6 +163,14 @@ std::string assemble_chat_system_prompt(const AssembleOptions& opts) {
     sections.preamble = sys_files.replace;
   }
 
+  // Pi #11：技能只注入 name/description/location（全文按需读取）。
+  // 与上下文文件**同受** `load_context_files` 控制 —— 两者都是「读项目/用户目录下的文件」，
+  // 拆成两个开关只会让嵌入方漏关一个。
+  if (opts.load_context_files) {
+    sections.skills = render_skills_section(
+        discover_skills(SkillDiscoveryOptions{opts.work_dir}));
+  }
+
   const fs::path work_dir = resolve_work_dir(opts.work_dir);
   if (!work_dir.empty()) sections.cwd = work_dir.string();
 
@@ -175,6 +184,181 @@ std::string assemble_chat_system_prompt(const AssembleOptions& opts) {
     out += opts.append_system_prompt;
   }
   return out;
+}
+
+
+// ==================== Pi #11：技能发现 ====================
+
+namespace {
+
+/// 极简 frontmatter 解析：`---\nkey: value\n---\n`（只认 name / description）。
+/// 不做 YAML 解析（技能头是固定两键；引入 YAML 依赖不划算）。
+void parse_frontmatter(const std::string& text, std::string* name,
+                       std::string* description) {
+  if (text.rfind("---", 0) != 0) return;
+  const std::size_t end = text.find("\n---", 3);
+  if (end == std::string::npos) return;
+  const std::string block = text.substr(3, end - 3);
+  std::istringstream iss(block);
+  std::string line;
+  auto strip = [](std::string v) {
+    while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.erase(v.begin());
+    while (!v.empty() && (v.back() == ' ' || v.back() == '\t' || v.back() == '\r')) v.pop_back();
+    if (v.size() >= 2 && ((v.front() == '"' && v.back() == '"') ||
+                          (v.front() == '\'' && v.back() == '\''))) {
+      v = v.substr(1, v.size() - 2);
+    }
+    return v;
+  };
+  while (std::getline(iss, line)) {
+    const std::size_t colon = line.find(':');
+    if (colon == std::string::npos) continue;
+    const std::string key = strip(line.substr(0, colon));
+    const std::string val = strip(line.substr(colon + 1));
+    if (key == "name") *name = val;
+    else if (key == "description") *description = val;
+  }
+}
+
+/// 扫一个 skills 根目录：每个含 `SKILL.md` 的**子目录**是一个技能。
+void scan_skill_root(const fs::path& root, std::vector<SkillEntry>* out) {
+  std::error_code ec;
+  if (!fs::is_directory(root, ec) || ec) return;
+  for (const auto& entry : fs::directory_iterator(root, ec)) {
+    if (ec) return;
+    if (!entry.is_directory()) continue;
+    const fs::path skill_md = entry.path() / "SKILL.md";
+    std::string content;
+    if (!read_file(skill_md, &content)) continue;
+    SkillEntry se;
+    se.name = entry.path().filename().string();
+    parse_frontmatter(content, &se.name, &se.description);
+    se.location = skill_md.string();
+    out->push_back(std::move(se));
+  }
+}
+
+fs::path user_home_dir() {
+  const char* home = std::getenv("HOME");
+  return home != nullptr ? fs::path(home) : fs::path{};
+}
+
+}  // namespace
+
+std::vector<SkillEntry> discover_skills(const SkillDiscoveryOptions& opts) {
+  std::vector<SkillEntry> found;
+  if (opts.include_user_scope) {
+    const fs::path home = user_home_dir();
+    if (!home.empty()) scan_skill_root(home / ".hydraforge" / "skills", &found);
+  }
+  const fs::path wd = resolve_work_dir(opts.work_dir);
+  if (!wd.empty()) scan_skill_root(wd / ".hydraforge" / "skills", &found);
+
+  // 项目级覆盖用户级同名技能（后扫到的胜出 —— 项目根在后）
+  std::vector<SkillEntry> deduped;
+  for (const auto& se : found) {
+    bool replaced = false;
+    for (auto& existing : deduped) {
+      if (existing.name == se.name) {
+        existing = se;
+        replaced = true;
+        break;
+      }
+    }
+    if (!replaced) deduped.push_back(se);
+  }
+  std::sort(deduped.begin(), deduped.end(),
+            [](const SkillEntry& a, const SkillEntry& b) { return a.name < b.name; });
+  return deduped;
+}
+
+std::string render_skills_section(const std::vector<SkillEntry>& skills) {
+  if (skills.empty()) return {};
+  std::string out = "<available_skills>\n";
+  for (const auto& s : skills) {
+    out += "  <skill>\n";
+    out += "    <name>" + s.name + "</name>\n";
+    out += "    <description>" + s.description + "</description>\n";
+    out += "    <location>" + s.location + "</location>\n";
+    out += "  </skill>\n";
+  }
+  out += "</available_skills>";
+  return out;
+}
+
+// ==================== Pi #12：prompt 模板 ====================
+
+namespace {
+
+void scan_prompt_root(const fs::path& root, std::vector<PromptTemplate>* out) {
+  std::error_code ec;
+  if (!fs::is_directory(root, ec) || ec) return;
+  for (const auto& entry : fs::directory_iterator(root, ec)) {
+    if (ec) return;
+    if (!entry.is_regular_file()) continue;
+    if (entry.path().extension() != ".md") continue;
+    std::string body;
+    if (!read_file(entry.path(), &body)) continue;
+    PromptTemplate t;
+    t.name = entry.path().stem().string();
+    t.body = std::move(body);
+    t.path = entry.path().string();
+    out->push_back(std::move(t));
+  }
+}
+
+}  // namespace
+
+std::vector<PromptTemplate> discover_prompt_templates(const PromptTemplateOptions& opts) {
+  std::vector<PromptTemplate> found;
+  if (opts.include_user_scope) {
+    const fs::path home = user_home_dir();
+    if (!home.empty()) scan_prompt_root(home / ".hydraforge" / "prompts", &found);
+  }
+  const fs::path wd = resolve_work_dir(opts.work_dir);
+  if (!wd.empty()) scan_prompt_root(wd / ".hydraforge" / "prompts", &found);
+
+  std::vector<PromptTemplate> deduped;
+  for (const auto& t : found) {
+    bool replaced = false;
+    for (auto& existing : deduped) {
+      if (existing.name == t.name) {
+        existing = t;
+        replaced = true;
+        break;
+      }
+    }
+    if (!replaced) deduped.push_back(t);
+  }
+  std::sort(deduped.begin(), deduped.end(),
+            [](const PromptTemplate& a, const PromptTemplate& b) { return a.name < b.name; });
+  return deduped;
+}
+
+std::optional<std::string> expand_prompt_template(
+    const std::string& input, const std::vector<PromptTemplate>& templates) {
+  if (input.size() < 2 || input.front() != '/') return std::nullopt;
+  const std::size_t space = input.find(' ');
+  const std::string name = input.substr(1, space == std::string::npos ? std::string::npos
+                                                                     : space - 1);
+  if (name.empty()) return std::nullopt;
+  const std::string args =
+      space == std::string::npos ? std::string{} : input.substr(space + 1);
+
+  for (const auto& t : templates) {
+    if (t.name != name) continue;
+    std::string out = t.body;
+    const std::string placeholder = "$ARGUMENTS";
+    const std::size_t pos = out.find(placeholder);
+    if (pos != std::string::npos) {
+      out.replace(pos, placeholder.size(), args);
+    } else if (!args.empty()) {
+      if (!out.empty() && out.back() != '\n') out += '\n';
+      out += args;
+    }
+    return out;
+  }
+  return std::nullopt;
 }
 
 }  // namespace hydraforge::pdk

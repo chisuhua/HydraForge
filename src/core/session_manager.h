@@ -314,6 +314,16 @@ class SessionManager {
    */
   std::vector<nlohmann::json> project_context(const std::string& leaf_node_id) const;
 
+  /// 投影条目（带来源 entry id）。
+  ///
+  /// `id` 为空 = 合成消息（摘要 / system 快照 / branch_summary 之外的模板产物）；
+  /// 非空 = 可被 `context_edit` 命中的真实 entry id（Pi #16 的编辑入口靠它定位）。
+  struct ProjectedEntry {
+    std::string id;
+    nlohmann::json message;
+  };
+  std::vector<ProjectedEntry> project_context_entries(const std::string& leaf_node_id) const;
+
   /// @brief 文件序最后一条 entry 的 id（空 = 无 entry）
   std::string last_entry_id() const;
 

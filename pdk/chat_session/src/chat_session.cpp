@@ -234,6 +234,8 @@ public:
     // === 压缩 v2 (ADR-0079 v1.3 / Pi #30) ===
     CompactionGate compaction_gate_;
     CompactionSummarizer compaction_summarizer_;
+    /// 最近一次投影的 entry id（与 `messages` 的已落盘前缀按下标对齐）。
+    std::vector<std::string> last_projection_ids_;
     /// 本轮对话在 `messages` 里的起点（= 尚未落盘的那段尾巴的起点）。
     /// 压缩后重建 `messages` 时必须把这段尾巴接回去（否则会丢掉本轮输入）。
     std::size_t in_flight_from_index_ = 0;
@@ -595,6 +597,21 @@ ChatResult ChatSession::chat(const std::string& user_input) {
 ChatResult ChatSession::chat(const std::string& user_input, std::stop_token token) {
     ChatResult result;
 
+    // Pi #12：prompt 模板在「变成 user message 之前」展开（`/name args` ⇒ 模板正文，
+    // `$ARGUMENTS` 被替换）。模板来自 `<work_dir>/.hydraforge/prompts/*.md` 与
+    // `~/.hydraforge/prompts/*.md`（项目级覆盖用户级）。
+    // ⚠ 与内建命令（`/compact` / `/model` …）不冲突：内建命令在 CommandRegistry 层被消费，
+    //   到不了这里；模板没命中 ⇒ 原文透传（不报错、不改写）。
+    // 与上下文文件**同受** `load_context_files` 控制（都是「读用户/项目目录下的文件」）。
+    std::string effective_input = user_input;
+    if (impl_->agent_cfg.load_context_files) {
+        const auto templates = discover_prompt_templates(
+            PromptTemplateOptions{impl_->agent_cfg.context_work_dir});
+        if (auto expanded = expand_prompt_template(user_input, templates)) {
+            effective_input = std::move(*expanded);
+        }
+    }
+
     // D8 锁顺序契约 (chat-session-pdk-lift Change 2 acceptance):
     //   1. steering_mutex_ / follow_up_mutex_  (双队列锁)
     //   2. input_cv_mutex_                     (pop_next_input 等待)
@@ -629,7 +646,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     // 2. 追加用户消息到历史
     nlohmann::json user_msg = {
         {"role", "user"},
-        {"content", user_input},
+        {"content", effective_input},
         {"timestamp", std::chrono::system_clock::now().time_since_epoch().count()}
     };
     // 压缩 v2（Pi #20「新 prompt 前」检查点 / ADR-0079 v1.3）：
@@ -642,14 +659,14 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
 
     // 2. emit "user.input" 事件 (ADR-0068 §4 — args=业务字段, meta=trace context)
     impl_->bus->emit(agenticdsl::EventBuilder("user.input")
-        .args(nlohmann::json{{"input", user_input}})
+        .args(nlohmann::json{{"input", effective_input}})
         .meta(nlohmann::json{{"session_id", session_id_}})
         .build());
 
     // 2b. transcript 的对话行（ADR-0079 v1.1 D6：`conversation.user_message`）。
     // payload 必须自带 session_id —— SessionWriter 只写 `payload.data`，meta 不落盘。
     impl_->bus->emit(agenticdsl::EventBuilder("conversation.user_message")
-        .args(nlohmann::json{{"session_id", session_id_}, {"content", user_input}})
+        .args(nlohmann::json{{"session_id", session_id_}, {"content", effective_input}})
         .meta(nlohmann::json{{"session_id", session_id_}})
         .build());
 
@@ -670,7 +687,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                 std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
                 turn_token = impl_->current_token_;
             }
-            auto hres = impl_->harness_->run(user_input, impl_->build_harness_history(),
+            auto hres = impl_->harness_->run(effective_input, impl_->build_harness_history(),
                                              session_id_, turn_token);
             // Pi #27（ADR-0079 v1.3）：输出被截断是**可恢复**的 —— 丢掉本轮未完成的
             // assistant 消息，压缩一次，再跑一次；第二次仍截断则不再重试。
@@ -679,7 +696,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                     impl_->messages.resize(messages_before + 1);  // 只留本次 user
                 }
                 if (impl_->maybe_compact("overflow") > 0) {
-                    hres = impl_->harness_->run(user_input, impl_->build_harness_history(),
+                    hres = impl_->harness_->run(effective_input, impl_->build_harness_history(),
                                                 session_id_, turn_token);
                 }
             }
@@ -724,7 +741,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         // Loop Agent 工具 — 唯一 ReAct 执行路径
         std::unordered_map<std::string, std::string> loop_args;
         loop_args["loop_type"] = impl_->agent_cfg.loop_type;
-        loop_args["prompt"] = user_input;
+        loop_args["prompt"] = effective_input;
         loop_args["system_prompt"] = impl_->agent_cfg.system_prompt;
         loop_args["history"] = nlohmann::json(impl_->messages).dump();
         loop_args["tools"] = nlohmann::json(impl_->agent_cfg.tools).dump();
@@ -1352,7 +1369,12 @@ void ChatSession::Impl::hydrate_from_resume(const agenticdsl::ResumeToken& token
 
     // ADR-0079 v1.3 INV-7 ②：ResumeToken 是**第二条活着的恢复路径** —— 必须同样走投影，
     // 否则压缩对断线恢复完全无效（旧实现直接 push 每条 content.is_object()）。
-    messages = session_manager_->project_context(token.leaf_node_id);
+    last_projection_ids_.clear();
+    messages.clear();
+    for (auto& e : session_manager_->project_context_entries(token.leaf_node_id)) {
+        last_projection_ids_.push_back(std::move(e.id));
+        messages.push_back(std::move(e.message));
+    }
     last_node_id_ = token.leaf_node_id;
     if (const auto* leaf = session_manager_->find_node(token.leaf_node_id);
         leaf != nullptr && !leaf->branch_id.empty()) {
@@ -1392,6 +1414,8 @@ void ChatSession::Impl::persist_messages(const std::vector<nlohmann::json>& msgs
         node.content = msgs[i];
         session_manager_->flush_append(node);
         last_node_id_ = node_id;
+        // 与 `messages` 按下标对齐的 entry id 缓存（Pi #16 的编辑入口靠它定位）
+        last_projection_ids_.push_back(node_id);
     }
 }
 
@@ -1406,10 +1430,15 @@ bool ChatSession::Impl::restore_from_jsonl(const std::string& sid) {
         if (loaded.empty()) return false;
         // ADR-0079 v1.3 INV-7 ①：恢复路径**必须**走投影（否则压缩摘要不进上下文、
         // 被压缩区仍被逐条塞回去）。`build_context_entries()` 仍保留给 /tree 与回放。
-        auto projected = session_manager_->project_context(loaded.back().id);
+        auto projected = session_manager_->project_context_entries(loaded.back().id);
         if (projected.empty()) return false;
 
-        messages = std::move(projected);
+        last_projection_ids_.clear();
+        messages.clear();
+        for (auto& e : projected) {
+            last_projection_ids_.push_back(std::move(e.id));
+            messages.push_back(std::move(e.message));
+        }
         last_node_id_ = loaded.back().id;
         if (!loaded.back().branch_id.empty()) current_branch_id_ = loaded.back().branch_id;
         return true;
@@ -1492,7 +1521,12 @@ void ChatSession::Impl::rebuild_messages_from_projection() {
         tail.assign(messages.begin() + static_cast<std::ptrdiff_t>(in_flight_from_index_),
                     messages.end());
     }
-    messages = session_manager_->project_context(last_node_id_);
+    last_projection_ids_.clear();
+    messages.clear();
+    for (auto& e : session_manager_->project_context_entries(last_node_id_)) {
+        last_projection_ids_.push_back(std::move(e.id));
+        messages.push_back(std::move(e.message));
+    }
     for (auto& m : tail) messages.push_back(std::move(m));
 }
 
@@ -1640,6 +1674,36 @@ void ChatSession::set_compaction_summarizer(CompactionSummarizer summarizer) {
 
 std::size_t ChatSession::compact_now() {
     return impl_->maybe_compact("manual", /*force=*/true);
+}
+
+std::vector<std::string> ChatSession::history_entry_ids() const {
+    return impl_->last_projection_ids_;
+}
+
+bool ChatSession::set_model(const std::string& model) {
+    if (model.empty()) return false;
+    impl_->agent_cfg.model = model;
+    if (impl_->harness_) impl_->harness_->set_model(model);
+    if (impl_->session_manager_ == nullptr) return false;
+    // Pi #17：模型变更落成 entry（不进上下文，但可审计 / 可回放）
+    const std::string id = impl_->session_manager_->append_model_change_entry(
+        impl_->agent_cfg.provider, model);
+    impl_->last_node_id_ = id;
+    return true;
+}
+
+bool ChatSession::edit_context(const std::string& entry_id,
+                               std::optional<std::string> replacement) {
+    if (impl_->session_manager_ == nullptr || entry_id.empty()) return false;
+    if (impl_->session_manager_->find_node(entry_id) == nullptr) return false;
+    nlohmann::json rep = replacement.has_value()
+                             ? nlohmann::json{{"content", *replacement}}
+                             : nlohmann::json(nullptr);
+    const std::string id =
+        impl_->session_manager_->append_context_edit_entry(entry_id, std::move(rep));
+    impl_->last_node_id_ = id;
+    impl_->rebuild_messages_from_projection();
+    return true;
 }
 
 std::size_t ChatSession::switch_branch_with_summary(const std::string& branch_id) {

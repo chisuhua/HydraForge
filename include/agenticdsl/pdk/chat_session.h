@@ -333,6 +333,27 @@ public:
     /// @return 落盘摘要的字节数；0 = 未换枝（无 SessionManager / 无 provider / 摘要失败）
     std::size_t switch_branch_with_summary(const std::string& branch_id);
 
+    /// 运行期改模型并**落一条 `model_change` entry**（Pi #17 / ADR-0079 v1.3 D18）。
+    ///
+    /// 与 `request_model_switch()` 的区别：后者只是「记录偏好」（provider 切换尚未接线），
+    /// 本方法改的是**实际生效的模型名**（下一轮 harness 请求就用它）并留下可审计的 entry。
+    /// 未注入 SessionManager ⇒ 只改内存（不落 entry），返回 false。
+    bool set_model(const std::string& model);
+
+    /// 历史中**已落盘**部分的 entry id（与 `history()` 按下标对齐；未落盘的尾巴不在其中）。
+    /// Pi #16 的编辑入口靠它定位目标。
+    std::vector<std::string> history_entry_ids() const;
+
+    /// 编辑上下文（Pi #16）：追加一条 `context_edit` entry，只影响**投影**。
+    ///
+    /// - 原始 entry 不改、计费不改（INV-3）
+    /// - `replacement` 为空 ⇒ 该消息**完全不进上下文**
+    /// - 同一目标多次编辑 ⇒ **后者胜**
+    ///
+    /// @return 是否成功（无 SessionManager / entry_id 不存在 ⇒ false）
+    bool edit_context(const std::string& entry_id,
+                      std::optional<std::string> replacement);
+
     // Request cancellation of any in-flight chat operation.
     void request_stop();
 

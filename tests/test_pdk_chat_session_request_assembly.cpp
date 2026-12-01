@@ -374,3 +374,143 @@ TEST_CASE("ChatSession: load_context_files=false keeps the system prompt bare",
   REQUIRE(first.front().role == "system");
   REQUIRE(first.front().content.find("SHOULD NOT APPEAR") == std::string::npos);
 }
+
+// ==================== Pi #11：技能注入（只注入 name / description / location） ====================
+
+namespace {
+
+/// 临时把 HOME 指向测试目录（技能/模板的「用户级」根在 `$HOME` 下）。
+class ScopedHome {
+ public:
+  explicit ScopedHome(const fs::path& home) {
+    const char* prev = std::getenv("HOME");
+    if (prev != nullptr) prev_ = prev;
+    ::setenv("HOME", home.string().c_str(), 1);
+  }
+  ~ScopedHome() {
+    if (prev_.has_value()) {
+      ::setenv("HOME", prev_->c_str(), 1);
+    } else {
+      ::unsetenv("HOME");
+    }
+  }
+
+ private:
+  std::optional<std::string> prev_;
+};
+
+void write_skill(const fs::path& root, const std::string& name,
+                 const std::string& description) {
+  const fs::path dir = root / name;
+  fs::create_directories(dir);
+  std::ofstream out(dir / "SKILL.md");
+  out << "---\nname: " << name << "\ndescription: " << description << "\n---\n\n# body\n";
+}
+
+}  // namespace
+
+TEST_CASE("skills: discovery finds SKILL.md dirs and injects only metadata",
+          "[request-assembly][skills][pi-11]") {
+  TempDir tmp;
+  const fs::path home = tmp.path() / "home";
+  const fs::path work = tmp.path() / "work";
+  fs::create_directories(home);
+  fs::create_directories(work);
+  ScopedHome scoped(home);
+
+  write_skill(home / ".hydraforge" / "skills", "review", "review code");
+  write_skill(work / ".hydraforge" / "skills", "deploy", "deploy the app");
+
+  const auto skills = discover_skills(SkillDiscoveryOptions{work.string()});
+  REQUIRE(skills.size() == 2);
+  REQUIRE(skills[0].name == "deploy");   // 按 name 排序
+  REQUIRE(skills[1].name == "review");
+  REQUIRE(skills[1].description == "review code");
+  REQUIRE(skills[1].location.find("SKILL.md") != std::string::npos);
+
+  const std::string section = render_skills_section(skills);
+  REQUIRE(section.find("<available_skills>") == 0);
+  REQUIRE(section.find("<name>review</name>") != std::string::npos);
+  REQUIRE(section.find("<location>") != std::string::npos);
+  // 全文不进 system 段（只给路径）
+  REQUIRE(section.find("# body") == std::string::npos);
+}
+
+TEST_CASE("skills: project scope overrides user scope by name",
+          "[request-assembly][skills][pi-11]") {
+  TempDir tmp;
+  const fs::path home = tmp.path() / "home";
+  const fs::path work = tmp.path() / "work";
+  fs::create_directories(home);
+  fs::create_directories(work);
+  ScopedHome scoped(home);
+
+  write_skill(home / ".hydraforge" / "skills", "dup", "user version");
+  write_skill(work / ".hydraforge" / "skills", "dup", "project version");
+
+  const auto skills = discover_skills(SkillDiscoveryOptions{work.string()});
+  REQUIRE(skills.size() == 1);
+  REQUIRE(skills[0].description == "project version");
+}
+
+TEST_CASE("skills: assemble injects the section only when context files are on",
+          "[request-assembly][skills][pi-11]") {
+  TempDir tmp;
+  const fs::path home = tmp.path() / "home";
+  const fs::path work = tmp.path() / "work";
+  fs::create_directories(home);
+  fs::create_directories(work);
+  ScopedHome scoped(home);
+  write_skill(work / ".hydraforge" / "skills", "deploy", "deploy the app");
+
+  AssembleOptions off;
+  off.work_dir = work.string();
+  off.load_context_files = false;
+  REQUIRE(assemble_chat_system_prompt(off).find("<available_skills>") == std::string::npos);
+
+  AssembleOptions on;
+  on.work_dir = work.string();
+  on.load_context_files = true;
+  REQUIRE(assemble_chat_system_prompt(on).find("<available_skills>") != std::string::npos);
+}
+
+// ==================== Pi #12：prompt 模板展开 ====================
+
+TEST_CASE("prompt templates: discover and expand $ARGUMENTS",
+          "[request-assembly][templates][pi-12]") {
+  TempDir tmp;
+  const fs::path home = tmp.path() / "home";
+  const fs::path work = tmp.path() / "work";
+  fs::create_directories(home);
+  fs::create_directories(work);
+  ScopedHome scoped(home);
+
+  fs::create_directories(work / ".hydraforge" / "prompts");
+  {
+    std::ofstream out(work / ".hydraforge" / "prompts" / "fix.md");
+    out << "Fix the following issue:\n$ARGUMENTS\n";
+  }
+  {
+    std::ofstream out(work / ".hydraforge" / "prompts" / "plain.md");
+    out << "Do the thing.\n";
+  }
+
+  const auto templates = discover_prompt_templates(PromptTemplateOptions{work.string()});
+  REQUIRE(templates.size() == 2);
+
+  const auto expanded = expand_prompt_template("/fix login is broken", templates);
+  REQUIRE(expanded.has_value());
+  REQUIRE(expanded->find("Fix the following issue:") == 0);
+  REQUIRE(expanded->find("login is broken") != std::string::npos);
+  REQUIRE(expanded->find("$ARGUMENTS") == std::string::npos);
+
+  // 无占位符 ⇒ 参数追加到末尾
+  const auto appended = expand_prompt_template("/plain extra args", templates);
+  REQUIRE(appended.has_value());
+  REQUIRE(appended->find("Do the thing.") == 0);
+  REQUIRE(appended->find("extra args") != std::string::npos);
+
+  // 未命中 ⇒ nullopt（原文透传，不报错）
+  REQUIRE_FALSE(expand_prompt_template("/nope x", templates).has_value());
+  REQUIRE_FALSE(expand_prompt_template("plain text", templates).has_value());
+}
