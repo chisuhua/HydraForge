@@ -233,13 +233,13 @@ export HYDRAFORGE_REAL_LLM_PROVIDER=qwen
 export DASHSCOPE_API_KEY=sk-...
 
 # 端到端（7 条机判）
-scripts/acceptance/phase1-coding-agent.sh --provider qwen --model qwen-plus --keep
+scripts/acceptance/phase1-coding-agent.sh --provider qwen --model qwen-flash --keep
 
 # harness 契约的 must_realllm 两例
 ctest --test-dir build-test -L must_realllm -R test_pdk_chat_session_harness_real_llm --output-on-failure
 ```
 
-- DeepSeek 余额为负（402）⇒ 一律用 **DashScope qwen-plus**；`HYDRAFORGE_SKIP_REAL_LLM=1` 时
+- DeepSeek 余额为负（402）⇒ 一律用 **DashScope qwen-flash**；`HYDRAFORGE_SKIP_REAL_LLM=1` 时
   `must_realllm` **FAIL**（不允许 mock 冒充）。
 - 本会话实测：2.0 后 7/7、2.1 后 7/7（turns=8 / 10 次工具调用 / tokens=15587）。
 - **为什么必须保留这条**：Phase 1 曾两次由真跑抓到 mock 测不到的阻断缺陷（工具参数从未展平；
@@ -277,7 +277,7 @@ ctest --test-dir build-test -L must_realllm -R test_pdk_chat_session_harness_rea
 17. **归档要用 `git add -f`**（archive 目录在 `.gitignore` 内）。
 18. **`git commit` 不能带管道**（`| tail` 会让 gate 拒绝整条调用）。
 19. **provider 自述值必须真实**：`cloud_adapter::available_models()` 原硬编码 `ctx_window = 4096`
-    与其注释「cloud 通常提供大上下文」自相矛盾；它会让「provider 自述覆盖」把 `qwen-plus` 的窗口从
+    与其注释「cloud 通常提供大上下文」自相矛盾；它会让「provider 自述覆盖」把 `qwen-flash` 的窗口从
     131072 压成 4096 ⇒ 压缩阈值变负 ⇒ `should_compact()` 恒真。新增 provider 时注意自述值。
 20. **`AgentConfig` 加字段安全**（全仓无位置聚合初始化调用方），但改**字段顺序**不安全。
 21. **前端/后端同一份清单的两处**：`PDK_CONTRACT_DEPS`（脚本）+ `test_sync_pdk_contract.sh`（测试），
