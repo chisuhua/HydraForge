@@ -84,7 +84,11 @@ jobs:
         working-directory: build/${{ matrix.preset }}
         env:
           HYDRAFORGE_SKIP_REAL_LLM: "1"
-        run: ctest --output-on-failure
+        # ⚠ 必须排除 `must_realllm` 标签：`must_require_real_llm_env()` 的语义是
+        # 「skip 标志存在 ⇒ **故意 FAIL**」（强制本地用真 key 验证）。CI 没有 key、
+        # 又设置了 skip=1 ⇒ 这 7 个用例**必然**失败，跑它们等于让主门禁永远红。
+        # 真 LLM 验证在本地跑：`ctest -L must_realllm`（见 AGENTS.md §REAL LLM TESTING）。
+        run: ctest --output-on-failure -LE must_realllm
 
       - name: Lint (clang-tidy on core headers, tests+clang only)
         if: matrix.preset == 'tests' && matrix.compiler.cxx == 'clang++'
