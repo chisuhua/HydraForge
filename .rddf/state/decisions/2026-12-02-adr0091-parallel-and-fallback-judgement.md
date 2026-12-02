@@ -42,8 +42,11 @@ ADR-0091 §二.3 已经把**并行**与**fallback 的机制**定死（并行用 
 | # | 事实 | 证据 |
 |---|------|------|
 | E11 | `free_text` 在**全仓零命中**（协议标注面不存在） | `grep -rn "free_text" src/ include/ pdk/ tests/` = 0 |
-| E12 | 能力表**当前撒谎**：所有 cloud backend 无条件宣告 `ToolUse` | `src/common/llm/cloud_adapter.cpp:617`（`caps = {Chat, ToolUse}`，无条件）—— ADR-0091 §二.4 要求「**必须先修正**该撒谎」才允许能力表驱动 fallback |
-| E13 | 2.0 修的是 `context_window` 占位值，**不是**能力声明 | `cloud_adapter.cpp:630`（`lookup_model(model_name).context_window`）⇒ E12 仍在 |
+| ~~E12~~ | **⚠️ 2026-12-02 撤回**：本条原写「能力表当前撒谎：cloud 无条件宣告 `ToolUse`」—— **取证后发现不成立** |
+  `cloud_adapter.cpp:574-588` 已解析响应里的 `tool_calls`、`:361-372` 已在请求里发送 assistant 的 `tool_calls`（1.2 / V-F1 `2f89345` 落地）⇒ ADR-0091 §二.4 那句「该 adapter 遇到 tool-calling 响应会 `InvalidRequest`」**已过期**；
+  且 `llama_adapter_provider.cpp:85-90` 与 `http_adapter.cpp:78-84` 都只宣告 `{Chat, Completion}`（**不宣告** `ToolUse`）⇒ 与 §二.4「llama / 本地永久不支持」一致 ⇒ **能力表按 backend 今天是诚实的** |
+| E13 | 残留的真实缺口**比原描述窄得多**：`cloud_adapter.cpp:617` 对**所有 cloud 模型**无条件宣告 `ToolUse`（缺 **per-model** 粒度，如不支持工具的模型会被误宣告） | 属 refinement，**不阻塞 V8**；真正的 V8 阻塞是 E14（**无消费者**）+ E14b（**harness 看不见能力表**） |
+| E14b | 🔴 **harness 在物理上拿不到能力表**：`ITurnProvider` 只有**一个**虚函数 `generate`（`include/agenticdsl/contract/illm_turn.h:57-65`），而 `available_models()` 在 `ILLMProvider` 上；harness 依 ADR-0090 §二.4 只能依赖 `contract/*.h` | `illm_turn.h:65` ⇒ V8 需要一个新的「能力如何进 harness」决策，**ADR-0091 未覆盖** |
 | E14 | `available_models()` **没有 fallback 消费者** | 非装饰器的调用方只有 `src/common/llm/orchestration_illm_provider.cpp:35`（模型路由）与 `pdk/loop_agent/src/pdk_entry.cpp:67`（路由）⇒ 能力表今天不是任何协议决策的输入 |
 | E15 | harness 侧**没有自由文本解析路径** | `pdk/chat_session/src/agent_harness.cpp:422`（只消费 `resp.tool_calls`，拆成 search/exec 两组）；自由文本解析目前只存在于插件内（`pdk/loop_agent/src/pdk_entry.cpp` 的 `parse_react_decision`，**按 ADR §二.4 不作为阶段 F 的落点**） |
 | E16 | 「provider 支持但调用失败不得降级」当前**自动成立**（无 fallback 逻辑可降级） | 同 E11/E15 ⇒ V7 的这条约束在补 fallback 时才会被真正检验 |
@@ -87,13 +90,18 @@ ADR-0091 §二.3 只要求「**回填顺序** = 调用顺序」，对事件顺�
 | **Q3-A** | 键名 `meta["protocol"]`，取值域 `{"native_tool_call", "free_text"}`；F 阶段的取值单列（如 `meta["protocol_stage"]`）⇒ **两个键不混用**（V7 原文要求） | 需在 ADR-0091 §五 V7 补写死键名（决策条款 ⇒ architect） |
 | **Q3-B** | 复用既有键承载（如 `meta["protocol"]` 之外再加 `meta["fallback"]`） | 两处来源 ⇒ 与 V7「不得混用」的意图相悖 |
 
-**builder 建议**：Q3-A，并在同一批里把 `CloudLLMAdapter::available_models()` 的能力声明改为**按 backend 真实支持**判定（E12）—— 这是 V8 的前置，ADR §二.4 已经要求「必须先修正」，属**实现既有决策**，不需要新决策。
+**builder 建议**：Q3-A（键名写死）。
+  > **2026-12-02 修订**：本条原建议「同一批把 `available_models()` 改为按 backend 真实支持判定」—— 取证后发现**该前提不成立**（见 E12 撤回）：能力表按 backend 已诚实。⇒ V8 的真实阻塞换成两条：
+  > ① **无消费者**（E14）；② **harness 看不见能力表**（E14b，`ITurnProvider` 单虚函数）。
+  > 建议解法：**`HarnessConfig` 增一个装配期布尔**（宿主读 `available_models()` 得出），而不是给 `ITurnProvider` 加纯虚能力查询 —— 后者会重演 §二.6 已否决的「默认 no-op ⇒ 静默空值」坑；且「装配期定一次」比「运行期每轮查」更贴 §二.4「不存在运行期自动降级」的原意。per-model 粒度（E13）另记 refinement，不混进本批。
 
 ---
 
 ## 四、裁决后的实施顺序（建议）
 
-1. **先修能力表撒谎**（E12）—— 属 ADR §二.4 的既有决策要求，builder 可直接实施；带单测（断言不支持 tool-use 的 backend 不宣告 `ToolUse`）。
+1. ~~先修能力表撒谎~~ **已作废（E12 撤回）**：能力表按 backend 今天已诚实。改为：
+   1a. **让能力表可被 harness 使用**（E14b）：`HarnessConfig::supports_native_tool_calls`，宿主装配期填；
+   1b. per-model 粒度（E13）记 refinement，不阻塞。
 2. **V8**：harness turn 体按能力表选路（native / free_text）；free_text 路径解析自由文本里的工具调用。
 3. **V7**：`meta["protocol"]` 标注 + 「provider 支持但调用失败不得降级」的守卫。
 4. **V5**：并行执行（`std::jthread` + index 槽位）+ Q1/Q2 的落地 + 计时判据。
