@@ -180,13 +180,13 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 **验收**：`ContextCompactor` 阈值随模型变化；未知模型走默认且日志可查。
 **条目**：#51。**承接提案**：`coding-agent-model-metadata`（第 1 项切片；Phase 4 只做 thinking / 路由 / 多模态）。
 
-### 2.1 请求组装（P1，4 天）✅ **核心已 ship（2026-12-01）；#11/#12/#16/#17 留后续**
+### 2.1 请求组装（P1，4 天）✅ **已 ship（2026-12-01，核心 + 尾巴 #11/#12/#16/#17）**
 
 > 交付：#7/#8/#9/#10/#62 —— `pdk/chat_session/src/request_assembly.{h,cpp}`（分段 + patch +
 > AGENTS.md 发现 + SYSTEM.md/APPEND_SYSTEM.md）+ `--no-context-files` + `docs/security.md`；
 > 守卫 `tests/test_pdk_chat_session_request_assembly.cpp`（14 例 / 37 assertions）。
-> **未在本批**：#11 技能注入（需资源发现目录约定，与 3.2 的 #56/#57 同源）、#12 prompt 模板展开（3.2 的 #58）、
-> #16 `context_edit` / #17 model 变更 entry（需 `SessionManager` 新 entry 类型，与 2.2 的 compaction entry 同层）。
+> **尾巴（2026-12-01 同批）**：#11 技能注入、#12 prompt 模板展开、#16 `context_edit`、#17 model 变更 entry
+> —— 见 as-built §二.5。
 > 归档：`openspec/changes/archive/2026-12-01-request-assembly/`。
 
 - system prompt 分段（preamble / tools / rules / docs / project_context / skills / cwd），支持按名 patch。

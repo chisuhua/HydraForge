@@ -42,7 +42,7 @@
 | 4 | `turn_start/end` 事件，end 带 message + toolResults | 🟡 | **✅** | 事件单点归 harness；`harness.turn.end` 载荷 = `turn` + `decision` + `text`（本轮 assistant 文本）+ `tool_results`（`{tool, ok, tool_call_id}` 摘要，含 `tool_search`）；`examples/pdk_chat_demo/tests/test_agent_harness.cpp`（`[pi-4]`） | — （摘要不含完整结果，符合「事件不重复承载工具输出」） |
 | 5 | steering / follow-up 双队列，语义分层 | 🟡 | **✅** | steering 在 harness 的 **turn 边界**注入：`agent_harness.cpp::set_steering_source`（取到即作为下一轮 user 消息，且「本轮已 respond」不 settle）+ `chat_session.cpp` 队列接线；follow-up **不**在 run 内注入（留给下一次 run） | `test_agent_harness` 的 `[pi-5]`（harness + ChatSession 两级） | — |
 | 6 | 中止 run 且把排队消息回吐 | 🟡 | **✅** | 中止 / error / max_turns 三条非 settled 路径把剩余队列的**只读快照**写入 `HarnessRunResult::pending_messages` → `ChatResult::pending_messages`（`set_pending_snapshot`；队列**不消费** ⇒ ADR-0090 V5「不丢」）；demo 打印 `[queued, not sent]` | `test_agent_harness` 的 `[pi-6]`（harness 快照 / settled 不回报 / ChatSession 回吐且仍可 peek） | — |
-| 18 | 「不进上下文但计统计」的 usage entry | ❌ | 🟡 | 账本真实值：`agent_harness.cpp:298-299`（tokens/cost 逐 turn 累加）+ `agent_harness.h:58` | **未落为可回放 entry**（`session_manager` 零 usage 写入）⇒ 只能进程内统计 |
+| 18 | 「不进上下文但计统计」的 usage entry | ❌ | 🟡 | 账本真实值：`agent_harness.cpp:298-299`（tokens/cost 逐 turn 累加）+ `agent_harness.h:58`；entry 形态：`SessionManager::append_usage_entry()` + 投影跳过（ADR-0079 v1.3 D18 / INV-4） | ⚠️ **2026-12-02 事实订正**：本行原注「`session_manager` 零 usage 写入 ⇒ 只能进程内统计」**已过期** —— 写侧 API 早于本行存在，**生产写入方**于 2026-12-02 补齐（chat 每轮落一条 usage entry；守卫 `examples/pdk_chat_demo/tests/test_usage_entry_persistence.cpp`）。本行状态仍为 🟡：Phase 1 的 16 条里 #18 已移出到 2.2，其**完整 AC** 归 ADR-0079 v1.3 D18 的「各自 change」 |
 | 32 | 注册集合 ≠ 声明集合；活动集可变 | 🟡 | **✅** | 声明集唯一入口 `tool_declarations.h::build_tool_declarations`；每轮重算 + 激活集 `agent_harness.cpp:269-272` | — |
 | 33 | 暴露度分层（direct/model-only/deferred/hidden） | ❌ | **✅** | `execution_policy.h:81`（4 档枚举）；`tool_declarations.h`（分档记账）；`tool_call_executor.h:96-120`（审批 + hidden 闸口） | — |
 | 34 | 参数 JSON Schema 校验 + 宽松强制转换 + 错误回模型 | 🟡 | **✅** | `src/common/tools/coordinator_backend.{h,cpp}`（`ToolCoordinator` 作为 chat 主路径执行后端，4 步 pipeline 生效）+ `IToolExecutionBackend` 接缝；`tests/test_coordinator_backend.cpp` 5 例 / 30 assertions | — |
@@ -239,10 +239,10 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 
 | 缺口 | 归属 | 触发条件 |
 |------|------|----------|
-| #18 usage entry 持久化 | **Phase 2 / 2.2 压缩 v2**（2026-11-30 作者裁决 B：移出 Phase 1 —— 它的真实消费者是压缩阈值与成本报表，提前实现会得到「没有读者的 entry」） | 1.5 已落地「JSONL 单写者 + 写入与内存同源」，但未引入 usage entry 类型 |
-| 压缩阈值未接进 chat 主路径 | **Phase 2 / 2.2 压缩 v2**（2.0 只交付「按模型算阈值」的能力与数据；检查点在 2.2） | `ContextCompactor` 的 model-id 构造路径已就绪（§二.1），但 `ChatSession`/`AgentHarness` 尚未在会话里创建/消费它 |
+| #18 usage entry 持久化 | **✅ 已关闭（2026-12-02）** | 2.2 落地了 entry **类型 + 写侧 API + 投影跳过**（ADR-0079 v1.3 D18 / INV-4）；**生产写入方**于 2026-12-02 补齐（chat 每轮落一条 `{kind, provider, model, usage}`）⇒ 会话文件里真的有 usage entry 且它不进上下文。守卫：`examples/pdk_chat_demo/tests/test_usage_entry_persistence.cpp` |
+| 压缩阈值未接进 chat 主路径 | **✅ 已关闭（2026-12-01，2.2）** | 2.2 把阈值接进了 chat 主路径（两处检查点：新 prompt 前 / 每轮 provider 调用前），并复用 2.0 的 `compaction_threshold_tokens()` / `ContextCompactorImpl(model_id, ...)`（**未另起一套阈值**）。见 §二.4 |
 | `ModelInfo` 不携带 `max_output` / 价格 | **Phase 4 / 4.2 模型元数据与路由** | L1 适配器遇这两个字段只能留 0（未知）；2.0 用静态表兜底 |
-| 技能注入 / prompt 模板展开 / `context_edit` / model 变更 entry | **Phase 2 后续（2.1 的剩余条目）+ Phase 3.2** | #11 需资源发现目录约定（与 3.2 的 #56/#57 同源）；#12 属 3.2 的 #58；#16/#17 需 `SessionManager` 新 entry 类型（与 2.2 的 compaction entry 同一层） |
+| 技能注入 / prompt 模板展开 / `context_edit` / model 变更 entry | **✅ 已关闭（2026-12-01，2.1 尾巴）** | #11 技能注入（只给 `name`/`description`/`location`，全文按需读）、#12 prompt 模板展开（`$ARGUMENTS`，在 user message 构造**之前**）、#16 `context_edit`（只改投影）、#17 `model_change` entry —— 四项全部落地。见 §二.5 |
 | 真实 LLM 的 ctest case ≥ 2 | ~~环境 / 出口剩余项~~ **✅ 已关闭（2026-12-01）** | 见 §三.1：`HYDRAFORGE_REAL_LLM_PROVIDER`（qwen 显式 opt-in）+ 2 个 `must_realllm` case。⚠ 仍存在：examples 树的 frozen helper 不认该 override ⇒ 那 4 个 `test_e2e_real_llm*` 在只有 DashScope 的机器上仍会因 DeepSeek 402 失败（环境问题，另行处理） |
 
 ---
@@ -267,7 +267,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
    **DashScope qwen-plus**（`HYDRAFORGE_REAL_LLM_PROVIDER=qwen`）真跑；其余协议断言仍是 mock / Recording Provider 证据。
    ⇒ 「DeepSeek 上的行为」未验证；`test_plan_execute_realllm`（已软停用的 `PlanExecuteLoop` verify 阶段）
    在 qwen 上不通过 —— 该 loop 对模型输出形态有耦合，属**既有**欠账，不在 Phase 1 范围。
-2. **standalone PDK 仓库未构建验证**：1.4b3 新增 contract 头 `tool_approval.h` 已进 `PDK_CONTRACT_DEPS`（15 头）
+2. **standalone PDK 仓库未构建验证**：1.4b3 新增 contract 头 `tool_approval.h` 已进 `PDK_CONTRACT_DEPS`（**16 头**，2026-12-02 实测；脚本与 `tests/test_sync_pdk_contract.sh` 两侧一致）
    并通过 DRY_RUN 漂移校验，但**未跑独立仓库的实际编译**。
 3. **`ToolCoordinator` 仍是两条路径**：chat 主路径走执行回路（`tool_call_executor.h`），
    DSL/`loop_agent` 路径走 Coordinator ⇒ 校验与审计在 chat 主路径**尚未统一**（ADR-0091 §七.2）。
