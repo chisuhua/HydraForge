@@ -26,6 +26,10 @@
 > `openspec/changes/archive/2026-11-30-tool-result-chain/`；测试 `tests/test_tool_result_chain.cpp`。
 > **仍缺**：V5（并行执行）、V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback）、
 > #36（调用前 block/改参）、#35 的 `update`（判定不适用）。
+> **2026-12-02 裁决请求已提出**：V5 / V7 / V8 的实施期缺口（事件 payload 无 call id ⇒ 并行下 start/end 不可配对；
+> `CoordinatorBackend::current_call_` 共享可变且其安全性显式依赖串行；能力表当前仍在撒谎）已逐条取证，
+> 见 `.rddf/state/decisions/2026-12-02-adr0091-parallel-and-fallback-judgement.md`（Q1–Q3 + 选项对比）——
+> **裁决前不实施**（V7 的标注键本身属决策条款，builder 不单方面定）。
 > 逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二/§四 与 ADR-0091「实现现状」小节。
 
 > **决策载体**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）。

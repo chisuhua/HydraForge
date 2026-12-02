@@ -48,9 +48,9 @@
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
-| V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项 |
-| V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项 |
-| V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐） |
+| V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项。⚠️ **2026-12-02 取证**：并行实施前有 3 个未覆盖的契约面（事件 payload 无 call id ⇒ start/end 不可配对；`CoordinatorBackend::current_call_` 共享可变且其安全性显式依赖串行；既有测试断言事件顺序）⇒ 裁决请求见 `.rddf/state/decisions/2026-12-02-adr0091-parallel-and-fallback-judgement.md`（Q1/Q2），**裁决前不实施** |
+| V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项。⚠️ **2026-12-02 取证**：V7 要求「哪个键必须写死」，但 ADR 未写死 ⇒ 需 architect 补写（同一裁决请求的 Q3）；自由文本解析路径在 harness 侧也不存在（ADR §二.4 指定阶段 F 落点 = harness turn 体） |
+| V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐）。⚠️ **2026-12-02 取证**：§二.4 要求「**必须先修正** `CloudLLMAdapter::available_models()` 的撒谎」，该撒谎**仍在**（`src/common/llm/cloud_adapter.cpp:617` 无条件宣告 `ToolUse`；2.0 修的是 `context_window` 占位值，不是能力声明）⇒ 修撒谎属既有决策的实施，可先行 |
 
 **未随本 ADR 覆盖**（§六.1 已登记）：#35 的 `update` 事件、#36 调用前 block/改参 —— 均需新提案或 ADR-0091 §七.2 的接线。
 （**2026-11-30 事实订正**：#37 的 details/usage 与 #38 的嵌套链 ID 已落地，见 §6.1 两行。）
