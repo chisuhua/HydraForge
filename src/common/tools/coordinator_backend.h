@@ -37,6 +37,12 @@ class CoordinatorBackend : public IToolExecutionBackend {
 
   ToolResult execute(const ToolCall& call, const ToolMetadata& meta) override;
 
+  /// ADR-0069 §8.1：把宿主拥有的 hook registry 透传给内部自构的 `coordinator_`。
+  ///
+  /// 为什么必须有这个入口：`coordinator_` 是本类内部构造的，外部不可达（见下）。
+  /// 不注入 ⇒ chat 主路径永远没有 hook（治理倒置）。
+  void set_hook_registry(IToolHookRegistry* registry);
+
  private:
   IToolRegistry& registry_;
   ToolApprovalGate gate_;

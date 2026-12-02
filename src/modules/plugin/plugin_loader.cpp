@@ -25,6 +25,7 @@
 
 #include "agenticdsl/plugin/plugin_loader.h"
 #include "agenticdsl/contract/event_builder.h"
+#include "agenticdsl/contract/itool_hook_registry.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/pdk/manifest_finder.h"
@@ -128,6 +129,9 @@ struct PluginLoader::Impl {
   // weak_ptr style: 不拥有 IInteractionBus, 由外部注入
   ::agenticdsl::IInteractionBus* bus_ = nullptr;
 
+  // ADR-0069 §8.1: hook registry 由宿主注入 (non-owning)；nullptr ⇒ 不注册 hook
+  ::agenticdsl::IToolHookRegistry* hook_registry_ = nullptr;
+
   // manifest 缓存 (key = .so 路径, 用于 cross-validation)
   std::map<std::string, ::agenticdsl::pdk::Manifest> manifest_cache_;
 };
@@ -171,6 +175,17 @@ void PluginLoader::set_interaction_bus(
 
 void PluginLoader::clear_interaction_bus() {
   impl_->bus_ = nullptr;
+}
+
+void PluginLoader::set_hook_registry(::agenticdsl::IToolHookRegistry* registry) {
+  impl_->hook_registry_ = registry;
+}
+
+bool PluginLoader::any_loaded_plugin_exports_hooks() const {
+  for (const auto& lp : loaded_) {
+    if (lp.exports_hooks) return true;
+  }
+  return false;
 }
 
 std::vector<std::string> PluginLoader::get_search_paths() const {
@@ -405,6 +420,24 @@ bool PluginLoader::load_so(const std::string& path,
   // 6. 调用 register_tools
   register_fn(registry);
 
+  // 6.5 ADR-0069 §8.1 / §8.3：hook 注册符号（可选）。
+  //     registry 由**宿主**注入并经本 loader 转发；loader 绝不自建 registry
+  //     （自建会把治理开关的所有权从宿主转移给插件，ADR-0069 §8.1 明文否决）。
+  using RegisterHooksFn = void (*)(::agenticdsl::IToolHookRegistry&);
+  auto* register_hooks_fn = reinterpret_cast<RegisterHooksFn>(
+      dlsym(handle, "pdk_register_hooks"));
+  if (register_hooks_fn != nullptr) {
+    if (impl_->hook_registry_ != nullptr) {
+      register_hooks_fn(*impl_->hook_registry_);
+      log_info("pdk_register_hooks() called for " + path);
+    } else {
+      // 不 fail：未注入 = 零行为变化；但要留痕（否则插件声明的治理意图静默作废）。
+      log_warn("plugin " + std::string(info.name) +
+               " exports pdk_register_hooks but no IToolHookRegistry was injected "
+               "(ADR-0069 §8.1) — hooks not registered");
+    }
+  }
+
   // 7. 新增 Phase 5 符号查找 (三者均为可选)
   using CreateLLMProviderFn = std::shared_ptr<::agenticdsl::ILLMProvider>(*)(const void*);
   auto* create_llm_provider_fn =
@@ -441,6 +474,7 @@ bool PluginLoader::load_so(const std::string& path,
   lp.path = path;
 lp.create_llm_provider_fn = reinterpret_cast<void*>(create_llm_provider_fn);  // 可选, 缓存指针
 lp.fini_fn = reinterpret_cast<void*>(fini_fn);  // 可选, 缓存指针
+  lp.exports_hooks = (register_hooks_fn != nullptr);
   loaded_.push_back(lp);
 
   log_info("loaded plugin: " + std::string(info.name) +
@@ -663,6 +697,8 @@ PluginLoader::validate_dependencies(
 }
 void PluginLoader::set_interaction_bus(::agenticdsl::IInteractionBus* /*bus*/) {}
 void PluginLoader::clear_interaction_bus() {}
+void PluginLoader::set_hook_registry(::agenticdsl::IToolHookRegistry* /*registry*/) {}
+bool PluginLoader::any_loaded_plugin_exports_hooks() const { return false; }
 
 } // namespace hydraforge
 

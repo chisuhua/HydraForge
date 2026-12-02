@@ -68,6 +68,21 @@ class IToolHookRegistry {
       const ToolCallContext& ctx,
       ToolResult result,
       std::vector<std::string>& warnings) const = 0;
+
+  // 清空所有已注册 hook。
+  //
+  // 契约（ADR-0069 §决策 7 条件 6）：hook 是插件 `.so` 内的函数指针（封装在 std::function 里），
+  // 宿主在 `dlclose` 插件**之前**必须清空 registry，否则残留的可调用体会指向已卸载的代码。
+  // 默认 no-op 是为了不破坏既有实现（接口是纯虚的，新增纯虚会打断所有 mock）；
+  // 真实实现（ToolHookRegistry）必须覆盖为真正清空。
+  virtual void clear() {}
 };
 
 }  // namespace agenticdsl
+
+// ADR-0069 §8.3：hook 注册符号的 canonical ABI 声明。
+//
+// 插件 MUST include 本头并定义该符号（不再是各插件自行 `extern "C"` 声明）；
+// registry 由**宿主**拥有并经 PluginLoader 转发（§8.1：loader 只负责加载，不自建 registry）。
+extern "C" void pdk_register_hooks(::agenticdsl::IToolHookRegistry& registry);
+

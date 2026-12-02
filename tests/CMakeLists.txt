@@ -245,7 +245,8 @@ function(add_catch_test TEST_NAME)
     endif()
 
     # budget_agent hook 集成测试需要 .so 路径 (dlopen)
-    if(TEST_NAME STREQUAL "test_budget_agent_hooks")
+    # test_hook_wiring_e2e 走 PluginLoader 真实加载同一 .so（ADR-0069 §7 条件 6 E2E 腿）
+    if(TEST_NAME STREQUAL "test_budget_agent_hooks" OR TEST_NAME STREQUAL "test_hook_wiring_e2e")
         target_compile_definitions(${TEST_NAME} PRIVATE
             TEST_BUDGET_AGENT_SO_PATH="${CMAKE_BINARY_DIR}/pdk/budget_agent/libBudgetAgent.so")
         target_link_libraries(${TEST_NAME} PRIVATE dl)

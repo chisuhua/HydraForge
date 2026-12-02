@@ -221,6 +221,44 @@
 
 ---
 
+## 二.9、Phase 3.2a：hook 通路接通（#36 / D3-B，2026-12-02）
+
+**问题**：`ToolCoordinator` 的 pre/post hook（ADR-0069）自 2026-08-04 起存在，但**生产链路上从未执行**：
+loader 的 dlsym 清单不含 `pdk_register_hooks`，且 `set_hook_registry` 全仓零调用方。
+
+| 件 | 内容 | 代码落点 | 守卫 |
+|----|------|----------|------|
+| 0 | loader 接收宿主 registry（非拥有）+ 报告「有插件导出 hook 符号」 | `include/agenticdsl/plugin/plugin_loader.h`、`src/modules/plugin/plugin_loader.cpp` | `tests/test_hook_wiring_e2e.cpp`（注入/未注入两态） |
+| 1 | canonical ABI 声明 `pdk_register_hooks` 进既有 contract 头 | `include/agenticdsl/contract/itool_hook_registry.h` | 插件 `pdk/budget_agent/src/hooks.cpp` 直接 include |
+| 2 | loader `dlsym(handle, "pdk_register_hooks")` + 宿主转发实参 | `src/modules/plugin/plugin_loader.cpp:420-440` | 三腿 grep + E2E |
+| 3 | `CoordinatorBackend` hook registry 透传（chat 路径入口） | `src/common/tools/coordinator_backend.{h,cpp}` | 与 engine coordinator 共享 registry 的行为用例 |
+| 4 | 宿主把**同一个** registry 注入 loader / backend / engine coordinator + 自检 | `examples/pdk_chat_demo/main.cpp:384/694/725/896`、`src/common/tools/hook_wiring.*` | `tests/test_hook_wiring.cpp`（两个触发条件）、`test_hook_wiring_e2e.cpp` |
+| 5 | E2E：真实加载 `budget_agent` → 超限 Deny（带 hook 归因） | 同上 | `tests/test_hook_wiring_e2e.cpp`（5 例） |
+| 6 | hook 寿命 × `dlclose`：`IToolHookRegistry::clear()` + demo 卸载前清空 | `itool_hook_registry.h`、`tool_hook_registry.h`、`main.cpp` | E2E `clear() drops hooks before plugin unload` |
+
+**关键口径**：
+
+- **registry 归属 = 宿主**（ADR-0069 §8.1）：loader 只 dlsym 并转发，**不自建** registry；
+  未注入 ⇒ 零行为变化（E2E 有「不注入时预算 0 也照常执行」用例）。
+- **两处 coordinator 必须共享同一个 registry**：`CoordinatorBackend` 内部的 coordinator 外部不可达
+  ⇒ 只注入 engine 那个会让 chat 主路径零 hook（治理倒置）。行为判据：一个 hook 令两路径**各** Deny 一次。
+- **Deny 与「工具未注册」比 `error_code`**：Deny = `PermissionDenied`；未注册 = `Unknown`
+  （两者都让「调用计数不变」成立 ⇒ 只数事件会误判）。
+- **post-hook 改写的可见性**：断言的是**下一轮 `role:"tool"` 消息内容**，不是 hook 返回值
+  （`tests/test_pdk_chat_session_hook_result_rewrite.cpp`）。
+- **卸载顺序**：`clear()` 必须在**任何** `dlclose` 之前（`guard.reset_engine()` 内部就会 unload
+  ⇒ 实操踩过一次 SIGSEGV）；demo 的 registry 声明在 loader **之后**，保证先于 loader 析构。
+- **顺带修复**：`manifest_validator` 在 `entry_tool` 非法后不再提前 return，后续可选字段仍被校验；
+  末尾 `valid = errors.empty()`（否则「继续校验」会把非法 manifest 判成有效）。
+
+**诚实边界**：
+
+- loader 在「符号存在但未注入 registry」时只打 `LOG_WARN`，**不 fail**（不注入是合法零 hook 配置）。
+- 本段只接 hook 面；command / agent 面仍按 D3-A（3.2b）待做。
+- 并行批次下 hook 的并发契约**尚无 ADR 归属**（architect 待办，见 roadmap §五 出口注）。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
@@ -235,6 +273,7 @@
 | **现状（2026-12-01，+ Phase 2.1 尾巴的 #11/#12/#16/#17）** | **39** | **10** | **18** | **3** | **44.0/70 = 62.9%** |
 | **现状（2026-12-01，+ Phase 3.1 前半的 #65/#66/#69/#70）** | **43** | **7** | **17** | **3** | **46.5/70 = 66.4%** |
 | **现状（2026-12-02，+ Phase 3.1 后半的 #67/#68）** | **44** | **8** | **15** | **3** | **48.0/70 = 68.6%** |
+| **现状（2026-12-02，+ Phase 3.2a 的 #36）** | **45** | **7** | **15** | **3** | **48.5/70 = 69.3%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -246,6 +285,10 @@
 > ⚠️ **#67 记 🟡 的理由**：Pi 的 RPC 命令面是 **33 个命令**，本批只落地 **12 个**
 > （提案 `coding-agent-interfaces` 的「最小命令集」）⇒ **部分具备，不是 ✅**。
 > Phase 3 出口（≥75% / O1 ≥53）**尚未达成**。
+>
+> **2026-12-02 3.2a 算术**：#36 🟡→✅（+0.5）⇒ `44 + 1 + 7×0.5 = 48.5` ⇒ **69.3%**，O1 **45**。
+> 余下 Phase 3 条目：#52/#53/#56/#57/#67（🟡）+ #54/#55/#58（❌）。
+> ⚠️ 出口 O1 无缓冲：3.2 全做完且 #67 补齐 21 个 RPC 命令才刚好 53（见 roadmap §五 出口注）。
 
 Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
 （#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。

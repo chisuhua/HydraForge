@@ -78,6 +78,10 @@ CoordinatorBackend::CoordinatorBackend(IToolRegistry& registry,
                    // 一个空 shared_ptr ⇒ 一个事件都不发（单点发射测试抓到的真 bug）。
                    bus_) {}
 
+void CoordinatorBackend::set_hook_registry(IToolHookRegistry* registry) {
+  coordinator_.set_hook_registry(registry);
+}
+
 ToolResult CoordinatorBackend::execute(const ToolCall& call, const ToolMetadata& meta) {
   // 1) 参数展平（协议 JSON 对象 → 扁平 string map）；非法 JSON ⇒ InvalidParams 回模型
   std::unordered_map<std::string, std::string> args;

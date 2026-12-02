@@ -55,6 +55,12 @@ class ToolHookRegistry : public IToolHookRegistry {
       ToolResult result,
       std::vector<std::string>& warnings) const override;
 
+  /// ADR-0069 §7 条件 6：卸载插件（dlclose）前清空，避免悬垂函数指针。
+  void clear() override {
+    pre_hooks_.clear();
+    post_hooks_.clear();
+  }
+
  private:
   std::vector<PreHookEntry> pre_hooks_;
   std::vector<PostHookEntry> post_hooks_;

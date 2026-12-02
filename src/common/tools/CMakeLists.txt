@@ -10,6 +10,7 @@ add_library(agenticdsl_secure_tools STATIC
  tool_coordinator.cpp
  coordinator_backend.cpp
  tool_hook_registry.cpp
+ hook_wiring.cpp
 )
 
 target_include_directories(agenticdsl_secure_tools PUBLIC

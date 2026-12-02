@@ -5,7 +5,7 @@
 **主题**: 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容
 **Baseline items**: #36 #52 #53 #54 #55 #56 #57 #58（#59 packages 非目标）
 
-## Status: 🔴 OPEN（D3 已于 2026-12-02 签批 ⇒ 解除开工阻塞；本提案已按 D3-A/D3-B 重排为三段）
+## Status: 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；3.2b / 3.2c 待做）
 
 
 > ### metis 结论（2026-12-02，批量 1 轮；覆盖：本文件 + `coding-agent-tool-protocol` + `coding-agent-interfaces` + `chat-session-impl-dtor-race` + roadmap §五/§七/§十）
@@ -85,27 +85,22 @@ schemas）全部不校验的缺陷。已在 ADR-0052 / ADR-0053 修订记录登�
 
 ## Acceptance Criteria
 
-**3.2a（D3-B，hook 通路接通）**
-- [ ] **经 PluginLoader 真实加载**的 .so 插件，其 pre-hook 能**阻断**一次危险工具调用：
-      结果为 `ok=false` + 工具**未执行**（registry 调用计数不变）+ 发出 `tool.audit.denied`。
-      ⚠️ 必须走 PluginLoader + 宿主注入路径；`tests/test_budget_agent_hooks.cpp` 的 dlopen 私有接线**不计入**。
-- [ ] `tool_result` post-hook 改写后，**模型下一轮看到的**是改写值（断言回填消息内容，不是只断言 hook 返回值）。
-- [ ] ADR-0069 §决策 7 **条件 6 三条腿**全绿（loader 腿 / 宿主腿 / E2E 腿）。
-      ⚠️ **loader 腿不能只看 `dlsym`**：判据必须是「`dlsym(handle, "pdk_register_hooks")` ≥1
-      **且其实参来自宿主转发**」（第 0 件已扩参）——否则符号查了却没 registry 可用，仍是死通路。
-- [ ] 两处 `ToolCoordinator` 实例（chat 后端 + engine）**注入同一个 `IToolHookRegistry`**，
-      且**用行为证明**（不能只 grep）：注册**一个** hook，令**同一次运行内** chat 主路径与 command/DSL 路径
-      **各触发一次** Deny。⚠️ 「各 new 一个 registry」也能把其它 AC 做绿 ⇒ 必须有这条行为用例。
-- [ ] 宿主腿判据要**防注释骗绿**：`grep -c 'set_hook_registry(' examples/pdk_chat_demo/main.cpp` ≥ 1
-      （**带左括号**，一行 `// TODO: set_hook_registry` 不满足）。
-- [ ] 未注入时启动期 WARN（不 fail），且**两个触发条件都被测**：
-      ① registry 未注入；② registry 已注入但 chat 路径无 backend。
-      WARN 的断言方式必须写死（**捕获 stderr** 还是**发事件**？选一种并落成断言）——
-      一条不会被测的 WARN 等于没有。
-- [ ] Deny 与 ToolNotRegistered **用 `error_code` 区分**：两者都会让「registry 调用计数不变」成立，
-      只断言计数会把「工具根本没注册」误当成「hook 拦住了」。
-- [ ] dlclose 之后无悬垂 hook 调用（卸载顺序用例，或在 registry 清空处加断言）。
-- [ ] `manifest_validator` 在 `entry_tool` 非法时**仍继续**校验后续可选字段（缺陷修复的回归）。
+**3.2a（D3-B，hook 通路接通）— ✅ 已完成（2026-12-02，`openspec/changes/2026-12-02-extension-hook-wiring/`）**
+- [x] **经 PluginLoader 真实加载**的 .so 插件，其 pre-hook 能**阻断**一次危险工具调用：
+      结果为 `ok=false` + 工具**未执行** + 发出 `tool.audit.denied`。
+      ⚠️ 已走 PluginLoader + 宿主注入路径（`tests/test_hook_wiring_e2e.cpp`）；私有 dlopen 接线不计入。
+- [x] `tool_result` post-hook 改写后，**模型下一轮看到的**是改写值
+      （`tests/test_pdk_chat_session_hook_result_rewrite.cpp` 断言下一轮 `role:"tool"` 消息内容）。
+- [x] ADR-0069 §决策 7 **条件 6 三条腿**全绿（loader 腿 / 宿主腿 / E2E 腿；
+      证据见 ADR-0069「Ship Evidence (2026-12-02)」）。
+- [x] 两处 `ToolCoordinator` 实例注入**同一个** `IToolHookRegistry`，且**用行为证明**
+      （一个 hook 令 chat 与 command/DSL 两路径各 Deny 一次）。
+- [x] 宿主腿防注释骗绿：`main.cpp` 实有 3 处 `set_hook_registry(` 调用（带左括号）。
+- [x] 未注入时启动期 WARN（不 fail），**两个触发条件都被测**：
+      纯函数 `check_hook_wiring` 返回消息即断言载体（`tests/test_hook_wiring.cpp`）。
+- [x] Deny 与 ToolNotRegistered **用 `error_code` 区分**（`PermissionDenied` vs `Unknown`）。
+- [x] dlclose 之后无悬垂 hook 调用（`clear()` + 卸载顺序用例）。
+- [x] `manifest_validator` 在 `entry_tool` 非法时**仍继续**校验后续可选字段（回归用例已加）。
 
 **3.2b（D3-A 余下）**
 - [ ] .so 插件可订阅 5 类事件（session / turn / message / tool / model / compact / input 中的 5 类）。

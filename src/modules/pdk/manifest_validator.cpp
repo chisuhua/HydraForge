@@ -234,7 +234,9 @@ ManifestValidationResult ManifestValidator::validate(const std::string& json_con
   }
   if (!entry_found) {
     result.errors.push_back({"entry_tool", "not_in_provided_tools", entry_tool, ""});
-    return result;
+    // 记错误后**继续**校验后续可选字段（trust_level / resources / tools 等）。
+    // 提前 return 会让「entry_tool 写错」掩盖其它字段的错误，实施者要修多轮才看到全貌。
+    // 有效性由函数末尾的 errors.empty() 判定（不在这里误判为有效）。
   }
 
   // Step 3: Extract optional/recommended fields
@@ -328,8 +330,8 @@ ManifestValidationResult ManifestValidator::validate(const std::string& json_con
   }
 
   // All validations passed
-  result.valid = true;
-  result.manifest = manifest;
+  result.valid = result.errors.empty();
+  if (result.valid) result.manifest = manifest;
   return result;
 }
 

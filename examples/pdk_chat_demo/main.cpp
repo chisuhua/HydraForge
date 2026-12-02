@@ -51,6 +51,8 @@
 #include <pdk/chat_session/src/request_assembly.h>  // Pi #12：prompt 模板发现
 #include <common/tools/coordinator_backend.h>
 #include <common/tools/tool_coordinator.h>
+#include <common/tools/tool_hook_registry.h>   // ADR-0069 §8.1：宿主拥有 hook registry
+#include <common/tools/hook_wiring.h>         // 装配自检（两种治理倒置）
 #include <common/policy/agent_mode_policy.h>
 #include "commands/command_globals.h"
 #include "commands/help_command.h"
@@ -375,6 +377,12 @@ int main(int argc, char* argv[]) {
     hydraforge::PluginLoader loader;
     g_loader = &loader;
     guard.loader = &loader;
+    // ADR-0069 §8.1：hook registry 由宿主拥有（不是 loader、不是进程级单例）。
+    // 同一个实例注入 loader（转发给插件）+ 每一个 ToolCoordinator（chat 后端 / engine）。
+    // ⚠️ 声明在 loader **之后** ⇒ 先于 loader 析构（hook 是插件 .so 内的函数指针，
+    //    必须在 dlclose 前销毁可调用体）。注入发生在插件加载之前。
+    auto host_hook_registry = std::make_unique<agenticdsl::ToolHookRegistry>();
+    loader.set_hook_registry(host_hook_registry.get());
 
     for (const auto& plugin_cfg : config.plugins) {
         if (plugin_cfg.type == "so") {
@@ -681,6 +689,9 @@ int main(int argc, char* argv[]) {
             /*gate=*/agenticdsl::ToolApprovalGate{},   // 空 ⇒ model_only 默认拒绝（1.4b3 语义）
             bus, session.session_id(),
             /*caller_layer=*/"workflow");
+        // ADR-0069 §8.1：chat 主路径的 coordinator 在 backend 内部，外部不可达 ⇒
+        // 必须经这个入口注入宿主 registry，否则 chat 路径永远没有 hook（治理倒置）。
+        tool_backend->set_hook_registry(host_hook_registry.get());
     }
     // #34：把执行后端注入 harness（仅 enable_turn_loop 时生效；关闭时走 legacy loop/run）
     session.set_tool_backend(tool_backend.get());
@@ -710,6 +721,8 @@ int main(int argc, char* argv[]) {
             (void)req;
             return true;
         });
+    // ADR-0069 §8.1：command / DSL 路径的 coordinator 也注入**同一个**宿主 registry。
+    coordinator->set_hook_registry(host_hook_registry.get());
     auto* coord_ptr = coordinator.get();
     engine->set_tool_coordinator(std::move(coordinator));
     if (engine->get_tool_coordinator() == nullptr) {
@@ -717,6 +730,21 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     std::cout << "[main] tool_coordinator: enabled" << std::endl;
+
+    // ADR-0069 §8.1「可观测性」：装配后自检。两个触发条件都要覆盖 ——
+    //   ① 插件导出 pdk_register_hooks 但 registry 未注入；
+    //   ② registry 已注入但 chat / command 某路径没有 coordinator（静默治理倒置）。
+    // 只打 WARN，不 fail（不注入 registry 是合法的「零 hook」配置）。
+    {
+        agenticdsl::HookWiringState wiring;
+        wiring.has_host_registry = true;   // 本宿主总是构造并注入
+        wiring.loaded_plugin_exports_hooks = loader.any_loaded_plugin_exports_hooks();
+        wiring.chat_path_has_tool_backend = (tool_backend != nullptr);
+        wiring.command_path_has_coordinator = (engine->get_tool_coordinator() != nullptr);
+        for (const auto& warning : agenticdsl::check_hook_wiring(wiring)) {
+            std::cerr << "[main] WARN: " << warning << std::endl;
+        }
+    }
 
     agenticdsl::CommandRegistry command_registry(coord_ptr);
     pdk_chat_demo::g_command_coordinator = coord_ptr;
@@ -862,6 +890,10 @@ int main(int argc, char* argv[]) {
     // Pi #70 SDK 边界：显式释放会话持有的运行时引用（harness / provider）——
     // 它们可能持有 plugin 内的 function pointer，必须先于 dlclose 释放。
     session.dispose();
+    // ADR-0069 §7 条件 6：hook 是插件 .so 内的函数指针 ⇒ 必须在 **任何 dlclose 之前**清空。
+    // ⚠️ 顺序：`guard.reset_engine()` 内部就会 unload 插件（见 StartupCleanupGuard），
+    //    所以 clear 必须放在它**之前**，否则是在已卸载代码上销毁 std::function。
+    host_hook_registry->clear();
     guard.reset_engine();
     unload_all_plugins(loader);
     std::cout << std::endl << "[main] Goodbye!" << std::endl;

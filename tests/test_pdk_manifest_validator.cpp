@@ -357,3 +357,59 @@ TEST_CASE("ManifestValidator: valid_manifest_with_recommended_fields", "[pdk][va
   REQUIRE(result.manifest->tools.size() == 1);
   REQUIRE(result.manifest->tools[0].approval_policy == "plan");
 }
+// ============================================================================
+// ADR-0069 §7 条件 6 顺带缺陷修复：entry_tool 非法后不得提前返回
+// ============================================================================
+
+TEST_CASE("ManifestValidator: entry_tool error does not mask later optional-field errors",
+          "[pdk][validator]") {
+  // trust_level 的校验在 entry_tool 之后；旧实现提前 return 会让它永远不被检查。
+  std::string json = R"({
+    "id": "code.review",
+    "name": "Code Review Agent",
+    "version": "0.1.0",
+    "abi_version": 2,
+    "min_host_version": "2.0.0",
+    "max_host_version": "3.0.0",
+    "implementation_forms": ["cpp"],
+    "entry_tool": "foo/run",
+    "provided_tools": ["review/run", "review/suggest"],
+    "trust_level": "bogus"
+  })";
+  auto result = ManifestValidator::validate(json);
+  REQUIRE(result.valid == false);
+  REQUIRE_FALSE(result.manifest.has_value());
+
+  bool found_entry_error = false;
+  bool found_trust_error = false;
+  for (const auto& err : result.errors) {
+    if (err.field == "entry_tool" && err.reason == "not_in_provided_tools") {
+      found_entry_error = true;
+    }
+    if (err.field == "trust_level" && err.reason == "invalid_enum") {
+      found_trust_error = true;
+    }
+  }
+  REQUIRE(found_entry_error);
+  REQUIRE(found_trust_error);
+}
+
+TEST_CASE("ManifestValidator: entry_tool error alone still invalidates the manifest",
+          "[pdk][validator]") {
+  std::string json = R"({
+    "id": "code.review",
+    "name": "Code Review Agent",
+    "version": "0.1.0",
+    "abi_version": 2,
+    "min_host_version": "2.0.0",
+    "max_host_version": "3.0.0",
+    "implementation_forms": ["cpp"],
+    "entry_tool": "foo/run",
+    "provided_tools": ["review/run", "review/suggest"]
+  })";
+  auto result = ManifestValidator::validate(json);
+  REQUIRE(result.valid == false);
+  REQUIRE_FALSE(result.manifest.has_value());
+  REQUIRE(result.errors.size() == 1);
+  REQUIRE(result.errors[0].field == "entry_tool");
+}

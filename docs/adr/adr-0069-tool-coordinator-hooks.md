@@ -4,10 +4,13 @@
 
 🟡 Partial (2026-08-04 — middleware 改造 + budget_agent pre-hook + 5 类测试已 ship; §决策 7 Approved 条件 1-4 满足, 条件 5 ctest 零回归中 `test_cost_tracking_decorator` 为 pre-existing 失败 (commit `514c441` Phase 5 引入), 其余 95/96 PASS)
 
-> **⚠️ 2026-12-02 改判（事实订正，非决策反转）**：上方「条件 1-4 满足」中的**条件 2 判定不成立** ——
+> **2026-12-02 改判（事实订正，非决策反转）**：上方「条件 1-4 满足」中的**条件 2 判定不成立** ——
 > hook 机制在**生产链路上从未接通过**（loader 不加载该符号、宿主不注入 registry）。
 > 逐条取证见「修订记录 2026-12-02」；扩展面接通与归属已由**决策 8** 裁定（D3）。
 > 状态仍为 🟡 Partial，但**未达成的理由换成两条**：① 条件 2 的接通（新增条件 6）；② 原条件 5 的 `test_cost_tracking_decorator`。
+>
+> **2026-12-02 条件 6 达成（D3-B 接通）**：六件套已实施并通过三条腿判据
+> （证据见下方「Ship Evidence (2026-12-02)」）⇒ **剩余未达成项只余条件 5**。
 
 ## 领域
 
@@ -243,6 +246,37 @@ roadmap 五 3.2 与 `.rddf/improvements/coding-agent-extension-surface.md`。
 - 分阶段目标的排期落点由 planner 写入 roadmap §五 3.2 与 `.rddf/improvements/coding-agent-extension-surface.md`。
 
 ---
+
+## Ship Evidence (2026-12-02 — 决策 7 条件 6 达成 / D3-B 接通)
+
+**三条腿（ADR-0069 §决策 7 条件 6，全部可机判）**：
+
+| 腿 | 判据 | 证据（2026-12-02 实测） |
+|----|------|--------------------------|
+| loader 腿 | `grep -c 'dlsym(handle, "pdk_register_hooks")' src/modules/plugin/plugin_loader.cpp` ≥ 1 **且实参来自宿主** | 命中 **1**；实参是 `*impl_->hook_registry_` —— 由 `PluginLoader::set_hook_registry()` 注入的宿主 registry（`src/modules/plugin/plugin_loader.cpp:420-440`），loader **不自建** registry |
+| 宿主腿 | `grep -c 'set_hook_registry(' examples/pdk_chat_demo/main.cpp` ≥ 1（带左括号） | 命中 **3**：`loader.set_hook_registry(...)`（:385）、`tool_backend->set_hook_registry(...)`（:694，chat 主路径）、`coordinator->set_hook_registry(...)`（:725，command/DSL 路径） |
+| E2E 腿 | **新增**行为断言：经 PluginLoader 真实加载 `budget_agent` → 超限 Deny → `tool.audit.denied` 且可归因 | `tests/test_hook_wiring_e2e.cpp`（5 例 / 30 assertions PASS） |
+
+**E2E 防假绿细节**：
+
+- `error_code` 区分：Deny = `PermissionDenied`；未注册工具 = `Unknown`（`test_hook_wiring_e2e.cpp` 的
+  `unregistered tool is not a hook deny` 用例）。只数「调用计数/事件条数」会把两者混淆。
+- **同一 registry 的行为证明**：一个 pre-hook 令 chat 路径（`CoordinatorBackend`）与
+  command/DSL 路径（`ToolCoordinator`）在**同一次运行内各 Deny 一次**（2 条 deny 事件）——
+  各 new 一个 registry 无法通过该用例。
+- payload 归因：`tool.audit.denied` 的 `reason` 含 `pre_hook_<seq>` + `budget exceeded`。
+- 未注入 ⇒ 零行为变化：同一 .so 在不注入 registry 的 loader 下加载成功，预算为 0 也不拦截。
+
+**其它同批产出**：
+
+- `include/agenticdsl/contract/itool_hook_registry.h`：新增 `IToolHookRegistry::clear()`（非纯虚默认 no-op）
+  + canonical `pdk_register_hooks` 声明（§8.3）。
+- `src/common/tools/hook_wiring.{h,cpp}`：装配自检纯函数，覆盖两种治理倒置
+  （registry 未注入 / 已注入但某路径无 coordinator）；`main.cpp` 装配后打 WARN。
+- `src/modules/pdk/manifest_validator.cpp`：`entry_tool` 非法后继续校验后续字段（顺带缺陷修复）。
+- 门禁：core `ctest -LE must_realllm` **297/297 PASS**（含 3 个新 binary）；examples **38/38 PASS**。
+
+**仍未达成**：决策 7 **条件 5**（`test_cost_tracking_decorator` 的 pre-existing 失败，与本次无关）。
 
 ## Ship Evidence (2026-08-04)
 

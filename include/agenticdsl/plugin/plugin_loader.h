@@ -35,6 +35,7 @@ namespace agenticdsl {
 class IToolRegistry;  // contract 层抽象 (ADR-0019 §1.4)
 class ILLMProvider;   // contract 层抽象 (Phase 5: pdk_create_llm_provider 返回类型)
 class IInteractionBus;  // Phase 6a §5: 事件发射总线 (实际定义在 agenticdsl/contract/iinteraction_bus.h)
+class IToolHookRegistry;  // ADR-0069: hook registry (宿主拥有, loader 只转发)
 }
 
 namespace hydraforge {
@@ -103,6 +104,25 @@ class PluginLoader {
    * @brief 清除 InteractionBus (Phase 6a §4)
    */
   void clear_interaction_bus();
+
+  /**
+   * @brief 注入 hook registry (ADR-0069 §8.1 / §决策 8.1)
+   *
+   * registry 由**宿主**拥有；loader 只在 load_so 时把它转发给插件的
+   * `pdk_register_hooks(IToolHookRegistry&)`。未注入 ⇒ 不调用该符号（零行为变化）。
+   *
+   * ⚠️ 必须在 `load_so` / `load_all` **之前**调用 —— 注入发生在加载期，之后设置不会补注册。
+   *
+   * @param registry IToolHookRegistry 指针 (non-owning, 可为 nullptr)
+   */
+  void set_hook_registry(::agenticdsl::IToolHookRegistry* registry);
+
+  /**
+   * @brief 已加载插件中是否有导出 `pdk_register_hooks` 的（供宿主装配自检）
+   *
+   * 宿主用它判断「插件声明了 hook 治理意图，但宿主没注入 registry」这种静默作废。
+   */
+  bool any_loaded_plugin_exports_hooks() const;
 
   /**
    * @brief 卸载单个插件 (按 name 查找)
@@ -187,6 +207,9 @@ class PluginLoader {
     // Phase 5 新增符号缓存 (可选, nullptr = plugin 未实现)
     void* create_llm_provider_fn = nullptr;  // pdk_create_llm_provider 函数指针
     void* fini_fn = nullptr;                 // pdk_plugin_fini 函数指针
+
+    // ADR-0069 §8.1: 该插件是否导出 pdk_register_hooks（供宿主装配自检）。
+    bool exports_hooks = false;
 
     // Phase 5 新增: loader 内部持有的 provider 实例 (用于 unload 时先释放)
     // 注: caller 通过 create_llm_provider() 拿到的 shared_ptr 由 caller 自行 RAII 管理,
