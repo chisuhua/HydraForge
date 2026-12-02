@@ -11,6 +11,8 @@
 // 最后修改日期：2026-09-12 (Sprint 29 timer migration)
 #pragma once
 
+#include "agenticdsl/skill/skill_frontmatter.h"
+
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -125,6 +127,22 @@ class SkillInterpreter {
   class Impl;
   std::unique_ptr<Impl> impl_;
 };
+
+/// 按技能的 frontmatter 派生 capability（Pi #57 / 3.2c）。
+///
+/// 语义：
+///  - frontmatter **显式声明** `allowed-tools` ⇒ 用它**替换** `base.allowed_tools`
+///    （技能自己声明的能力面优先）；
+///  - **未声明** ⇒ 保留 `base.allowed_tools`（**不放宽**既有沙箱：demo 的默认白名单仍在）。
+/// 执行侧的越权拒绝已在 `skill_interpreter.cpp` 的 `dispatch_call_tool` 实现
+/// （`allowed_tools` 非空 ⇒ 白名单外的工具返回 "tool not allowed"）。
+inline SkillCapability skill_capability_from_frontmatter(const std::string& content,
+                                                         const SkillCapability& base) {
+  SkillCapability cap = base;
+  const SkillFrontmatter fm = parse_skill_frontmatter(content);
+  if (fm.has_allowed_tools) cap.allowed_tools = fm.allowed_tools;
+  return cap;
+}
 
 /// V1 硬编码默认 capability（pdk_chat_demo 场景）
 inline SkillCapability default_skill_capability() {

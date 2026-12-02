@@ -5,7 +5,7 @@
 **主题**: 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容
 **Baseline items**: #36 #52 #53 #54 #55 #56 #57 #58（#59 packages 非目标）
 
-## Status: 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；3.2b / 3.2c 待做）
+## Status: 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；**3.2c（Skills frontmatter）已于 2026-12-03 部分达成** —— 四键解析（公共解析点 `include/agenticdsl/skill/skill_frontmatter.h`）+ `disable-model-invocation` ⇒ 不注入模型 skills 段 + `allowed-tools` ⇒ **执行期**工具白名单（越权在子进程侧被拒）；守卫 `test_skill_frontmatter` 5 例 / 23 断言 ⇒ core 302/302 + examples 41/41；change `2026-12-03-skills-frontmatter` 已归档。⚠️ **残余**：「`allowed-tools` 与 1.4 暴露度策略对接 ⇒ **未列工具对模型不可见**」（= harness 侧 per-call 工具暴露度）**未做** ⇒ #57 仍记 🟡；**3.2b（command 面 / 事件目录 / 组合语义 / 资源发现 / 自定义状态 / 模板）待做**）
 
 
 > ### metis 结论（2026-12-02，批量 1 轮；覆盖：本文件 + `coding-agent-tool-protocol` + `coding-agent-interfaces` + `chat-session-impl-dtor-race` + roadmap §五/§七/§十）
@@ -112,9 +112,16 @@ schemas）全部不校验的缺陷。已在 ADR-0052 / ADR-0053 修订记录登�
 - [ ] 既有 12 个 .so 插件加载不回归（ABI 兼容）。
 
 **3.2c（Skills 兼容）**
-- [ ] Agent Skills frontmatter（`name`/`description`/`allowed-tools`）被解析；
+- [x] Agent Skills frontmatter（`name`/`description`/`allowed-tools`）被解析；
       `allowed-tools` 与 1.4 的暴露度策略对接后，未列工具对模型不可见。
-- [ ] **`disable-model-invocation: true` 的技能不进模型可调用面**（此前漏测：四个键只测了两个）。
+      > **🟡 部分达成（2026-12-03）**：四键解析 ✅（公共解析点 `skill_frontmatter.h`）；
+      > `allowed-tools` ⇒ **执行期**白名单 ✅（`skill_capability_from_frontmatter` 派生 capability；
+      > 越权工具在子进程侧被拒 —— 执行侧检查本已存在于 `dispatch_call_tool`）。
+      > ⚠️ **残余**：「未列工具对**模型**不可见」（1.4 暴露度策略 per-call 对接）**未做** ——
+      > 需要 harness 侧按 skill 派生 per-turn 的工具暴露面 ⇒ **独立立项** ⇒ #57 仍记 🟡。
+- [x] **`disable-model-invocation: true` 的技能不进模型可调用面**（此前漏测：四个键只测了两个）。
+      > **✅ 达成（2026-12-03）**：`render_skills_section` 跳过该技能 ⇒ 模型看不见
+      > （守卫 `test_skill_frontmatter` 的「隐藏技能不注入」用例）。
 - [ ] **（与 V5 的交界，metis 命中）** 3.2a 落地即写下「hook 在**并行**批次下的并发契约」：
       `ToolHookRegistry` 的查找是否只读安全、`budget_agent` 的 hook 读预算状态是否线程安全、
       FailOpen 往 audit meta 写 warning 是否写共享状态。

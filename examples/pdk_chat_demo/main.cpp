@@ -67,6 +67,7 @@
 #include "tools/session_clone.h"
 
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -422,6 +423,16 @@ int main(int argc, char* argv[]) {
                     skill_interpreter_initialized = true;
                 }
                 auto cap = agenticdsl::default_skill_capability();
+                // Pi #57 / 3.2c：技能 frontmatter 的 `allowed-tools` ⇒ **执行期**的工具白名单
+                // （未声明 ⇒ 保留默认白名单，**不放宽**既有沙箱；越权工具在子进程侧被拒）。
+                {
+                    std::ifstream skill_file(plugin_cfg.path);
+                    if (skill_file) {
+                        const std::string skill_content((std::istreambuf_iterator<char>(skill_file)),
+                                                        std::istreambuf_iterator<char>());
+                        cap = agenticdsl::skill_capability_from_frontmatter(skill_content, cap);
+                    }
+                }
                 auto result = si->run(plugin_cfg.path, cap);
                 if (result.success) {
                     std::cout << "[main] Skill executed: " << plugin_cfg.id

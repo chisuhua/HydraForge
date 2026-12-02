@@ -389,6 +389,26 @@ O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**（Phase 3 出口 ≥75% / O1 �
 
 ---
 
+## 二.14、Agent Skills frontmatter 规范化（Pi #57 / 3.2c，2026-12-03）
+
+**问题**：skills 段的「只注入 name/description/path」已在 2.1 尾巴落地，但 frontmatter
+**只解析了两个键** ⇒ Agent Skills 的 `allowed-tools`（技能能用哪些工具）与
+`disable-model-invocation`（技能是否对模型可见）被**静默忽略**。
+
+| 件 | 内容 | 代码落点 | 守卫 |
+|----|------|----------|------|
+| 1 | **公共 frontmatter 解析点**（四键；`allowed-tools` 两种写法；「未声明 ≠ 空列表」） | `include/agenticdsl/skill/skill_frontmatter.h`（新增） | `test_skill_frontmatter`（5 例 / 23 断言） |
+| 2 | `disable-model-invocation: true` ⇒ **不注入** `<available_skills>` 段 | `pdk/chat_session/src/request_assembly.cpp` | 「隐藏技能不注入」用例 |
+| 3 | `allowed-tools` ⇒ **执行期**工具白名单（声明则替换；未声明则**保留基线** ⇒ 不放宽沙箱） | `include/agenticdsl/skill/skill_interpreter.h` + `examples/pdk_chat_demo/main.cpp` | 「声明收紧能力面」用例 |
+| 4 | 消除重复解析：`request_assembly.cpp` 的本地两键解析删除，改用公共点 | 同上 | 单测覆盖 |
+
+**诚实边界**：「`allowed-tools` 与 1.4 暴露度策略对接 ⇒ **未列工具对模型不可见**」**未做**
+（= harness 侧 per-turn 工具暴露面）⇒ #57 仍记 🟡，残余已登记在 extension-surface 的 3.2c AC。
+
+**覆盖计数**：不变（#57 仍 🟡）⇒ O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。

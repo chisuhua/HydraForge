@@ -3,6 +3,8 @@
 
 #include "request_assembly.h"
 
+#include "agenticdsl/skill/skill_frontmatter.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -191,35 +193,6 @@ std::string assemble_chat_system_prompt(const AssembleOptions& opts) {
 
 namespace {
 
-/// 极简 frontmatter 解析：`---\nkey: value\n---\n`（只认 name / description）。
-/// 不做 YAML 解析（技能头是固定两键；引入 YAML 依赖不划算）。
-void parse_frontmatter(const std::string& text, std::string* name,
-                       std::string* description) {
-  if (text.rfind("---", 0) != 0) return;
-  const std::size_t end = text.find("\n---", 3);
-  if (end == std::string::npos) return;
-  const std::string block = text.substr(3, end - 3);
-  std::istringstream iss(block);
-  std::string line;
-  auto strip = [](std::string v) {
-    while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.erase(v.begin());
-    while (!v.empty() && (v.back() == ' ' || v.back() == '\t' || v.back() == '\r')) v.pop_back();
-    if (v.size() >= 2 && ((v.front() == '"' && v.back() == '"') ||
-                          (v.front() == '\'' && v.back() == '\''))) {
-      v = v.substr(1, v.size() - 2);
-    }
-    return v;
-  };
-  while (std::getline(iss, line)) {
-    const std::size_t colon = line.find(':');
-    if (colon == std::string::npos) continue;
-    const std::string key = strip(line.substr(0, colon));
-    const std::string val = strip(line.substr(colon + 1));
-    if (key == "name") *name = val;
-    else if (key == "description") *description = val;
-  }
-}
-
 /// 扫一个 skills 根目录：每个含 `SKILL.md` 的**子目录**是一个技能。
 void scan_skill_root(const fs::path& root, std::vector<SkillEntry>* out) {
   std::error_code ec;
@@ -232,7 +205,11 @@ void scan_skill_root(const fs::path& root, std::vector<SkillEntry>* out) {
     if (!read_file(skill_md, &content)) continue;
     SkillEntry se;
     se.name = entry.path().filename().string();
-    parse_frontmatter(content, &se.name, &se.description);
+    // Pi #57 / 3.2c：frontmatter 四键的**公共**解析点（`skill_frontmatter.h`）
+    const agenticdsl::SkillFrontmatter fm = agenticdsl::parse_skill_frontmatter(content);
+    if (!fm.name.empty()) se.name = fm.name;
+    se.description = fm.description;
+    se.disable_model_invocation = fm.disable_model_invocation;
     se.location = skill_md.string();
     out->push_back(std::move(se));
   }
@@ -276,6 +253,8 @@ std::string render_skills_section(const std::vector<SkillEntry>& skills) {
   if (skills.empty()) return {};
   std::string out = "<available_skills>\n";
   for (const auto& s : skills) {
+    // Pi #57 / 3.2c：`disable-model-invocation: true` ⇒ **不注入**（模型不可见）
+    if (s.disable_model_invocation) continue;
     out += "  <skill>\n";
     out += "    <name>" + s.name + "</name>\n";
     out += "    <description>" + s.description + "</description>\n";

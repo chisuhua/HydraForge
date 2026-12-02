@@ -120,6 +120,9 @@ struct SkillEntry {
   std::string name;         ///< 技能名（frontmatter `name:`，缺省 = 目录名）
   std::string description;  ///< 一句话描述（frontmatter `description:`，缺省空）
   std::string location;     ///< `SKILL.md` 的绝对路径（模型据此按需读取全文）
+  /// Pi #57 / 3.2c：frontmatter `disable-model-invocation: true` ⇒ 该技能**不注入**
+  /// 模型的 `<available_skills>` 段（模型看不见；仍可被宿主显式调用）。
+  bool disable_model_invocation = false;
 };
 
 struct SkillDiscoveryOptions {
