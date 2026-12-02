@@ -164,17 +164,23 @@ TEST_CASE("coordinator backend: model_only still defaults to deny without a gate
 
 // ADR-0091 §五 V9：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，
 // 且回填顺序 = 调用顺序。注入后端后这条才真正可判（非法参数现在由 Coordinator 的 schema 校验产生）。
-TEST_CASE("coordinator backend: mixed batch keeps one end per call and preserves order",
+//
+// ⚠️ ADR-0091 §二.7.1（V5）：并行执行后**跨调用的事件发射顺序不再是契约** —— 只保证
+// 「每条定论调用恰好 1 start + 1 end」且按 `args["tool_call_id"]` 可配对。故这里按 call id
+// 归组 + 计数断言，**不再**断言 `ends[0]/[1]/[2]` 的工具名顺序（那会把发射顺序偷偷变回契约）。
+TEST_CASE("coordinator backend: mixed batch keeps one end per call and pairs by call id",
           "[coordinator-backend][events][pi-34][v9]") {
   Captured cap;
   agenticdsl::ToolRegistry registry;
   add_tool(registry, "demo/needs_path", agenticdsl::ToolExposure::kDirect, cap);
 
   auto bus = std::make_shared<agenticdsl::InMemoryBus>();
-  std::vector<std::string> ends;          // 记录 end 事件里的工具名
+  // 记录 end 事件里的 (tool_call_id, 工具名) —— 配对键是 provider 给的 ToolCall.id
+  std::vector<std::pair<std::string, std::string>> ends;
   bus->subscribe("tool.execution.start", [](const agenticdsl::BusEvent&) {});
   bus->subscribe("tool.execution.end", [&](const agenticdsl::BusEvent& e) {
-    ends.push_back(e.payload.data.value("tool", std::string{}));
+    ends.emplace_back(e.payload.data.value("tool_call_id", std::string{}),
+                      e.payload.data.value("tool", std::string{}));
   });
 
   auto policy = std::shared_ptr<agenticdsl::IExecutionPolicy>(
@@ -195,11 +201,18 @@ TEST_CASE("coordinator backend: mixed batch keeps one end per call and preserves
   REQUIRE_FALSE(batch.outcomes[1].ok());   // 未知工具
   REQUIRE_FALSE(batch.outcomes[2].ok());   // 非法参数
   REQUIRE(batch.outcomes[2].result.error_code == agenticdsl::ErrorCode::InvalidParams);
-  // 每条调用都有 end，且顺序 = 调用顺序
+  // 每条调用都有 end，且按 tool_call_id 可配对（**不断言**跨调用发射顺序）
   REQUIRE(ends.size() == 3);
-  REQUIRE(ends[0] == "demo/needs_path");
-  REQUIRE(ends[1] == "demo/nope");
-  REQUIRE(ends[2] == "demo/needs_path");
+  const auto ends_for = [&ends](const std::string& id) {
+    std::vector<std::string> tools;
+    for (const auto& [call_id, tool] : ends) {
+      if (call_id == id) tools.push_back(tool);
+    }
+    return tools;
+  };
+  REQUIRE(ends_for("c1") == std::vector<std::string>{"demo/needs_path"});
+  REQUIRE(ends_for("c2") == std::vector<std::string>{"demo/nope"});
+  REQUIRE(ends_for("c3") == std::vector<std::string>{"demo/needs_path"});
   // 回填消息顺序 = 调用顺序（协议闭环）
   REQUIRE(batch.tool_messages.size() == 3);
   REQUIRE(batch.tool_messages[0].tool_call_id == "c1");

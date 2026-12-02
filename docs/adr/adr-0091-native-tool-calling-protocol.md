@@ -1,7 +1,7 @@
 # ADR-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback
 
 **日期**: 2026-11-28
-**状态**: 🟡 Partial（2026-11-30 翻牌，**2026-12-02 增补 §二.7 实施契约** —— 决策方向未变；协议层 / 声明集 / 参数校验（V2，1.7 接线）/ 混合调用（V9）/ 截断（V4a/V4b，1.6）均已落地；**未落地只剩一条**：并行执行（V5）—— V8（能力表驱动）与 V7（协议标注）已于 2026-12-02 落地，见 §五 V8 / V7）
+**状态**: 🟡 Partial（2026-11-30 翻牌，**2026-12-02 增补 §二.7 实施契约** —— 决策方向未变；协议层 / 声明集 / 参数校验（V2，1.7 接线）/ 混合调用（V9）/ 截断（V4a/V4b，1.6）均已落地；**§五 判据已全部兑现** —— V8（能力表驱动）与 V7（协议标注）于 2026-12-02 落地、V5（并行执行）于 2026-12-03 落地，见 §五 V8 / V7 / V5；状态仍为 🟡 Partial —— **待作者裁决是否翻牌**（剩余边界：hook 回调并发契约无 ADR 归属 / 工具级 USD 预算未覆盖，见「实现现状」）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0091.md`）
 **父决策**: [adr-0090-turn-loop-ownership-cpp-harness.md](adr-0090-turn-loop-ownership-cpp-harness.md)（turn 循环归属；本 ADR 定义 turn 体内的「模型 → 工具」协议）
 **法律关系**: 本 ADR **登记并裁决** ADR-0058（✅ Approved，校验执行点 = `call_tool` 入口）与 ADR-0073 D3（✅ Approved，执行点 = ToolCoordinator pipeline）之间**既有的不一致**（§二.2.3）；与 ADR-0087 决策 3（`SerializingDecorator` 为 OPT-IN）一致；与 ADR-0074 D7 的重试阶梯边界见 §二.3。
@@ -51,13 +51,13 @@
 | V4a | `include/agenticdsl/tools/tool_output_truncation.h`（`ToolOutputLimit{50KB, 2000 行}` 均可配）+ `execute_tool_calls(..., output_limit)`；`tests/test_tool_output_truncation.cpp`（7 例 / 34 assertions：超字节 / 超行 / 单行硬切） |
 | V4b | 同文件：落盘 `<dump_root>/<session>/tool-<seq>-<tool>.txt`（净化 + `PathPolicy::check`）；测试断言「落盘内容 == 原始完整输出」+「`..` 与子目录被净化」+「PathPolicy 拒绝 ⇒ 不落盘」 |
 | V2 | **2026-11-30 接线到位**：`src/common/tools/coordinator_backend.{h,cpp}` 把 `ToolCoordinator` 作为 chat 主路径的执行后端（§二.2.3 校验执行点）⇒ schema 校验 + coercion 生效，拒绝以 `InvalidParams` + 可读原因回模型；`tests/test_coordinator_backend.cpp`（schema 违规拦在工具之前 + 参数展平到达工具）。⚠️「重试一次成功」依赖模型下一轮行为，未单独构造场景 |
-| V9 | 同文件用例「mixed batch keeps one end per call and preserves order」：1 成功 + 1 未知 + 1 非法参数 ⇒ **3 条 end 且顺序 = 调用顺序**、回填消息 `tool_call_id` 顺序一致 |
+| V9 | 同文件用例「mixed batch keeps one end per call and pairs by call id」：1 成功 + 1 未知 + 1 非法参数 ⇒ **3 条 end**（按 `tool_call_id` 配对 + 计数）、回填消息 `tool_call_id` 顺序一致。⚠️ **2026-12-03 事实订正（无决策变更）**：用例名里的「preserves order」已去掉 —— ADR-0091 §二.7.1 明确并行下**跨调用的事件发射顺序不再是契约**（只保证配对 + 计数）|
 
 **未兑现的判据**（**决策已定，实现未做** ⇒ 状态不能是 ✅）：
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
-| V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项。**2026-12-02 作者已裁决 Q1-A / Q2-A**，实施契约见 **§二.7**；判据机判化见 §五 V5 |
+| V5（并行执行） | ✅ **已落地（2026-12-03）** —— 轻量 `std::jthread` + index 槽位并行，回填顺序 == 调用顺序；`tool_call_id` 配对键；§二.7.2 三条款（tls save/restore / 递归审批互斥 / 跨代际播种）| ~~1.2 剩余项~~ ⇒ **已 ship**（change `2026-12-03-tool-protocol-v5-parallel`）。**2026-12-02 作者已裁决 Q1-A / Q2-A**，实施契约见 **§二.7**；判据机判化见 §五 V5 |
 | V7（fallback 的 `protocol=free_text` 标注键） | ✅ **已落地（2026-12-02）** —— `ToolResult.meta["protocol"]` 在执行回路收尾处统一打标（native / free_text 二选一）；回路之外**键缺席**；阶段 F **不适用**（阶段 A 已落地 ⇒ F 从未实现） | ~~1.2 剩余项~~ ⇒ **已 ship**（change `2026-12-02-tool-protocol-v7-protocol-label`）。**2026-12-02 作者已裁决 Q3-A**：键名与值域已写死，见 **§二.7**；自由文本解析路径在 harness 侧仍不存在（§二.4 指定阶段 F 落点 = harness turn 体）|
 | V8（能力表驱动的 fallback） | ✅ **已落地（2026-12-02）** —— 能力位经 `ChatSession::set_model_capabilities(...)` 进 `HarnessConfig`（`optional<bool>`）；`native_tool_capability()` 是唯一合法产生方式；未填即 run 启动 fail-fast；free_text 解析器已下沉为公共单一实现（插件 + harness 共用） | ~~1.2 剩余项~~ ⇒ **已 ship**（change `2026-12-02-tool-protocol-v8-capability`）。⚠️ **2026-12-02 取证更正（撤回我 2026-12-02 上一版的错误表述）**：原写「§二.4 要求先修的 `available_models()` 撒谎仍在」——**不成立**：`cloud_adapter.cpp:574-588` 已解析 `tool_calls`、`:361-372` 已发送（1.2 / `2f89345` 落地），且 `llama_adapter_provider.cpp:85-90` 与 `http_adapter.cpp:78-84` 都**不宣告** `ToolUse` ⇒ **能力表按 backend 今天是诚实的**。真正的阻塞是 §二.7 的 E1/E2（无消费者 + harness 拿不到），修撒谎**不是前置**。残留 per-model 粒度（`cloud_adapter.cpp:617`）记 refinement |
 
@@ -329,7 +329,8 @@
 - [x] **V3**（AC-3，A 阶段）：未知工具 ⇒ `tool.execution.end` 仍发出，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不再 throw**。
 - [x] **V4a**（A 阶段）：截断阈值常量已定义且可配（50KB / 2000 行，先到者）。
 - [x] **V4b**（A 阶段）：落盘文件内容完整，路径落在 PathPolicy 允许的会话/scratch 目录内，文件名符合 §二.2.5 规则。
-- [ ] **V5**（AC-5，A 阶段，**2026-12-02 机判化**）：mock 下 **2 个各 200ms 的 sleep 工具在同一响应里返回**⇒ 批次总耗时 **< 1.5× 单个 sleep 耗时**（**自校准比值**，不用绝对阈值 —— 单跑 <5ms 的断言在 ctest 并行 232 binary 下会漂到 100-300ms，AGENTS.md 模式 #7）；**回填消息顺序 == 调用顺序**；本批次每个 `tool_call_id` 恰好 **1 条 start + 1 条 end**（按 `args["tool_call_id"]` 配对，**不断言**跨调用的事件发射顺序）；`build-tsan` 树跑该用例 **0 warning**。契约见 §二.7.1 / §二.7.2 |
+- [x] **V5**（AC-5，A 阶段，**2026-12-02 机判化**）：mock 下 **2 个各 200ms 的 sleep 工具在同一响应里返回**⇒ 批次总耗时 **< 1.5× 单个 sleep 耗时**（**自校准比值**，不用绝对阈值 —— 单跑 <5ms 的断言在 ctest 并行 232 binary 下会漂到 100-300ms，AGENTS.md 模式 #7）；**回填消息顺序 == 调用顺序**；本批次每个 `tool_call_id` 恰好 **1 条 start + 1 条 end**（按 `args["tool_call_id"]` 配对，**不断言**跨调用的事件发射顺序）；`build-tsan` 树跑该用例 **0 warning**。契约见 §二.7.1 / §二.7.2
+      > **✅ 达成（2026-12-03 实施登记，决策未变）**：并行形态 = **轻量 `std::jthread` + index 槽位**（`include/agenticdsl/tools/tool_call_executor.h`：原子游标认领 index，每个调用写自己的槽位 ⇒ **回填顺序恒等于调用顺序**；worker 数 = `min(调用数, clamp(hw, 2, 8))`；末尾带默认值的 `parallel=false` 可退回串行）；事件配对键 `tool_call_id`（= provider 的 `ToolCall.id`，**不是** `request_id`）由 `ToolCallContext` 传递，两个发射点（Coordinator 的 start + `ExecutionEndGuard`、回路自己的 `emit_tool_event`）都带；并发安全三条款按 §二.7.2 落地：`current_call_` ⇒ **namespace 作用域 `thread_local` 指针 + RAII save/restore**、审批回调用 **`std::recursive_mutex`** 同时覆盖 `gate_` 与 `host_callback_`（超时不含等锁时间）、嵌套守卫**跨代际播种**（worker 继承父线程深度预算与调用栈）+ 链帧播种（用量按 worker 独占槽位收集、join 后上汇）。**证据**：`tests/test_tool_parallel_execution.cpp`（6 例 / 53 断言，含消融对照 `parallel=false`）；门禁 core **300/300** + examples **39/39**；TSan 定向 10 个二进制 **0 warning**；OpenSpec change `2026-12-03-tool-protocol-v5-parallel`（已归档，`--strict` valid）
 - [x] **V6**（AC-6，A 阶段，**改为可区分的确定性判据**）：provider 请求体含 `tools` 且每项含 `name` / `description` / `input_schema`（Recording Provider 断言请求体 JSON，CI 无 key 可跑）。真实 LLM 的「未知工具错误率下降」降级为**非阻断的人工观察记录**（无 key / 无余额时不可执行，且自由文本基线≈100% 无区分度）。
 - [x] **V7**（A 阶段，协议标注粒度，**2026-12-02 机判化**）：native 路径下**所有经执行回路的** `ToolResult`（**含失败与本地拒绝**）满足 `meta["protocol"] == "native_tool_call"`；fallback 路径 `== "free_text"`；F 阶段结果含 `meta["protocol_stage"] == "stage_f"` 且**不含** `protocol` 键（两键互斥）；capability=true 的 stub provider 返回 `InvalidRequest` ⇒ 结果**仍标 native**、错误照上报，并用 spy 断言 free_text 解析器**未被调用**（=「不得降级」的可观测形式）。契约见 §二.7.3
       > **✅ 达成（2026-12-02 实施登记，决策未变）**：打标点 = **执行回路收尾处唯一一次**（`include/agenticdsl/tools/tool_call_executor.h` 的 `execute_tool_calls`：结果产出之后、截断之前）⇒ 成功 / 失败 / 本地拒绝（未注册 / 审批拒绝 / hidden）**全覆盖**；协议参数为**末尾带默认值**（`ToolCallProtocol::kUnset` ⇒ 键**缺席** = 回路之外「不适用」，既有调用点零修改）；harness 按能力位传 `kNativeToolCall` / `kFreeText`；**阶段 F 不适用** —— 按 §三「阶段 F 的退出条件 = 阶段 A 落地」，F 的序列化分支从未实现 ⇒ `protocol_stage` 全仓零命中（两键互斥天然成立，本 change 未引入该键）；「不得降级」的可观测形式 = 自由文本解析器**调用计数**（`free_text_parse_count()`，原子）。**证据**：`tests/test_pdk_chat_session_protocol_labeling.cpp`（7 例 / 36 断言）；门禁 core 299/299 + examples 39/39；OpenSpec change `2026-12-02-tool-protocol-v7-protocol-label`（已归档，`--strict` valid）

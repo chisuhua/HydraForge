@@ -5,7 +5,7 @@
 **主题**: 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件）
 **Baseline items**: #32（声明集部分）#34 #35 #37 #39 #43（#32 的活动集在 `coding-agent-tool-discovery-tiering`）
 
-## Status: 🟡 PARTIAL（2026-12-02：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**V7 亦已落地**（执行回路收尾处统一打标 `meta["protocol"]` = native_tool_call / free_text；回路之外键缺席；阶段 F 不适用；「不得降级」= 解析器调用计数可观测；change `2026-12-02-tool-protocol-v7-protocol-label` 已归档，守卫 7 例 / 36 断言 ⇒ core 299/299 + examples 39/39）。**剩余实施顺序 V5**（V5 会新增 worker 线程，V7 打标已在其之前完成 ⇒ V5 的并发批次会带上 protocol 标注））
+## Status: 🟡 PARTIAL（2026-12-02：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**V7 亦已落地**（执行回路收尾处统一打标 `meta["protocol"]` = native_tool_call / free_text；回路之外键缺席；阶段 F 不适用；「不得降级」= 解析器调用计数可观测；change `2026-12-02-tool-protocol-v7-protocol-label` 已归档，守卫 7 例 / 36 断言 ⇒ core 299/299 + examples 39/39）。**V5 亦已落地**（并行工具执行：轻量 `std::jthread` + index 槽位，回填顺序 == 调用顺序；`tool_call_id` 配对键进两个发射点；§二.7.2 三条款 + 链帧跨线程播种；`parallel=false` 逃生阀；change `2026-12-03-tool-protocol-v5-parallel` 已归档，守卫 6 例 / 53 断言 ⇒ core 300/300 + examples 39/39 + TSan 0 warning）。**本提案 §五 判据（V1/V2/V3/V4a/V4b/V5/V6/V7/V8/V9/V10）已全部兑现** —— 剩余项只有 #35 的 `update` 事件（判定不适用）与 #36 调用前 block/改参（需新提案或 ADR-0091 §七.2 的接线））
 
 
 > ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
@@ -22,8 +22,7 @@
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：provider 承载 `messages`/`tools`/`tool_calls`
 > （两个 adapter 的请求体与解析）、协议类型下沉 contract、`IToolRegistry::list_metadata()` 通路、声明集唯一入口、
 > 工具执行回路（顺序执行 + `role:"tool"` 回填 + 失败也发 end）、1.4 的声明集/暴露度/审批缝。
-> **未落地**：V5（并行执行）、
-> V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback —— `available_models()` 目前无消费者）；
+> **未落地**：无（V5 / V7 / V8 已分别于 2026-12-03 / 2026-12-02 / 2026-12-02 落地）；
 > #35 的 `update` 事件、#37 的 content blocks/details/usage、#38 嵌套链 ID 需新提案或 ADR-0091 §七.2 的接线。
 > **已补**（2026-11-30，#34 接线）：V2（schema 校验 + coercion + `InvalidParams` 回模型）与 V9（3 调用混合）
 > —— `ToolCoordinator` 作为 chat 主路径执行后端（`src/common/tools/coordinator_backend.{h,cpp}`）；
@@ -35,8 +34,8 @@
 > （`include/agenticdsl/tools/tool_chain.h` thread-local 作用域：顶层 `<session>:<tool_call_id>`，嵌套继承父链、
 > 用量经作用域析构向父帧合并）；`NodeExecutor::dispatch_to_tool` 在链内时继承父链 ——
 > `openspec/changes/archive/2026-11-30-tool-result-chain/`；测试 `tests/test_tool_result_chain.cpp`。
-> **仍缺**：V5（并行执行）、V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback）、
-> #36（调用前 block/改参）、#35 的 `update`（判定不适用）。
+> **仍缺**：#36（调用前 block/改参）、#35 的 `update`（判定不适用）——
+> V5 / V7 / V8 已落地（见 Status）。
 > **2026-12-02 裁决请求已提出 → 同日已裁定**（作者选 **Q1-A / Q2-A / Q3-A** + V8 能力位走装配期
 > `optional<bool>`）。四组决策已写成**可机判的实施契约**：
 > **`docs/adr/adr-0091-native-tool-calling-protocol.md` §二.7.1–2.7.4**，
@@ -96,11 +95,19 @@
 - [ ] **（V3）** 未知工具 → **`tool.execution.end` 仍发出**，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，
       **不抛异常**。（原写 `isError=true` 与下划线事件名 —— 均已按 ADR 订正）
 - [ ] **（V4a/V4b，已 ship）** 大输出（>50KB 或 >2000 行，先到者）→ 截断 + 落盘路径存在 + 落盘内容完整。
-- [ ] **（V5）** 并行两工具：mock 下 **2 个各 sleep 200ms** 在同一响应返回 ⇒ 批次总耗时
+- [x] **（V5）** 并行两工具：mock 下 **2 个各 sleep 200ms** 在同一响应返回 ⇒ 批次总耗时
       **< 1.5× 单个 sleep**（**自校准比值**；原「总 < 180ms」绝对阈值已被 ADR §五 V5 明确否决 ——
       单跑 <5ms 的断言在 ctest 并行 + CPU 竞争下会漂到 100-300ms，AGENTS.md 模式 #7）；
       每个 `tool_call_id` 恰好 1 条 start + 1 条 end（**按 id 配对，不断言跨调用发射顺序**）；
       `build-tsan` 树 0 warning。
+      > **✅ 达成（2026-12-03）**：并行形态 = 轻量 `std::jthread` + **index 槽位**（原子游标认领；
+      > 每调用写自己的槽位 ⇒ **回填顺序 == 调用顺序**）；`tool_call_id` 配对键进两个发射点的 payload；
+      > §二.7.2 三条款落地（namespace `thread_local` + RAII save/restore / `recursive_mutex` 审批互斥 +
+      > 超时不含等锁 / 嵌套守卫**跨代际播种**）+ 链帧播种；末尾带默认值的 `parallel=false` 可退回串行。
+      > 守卫 `tests/test_tool_parallel_execution.cpp`（6 例 / 53 断言，含消融对照）；
+      > `tests/test_coordinator_backend.cpp` 的跨调用顺序断言改为按 call id 配对 + 计数（未整段删除）；
+      > 门禁 core **300/300** + examples **39/39**；TSan 定向 10 个二进制 **0 warning**；
+      > change `2026-12-03-tool-protocol-v5-parallel`（已归档，`--strict` valid）。
 - [x] **（V7）** native 路径所有经执行回路的 `ToolResult`（**含失败与本地拒绝**）
       `meta["protocol"]=="native_tool_call"`；fallback `=="free_text"`；
       F 阶段 `meta["protocol_stage"]=="stage_f"` 且**不含** `protocol` 键。

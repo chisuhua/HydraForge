@@ -17,6 +17,7 @@
 
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/policy/path_policy.h"
+#include "agenticdsl/tools/tool_coordinator_seed.h"
 #include "agenticdsl/tools/tool_schema_validator.h"
 #include "common/policy/dangerous_patterns.h"
 #include "common/policy/layer_profile.h"
@@ -80,12 +81,18 @@ nlohmann::json audit_meta(const std::string& event,
 
 // 发射 tool.execution.start / tool.execution.end 生命周期事件
 // (ADR-0068 §决策 3: 5 个幻影主题中 2 个由 ToolCoordinator 真实发射)
+//
+// ADR-0091 §二.7.1 (V5 事件配对): payload 增 `tool_call_id` = provider 给的 `ToolCall.id`。
+// ⚠️ 它**不是** `request_id`（下面生成的 `tc-<ts>-<n>`）—— 两者不同源，用 request_id 冒充
+// 会让本事件流与 `harness.turn.end` 的 `tool_results[].tool_call_id` 无法互相配对。
+// 并行批次下跨调用的**发射顺序**不再是契约，配对只按 tool_call_id（同条 start/end 同值）。
 void emit_tool_execution_event(const std::shared_ptr<IInteractionBus>& bus,
                                const std::string& topic,
                                const std::string& tool_name,
                                const std::string& layer,
                                const std::string& request_id,
                                const std::string& session_id,
+                               const std::string& tool_call_id,
                                bool ok,
                                std::int64_t duration_ms,
                                const std::optional<std::string>& error_code = std::nullopt) {
@@ -96,6 +103,8 @@ void emit_tool_execution_event(const std::shared_ptr<IInteractionBus>& bus,
       {"ok", ok},
       {"duration_ms", duration_ms}};
   if (error_code) args["error_code"] = *error_code;
+  // 只在调用方给了配对键时写（DSL / loop_agent 路径不提供 ⇒ 键缺席，而非空串）
+  if (!tool_call_id.empty()) args["tool_call_id"] = tool_call_id;
   nlohmann::json meta = {
       {"request_id", request_id},
       {"session_id", session_id}};
@@ -136,6 +145,31 @@ std::string args_fingerprint(const nlohmann::json& args) {
 }
 
 }  // namespace
+
+// ============================================================================
+// 嵌套守卫的跨代际播种（ADR-0091 §二.7.2 末条 / V5 并行工具执行）
+// ============================================================================
+
+CoordinatorTlsSeed capture_coordinator_tls_seed() {
+  CoordinatorTlsSeed seed;
+  seed.nesting_depth = tls_nesting_depth;
+  seed.active_call_stack = tls_active_call_stack;
+  return seed;
+}
+
+void apply_coordinator_tls_seed(const CoordinatorTlsSeed& seed) {
+  tls_nesting_depth = seed.nesting_depth;
+  tls_active_call_stack = seed.active_call_stack;
+}
+
+CoordinatorTlsSeedScope::CoordinatorTlsSeedScope(CoordinatorTlsSeed seed)
+    : restore_(capture_coordinator_tls_seed()) {
+  apply_coordinator_tls_seed(seed);
+}
+
+CoordinatorTlsSeedScope::~CoordinatorTlsSeedScope() {
+  apply_coordinator_tls_seed(restore_);
+}
 
 // ============================================================================
 // ToolCoordinatorNestingGuard 实现 (ADR-0051 §Decision 5)
@@ -361,12 +395,13 @@ class ExecutionEndGuard {
  public:
   ExecutionEndGuard(std::shared_ptr<IInteractionBus> bus, std::string tool_name,
                     std::string caller_layer, std::string request_id,
-                    std::string session_id)
+                    std::string session_id, std::string tool_call_id)
       : bus_(std::move(bus)),
         tool_name_(std::move(tool_name)),
         caller_layer_(std::move(caller_layer)),
         request_id_(std::move(request_id)),
         session_id_(std::move(session_id)),
+        tool_call_id_(std::move(tool_call_id)),
         start_(std::chrono::steady_clock::now()) {}
 
   ~ExecutionEndGuard() {
@@ -386,7 +421,7 @@ class ExecutionEndGuard {
                                  std::chrono::steady_clock::now() - start_)
                                  .count();
     emit_tool_execution_event(bus_, "tool.execution.end", tool_name_, caller_layer_,
-                              request_id_, session_id_, ok,
+                              request_id_, session_id_, tool_call_id_, ok,
                               static_cast<std::int64_t>(duration_ms), error_code);
   }
 
@@ -395,6 +430,8 @@ class ExecutionEndGuard {
   std::string caller_layer_;
   std::string request_id_;
   std::string session_id_;
+  /// ADR-0091 §二.7.1：与 start 事件同值的配对键（provider 的 `ToolCall.id`）。
+  std::string tool_call_id_;
   std::chrono::steady_clock::time_point start_;
   bool done_ = false;
 };
@@ -469,10 +506,11 @@ ToolResult ToolCoordinator::execute(
   //   语义因此明确为「start = 本次调用已被受理进入处理」，不是「即将调用工具」。
   emit_tool_execution_event(bus_, "tool.execution.start", tool_name,
                             ctx.caller_layer, request_id, ctx.session_id,
-                            true, 0);
+                            ctx.tool_call_id, true, 0);
   // #35：`tool.execution.end` 的唯一发射点 —— 从此起**任何**退出路径（校验/layer/审批拒绝、
   // 工具抛异常、正常返回）都保证有 end，且与上面的 start 严格配对。
-  ExecutionEndGuard end_guard(bus_, tool_name, ctx.caller_layer, request_id, ctx.session_id);
+  ExecutionEndGuard end_guard(bus_, tool_name, ctx.caller_layer, request_id,
+                              ctx.session_id, ctx.tool_call_id);
 
   // ===== ADR-0073 D3: 4 步 sanitization pipeline =====
   // 插入点: pre-hooks 之后、start 之后（拒绝对也会 start+end，见上）。

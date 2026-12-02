@@ -87,4 +87,52 @@ class Scope {
   Usage accumulated() const { return detail::g_frames.back().usage; }
 };
 
+/// **worker 线程的链帧播种**（ADR-0091 §二.7.2 末条 / V5 并行工具执行）。
+///
+/// 问题：`g_frames` 是 per-thread ⇒ 并行批次里 worker 看不到父线程的链帧，后果有两条
+///  1. `current_id()` 为空 ⇒ 本该**继承父链**的调用另起一条链（链 ID 语义破）；
+///  2. 用量无处上汇 ⇒ 嵌套调用的 token 用量丢失（#38 的「向父级累加」失效）。
+///
+/// 做法：在 worker 起始处压入父链**内层帧的副本**（用量清零 —— 父帧已计过自己的量，
+/// worker 只该贡献新增量），结束时把本线程累计的用量交给 `out` 槽位。
+///
+/// ⚠️ `out` 必须是**该 worker 独占**的槽位（并行写同一 `Usage` 即 race）；父线程在
+/// join 之后再把各槽位合并进自己的内层帧 ⇒ 全程无并发写。
+///
+/// `parent_id` 为空（父线程不在链内，harness 顶层的常见形态）⇒ 本守卫什么都不做，
+/// worker 的链行为与串行时逐字一致。
+class WorkerScope {
+ public:
+  WorkerScope(std::string parent_id, Usage* out) : out_(out) {
+    if (parent_id.empty()) return;
+    detail::g_frames.push_back(detail::Frame{std::move(parent_id), Usage{}});
+    seeded_ = true;
+  }
+
+  ~WorkerScope() {
+    if (!seeded_) return;
+    // 正常配对：本帧之下没有别的帧（每调用的 Scope 已在其上开合）。
+    if (detail::g_frames.empty()) {
+      seeded_ = false;
+      return;
+    }
+    const Usage mine = detail::g_frames.back().usage;
+    detail::g_frames.pop_back();
+    seeded_ = false;
+    if (out_ != nullptr) {
+      out_->tokens_in += mine.tokens_in;
+      out_->tokens_out += mine.tokens_out;
+    }
+  }
+
+  WorkerScope(const WorkerScope&) = delete;
+  WorkerScope& operator=(const WorkerScope&) = delete;
+  WorkerScope(WorkerScope&&) = delete;
+  WorkerScope& operator=(WorkerScope&&) = delete;
+
+ private:
+  bool seeded_ = false;
+  Usage* out_ = nullptr;
+};
+
 }  // namespace agenticdsl::tool_chain

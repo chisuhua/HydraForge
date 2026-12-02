@@ -15,6 +15,7 @@
 #include "test_helpers/repo_paths.h"
 
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -85,9 +86,15 @@ TEST_CASE("annotations: approval gate can auto-approve read-only and tighten des
   add_tool(registry, writer);
 
   // 宿主策略：只读工具一律放行，破坏性工具一律拒绝（审批门只看注解）
+  // ⚠️ 审批门会被**多个 worker 并发调用**（ADR-0091 §二.3 并行）⇒ 记录必须自带互斥。
   std::vector<std::string> asked;
-  auto gate = [&asked](const agenticdsl::ToolCall& call, const agenticdsl::ToolMetadata& meta) {
-    asked.push_back(call.name);
+  std::mutex asked_mu;
+  auto gate = [&asked, &asked_mu](const agenticdsl::ToolCall& call,
+                                  const agenticdsl::ToolMetadata& meta) {
+    {
+      std::lock_guard<std::mutex> lk(asked_mu);
+      asked.push_back(call.name);
+    }
     return meta.read_only && !meta.destructive;
   };
 
@@ -98,7 +105,10 @@ TEST_CASE("annotations: approval gate can auto-approve read-only and tighten des
       "sess-ann", nullptr, {}, gate);
 
   REQUIRE(batch.outcomes.size() == 2);
-  REQUIRE(asked.size() == 2);
+  {
+    std::lock_guard<std::mutex> lk(asked_mu);
+    REQUIRE(asked.size() == 2);
+  }
   REQUIRE(batch.outcomes[0].ok());                       // read_only ⇒ 放行
   REQUIRE_FALSE(batch.outcomes[1].ok());                 // destructive ⇒ 拒绝
   REQUIRE(batch.outcomes[1].result.error_code == agenticdsl::ErrorCode::PermissionDenied);

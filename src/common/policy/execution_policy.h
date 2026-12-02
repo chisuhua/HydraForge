@@ -131,6 +131,11 @@ struct ToolCallContext {
  bool is_in_fleet_mode = false; // 是否在舰队模式中
  size_t call_count_this_session =0; // 本 Session 第几次调用
  std::string trace_id; // 可选 trace ID (audit 关联, 空=不写入 meta)
+ // ===== ADR-0091 §二.7.1 (V5 事件配对): additive 字段 ========================
+ // provider 给的 ToolCall.id —— `tool.execution.start` / `tool.execution.end` 的**配对键**。
+ // ⚠️ 禁止用 Coordinator 内部生成的 `request_id` 冒充 (两者不同源 ⇒ 两条事件流无法互相配对)。
+ // 空 = 该路径不提供 (DSL / loop_agent 路径)。
+ std::string tool_call_id;
 };
 
 } // namespace agenticdsl

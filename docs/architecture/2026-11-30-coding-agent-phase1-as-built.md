@@ -325,6 +325,40 @@ O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**。
 
 ---
 
+## 二.12、ADR-0091 §二.3 / §二.7.1 / §二.7.2：V5 并行工具执行（2026-12-03）
+
+**问题**：ADR-0091 §二.3 已裁决「同一响应里的多个工具调用允许并行、回填顺序必须与调用顺序一致」，
+但执行回路是**串行**的 ⇒ N 个慢工具耗时 = N × 单个耗时；且并行会暴露三处共享状态不安全
+（事件无法配对 / `current_call_` 是数据成员 / 嵌套守卫的 per-thread 状态每代清零）。
+
+| 件 | 内容 | 代码落点 | 守卫 |
+|----|------|----------|------|
+| 1 | 并行形态 = 轻量 `std::jthread` + **index 槽位**（原子游标认领；每调用写自己的槽位 ⇒ 回填顺序 == 调用顺序） | `include/agenticdsl/tools/tool_call_executor.h` | V5-1 / V5-2 |
+| 2 | 事件配对键 `tool_call_id`（= provider 的 `ToolCall.id`，**不是** `request_id`）；两个发射点都带 | `src/common/policy/execution_policy.h`（ctx 字段）+ `tool_coordinator.cpp` + 回路 `emit_tool_event` | V5-3 |
+| 3 | 跨调用**发射顺序不再是契约** ⇒ 断言改为按 call id 配对 + 计数 | `tests/test_coordinator_backend.cpp` | V5-3（用例名与断言同步订正） |
+| 4 | §二.7.2 条款 1：`current_call_` ⇒ **namespace 作用域 `thread_local` 指针 + RAII save/restore**；审批回调用 **`std::recursive_mutex`** 覆盖 `gate_` + `host_callback_`；超时不含等锁时间（回调内刷新 `created_at`） | `src/common/tools/coordinator_backend.{h,cpp}` | V5-5 |
+| 5 | §二.7.2 末条：嵌套守卫**跨代际播种**（worker 继承父线程深度预算与调用栈） | `include/agenticdsl/tools/tool_coordinator_seed.h`（新增）+ `tool_coordinator.cpp` | V5-6 |
+| 6 | 链帧跨线程播种（链 ID 继承 + 嵌套用量向父级累加，#37/#38 的并行对应） | `include/agenticdsl/tools/tool_chain.h`（`WorkerScope`） | V5-6（间接） |
+| 7 | 逃生阀：`parallel=false`（末尾带默认值）⇒ 宿主工具非线程安全时可退回串行 | `execute_tool_calls` | V5-1（消融对照） |
+
+**关键口径**：
+
+- **槽位决定顺序，不决定时机**：结果按调用下标收集 ⇒ 完成先后**不影响**回填顺序（V5-2 用
+  「慢调用在前、快调用在后」锁定）。
+- **事件按 `tool_call_id` 配对，不按发射顺序**：§二.7.1 明文 ⇒ 全仓唯一一处断言跨调用顺序的
+  地方（`test_coordinator_backend.cpp`）改为配对 + 计数，**没有整段删掉**。
+- **并行把「调用方回调的线程安全要求」显性化**：审批门 / hidden 谓词 / backend 会被多个 worker
+  同时调用 ⇒ 回路层的审批另加**批次级递归互斥**（不会出现两个并发审批提示），宿主的 gate 与
+  hidden 谓词仍须自身可并发调用（已写入 `execute_tool_calls` 的参数注释）。
+- **诚实边界**：hook 回调自身的并发契约**无 ADR 归属**（并行批次里 hook 会被并发调用）⇒ 登记在
+  extension-surface 提案，本 change 不擅自替 ADR 定契约。
+
+**覆盖计数**：本段**不改变** Pi 条目覆盖计数（并行工具执行不是 baseline 里的独立 Pi 条目；
+baseline 记录的「并行」缺口是 DSL fork 分支串行，与本项不同）。
+O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**（Phase 3 出口 ≥75% / O1 ≥53 仍未达成）。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。

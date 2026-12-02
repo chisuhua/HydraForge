@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 #include <string>
 
 #include "agenticdsl/contract/iinteraction_bus.h"
@@ -51,10 +52,27 @@ class CoordinatorBackend : public IToolExecutionBackend {
   std::string caller_layer_;
   ApprovalCallback host_callback_;
   ToolCoordinator coordinator_;
-  /// 执行期间指向「当前这次调用」—— `ApprovalCallback` 只收到 `ApprovalRequest`（含 meta，
-  /// 但没有 ToolCall 的 id/args），而 `ToolApprovalGate` 需要完整 ToolCall ⇒ 用这个暂存。
-  /// 安全性：执行回路按调用顺序**串行**执行（ADR-0091 §二.3「先串行」）⇒ 同一时刻只有一次调用。
-  const ToolCall* current_call_ = nullptr;
+
+  /// 审批回调的**串行化**锁（ADR-0091 §二.7.2 条款 1）。
+  ///
+  /// 为什么必须递归：嵌套调用在**同线程**（`tool_chain.h` 的 thread-local 前提），
+  /// 且 `ToolCoordinatorNestingGuard` 允许 depth ≤ 2 ⇒ 「A 需审批 → A 内部触发 B 也需审批」
+  /// 会在同一线程重入本回调；普通 `std::mutex` 在那里**自死锁**。
+  ///
+  /// 覆盖范围：`gate_` 与 `host_callback_` **两条**分支（都在同一把锁下）。
+  /// 效果：并行批次里两个 worker 同时要审批时，提示/回调被**串行**给出（不会两个弹窗打架）。
+  /// 条款 2（超时不含等锁时间）由回调内 `created_at` 刷新实现，见 cpp。
+  mutable std::recursive_mutex approval_mutex_;
 };
+
+/// 当前线程正在执行的那次调用（ADR-0091 §二.7.2 条款：**namespace 作用域 thread_local**）。
+///
+/// 替代了原先是数据成员的 `current_call_` —— 并行后同一实例会被多个 worker 同时使用，
+/// 成员指针必然被覆写（race）。**不得**写成「`thread_local` 修饰非静态数据成员」（非法 C++），
+/// 也**不得**退化成普通 `static`（跨线程共享 ⇒ race 原样回来）。
+///
+/// 语义：执行期间指向本次调用；离开 `execute` 时由 RAII **恢复**进入前的值
+/// （不是置 `nullptr` —— 嵌套返回后外层仍需看到自己的调用）。
+const ToolCall* current_thread_tool_call();
 
 }  // namespace agenticdsl
