@@ -419,6 +419,22 @@ if(TARGET agent_loop)
         LABELS "smoke" TIMEOUT 60
         # 退出码 0 还不够：示例曾在中途失败但走到 return 0 的路径上。
         # 断言汇总行，确保 3 轮迭代真的跑完。
+        # ⚠️ PASS_REGULAR_EXPRESSION 是**列表**（多个正则之间是 OR，不是 AND）⇒
+        #    「Steps executed: 3」与「EXTERNAL_DRIVEN_LOOP」不能塞进同一个属性。
+        #    迁移期 fallback 标记（ADR-0090 §五 V7）由下面的 examples_agent_loop_legacy_marker
+        #    用脚本（AND 语义）断言。
         PASS_REGULAR_EXPRESSION "Steps executed: 3"
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    # ADR-0090 §五 V7：迁移期 fallback 形态必须输出固定标记 EXTERNAL_DRIVEN_LOOP，
+    # 且该标记不得出现在 harness 路径输出中（后者由 tests/test_external_driven_loop_marker.cpp 守）。
+    # 用 CMake 脚本断言（execute_process 抓真实 stdout）：PASS_REGULAR_EXPRESSION 表达不了
+    # 「两个标记必须同时出现」（它是 OR 语义）。
+    add_test(NAME examples_agent_loop_legacy_marker
+             COMMAND ${CMAKE_COMMAND}
+                     -DEXAMPLE_BIN=$<TARGET_FILE:agent_loop>
+                     -DDSL_FILE=${PROJECT_SOURCE_DIR}/examples/agent_loop/initial.md
+                     -P ${PROJECT_SOURCE_DIR}/scripts/acceptance/check-legacy-loop-marker.cmake
+             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(examples_agent_loop_legacy_marker PROPERTIES
+        LABELS "smoke" TIMEOUT 60)
 endif()

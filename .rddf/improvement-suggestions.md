@@ -93,7 +93,7 @@
 | [coding-agent-interfaces](coding-agent-interfaces.md) | 🟡 PARTIAL（3.1 前半已 ship 2026-12-01；`--mode rpc` 与 #67/#68 待做） | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
 | [coding-agent-model-metadata](coding-agent-model-metadata.md) | 🟡 PARTIAL（第 1 项切片 ✅ 已 ship 2026-12-01；其余归 Phase 4） | 🟢 P2 | pi-alignment P2（2.0 切片）+ P4（4.2） | 模型目录（contextWindow/价格/模态）+ thinking level + 虚拟模型路由 |
 | [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 PARTIAL（2026-11-30：1.2 已落地协议层与执行回路；ADR-0091 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
-| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 PARTIAL（2026-11-30：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
+| [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 PARTIAL（2026-12-02：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial；**V7 已兑现**） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
 | [from-roadmap-phase-6c-control-plane-eval](from-roadmap-phase-6c-control-plane-eval.md) | 🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology) | P1 | phase-6c | 启动条件评估；Control Plane决策树 |
 | [from-roadmap-phase-6c-execution-dsl](from-roadmap-phase-6c-execution-dsl.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0* | phase-6c | $var变量；declarative语法糖；双语法共存 |
 | [from-roadmap-phase-6c-execution-envbackend](from-roadmap-phase-6c-execution-envbackend.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | LocalBackend；DockerBackend；EnvValidationHook |

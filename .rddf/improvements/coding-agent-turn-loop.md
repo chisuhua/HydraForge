@@ -5,13 +5,14 @@
 **主题**: 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状
 **Baseline items**: #1 #2 #3 #4 #5 #6（turn/run）+ #18（usage entry）+ #38（嵌套调用链/usage）
 
-## Status: 🟡 PARTIAL（2026-11-30：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial）
+## Status: 🟡 PARTIAL（2026-12-02：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial；**V7 已兑现**）
 
 > **2026-11-30 事实订正**：本行原文「ADR-0090 … ❌ Not Implemented」已过期 —— ADR-0090 于 2026-11-30
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：harness turn 体（`pdk/chat_session/src/agent_harness.{h,cpp}`）、
 > turn/run 边界与 `agent_settled` 终态、`max_turns` 生效、`harness.*` 事件单点发射、用量账本（逐 turn 累加 tokens/cost）。
-> **未落地**：#18 usage entry 持久化（已移出 Phase 1，归 Phase 2/2.2）、
-> #38 嵌套调用链 ID；ADR-0090 判据 V7/V8 未完成（V4 已于 2026-11-30 真实 LLM 验收勾选）。
+> **未落地**：#18 usage entry 持久化（已移出 Phase 1，归 Phase 2/2.2 —— **2026-12-01 已由 2.2 落地**）、
+> #38 嵌套调用链 ID（**2026-11-30 已落地**，见 `tool_chain.h`）；ADR-0090 判据 **V7 已于 2026-12-02 勾选**、
+> **V8 未完成**（V8 = 契约同步，`entry_tool` 修订未启动，归属 ADR-0052 / ADR-0053）。
 > **2026-11-30 #4 已落地**：`harness.turn.end` 载荷增 `text` + `tool_results`（摘要 `{tool, ok, tool_call_id}`，含 `tool_search`）；
 > 测试 `test_agent_harness` 的 `[pi-4]` 用例。
 > **2026-11-30 #5/#6 已落地**：harness 在 **turn 边界**取 steering 注入下一轮（`set_steering_source`），
@@ -69,7 +70,10 @@ Pi 的定义是：turn = 一次 assistant 响应 + 其派生工具；有工具�
 - [ ] 真实 LLM（DeepSeek）完成「读文件 → 改文件 → 跑命令」≥3 turn；`tokens_used > 0`。
 - [ ] 中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
 - [ ] `lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 不回归。
-- [ ] `./build/examples/agent_loop/agent_loop initial.md` 退出码 0（示例可运行）。
+- [x] `./build/examples/agent_loop/agent_loop initial.md` 退出码 0（示例可运行）。
+  > **2026-12-02 兑现（= ADR-0090 §五 V7）**：示例输出固定标记 `EXTERNAL_DRIVEN_LOOP`；
+  > 运行期守卫 = ctest `examples_agent_loop_legacy_marker`（退出码 0 + `Steps executed: 3` + 标记三者同时出现）；
+  > 源码级守卫 = `tests/test_external_driven_loop_marker.cpp`（标记唯一归属示例，harness 路径零命中）。
 
 ## Capabilities
 

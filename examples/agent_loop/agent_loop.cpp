@@ -75,6 +75,12 @@ private:
 
 int main(int argc, char** argv) {
     std::cout << "[INFO] agent_loop: MockLLMProvider mode (no model weights required)\n";
+    // 迁移期 fallback 形态标记（ADR-0090 §五 V7）：
+    // 本示例的循环由**宿主 C++ 的 for 循环**驱动（每轮 run() 一次单趟 DSL），
+    // 不是 ADR-0090 决策的 harness turn/run 形态 ⇒ 输出固定标记 EXTERNAL_DRIVEN_LOOP，
+    // 供 `examples_agent_loop_smoke` 断言；该标记**不得**出现在 harness 路径输出中
+    // （守卫：tests/test_external_driven_loop_marker.cpp 扫源码树）。
+    std::cout << "[INFO] agent_loop mode: EXTERNAL_DRIVEN_LOOP\n";
 
     const std::string dsl_path = (argc > 1) ? argv[1] : "initial.md";
 
