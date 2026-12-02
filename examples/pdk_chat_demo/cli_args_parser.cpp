@@ -10,9 +10,11 @@ namespace {
 constexpr const char* kModeInteractive = "interactive";
 constexpr const char* kModePrint = "print";
 constexpr const char* kModeJson = "json";
+constexpr const char* kModeRpc = "rpc";   // Pi #67/#68
 
 bool is_known_mode(const std::string& mode) {
-  return mode == kModeInteractive || mode == kModePrint || mode == kModeJson;
+  return mode == kModeInteractive || mode == kModePrint || mode == kModeJson ||
+         mode == kModeRpc;
 }
 
 }  // namespace
@@ -25,7 +27,7 @@ const std::vector<CliFlagSpec>& cli_flag_declarations() {
     {"provider", "", CliValueKind::string, "NAME", "Override the configured provider for this run", CliDestination::provider},
     // Pi #65/#66：`--offline` 已删除（无本地模型路径，保留只会误导；见 roadmap 3.1「死 flag 处置」）
     {"mode", "", CliValueKind::string, "NAME",
-     "Output mode: interactive | print | json (default: interactive on a TTY, print otherwise)",
+     "Output mode: interactive | print | json | rpc (default: interactive on a TTY, print otherwise)",
      CliDestination::mode},
     {"fork", "", CliValueKind::string, "NODE_ID", "Fork a new branch from the named session node on startup", CliDestination::fork_node_id},
     {"name", "", CliValueKind::string, "SESSION_NAME", "Persist a human-readable name for the new session (ignored when --session loads an existing session)", CliDestination::session_name},
@@ -82,7 +84,7 @@ CliParseResult parse_cli_args(int argc, char* argv[]) {
       if (parsed.count("mode")) {
         const std::string mode = parsed["mode"].as<std::string>();
         if (!is_known_mode(mode)) {
-          result.error = "--mode '" + mode + "' is not one of interactive|print|json. Use --help for usage.";
+          result.error = "--mode '" + mode + "' is not one of interactive|print|json|rpc. Use --help for usage.";
           return result;
         }
         result.options.mode = mode;

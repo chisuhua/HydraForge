@@ -7,7 +7,7 @@ struct CliOptions {
   bool mock = false;
   /// 一次性执行（`--print` / `-p`）。等价于 `--mode print`。
   bool print = false;
-  /// 输出模式：`interactive` / `print` / `json`。空 = 按 stdin 是否 TTY 自动判定
+  /// 输出模式：`interactive` / `print` / `json` / `rpc`。空 = 按 stdin 是否 TTY 自动判定
   /// （TTY ⇒ interactive；非 TTY ⇒ print，与 Pi 的「非 TTY 自动降级」一致）。
   std::string mode;
   bool allow_training_capture = false;  // Phase 2: --allow-training-capture (Training-mode distillation capture)

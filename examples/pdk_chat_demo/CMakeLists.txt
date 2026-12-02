@@ -7,6 +7,7 @@
 set(SOURCES
     event_handler.cpp
     json_event_handler.cpp
+    rpc_handler.cpp
     dsl_validator.cpp
     cli_args_parser.cpp
     commands/command_globals.cpp
@@ -25,6 +26,7 @@ set(SOURCES
 set(HEADERS
     event_handler.h
     json_event_handler.h
+    rpc_handler.h
     dsl_validator.h
     cli_options.h
     cli_args_parser.h

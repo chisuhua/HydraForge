@@ -1223,6 +1223,16 @@ size_t ChatSession::queue_size(QueueKind kind) const {
 }
 
 bool ChatSession::try_push_steering_for_test(const std::string& msg) {
+  return push_steering(msg);
+}
+
+bool ChatSession::try_push_follow_up_for_test(const std::string& msg) {
+  return push_follow_up(msg);
+}
+
+// Pi #67：生产级输入注入（RPC 命令面）。与 `_for_test` 同实现 —— 区别只是命名：
+// RPC 模式下「stdin 命令通道」是正当的生产输入源，不该借用 `_for_test` 名字。
+bool ChatSession::push_steering(const std::string& msg) {
     std::lock_guard<std::mutex> lock(impl_->steering_mutex_);
     if (impl_->steering_queue_.size() >= impl_->capacity_) {
         impl_->logger_->log(agenticdsl::LogLevel::kWarn,
@@ -1237,7 +1247,7 @@ bool ChatSession::try_push_steering_for_test(const std::string& msg) {
     return true;
 }
 
-bool ChatSession::try_push_follow_up_for_test(const std::string& msg) {
+bool ChatSession::push_follow_up(const std::string& msg) {
     std::lock_guard<std::mutex> lock(impl_->follow_up_mutex_);
     if (impl_->follow_up_queue_.size() >= impl_->capacity_) {
         impl_->logger_->log(agenticdsl::LogLevel::kWarn,

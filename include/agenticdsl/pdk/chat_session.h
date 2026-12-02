@@ -398,6 +398,16 @@ public:
     bool try_push_steering_for_test(const std::string& msg);
     bool try_push_follow_up_for_test(const std::string& msg);
 
+    /// 生产级输入注入（Pi #67 RPC 命令面用）。
+    ///
+    /// 与 `try_push_*_for_test` 是**同一实现**（同一把队列锁、同一套容量与唤醒语义），
+    /// 区别只是命名：RPC 模式下「stdin 命令通道」就是**正当的生产输入源**
+    /// （与交互模式的输入线程同位），不该借用 `_for_test` 名字。
+    /// 线程安全：可在一次 `chat()` **进行中**调用（steering 会在下一个 turn 边界注入）。
+    /// @return true = 已入队；false = 队列满（丢弃）。
+    bool push_steering(const std::string& msg);
+    bool push_follow_up(const std::string& msg);
+
     // === chat-async-io-consumer-loop §1.x consumer API ===
     // try_pop_input: non-blocking priority pop (steering > follow-up); returns nullopt if both empty
     std::optional<InputMessage> try_pop_input();

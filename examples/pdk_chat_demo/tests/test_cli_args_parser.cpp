@@ -108,9 +108,18 @@ TEST_CASE("--offline is gone from the CLI surface", "[cli][pi-65]") {
 }
 
 TEST_CASE("--mode rejects an unknown value", "[cli][pi-65]") {
-  const auto result = parse({"pdk_chat_demo", "--mode", "rpc"});
+  // ⚠️ 2026-12-02：本用例原用 "rpc" 当「未知值」样本 —— 3.1 的 RPC 模式上线后
+  // "rpc" **是**合法模式值 ⇒ 样本换成真正未知的 "bogus"（用例意图不变：未知值必须被拒）。
+  const auto result = parse({"pdk_chat_demo", "--mode", "bogus"});
   CHECK_FALSE(result.ok);
-  CHECK(result.error.find("interactive|print|json") != std::string::npos);
+  CHECK(result.error.find("interactive|print|json|rpc") != std::string::npos);
+}
+
+// Pi #67/#68：`--mode rpc` 是合法模式值（3.1 的 RPC 命令面）。
+TEST_CASE("--mode rpc is accepted", "[cli][pi-67][pi-68]") {
+  const auto result = parse({"pdk_chat_demo", "--mode", "rpc"});
+  CHECK(result.ok);
+  CHECK(result.options.mode == "rpc");
 }
 
 // Pi #65：位置参数（print 模式的 prompt）。stub cxxopts 曾让 flag 吞掉紧随其后的

@@ -19,6 +19,7 @@
 #include "dsl_validator.h"
 #include "event_handler.h"
 #include "json_event_handler.h"   // Pi #66：`--mode json` 的协议输出
+#include "rpc_handler.h"          // Pi #67/#68：`--mode rpc` 的命令面
 
 #include <common/io/stderr_logger.h>
 #include <common/io/stdin_input_source.h>
@@ -99,10 +100,11 @@ void signal_handler(int /*sig*/) {
     g_shutdown_requested.store(true, std::memory_order_release);
 }
 
-/// Pi #65/#66：非交互模式的一次性 / 逐行执行。
+/// Pi #65/#66/#67：非交互模式的一次性 / 逐行 / RPC 执行。
 ///
 /// - `print`：把 positional（或整个 stdin）当成**一条** prompt；stdout 只输出最终 assistant 文本；
-/// - `json`：逐行读 stdin（一行一轮），stdout 只输出协议 JSONL（见 `JsonEventHandler`）。
+/// - `json`：逐行读 stdin（一行一轮），stdout 只输出协议 JSONL（见 `JsonEventHandler`）；
+/// - `rpc`：逐行读 stdin（每行一个 JSON 请求），stdout 只输出协议 JSONL（见 `RpcHandler`）。
 ///
 /// 三种模式共用同一个 `ChatSession` / 事件总线 —— 接口只是「怎么喂输入、怎么出结果」的差异。
 /// @return 进程退出码（0 成功 / 1 运行失败 / 2 用法错误）
@@ -139,6 +141,16 @@ int run_non_interactive(const std::string& mode, const pdk_chat_demo::CliOptions
         (*out) << result.response << '\n';
         out->flush();
         return 0;
+    }
+
+    // rpc（Pi #67/#68）：stdin 命令 + stdout 响应/事件；`id` 原样回显。
+    if (mode == "rpc") {
+        pdk_chat_demo::RpcHandler rpc(
+            session, bus, out,
+            [] { return g_shutdown_requested.load(std::memory_order_acquire); });
+        const int rc = rpc.run(std::cin);
+        bus->wait_for_drain();
+        return rc;
     }
 
     // json
