@@ -79,7 +79,9 @@ struct AgentDescriptor {
     std::string display_name;             // 显示名，如 "Code Review Agent"
     std::string version;                  // SemVer 字符串，如 "0.1.0"
     std::vector<AgentForm> forms;         // Agent 支持的形态列表
-    std::string entry_tool;               // 入口工具名，如 "code_review/run"
+    std::string entry_tool;               // 描述性主入口能力名，如 "code_review/run"
+                                        //   ⚠️ 2026-12-02：不是「宿主驱动该 agent 的入口」规定，
+                                        //   见本 ADR「修订记录」与 ADR-0090 §二.11
     std::vector<std::string> provided_tools;  // 提供的所有工具名
     std::vector<std::string> requires_agents; // 依赖的其他 Agent ID
     nlohmann::json default_config;        // 默认配置（JSON）
@@ -98,7 +100,7 @@ struct AgentDescriptor {
 | `display_name` | ✅ | 人类可读，用于 UI/日志 |
 | `version` | ✅ | SemVer，用于版本约束和兼容性检查 |
 | `forms` | ✅ | 非空。Skill 形态时 `requires_isolation` 必须为 true |
-| `entry_tool` | ✅ | 其他 Agent 通过 `call_tool(entry_tool, args)` 调用此 Agent |
+| `entry_tool` | ✅ | **描述性**主入口能力名：其他 Agent **可以**通过 `call_tool(entry_tool, args)` 调用此 Agent；但它**不是**「宿主必须从它驱动该 agent」的规定 —— coding agent 的 run 循环归 C++ harness（ADR-0090 §二.1/§二.4），见「修订记录 2026-12-02」 |
 | `provided_tools` | ✅ | 可用于 `CapabilityRegistry` 索引（ADR-0054） |
 | `requires_agents` | ⚠️ | 声明依赖，OS 可检查/等待依赖可用 |
 | `default_config` | ❌ | 覆盖或合并到 Plugin 级配置 |
@@ -128,7 +130,7 @@ PluginLoader::load_so("libCodeReviewAgent.so")
 | 一个 Plugin 可注册多个 Agent | `pdk_register_agent` 可调用多次 |
 | Agent 可以没有 Agent 描述 | 向后兼容现有 PDK 插件（`llama_engine` 等） |
 | `forms` 包含 Skill 时 `requires_isolation` 必须 = true | 编译时断言或运行时拒绝注册 |
-| `entry_tool` 必须在 `provided_tools` 中 | OS 在注册时验证 |
+| `entry_tool` 必须在 `provided_tools` 中 | OS 在注册时验证（⚠️ 实现缺陷：`manifest_validator.cpp:227-238` 校验失败后**提前 return**，吞掉后续可选字段校验 —— 修法见 ADR-0052 修订记录，**本不变量本身不变**） |
 | `id` 必须唯一 | 重复 id 时后注册覆盖先注册（OS 发出 warning） |
 | `interface_versions` 为空时默认 V1 | 基础契约：`execute(input)` → `output` |
 | OS 启动时默认选择 `forms[0]` | 第一个形态为默认实现 |
@@ -201,6 +203,26 @@ OS 根据部署环境自动选择最佳形态：
 - ADR-0057: Agent 生命周期管理（基于 `AgentDescriptor` 的 install/init/activate 流程）
 - ADR-0054: `CapabilityRegistry` 按能力发现 Agent（使用 `provided_tools` 索引）
 - Phase 2: `AgentDescriptor` 扩展 `forms` 支持路径配置（如 `path: agents/react.agent.md`）
+
+---
+
+## 修订记录 2026-12-02（`entry_tool` 语义重定义，E-A）
+
+**性质**：**语义澄清**，与 ADR-0052 同批修订（详见 ADR-0052 的「修订记录 2026-12-02」，此处不重复理由）。
+
+改动三处、**不动任何字段形状 / 必填性 / 不变量本身**：
+
+| 位置 | 改动 | 不变的部分 |
+|------|------|------------|
+| 必填字段表 `entry_tool` 行的**理由列** | 由「其他 Agent 通过 `call_tool(entry_tool, args)` 调用此 Agent」扩写为「**可以**这样调用；但**不是**宿主驱动该 agent 的入口规定」 | 字段仍必填、仍 `entry_tool` 这个名字 |
+| `AgentDescriptor::entry_tool` 注释 | 标注「描述性」 | 结构体字段顺序与类型零变化 |
+| 不变量表 `entry_tool ∈ provided_tools` 行 | 追加**实现缺陷**注记（`manifest_validator.cpp:227-238` 提前 return 吞掉后续校验） | **不变量本身一字未改**，验证时机不变 |
+
+**为什么必须改**：`pdk/loop_agent/pdk_manifest.json` 声明 `"entry_tool": "loop/run"`，
+而 ADR-0090 已把 run 循环归 C++ harness ⇒ 旧读法会让描述符宣称一个已不成立的入口。
+
+**关联**：ADR-0090 §二.11（冲突来源）/ §五 V8（该条残留项自本修订起转为「已收敛」）/
+ADR-0052 同批修订记录。
 
 ## 参考
 

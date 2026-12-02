@@ -4,6 +4,11 @@
 
 🟡 Partial (2026-08-04 — middleware 改造 + budget_agent pre-hook + 5 类测试已 ship; §决策 7 Approved 条件 1-4 满足, 条件 5 ctest 零回归中 `test_cost_tracking_decorator` 为 pre-existing 失败 (commit `514c441` Phase 5 引入), 其余 95/96 PASS)
 
+> **⚠️ 2026-12-02 改判（事实订正，非决策反转）**：上方「条件 1-4 满足」中的**条件 2 判定不成立** ——
+> hook 机制在**生产链路上从未接通过**（loader 不加载该符号、宿主不注入 registry）。
+> 逐条取证见「修订记录 2026-12-02」；扩展面接通与归属已由**决策 8** 裁定（D3）。
+> 状态仍为 🟡 Partial，但**未达成的理由换成两条**：① 条件 2 的接通（新增条件 6）；② 原条件 5 的 `test_cost_tracking_decorator`。
+
 ## 领域
 
 L1 OS Services / 工具调用链扩展点机制
@@ -11,7 +16,7 @@ L1 OS Services / 工具调用链扩展点机制
 ## 关联
 
 - [ADR-0031 — 执行策略](./adr-0031-execution-policy.md) — 审批语义 (ApprovalHandler) 与 Layer 权限的唯一事实源, 本 ADR 不重复管辖; §8 defer 项协调见 §决策 6
-- [ADR-0004 — ToolRegistry 安全模型](./adr-0004-toolregistry-security.md) — Layer×Category 矩阵 (硬门, 不可被 hook 绕过)
+- [ADR-0004 — ToolRegistry 安全模型](./adr-0004-toolregistry-security.md) — Layer×Category 矩阵 (本 ADR 称其为「硬门」；ADR-0004 原文用词是 LayerProfile 定义，见其 :830 §8 LayerProfile 与 :844 `check_layer_permission`，无「硬门」二字 —— 语义由本 ADR 引入)
 - [ADR-0068 — 事件发射契约](./adr-0068-event-emission-contract.md) — `tool.execution.start/end` 发射点定义, 与本 ADR 注入点同源
 - [ADR-0021 — PDK 设计](./adr-0021-pdk-design.md) — PDK 扩展性原则 (P1-P6), hook 注册是 PDK 表达力的核心载体
 - [`docs/architecture/layer-based-missing-capabilities-analysis.md`](../architecture/layer-based-missing-capabilities-analysis.md) §三 X2 / §五 L1-2 — 决策源头
@@ -137,8 +142,105 @@ public:
 3. `tool.execution.*` 发射与 ADR-0068 Registry 对齐;
 4. 审计测试: Deny 路径 / ModifyArgs 路径 / FailClosed / FailOpen / post-hook 修改后 audit.completed 内容, 5 类测试通过;
 5. ctest 零回归 + `adr_lint` 0 错误。
+6. **（2026-12-02 新增，替代原条件 2 的达成判定）hook 通路在生产链路真的执行一次**。三条腿**全部**可机判、且已按「防假绿」收紧：
+   - **loader 腿**：`grep -c 'dlsym(handle, "pdk_register_hooks")' src/modules/plugin/plugin_loader.cpp` ≥ **1**（当前 **0**）。⚠️ 钉**调用点形态**——只 grep 符号名会被 `// TODO: pdk_register_hooks` 注释骗绿。
+   - **宿主腿**：`grep -c 'set_hook_registry' examples/pdk_chat_demo/main.cpp` ≥ **1**（当前 **0**）。⚠️ 判据落在**宿主装配点**，不是「`src/ pdk/ examples/` 有非声明命中」—— 后者会被 `CoordinatorBackend` 的透传转发体满足，宿主从未注入也绿。
+   - **E2E 腿**：**新增**断言（当前**不存在，别去找**）：经 **PluginLoader 真实加载** `budget_agent` + 宿主注入 registry → 超限调用被 pre-hook **Deny** → 发 `tool.audit.denied`。⚠️ `tests/test_budget_agent_hooks.cpp:50-56` 是自备 registry/coordinator + 直接 dlopen 的私有接线，**未经 PluginLoader、未经宿主注入 ⇒ 不计入本条件**。
 
 **估时**: 1 Sprint (middleware 改造 + 注册 API + 测试), 与 Wave 1 分析文档一致。
+
+---
+
+### 8. 扩展面的加载与归属（2026-12-02 新增，决策 D3）
+
+**背景**：本 ADR 的 hook 机制在 2026-08-04 交付了契约与实现，但**生产链路上从未接通过**
+（详见下方「修订记录 2026-12-02」的取证）。复盘发现根因不是实现质量，而是**本 ADR 只定义了
+「hook 怎么注册」，没有定义「谁加载 hook 注册符号、谁拥有 registry」**——一个没有归属方的扩展点
+必然退化为死代码。故本节把该归属固化下来。
+
+#### 8.1 决策：registry 由**宿主注入**，不由 PluginLoader 自动构造
+
+| 项 | 规定 |
+|----|------|
+| `IToolHookRegistry` 实例的**所有者** | **宿主**（demo 的 `main.cpp` / 嵌入方），不是 `PluginLoader`、不是 `ToolCoordinator` |
+| **一般注入形态**（对全部扩展面生效） | **宿主拥有 registry，loader 加载时把引用转发给插件的注册函数** —— 即 `pdk_register_tools` 今天的形态（`plugin_loader.cpp:396-406` + `main.cpp:387`）。各面的 setter 只是该形态的一个实例，实施者**不应为每个面去找不存在的 setter** |
+| hook 面的实例化配方 | 宿主构造 registry → 注入**每一个** `ToolCoordinator` 实例（见下行）→ 该 coordinator 在 `execute` 内应用 pre/post hooks |
+| ⚠️ **多实例规则** | 宿主内**所有** `ToolCoordinator` 实例必须注入**同一个**宿主 registry。<br>demo 现状是两个实例，且**一个从外部不可达**：① `CoordinatorBackend` 内部自构的 `coordinator_`（`coordinator_backend.h:47`，chat 主路径，**无 hook 注入口**）；② `main.cpp:705` 构造、`:714` 交 engine 的那个（command 路径 + DSL `node_executor.cpp:544-548`）。<br>⇒ **实施前置**：`CoordinatorBackend` 须新增 hook registry 透传（或改为接受宿主构造的 coordinator）。<br>**禁令**：只注入 ② 会让 hook 全落在 command/DSL 路径、**chat 主路径零 hook**，与治理意图倒置；不注入任一实例须在装配处注释写明理由。（论证见 `.rddf/reviews/adr-0069-d3.md` R1） |
+| PluginLoader 的职责 | 只负责 **dlsym 并调用** 插件导出的注册符号；**不**拥有 registry、**不**决定治理路径的开关 |
+| 未注入时的行为 | 保持现状（`hook_registry_ == nullptr` ⇒ 零 hook、零行为变化，见 §Ship Evidence 的 null-registry 兼容用例） |
+| **可观测性** | 宿主装配后**自检**：已加载插件中有导出 `pdk_register_hooks` 而 registry 未注入 ⇒ 启动期 **WARN**（不 fail）。理由：不注入时插件声明的治理意图**静默作废**（与 ADR-0091 §二.6 反对的静默退化同构） |
+
+**理由**：hook 是**治理**扩展点（可 Deny、可 ModifyArgs、可改结果）。若由 loader 自动注入，
+则「某个插件悄悄装了一个 fail-open hook」这件事没有所有者、不可审计——同一插件今天能改参数、
+明天就能放行本应拒绝的调用。**谁拥有治理路径，谁负责它的开关**：这与 ADR-0091 §二.2.4
+「单点发射纪律（事件生产者二选一）」是同一条纪律的两个面。
+
+**被否的替代方案**：
+- ❌ **loader 自动构造并注入 registry**：看似省事，实则把治理开关的所有权从宿主转移到插件，
+  且与 ADR-0004「Layer×Category 是硬门，不可被 hook 绕过」的意图相悖（绕不过门，但能悄悄改参）。
+- ❌ **每个插件各持一个私有 registry**：hook 之间无法排序（§3 的 priority 是**全局**语义），
+  FailClosed/FailOpen 的聚合语义也无从定义。
+
+#### 8.2 决策：扩展面分阶段接通（D3-A 终态 / D3-B 首片）
+
+D3（扩展模型）原表述为「保持 .so + 事件扩展，不引入 TS」。经 2026-12-02 取证，该取舍
+**在代码里早已成立**，真正未定的是「五类扩展面各自怎么接通」。裁定为**两阶段**：
+
+| 阶段 | 范围 | ABI 符号 | 归属 |
+|------|------|----------|------|
+| **D3-B（首片）** | **只接 hook**：loader 增查 `pdk_register_hooks` + 宿主注入 registry | `pdk_register_hooks(IToolHookRegistry&)` | 本 ADR 管辖（§8.1） |
+| **D3-A（终态）** | 五类扩展面各有 ABI + 注入契约：tool / provider / hook / **agent** / **command** | 现有 `pdk_register_tools` + `pdk_create_llm_provider` + `pdk_register_hooks` + `pdk_register_agent`（**签名已由 ADR-0053 §决策 3 规定**，缺的是 loader 加载与实现符合性，见 §8.3）+ `pdk_register_commands`（无规范，D3-A 定） | agent/command 面归 §3/§决策 与后续 change；**本 ADR 只锁定「同一条归属规则」** |
+
+**归属规则（对 D3-A 全部扩展面生效）**：任何扩展面的 registry，**一律由宿主注入、由 loader 只负责加载**。
+后续新增扩展面无需重开 D3，只需按本规则补 ABI 符号与注入点。
+
+**边界**：本节**不**规定 command / agent 面的具体接口形状（那是 3.2 后半的实施设计），
+只规定它们**必须遵守 §8.1 的归属规则**——防止接通 agent 面时长出第二套"loader 自建"的路径。
+
+#### 8.3 ABI 契约面（2026-12-02 新增，随 §8.2 生效）
+
+| 规则 | 内容 | 为什么 |
+|------|------|--------|
+| **canonical 声明必须在 contract 头** | `pdk_register_hooks` 的规范声明落在 contract 头（建议随 `include/agenticdsl/contract/itool_hook_registry.h`），插件 **include** 它而**不自行声明** | 当前 `include/` 全树对该符号**零命中**，每个插件自己 `extern "C"` 声明（`pdk/budget_agent/src/hooks.cpp:29`）⇒ 无单一真源 |
+| **ABI 参数一律用 contract 层抽象接口**（**只约束 D3-A 新增面**） | 本规则的适用范围：**新增**的扩展面符号（如 `pdk_register_commands(ICommandRegistry&)`，`ICommandRegistry` 已在 contract 层 `contract/icommand_registry.h:17`）。<br>⚠️ **agent 面不在本 ADR 管辖**：`pdk_register_agent` 的签名由 **ADR-0053 §决策 3** 规定（`extern "C" void pdk_register_agent(hydraforge::AgentDescriptor& desc)`，亦见 `docs/specs/architecture.md:307`/`:426`）⇒ **本 ADR 不另写一份签名、不取代它**（`IAgentRegistry::register_agent(string_id, AgentFactory)` 是**工厂注册**语义，与「传 descriptor」不是同一件事）。D3-A 落地 agent 面时若需改参数形态，**必须走 ADR-0053 修订流程**，不得在此另定。<br>**既有豁免**：provider 面 `pdk_create_llm_provider` 返回 `std::shared_ptr<ILLMProvider>`（`plugin_loader.cpp:409-411`）已跨 `.so` 且已 ship ⇒ 登记为**豁免存量**，不在本规则的回改范围。 | 跨 `.so` 传**具象 std 布局的 struct** = ABI 脆弱；抽象接口不撞 ADR-0021 §3.5。把规则限定在「新增面」是为了不让它反过来指控既有 provider 面（否则实施者要么范围蔓延去改 provider ABI，要么搁置） |
+| **已存在的签名漂移必须收敛**（D3-A 项） | `pdk/temporal_agent/src/pdk_entry.h:27` 实际导出 `AgentDescriptor* pdk_register_agent()`，而 **ADR-0053:114 规定** `void pdk_register_agent(hydraforge::AgentDescriptor&)` —— **返回值/参数/类型命名空间三重不一致**；loader 侧 `reinterpret_cast` 照样转 ⇒ UB 静默。且 `AgentDescriptor` 今天**只存在于该插件本地**（`include/` `src/` 零命中） | 说明「ADR 记 `tracking: shipped` 而 ABI 实际未按规范落地」是**已经发生过的**漂移，不是假想风险。D3-B 不能重演。**收敛方向（D3-A 时二选一，本 ADR 不代拍）**：① 把 `hydraforge::AgentDescriptor` 落进 contract 头并让插件按 ADR-0053 的签名实现；或 ② 修订 ADR-0053 §决策 3 改用 `IAgentRegistry` 形态。 |
+
+---
+
+## 修订记录 2026-12-02（事实订正 + D3 归属决策）
+
+**触发**：Pi 对齐 Phase 3.2（扩展事件面）开工前的取证。决策由作者于 2026-12-02 批准
+（D3-A 为终态、先做 D3-B；registry 归属 = 宿主注入）。分阶段目标由 planner 落入
+roadmap 五 3.2 与 `.rddf/improvements/coding-agent-extension-surface.md`。
+
+### 一、事实订正（判据层）
+
+| 声称 | 事实（2026-12-02 实测） |
+|------|--------------------------|
+| 决策 7 条件 2「至少 1 个真实 PDK plugin 使用 pre-hook」已满足 | **不成立**。`pdk/budget_agent/src/hooks.cpp:29` 导出 `pdk_register_hooks`，但 `src/modules/plugin/plugin_loader.cpp:359-417` 的 dlsym 清单**不含该符号**（只 5 个：`pdk_plugin_info` / `pdk_register_tools` / `pdk_create_llm_provider` / `pdk_plugin_init` / `pdk_plugin_fini`） |
+| hook 可被插件注册 | 注册 API 可用，但 `ToolCoordinator::set_hook_registry`（`src/common/tools/tool_coordinator.h:99`）在 `src/` `pdk/` `examples/` **零调用方** ⇒ `hook_registry_` 恒为 `nullptr` ⇒ `apply_pre_hooks` / `apply_post_hooks` 永不被调 |
+| （顺带发现）agent 面已接通 | **同样未接通**。`pdk/temporal_agent/src/pdk_entry.cpp` 导出 `pdk_register_agent`，loader 不查该符号；`grep pdk_register_agent src/ include/ examples/` = **0 命中**；`src/core/agent_registry.cpp` 有实现但无插件侧填充者 |
+
+⇒ 五类扩展面的**实际**接通状态：tool ✅ / provider ✅ / **hook ❌ 死通路** / **agent ❌ 死通路** / **command ❌ 无 ABI 符号**。
+
+### 二、决策变更
+
+| # | 变更 | 性质 |
+|---|------|------|
+| 1 | 新增**决策 8.1**：registry 由**宿主注入**，loader 只负责加载；未注入 ⇒ 零行为变化 | **新增决策**（补 §3 未覆盖的归属面，非反转） |
+| 2 | 新增**决策 8.2**：D3 分阶段——**D3-B 首片只接 hook**，**D3-A 终态覆盖五面**；归属规则对全部扩展面生效 | **新增决策**（D3 原表述「.so + 事件」被细化，方向不变） |
+| 3 | 决策 7 新增**条件 6**（可机判的接通证据），并把条件 2 的达成判定**改记为未达成** | 判据修订（收紧，不放宽） |
+| 4 | **§8.3 agent 面不另写签名**，改为指向 ADR-0053 §决策 3（critic 2026-12-02 B1） | **冲突消解**（初稿曾写 `pdk_register_agent(IAgentRegistry&)`，与 ADR-0053 §决策 3 及 `docs/specs/architecture.md:307`/`:426` 的 `AgentDescriptor&` 版本构成第三套签名 ⇒ 已删除） |
+
+**回滚路径**：决策 8 全部落在「未注入 = 现状不变」的边界上 ⇒ 若 D3-B 实施后发现归属方案不当，
+撤销只需回到 §8.1 最后一行描述的状态（registry 恒 nullptr，零行为变化），**不涉及数据格式或 ABI 破坏**。
+
+### 三、影响
+
+- **不推翻**本 ADR 自身既有决策：§1-§6 的钩子模型、接口形状、失败语义、与 ADR-0068/0031 的协同全部不变。
+- **外部契约**：§8.3 初稿与 **ADR-0053 §决策 3** 构成签名冲突（critic B1），已改为**指向**该决策而非另写 ⇒ 本修订对 ADR-0053 **无任何决策变更**；agent 面参数形态若要改，须在 D3-A 走 ADR-0053 修订流程。
+- **收紧**了转 Approved 的条件（原条件 2 的达成声称被撤回 + 新增条件 6）。
+- 分阶段目标的排期落点由 planner 写入 roadmap §五 3.2 与 `.rddf/improvements/coding-agent-extension-surface.md`。
 
 ---
 
@@ -148,6 +250,8 @@ public:
 - `src/common/tools/tool_hook_registry.{h,cpp}` — storage, ADR-0043 glob matching, priority ordering, FailClosed/FailOpen handling shipped.
 - `src/common/tools/tool_coordinator.{h,cpp}` — pre/post hook injection; `tool.execution.start/end` 复用 ADR-0068 既有 EventBuilder V2 发射点（不重复发射）; Deny/FailClosed 路径 emit `tool.audit.denied`; null registry 保持原行为。
 - `pdk/budget_agent/src/hooks.cpp` — real PDK FailClosed budget pre-hook (`pdk_register_hooks`, tool_glob=`*`) shipped.
+  > **2026-12-02 事实订正**：本行原被当作「条件 2（至少 1 个真实 PDK plugin 使用 pre-hook）」的证据 —— **该判定不成立**。符号**已导出**，但从未被**加载**：`plugin_loader.cpp:359-417` 只 dlsym `pdk_plugin_info` / `pdk_register_tools` / `pdk_create_llm_provider` / `pdk_plugin_init` / `pdk_plugin_fini` **5 个符号，不含 `pdk_register_hooks`**；且 `ToolCoordinator::set_hook_registry`（`tool_coordinator.h:99`）在 `src/` `pdk/` `examples/` **零调用方**。
+  > ⇒ 生产里 hook **从不执行**。`tests/test_budget_agent_hooks.cpp:55` 的 PASS 是测试自己 dlopen 该符号 + 自备 registry，**不构成生产通路证据**。原 §5 类测试全部有效，但它们验的是**中间件的行为**，不是**链路已接通**。
 - Tests:
   - `tests/test_tool_coordinator_hooks.cpp` — 8 cases (contract compile / matching / Deny / post-hook redaction / null-registry compat / priority / glob / FailOpen / FailClosed) 34 assertions PASS.
   - `tests/test_budget_agent_hooks.cpp` — plugin integration over-budget deny case (dlopen + pdk_register_hooks) PASS.

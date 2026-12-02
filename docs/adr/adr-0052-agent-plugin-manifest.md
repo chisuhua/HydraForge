@@ -84,7 +84,7 @@ Agent-as-Plugin 架构 / PDK 扩展
 | `version` | string | SemVer 版本号 |
 | `abi_version` | int | OS ABI 版本号 |
 | `implementation_forms` | string[] | 至少一个：`skill`, `dsl`, `cpp`, `wasm` |
-| `entry_tool` | string | 入口工具名 |
+| `entry_tool` | string | 该 Agent 的**主入口能力**名（描述性：跨 Agent 调用的默认目标 + 展示 / 检索 / 文档用途）；**不表示宿主必须从它启动该 Agent** —— 见「修订记录 2026-12-02」 |
 | `provided_tools` | string[] | 提供的所有工具名 |
 
 ### 决策 3 — 推荐字段（v1 强烈建议）
@@ -256,3 +256,30 @@ Phase 2 增加 ED25519 签名 + 验证。
 - MCP 2026-07-28 RC: `blog.modelcontextprotocol.io/posts/2026-07-28-release-candidate/`
 - JSON Schema 2020-12: `json-schema.org/specification-links.html`
 - [docs/specs/architecture.md](../specs/architecture.md)（v1.0/v1.1 已归档至 [docs/archive/architecture/agent-as-plugin-architecture.md](../archive/architecture/agent-as-plugin-architecture.md)）
+
+---
+
+## 修订记录 2026-12-02（`entry_tool` 语义重定义，E-A）
+
+**触发**：ADR-0090 §二.11 —— harness 成为 agent 入口后，「agent = 一个 entry_tool」的描述符语义需修订。
+**作者裁定（2026-12-02）**：采 **E-A（descriptive 重定义）**。
+
+**变更性质**：**语义澄清** —— 字段形状、必填性、`entry_tool ∈ provided_tools` 校验规则**一字未改**，
+只改读法：`entry_tool` = 该 Agent **最具代表性的工具**（展示 / 检索 / 文档 / 跨 Agent 调用的默认目标），
+**不是**「宿主必须从它启动该 Agent」的规定。
+
+**为什么必须改（一句话）**：`pdk/loop_agent/pdk_manifest.json` 声明 `"entry_tool": "loop/run"`，
+而 ADR-0090 已把 run 循环归 C++ harness ⇒ 按旧读法该 manifest 在描述一个**已不成立的入口**。
+
+**明确不采**：E-B（新增 `entry:{kind,name}` 可执行入口概念）—— 今天没有消费者需要它，
+为不存在的消费者扩 ABI + 改 7 份 manifest = 过度设计；E-C（废弃该字段）—— 丢掉有用的展示信息，
+且牵动本 ADR 的必填字段表。
+> 备选方案的完整对比与审稿过程：`.rddf/reviews/adr-0052-entry-tool-ea.md`（不在正文展开）。
+
+**顺带登记一个实现缺陷（不是决策，另立实施项）**：`src/modules/pdk/manifest_validator.cpp:227-238`
+在 `entry_tool` 不在 `provided_tools` 时报 `not_in_provided_tools` 后**提前 return**，
+导致后续可选字段（`capabilities` / `interface_versions` / schemas）**全部不校验** ——
+一个交叉字段的错误静默吞掉本应继续的校验。修法：记 error 后继续走完剩余校验。
+
+**影响**：7 份 `pdk/*/pdk_manifest.json` 零改动；ADR-0090 §二.11 的残留项自本修订起转为「已收敛」
+（ADR-0090 §五 V8 的勾选由后续按流程执行，不由本修订代勾）。

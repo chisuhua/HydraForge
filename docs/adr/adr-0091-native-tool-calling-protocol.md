@@ -1,7 +1,7 @@
 # ADR-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback
 
 **日期**: 2026-11-28
-**状态**: 🟡 Partial（2026-11-30 翻牌 —— 决策未变；协议层与声明集已落地，参数校验 / 并行 / fallback 能力表 / 混合调用用例未落地（截断已于 1.6 收口））
+**状态**: 🟡 Partial（2026-11-30 翻牌，**2026-12-02 增补 §二.7 实施契约** —— 决策方向未变；协议层 / 声明集 / 参数校验（V2，1.7 接线）/ 混合调用（V9）/ 截断（V4a/V4b，1.6）均已落地；**未落地只剩两条**：并行执行（V5）与 fallback 能力表驱动（V7 / V8））
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0091.md`）
 **父决策**: [adr-0090-turn-loop-ownership-cpp-harness.md](adr-0090-turn-loop-ownership-cpp-harness.md)（turn 循环归属；本 ADR 定义 turn 体内的「模型 → 工具」协议）
 **法律关系**: 本 ADR **登记并裁决** ADR-0058（✅ Approved，校验执行点 = `call_tool` 入口）与 ADR-0073 D3（✅ Approved，执行点 = ToolCoordinator pipeline）之间**既有的不一致**（§二.2.3）；与 ADR-0087 决策 3（`SerializingDecorator` 为 OPT-IN）一致；与 ADR-0074 D7 的重试阶梯边界见 §二.3。
@@ -19,6 +19,15 @@
 > §二.2.4（工具事件单点发射）、§二.5（声明集 = 暴露度策略的输出）、§二.6（`IToolRegistry::list_metadata()` 通路）
 > 与 §五 的 V-F1 / V1 / V3 / V6 / V10 均已落地并有行为测试；**决策内容一字未改**，仅事实登记与勾选兑现。
 > 逐条复评见下方「实现现状（2026-11-30 复评）」；审稿留痕见 `.rddf/reviews/adr-0091.md` §七。
+
+> **修订记录 2026-12-02（新增实施契约，方向未反转）**：作者裁决 V5/V7/V8 的实施细节
+> （Q1-A 事件配对 / Q2-A 并发安全 / Q3-A 标注键 / V8 能力位进 harness 的管线）→ 新增 **§二.7**，
+> 并把 §五 的 V5 / V7 / V8 改写为**可机判**表述。§一-§四 与 §二.1-§二.6 的决策内容**一字未改**。
+> 同批**撤回**本文上一版把「`available_models()` 在撒谎」写成 V8 前置的错误取证（见「实现现状」V8 行的更正）。
+> 裁决请求：`.rddf/state/decisions/2026-12-02-adr0091-parallel-and-fallback-judgement.md`；
+> 审稿留痕：`.rddf/reviews/adr-0091-v5-v7-v8-amendment.md`。
+> **遗留（不在本修订内）**：正文已 370 行，超「arch 档」≤250 行的目标 —— §二.7 偏实施规格，
+> 待实施 change 立项时把 §二.7.1/§二.7.2 的落地细节下沉到该 change 的 design.md，正文只留决策与禁令。
 
 **签批依据**（2026-11-28）：oracle 1 轮 + critic 2 轮（记录见 `.rddf/reviews/adr-0091.md`）。critic 终评 **APPROVE_WITH_CONDITIONS**（mergeable: yes）；8 项 SHOULD_FIX 与 5 项 NITS 已全部处置。作者裁决：Q1 fallback = 能力表 / Q2 #43 注解并入本项 / Q3 预算预扣 = call-count 粒度 / Q4 落地顺序 = 1.2 先、1.4 收窄。
 
@@ -48,9 +57,9 @@
 
 | 判据 | 现状 | 归属 |
 |------|------|------|
-| V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项。⚠️ **2026-12-02 取证**：并行实施前有 3 个未覆盖的契约面（事件 payload 无 call id ⇒ start/end 不可配对；`CoordinatorBackend::current_call_` 共享可变且其安全性显式依赖串行；既有测试断言事件顺序）⇒ 裁决请求见 `.rddf/state/decisions/2026-12-02-adr0091-parallel-and-fallback-judgement.md`（Q1/Q2），**裁决前不实施** |
-| V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项。⚠️ **2026-12-02 取证**：V7 要求「哪个键必须写死」，但 ADR 未写死 ⇒ 需 architect 补写（同一裁决请求的 Q3）；自由文本解析路径在 harness 侧也不存在（ADR §二.4 指定阶段 F 落点 = harness turn 体） |
-| V8（能力表驱动的 fallback） | `available_models()` **无消费者** ⇒ 能力表不是 fallback 的触发源 | 1.2 剩余项（与 §二.5 的 Q1 裁决对齐）。⚠️ **2026-12-02 取证**：§二.4 要求「**必须先修正** `CloudLLMAdapter::available_models()` 的撒谎」，该撒谎**仍在**（`src/common/llm/cloud_adapter.cpp:617` 无条件宣告 `ToolUse`；2.0 修的是 `context_window` 占位值，不是能力声明）⇒ 修撒谎属既有决策的实施，可先行 |
+| V5（并行执行） | 串行（ADR 允许「先串行，接口不变」） | 1.2 剩余项。**2026-12-02 作者已裁决 Q1-A / Q2-A**，实施契约见 **§二.7**；判据机判化见 §五 V5 |
+| V7（fallback 的 `protocol=free_text` 标注键） | 全仓零命中 | 1.2 剩余项。**2026-12-02 作者已裁决 Q3-A**：键名与值域已写死，见 **§二.7**；自由文本解析路径在 harness 侧仍不存在（§二.4 指定阶段 F 落点 = harness turn 体）|
+| V8（能力表驱动的 fallback） | `available_models()` **无消费者**，且 **harness 物理上拿不到能力表** （`illm_turn.h:57-65` 的 `ITurnProvider` 只有一个虚函数 `generate`） | 1.2 剩余项。⚠️ **2026-12-02 取证更正（撤回我 2026-12-02 上一版的错误表述）**：原写「§二.4 要求先修的 `available_models()` 撒谎仍在」——**不成立**：`cloud_adapter.cpp:574-588` 已解析 `tool_calls`、`:361-372` 已发送（1.2 / `2f89345` 落地），且 `llama_adapter_provider.cpp:85-90` 与 `http_adapter.cpp:78-84` 都**不宣告** `ToolUse` ⇒ **能力表按 backend 今天是诚实的**。真正的阻塞是 §二.7 的 E1/E2（无消费者 + harness 拿不到），修撒谎**不是前置**。残留 per-model 粒度（`cloud_adapter.cpp:617`）记 refinement |
 
 **未随本 ADR 覆盖**（§六.1 已登记）：#35 的 `update` 事件、#36 调用前 block/改参 —— 均需新提案或 ADR-0091 §七.2 的接线。
 （**2026-11-30 事实订正**：#37 的 details/usage 与 #38 的嵌套链 ID 已落地，见 §6.1 两行。）
@@ -127,6 +136,19 @@
 
 - **能力表按 backend 判定**，不放在 per-request 的 `LLMConfig` 里。
 - 必须先**修正 `CloudLLMAdapter::available_models()` 的撒谎**（`cloud_adapter.cpp:365-370` 对所有 cloud backend 无条件宣告 `{Chat, ToolUse}`，而该 adapter 遇到 tool-calling 响应会 `InvalidRequest`）⇒ 能力标签必须与真实支持一致。
+  > ⚠️ **2026-12-02 取证订正（无决策变更）——本句前提已不成立，「先修撒谎」作废**：
+  > ① 该 adapter 现在**已支持**原生协议（`cloud_adapter.cpp:574-588` 解析响应里的 `tool_calls`、
+  >    `:361-372` 在请求里发送 assistant 的 `tool_calls`；1.2 / `2f89345` 落地）⇒ 「遇到 tool-calling
+  >    响应会 `InvalidRequest`」是 2026-11-28 签批时的状态，已过期（原引用的 `:365-370` 亦已移位）。
+  > ② `llama_adapter_provider.cpp:85-90` 与 `http_adapter.cpp:78-84` 只宣告 `{Chat, Completion}`
+  >    （**不宣告** `ToolUse`）⇒ 与本节下一条「llama / 本地永久不支持」一致。
+  > ⇒ **能力表按 backend 今天是诚实的**，修撒谎**不是** V8 的前置。真正的 V8 前置是
+  > **「能力如何进 harness」**（`ITurnProvider` 只有一个虚函数 `generate` ⇒ harness 拿不到能力表）
+  > —— 已由 **§二.7.4** 裁定（装配期 `optional<bool>` + 未填即 fail-fast）。
+  > 残留缺口只是 **per-model 粒度**（`cloud_adapter.cpp:617` 对所有 cloud 模型无条件宣告 `ToolUse`）
+  > ⇒ 记 refinement，不阻塞。详见「实现现状」V8 行。
+  > **本条仍有效的部分**：能力标签必须与真实支持一致（原则不变）、能力表按 backend 判定不放 per-request
+  > `LLMConfig`（不变）、不存在运行期自动降级（不变，§二.7.4 的「装配期定一次」正是它的实现形态）。
 - **llama / 本地路径永久不支持**：`llama_adapter_provider.cpp:103` 是裸 completion（无 chat template、无 tool grammar），`pdk/llama_engine` 是 `EXCLUDE_FROM_ALL` 的骨架 ⇒ fallback 对本地推理是**一等公民**。
 - **不存在运行期自动降级**：只有能力表判定为「不支持」才走 fallback；`InvalidRequest`（含 415/400）一律上报，**不静默降级**（否则「上下文超长」与「协议不支持」不可区分）。
 - **fallback 路径的实现位置**：`loop/run` 内的 `parse_react_decision` 保留为**自由文本 fallback 路径**（仅能力表判定不支持时走）；**阶段 F 的实现位置 = harness turn 体**（ADR-0090 §二.1），不放在 plugin 内（避免与 harness 路径形成两套协议实现）。
@@ -152,6 +174,83 @@
   - **兜底纪律**：调用方在「实现不支持 metadata」时**必须显式降级**为「仅名字 + 一句话描述」，**禁止静默发送空 `tools`**。
 - ❌ 缺口 2：**coding agent 要用的工具零 schema** —— `pdk/fs_tools/src/pdk_entry.cpp:61-95`（`fs/read`）、`pdk/shell_tools/src/pdk_entry.cpp:46+` 均无 `input_schema`。
 - ⚠️ chat 主路径**在未注入 coordinator 时**绕过 `ToolCoordinator`（`src/modules/executor/node_executor.cpp:537-541` 只有注入 coordinator 才走审批/校验/审计；**demo 已注入** ⇒ demo 走 pipeline，**其他宿主默认不注入**）⇒ 原生调用若由 harness 直调 registry，将**继承**「无 ApprovalHandler 门 + 无 ADR-0073 D3 校验 + 无 ADR-0069 审计」的既有缺口。本 ADR **不承担**该缺口（另立 change），但必须显式承认（§七登记）。
+
+---
+
+
+### 2.7 V5 / V7 / V8 的实施契约（2026-12-02 修订，作者已裁）
+
+裁决请求：`.rddf/state/decisions/2026-12-02-adr0091-parallel-and-fallback-judgement.md`；
+审稿留痕：`.rddf/reviews/adr-0091-v5-v7-v8-amendment.md`。本节把已批准的四选项写成**可实施、可机判**的条款。
+
+#### 2.7.1 V5 事件配对（Q1-A）
+
+- `tool.execution.start` / `tool.execution.end` 的 payload **增 `tool_call_id`**（additive）。
+- **配对键取值 = provider 给的 `ToolCall.id`**（不是内部生成的 `request_id`）。
+  ⚠️ **明文禁止**用 `request_id`（`tool_coordinator.cpp:57-61` 生成的 `tc-<ts>-<n>`）冒充配对键 ——
+  它与 `harness.turn.end` 的 `tool_results[].tool_call_id`（`agent_harness.cpp:464-466`）**不同源**，
+  一旦冒充，两条事件流无法互相配对，本条款的目的直接落空。
+- **Coordinator 路径的传递管线**（`ToolCoordinator::execute` 签名 `(meta, ctx, args, token)` ⇒ 拿不到 `ToolCall`）：
+  `ToolCallContext` 增 **additive 字段 `tool_call_id`**（`execution_policy.h:127-134`），由
+  `CoordinatorBackend::execute` 填、两个发射点（`tool_coordinator.cpp:470` + `ExecutionEndGuard`）消费。
+  ⚠️ 只加一个 string 字段，**不是**把整个 `ToolCall` 塞进 ctx（那是 §三 已否的 Q2-B）。
+- **事件顺序不再是契约**：只保证「每条定论调用必有 start + end」+「按 `tool_call_id` 可配对」；
+  跨调用发射顺序在并行下不保证 ⇒ `tests/test_coordinator_backend.cpp:199-202` 改为按 call id 配对 + 计数，
+  **不得**整段删掉（只此一处断言跨调用顺序；`test_llm_tool_protocol.cpp:441-446` 断言的是回填顺序，不受影响）。
+
+#### 2.7.2 V5 并发安全（Q2-A）
+
+- `CoordinatorBackend::current_call_` 的替代品：**namespace 作用域 `thread_local` 指针 + RAII save/restore**
+  （进入 `execute` 保存旧值、析构恢复；**不是**析构时置 `nullptr`）。
+  ⚠️ **不得**写成「`thread_local` 修饰非静态数据成员」—— **该形式是非法 C++**
+  （GCC：`error: storage class specified for 'cur'`；2026-12-02 本机 g++-14 `-std=c++17/c++23` 实测拒绝）。
+  也**不得**退化成普通 `static`（跨线程共享 ⇒ race 原样回来）。
+  RAII save/restore 顺带修掉三个潜伏面：同线程嵌套覆写、`execute` 抛异常后留 stale 指针、同一次 execute 内二次读。
+- **审批互斥三条款**：
+  1. 用 **`std::recursive_mutex`**（或按线程 id 放行重入），**同时覆盖** `gate_` 与 `host_callback_`
+     两条回调路径（`coordinator_backend.cpp:69-75`）—— 嵌套调用在**同线程**（`tool_chain.h:36` 的
+     前提），且 `ToolCoordinatorNestingGuard` 允许 depth ≤ 2（`tool_coordinator.cpp:33-34`）
+     ⇒ 普通 `std::mutex` 会在「A 需审批 → A 内部调 B 也需审批」时**同线程自死锁**。
+  2. **审批超时从回调被调用时起算**，不含等锁时间（`ApprovalHandler` 默认 300s）—— 否则排队的审批被误拒。
+  3. **gate 实现不得依赖 harness 主线程推进**（输入须来自独立线程）：并行后 gate 跑在 worker、主线程在 `join`，
+     等主线程渲染即真死锁。现状 demo 未注入 gate（`grep set_approval_gate examples/pdk_chat_demo/main.cpp` = 0）
+     ⇒ 本条是契约约束，不是修活 bug。
+- **嵌套守卫跨代际播种**：`tls_nesting_depth` / `tls_active_call_stack`（`tool_coordinator.cpp:33-34`）是
+  per-thread ⇒ 并行 worker 每代**深度预算清零**，把 ADR-0051 v1「跨线程 cycle 不可检测」的**已接受限制**
+  升级为**可跨代际无限递归**的洞。**规定**：spawn worker 时把父线程这两个 tls 播种进 worker 起始状态；
+  若不播种，须在此登记并给出替代上界（如 chain 深度上限）。
+
+#### 2.7.3 V7 标注键（Q3-A）
+
+| 项 | 规定 |
+|----|------|
+| 键名 | `ToolResult.meta["protocol"]` |
+| 值域 | `{"native_tool_call", "free_text"}` —— 二选一，**不得混用** |
+| F 阶段 | 用**另一个键** `meta["protocol_stage"]`，值域**写死单值** `"stage_f"`；同一结果**不得**同时含 `protocol` 与 `protocol_stage` |
+| 打标位置 | 执行回路**收尾处统一打标**（backend 返回后、截断前）⇒ 成功 / 失败 / 本地拒绝（hidden、审批拒绝、未注册）**全覆盖**；只给成功路径打标 = 违反本条 |
+| 键缺席语义 | 回路之外产生的 `ToolResult`（DSL / `loop_agent` 路径）键**缺席**；消费者须把缺席读作「**不适用**」，**不是** native |
+| provider 支持但调用失败 | **不得**降级为 `free_text`（§二.4）：结果仍标 `native_tool_call` + 错误照上报 |
+
+#### 2.7.4 V8 能力表如何进 harness（原 ADR 未覆盖，本次补齐）
+
+**问题**：§二.4 定「能力表是唯一触发源」，但 harness 依 ADR-0090 §二.4 只能依赖 `contract/*.h`，
+而 `available_models()` 在 `ILLMProvider` 上；`ITurnProvider` 只有 `generate` 一个虚函数
+⇒ harness **物理上拿不到**能力表。
+
+**决策**：走**装配期布尔**，不给 `ITurnProvider` 加能力查询。
+
+| 项 | 规定 |
+|----|------|
+| 管线 | 宿主在**持有 `ILLMProvider` 的装配点**读 `available_models()` → 经 `ChatSession` 新增的配置入口 → 拷入 `HarnessConfig`。⚠️ 宿主**不能**直接构造 `HarnessConfig`（PDK 内部结构，由 `ChatSession` 从 `AgentConfig` 派生，`chat_session.cpp:376-379`）⇒ **必须有中间入口**，否则实施者发现此路不通会回头推翻本决策 |
+| 类型 | **`std::optional<bool>`**；`nullopt` ⇒ **run 启动即 fail-fast**，错误信息点名 `available_models()` |
+| 为什么不用裸 `bool` | `= false` ⇒ 宿主忘填时**静默**走 free_text（有能力却不用，正是 §二.6 要消灭的静默退化）；`= true` ⇒ 无能力 provider 每轮 `InvalidRequest`。`optional`+fail-fast 把代价留在**装配期**而非转嫁最终用户 |
+| **不变量** | 能力位是能力表的**装配期投影**，能力表仍是**唯一触发源**；禁止从 config 文件 / env 直填该位 |
+| 运行期变更 | 今天不失效（`request_model_switch` 只记偏好、provider 切换**尚未接线**；`set_model` 只换同 provider 的模型名）。**但**接线运行期 provider 切换时**必须**重算能力位或重建会话，否则本位退化为静态猜测 —— 义务随本条登记 |
+| llama / 本地 | 恒 `false`（§二.4 既有裁决不变） |
+
+**被否**：给 `ITurnProvider` 加纯虚能力查询。理由（**更正**裁决请求里那条：§二.6 反对「用默认 no-op 代替纯虚」，其理由是「默认实现会静默返回空声明集」——该理由**不适用于**纯虚 bool，因为纯虚没有默认实现、不存在静默空值。改用以下两条成立的理由）：
+① 两条路线**重算义务等价**（`TurnProviderAdapter` 包固定 `ILLMProvider&`，切换后照样要重建 + 重填）；
+② 能力是**装配期事实**，挂在 per-turn 契约上是概念错位。
 
 ---
 
@@ -230,10 +329,10 @@
 - [x] **V3**（AC-3，A 阶段）：未知工具 ⇒ `tool.execution.end` 仍发出，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，**不再 throw**。
 - [x] **V4a**（A 阶段）：截断阈值常量已定义且可配（50KB / 2000 行，先到者）。
 - [x] **V4b**（A 阶段）：落盘文件内容完整，路径落在 PathPolicy 允许的会话/scratch 目录内，文件名符合 §二.2.5 规则。
-- [ ] **V5**（AC-5，A 阶段）：并行两个工具 ⇒ 总耗时显著小于串行。**阈值取「并行组 < 串行组的 60%」或绝对值 < 150ms**（原 180ms 只留 20ms 余量，CI 并行抖动下必然假红，AGENTS.md 模式 #7）。
+- [ ] **V5**（AC-5，A 阶段，**2026-12-02 机判化**）：mock 下 **2 个各 200ms 的 sleep 工具在同一响应里返回**⇒ 批次总耗时 **< 1.5× 单个 sleep 耗时**（**自校准比值**，不用绝对阈值 —— 单跑 <5ms 的断言在 ctest 并行 232 binary 下会漂到 100-300ms，AGENTS.md 模式 #7）；**回填消息顺序 == 调用顺序**；本批次每个 `tool_call_id` 恰好 **1 条 start + 1 条 end**（按 `args["tool_call_id"]` 配对，**不断言**跨调用的事件发射顺序）；`build-tsan` 树跑该用例 **0 warning**。契约见 §二.7.1 / §二.7.2 |
 - [x] **V6**（AC-6，A 阶段，**改为可区分的确定性判据**）：provider 请求体含 `tools` 且每项含 `name` / `description` / `input_schema`（Recording Provider 断言请求体 JSON，CI 无 key 可跑）。真实 LLM 的「未知工具错误率下降」降级为**非阻断的人工观察记录**（无 key / 无余额时不可执行，且自由文本基线≈100% 无区分度）。
-- [ ] **V7**（A 阶段，协议标注粒度）：fallback 路径的事件里 `protocol=free_text` 落在 `ToolResult.meta` 的**哪个键**必须写死；provider 支持但调用失败时**不得**降级；F 阶段的 `protocol` 取值单列且**不得**与 `free_text` 混用。
-- [ ] **V8**（A 阶段，fallback 正向可用性）：能力表判定为不支持的 provider ⇒ 走文本解析路径且模型仍能成功调用一次工具。
+- [ ] **V7**（A 阶段，协议标注粒度，**2026-12-02 机判化**）：native 路径下**所有经执行回路的** `ToolResult`（**含失败与本地拒绝**）满足 `meta["protocol"] == "native_tool_call"`；fallback 路径 `== "free_text"`；F 阶段结果含 `meta["protocol_stage"] == "stage_f"` 且**不含** `protocol` 键（两键互斥）；capability=true 的 stub provider 返回 `InvalidRequest` ⇒ 结果**仍标 native**、错误照上报，并用 spy 断言 free_text 解析器**未被调用**（=「不得降级」的可观测形式）。契约见 §二.7.3 |
+- [ ] **V8**（A 阶段，fallback 正向可用性，**2026-12-02 机判化**）：capable stub provider 装配 ⇒ `TurnRequest.tools` **非空**；incapable stub provider 装配 ⇒ `TurnRequest.tools` **为空**且走 free_text 路径、模型**仍能成功调用一次工具**；能力位**未填**（`nullopt`）⇒ **run 启动即 fail-fast** 且错误信息含 `available_models` 字样。契约见 §二.7.4 |
 - [x] **V9**（A 阶段，混合并行）：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，且回填顺序 = 调用顺序。
 - [x] **V10**（A 阶段，声明集来源）：声明集（**`tool_declarations.h` 组装**；活动集唯一来源 = `AgentConfig::tools` → `HarnessConfig::tools`，`pdk/chat_session/src/chat_session.cpp:376` 声明 / `:379` 拷贝 —— ⚠️ **2026-12-02 锚点订正（无决策变更）**：原写 `:315` / `:318` 已被后续提交推移）**能表达**「暴露哪些 + deferred/hidden」（与 `coding-agent-tool-discovery-tiering` 协同），且未暴露的工具不出现在 provider 的 `tools` 字段里；实现不支持 metadata 时**显式降级**为「仅名字 + 一句话描述」，**不得静默发送空 `tools`**。
   > **2026-11-30 事实订正（判据载体，无决策变更，T3）**：谓词与条件一字未变；删掉的是错误的**主语括注**（`AgentConfig::tools` 只是名字列表，不承载分档）。
@@ -281,6 +380,9 @@
 
 ### 7.2 实施期同步
 
+| 契约 | 位置 | 处置 |
+|---|---|---|
+| ADR-0068 附录 A 的 `tool.execution.start/end` payload | `docs/adr/adr-0068-event-emission-contract.md:198-199` | **实施 change 同批登记 `tool_call_id`**（§二.7.1 新增字段）——本 ADR 修订**不**代改 ADR-0068，但义务在此登记，避免两份 ADR 漂移 |
 | 契约 | 位置 | 处置 |
 |---|---|---|
 | chat 主路径**在未注入 coordinator 时**绕过 ToolCoordinator（审批/校验/审计缺口） | `src/modules/executor/node_executor.cpp:537-541`；baseline #36 | 登记（另立 change），本 ADR 不承担；**demo 已注入 coordinator ⇒ 不走此缺口**（2026-11-29 事实订正） |

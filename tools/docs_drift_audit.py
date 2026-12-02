@@ -562,11 +562,15 @@ NOT_IMPLEMENTED_PATTERN = re.compile(
 # 逐条理由：
 #   EXTERNAL_DRIVEN_LOOP —— ADR-0090 V7 要求的**运行期输出标记**，落在 examples/ 侧；
 #       而实现索引只覆盖 src/ + include/ ⇒ 索引侧天然找不到（不是未实现）。
+#   HarnessConfig —— ADR-0091 §二.7.4 提及的**PDK 内部**配置类型，定义在
+#       pdk/chat_session/src/agent_harness.h（由 ChatSession 从 AgentConfig 派生）；
+#       同理落在索引根之外 ⇒ 不是未实现。**注意**：本条只豁免「符号找不到」，
+#       不豁免「ADR 声称已实现」——若将来 ADR 改口称其在 src/include 有实现，应移出本集。
 # 备注：ADR-0070 的 `DECLARE_SHORTCUT`（契约先行, 实现 defer）**不进本集** ——
 #   它在 ADR 正文里只有 1 处裸反引号引用（另一处带参数签名），达不到「≥2 次」候选门槛
 #   ⇒ 本就不会被提取；若将来被提取，它恰是「§决策 7 转 Approved 条件未满足」的真实信号，
 #   不应被静默。
-NON_IMPLEMENTED_SYMBOLS = {"EXTERNAL_DRIVEN_LOOP"}
+NON_IMPLEMENTED_SYMBOLS = {"EXTERNAL_DRIVEN_LOOP", "HarnessConfig"}
 
 
 def extract_classes_from_adr(text: str) -> List[str]:
