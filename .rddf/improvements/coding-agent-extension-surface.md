@@ -5,36 +5,126 @@
 **主题**: 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容
 **Baseline items**: #36 #52 #53 #54 #55 #56 #57 #58（#59 packages 非目标）
 
-## Status: 🔴 OPEN
+## Status: 🔴 OPEN（D3 已于 2026-12-02 签批 ⇒ 解除开工阻塞；本提案已按 D3-A/D3-B 重排为三段）
 
+
+> ### metis 结论（2026-12-02，批量 1 轮；覆盖：本文件 + `coding-agent-tool-protocol` + `coding-agent-interfaces` + `chat-session-impl-dtor-race` + roadmap §五/§七/§十）
+>
+> **判定：本提案原稿有 2 处会让实施脱轨，已全部修入。** 逐条处置：
+>
+> | # | metis finding | 严重度 | 处置 |
+> |---|---|---|---|
+> | P0-2 | **五件套漏了「第 0 件」**：`PluginLoader::load_all/load_so` 只收 `IToolRegistry&`（`plugin_loader.h:74/85-88`），而 `pdk_register_hooks` 需要 `IToolHookRegistry&` ⇒ 做到第 2 件会卡住，最省事解法恰是 ADR-0069 §8.1 明文否决的「loader 自建 registry」 | 🔴 | ✅ 改为**六件套**（补第 0 件：loader 扩参）；loader 腿判据扩为「dlsym ≥1 **且实参来自宿主转发**」 |
+> | P0-3 | 宿主腿 grep 可被 `// TODO: set_hook_registry` 骗绿；「两处实例注入同一个 registry」**无任何验证方法**（各 new 一个也能把其它 AC 做绿）；`tool.audit.denied` 不断言 payload 归因；WARN 自检无断言方式 | 🔴 | ✅ AC 全部加固：grep 钉 `set_hook_registry(` 带左括号；新增**行为判据**（注册一个 hook → chat 与 command 两路径各触发一次 Deny）；Deny 断言须带 hook 名 + `deny_reason`；Deny 与 ToolNotRegistered **比 `error_code`**；WARN 断言方式与**两个触发条件**写死 |
+> | 歧义 | 「同一个 registry」在本仓有 4 个候选类型；「宿主」边界未定义（测试自建 coordinator 按字面全违规）；「宿主拥有」可能被读成**进程级 Meyers 单例**（本仓有 default logger 先例） | 🟠 | ✅ 新增「术语与边界」段：写明 = **`IToolHookRegistry`**；定义宿主 + **测试豁免**；**明文禁止 Meyers 单例**并说明差别在寿命/所有权；补多会话形态 |
+> | 歧义 | 🔴 **第二种治理倒置**：`set_tool_backend` 可选 ⇒ 不注入 backend 的宿主，chat 主路径**根本没有 coordinator**，hook 静默不触发，而只查「registry 未注入」的自检**发现不了** | 🟠 | ✅ 自检补第二触发条件（① registry 未注入；② 已注入但 chat 路径无 backend），并要求两个条件都被测 |
+> | 边界 | **hook 寿命 × dlclose**：`IToolHookRegistry` 只有 register 无 unregister，hook 是 `.so` 内函数指针；demo 关闭序列 `dispose() → dlclose` ⇒ dlclose 后 registry 全是悬垂指针 | 🟠 | ✅ 补第 6 件（卸载契约），并在 `coding-agent-interfaces` 登记与「卸载插件」RPC 命令的交叉 |
+> | P0-1 | **「插件能阻断一次危险工具调用」的判据载体缺失**：objective §六.1 六条里没有、§6.2 P2 门禁只要求 print/json 等价 —— 而 roadmap 标了「（objective §六.1）」= **引用落空**。⇒ 3.2a 的 P0 地位此前靠一条无家可归的判据撑着 | 🔴 | ✅ **已核实为真**。改法：#36 的硬依赖作为**唯一站得住的硬理由**；该判据改为 **roadmap 自持** + 定义「危险 = budget 超限代理」+ 验收形式；「升级为正式门禁需改 objective §6.2」列为 **architect 待办**（planner 不代改） |
+> | 隐藏意图 | 「3.2b/3.2c 依赖 3.2a」是**假依赖**：事件目录/组合语义/资源发现都不消费 hook ⇒ 真实原因只是同文件冲突 | 🟠 | ✅ 分段表与 Impact 均改为「**无硬依赖，排期约束**」；同时把「不接 hook ⇒ 出口物理不可达」的强断言收窄 |
+> | 边界 | 「危险」与「超预算」不是同一语义类：budget-deny 过了 ≠ 越界写/危险命令也过 | 🟡 | ✅ 写明本批用 budget 作**可复现代理**，并指出 PathPolicy/ShellGuard 属 4.3，两者不混 |
+> | P0-5 | **V5 × hook 的两不管地带**：3.2a 后 hook 首次真执行，V5 后 hook 首次**在 worker 线程并发执行插件代码**，而 ADR-0091 §二.7.2 的并发封口清单**只字未提 hook**、ADR-0069 §4 只说「同步钩子 only」 | 🟠 | ⚠️ **部分处置**：AC 已加「含 hook 的并行批次须一并 TSan」+ 并发自查项，并**如实标注「ADR 补齐前只能当实施自查项，不是已定契约」**；**ADR 层修订列为 architect 待办**（移交清单） |
+> | P2-11 | 措辞：「canonical ABI 声明落 contract 头（建议 `itool_hook_registry.h`）」—— 该头**已存在**，缺的只是其中的声明 ⇒ 措辞会诱导新建头 | 🟡 | ✅ 改为「补进**既有**头，**不要新建头**」 |
+> | 缺失 AC | 3.2c 的 AC 只测 frontmatter 四键中的两个（`disable-model-invocation` 无断言） | 🟡 | ✅ 补该 AC |
 ## Why
 
 已有设施不少，但不成面：
-- `ToolCoordinator` 有 pre/post hook（ADR-0069），但 chat 主路径绕过它（`chat_session.cpp:502` 直连 registry）。
+- `ToolCoordinator` 有 pre/post hook（ADR-0069），**但这条通路今天在生产里从不执行** —— 2026-12-02 取证：`plugin_loader.cpp:394-417` 只 dlsym 5 个符号（**不含 `pdk_register_hooks`**），且 `ToolCoordinator::set_hook_registry`（`src/common/tools/tool_coordinator.h:99`）在 `src/` `pdk/` `examples/` **零调用方** ⇒ `hook_registry_` 恒 `nullptr`。（本行原文「chat 主路径绕过它（`chat_session.cpp:502` 直连 registry）」已过期 —— 1.7 起 chat 主路径经 `CoordinatorBackend` 走 pipeline；真正的缺口换成了「hook 未被加载/注入」。详见 `docs/adr/adr-0069-tool-coordinator-hooks.md` 修订记录 2026-12-02。）
+- **agent 面同样是死通路**：`pdk/temporal_agent/src/pdk_entry.h:27` 导出 `pdk_register_agent`，但 loader 不查该符号、且其签名与 ADR-0053 §决策 3 漂移；**command 面无 ABI 符号**。
 - `IInteractionBus` 有事件，但缺 session/model/compact 的**门控型**事件（可取消、可改写）。
 - 无组合语义文档：多个插件订阅同一事件时，谁先、能否改、出错怎么办，都没定义。
 - `.skill.md` 是命令式脚本，不兼容 Agent Skills 的 frontmatter 约定；prompt 模板无参数展开。
 
+## 分段路线（2026-12-02，依 D3 = ADR-0069 §决策 8）
+
+| 段 | 范围 | 条目 | 估时 | 前置 |
+|----|------|------|------|------|
+| **3.2a｜D3-B** | **只接通 hook 通路**（**六件套**，见下；⚠️ 原列五件，metis 指出漏了第 0 件 ⇒ 补上，否则做到第 2 件就会卡住并退化成 ADR 明文否决的「loader 自建 registry」） | **#36** | ≈2 人日 | **#36 的本体即 hook 面**（硬理由）；与 Phase 3 出口验收判据的关系见 roadmap（该判据的 objective 引用已判定落空） |
+| **3.2b｜D3-A 余下** | command 面 ABI + 统一事件目录 + 五类组合语义 + 门控事件 + `transform_context` + 资源发现 + 自定义状态持久化 + prompt 模板 | #52 #53 #54 #55 #56 #58 | ≈5 人日 | **无硬依赖**（事件目录/组合语义/资源发现都不消费 hook）；排在 3.2a 之后仅是**同文件冲突规避**（`tool_coordinator.*` / `main.cpp` 装配区）⇒ 排期约束，非语义依赖 |
+| **3.2c** | Agent Skills frontmatter 兼容（`name`/`description`/`allowed-tools`/`disable-model-invocation`），全文按需加载 | #57 | ≈1.5 人日 | 2.1 尾巴已落的 skills 目录约定（复用，不重造） |
+
+**为什么 3.2a 必须打头（2026-12-02 经 metis 校正论证强度）**：
+- ✅ **硬理由（唯一站得住的）**：**#36 的本体就是 hook 面**（调用前 block/改参 + 结果可改）。
+  不做 3.2a，#36 不可能转 ✅。
+- ⚠️ **原先的第二条承重被推翻**：我原写「因为 Phase 3 出口验收判据『插件能阻断一次危险工具调用』」
+  并把它归给 objective §六.1 —— **核实后该引用落空**：objective §六.1 的 6 条里没有，
+  §6.2 的 P2 门禁只要求「`--print` 与 `--mode json` 跑同一任务产出等价结果」。
+  ⇒ 现按 **roadmap 自持判据**处理（定义见 roadmap §五 Phase 3 出口注）；
+  若要升级为正式门禁，需改 objective §6.2 —— 那是 architect 的事，本提案不代改。
+- ⚠️ **「危险」≠「越界写 / 危险命令」**：本批用 **budget 超限** 作可复现代理；
+  budget-deny 通过**不代表** PathPolicy / ShellGuard 也生效（那属 4.3 的 #60/#61/#63）。两个语义类别混。
+
+**术语与边界（metis 指出的四类歧义，此处钉死）**：
+- **「同一个 registry」= `IToolHookRegistry`**，**不是** `IToolRegistry` / `SecureToolRegistry`。
+  本仓有四个名字带 registry 的类型，写「同一个 registry」是真实混淆源。
+- **「宿主」= 构造 `ToolCoordinator` / `CoordinatorBackend` 的那一方**（demo 是 `main.cpp`；SDK 是嵌入方）。
+  **测试自建的 coordinator 豁免**（它们本就是为了隔离验证，不构成生产治理路径）。
+- **禁止把 hook registry 做成进程级 Meyers 单例** —— 「宿主拥有」≠「进程唯一懒汉单例」；
+  差别在**寿命与所有权**（dlclose 前谁负责清空）。本仓有 default logger 的 Meyers 先例，容易误抄。
+- **多会话形态**：一进程多个 `ChatSession` 时，每个 backend 各有内部 coordinator，**都必须注入同一个宿主 registry**。
+- ⚠️ **第二种治理倒置（WARN 自检的第二触发条件）**：`ChatSession::set_tool_backend` 是**可选**的
+  （`chat_session.h:313`）⇒ **不注入 backend 的宿主，chat 主路径根本没有 coordinator**，
+  hook 在主路径静默不触发，而「只查 registry 未注入」的自检**发现不了这一种**。
+  ⇒ 自检须覆盖两个条件：① registry 未注入；② registry 已注入但 chat 路径无 backend。
+
+**顺带（同批实施项，非决策）**：修 `src/modules/pdk/manifest_validator.cpp:227-238`
+在 `entry_tool` 校验失败后**提前 return**、导致后续可选字段（`capabilities` / `interface_versions` /
+schemas）全部不校验的缺陷。已在 ADR-0052 / ADR-0053 修订记录登记。
+
+**本提案刻意不做**：不在 3.2b 擅自改 `pdk_register_agent` 的签名 —— 该 ABI 归 **ADR-0053 §决策 3**。
+若 3.2b 需要改参数形态（如改用 `IAgentRegistry`），**必须走 ADR-0053 修订流程**（见 ADR-0069 §8.3）。
+
 ## What Changes
 
-1. 统一事件目录（session / turn / message / tool / model / compact / input），标注五类语义：通知、就地变更、链式变换、门控、最后覆盖。
-2. 门控事件：`tool_call`（block/改参）、`tool_result`（改结果）、`transform_context`（请求前修剪）、`session_before_compact` / `session_before_fork` / `session_before_switch`。
-3. 错误策略：门控类 fail-closed；通知类只记录。
-4. 命令注册 + prompt 模板展开（`$1` / `$@` / `${1:-default}` / shell 风格引号）。
-5. Skills 兼容 Agent Skills frontmatter（`name` / `description` / `allowed-tools` / `disable-model-invocation`）；启动只注入 name/description/path。
-6. 扩展可持久化自定义状态（append entry），恢复时读回。
-7. 资源发现路径可扩展：`skills/` / `prompts/` / `themes/` 目录约定（全局 + 项目），与 `.so` 插件并列扫描。
+1. **（3.2b）** 统一事件目录（session / turn / message / tool / model / compact / input），标注五类语义：通知、就地变更、链式变换、门控、最后覆盖。
+2. **（#36 → 3.2a 做 block/改参/改结果；`transform_context` 与 `session_before_*` → 3.2b）** 门控事件：`tool_call`（block/改参）、`tool_result`（改结果）、`transform_context`（请求前修剪）、`session_before_compact` / `session_before_fork` / `session_before_switch`。
+3. **（3.2b）** 错误策略：门控类 fail-closed；通知类只记录。（hook 侧的 `HookErrorPolicy{FailClosed, FailOpen}` 已在 ADR-0069 §4 定，本条是事件面侧）
+4. **（3.2b）** command 注册 + prompt 模板展开（`$1` / `$@` / `${1:-default}` / shell 风格引号）。⚠️ 2.1 尾巴已落**会话侧**的模板展开（`request_assembly`，只读 `<cwd>/.hydraforge/prompts/` 等固定目录）⇒ 本条要做的是**扩展可注册**的 command 面 + 可扩展的资源目录，不是重做展开逻辑。
+5. **（3.2c）** Skills 兼容 Agent Skills frontmatter（`name` / `description` / `allowed-tools` / `disable-model-invocation`）；「启动只注入 name/description/path」**已在 2.1 尾巴落地**（`request_assembly.cpp` 的 skills 段）⇒ 本条只剩 frontmatter 规范化 + `allowed-tools` 与暴露度策略（1.4）对接 + 按需全文加载。
+6. **（3.2b）** 扩展可持久化自定义状态（append entry），恢复时读回。⚠️ 依赖已定的 entry 形状层：ADR-0079 v1.3 D18 的 append-only + 表驱动投影已 ship，`custom` / `custom_message` 类型在清单内 ⇒ 本条只补「扩展写 + 恢复读」的通路。
+7. **（3.2b）** 资源发现路径可扩展：`skills/` / `prompts/` / `themes/` 目录约定（全局 + 项目），与 `.so` 插件并列扫描。现状：`skills/` 与 `prompts/` 的**固定**目录约定已在 2.1 尾巴落地（`.hydraforge/skills/*/SKILL.md`、`prompts/*.md`，全局 + 项目两级）⇒ 本条是**把目录列表变成可扩展**，不是从零建。
 
 ## Acceptance Criteria
 
-- [ ] 写一个 .so 插件订阅 5 类事件；阻断一次危险工具调用生效（返回 isError 且工具未执行）。
-- [ ] `tool_result` 改写后，模型看到改写值。
+**3.2a（D3-B，hook 通路接通）**
+- [ ] **经 PluginLoader 真实加载**的 .so 插件，其 pre-hook 能**阻断**一次危险工具调用：
+      结果为 `ok=false` + 工具**未执行**（registry 调用计数不变）+ 发出 `tool.audit.denied`。
+      ⚠️ 必须走 PluginLoader + 宿主注入路径；`tests/test_budget_agent_hooks.cpp` 的 dlopen 私有接线**不计入**。
+- [ ] `tool_result` post-hook 改写后，**模型下一轮看到的**是改写值（断言回填消息内容，不是只断言 hook 返回值）。
+- [ ] ADR-0069 §决策 7 **条件 6 三条腿**全绿（loader 腿 / 宿主腿 / E2E 腿）。
+      ⚠️ **loader 腿不能只看 `dlsym`**：判据必须是「`dlsym(handle, "pdk_register_hooks")` ≥1
+      **且其实参来自宿主转发**」（第 0 件已扩参）——否则符号查了却没 registry 可用，仍是死通路。
+- [ ] 两处 `ToolCoordinator` 实例（chat 后端 + engine）**注入同一个 `IToolHookRegistry`**，
+      且**用行为证明**（不能只 grep）：注册**一个** hook，令**同一次运行内** chat 主路径与 command/DSL 路径
+      **各触发一次** Deny。⚠️ 「各 new 一个 registry」也能把其它 AC 做绿 ⇒ 必须有这条行为用例。
+- [ ] 宿主腿判据要**防注释骗绿**：`grep -c 'set_hook_registry(' examples/pdk_chat_demo/main.cpp` ≥ 1
+      （**带左括号**，一行 `// TODO: set_hook_registry` 不满足）。
+- [ ] 未注入时启动期 WARN（不 fail），且**两个触发条件都被测**：
+      ① registry 未注入；② registry 已注入但 chat 路径无 backend。
+      WARN 的断言方式必须写死（**捕获 stderr** 还是**发事件**？选一种并落成断言）——
+      一条不会被测的 WARN 等于没有。
+- [ ] Deny 与 ToolNotRegistered **用 `error_code` 区分**：两者都会让「registry 调用计数不变」成立，
+      只断言计数会把「工具根本没注册」误当成「hook 拦住了」。
+- [ ] dlclose 之后无悬垂 hook 调用（卸载顺序用例，或在 registry 清空处加断言）。
+- [ ] `manifest_validator` 在 `entry_tool` 非法时**仍继续**校验后续可选字段（缺陷修复的回归）。
+
+**3.2b（D3-A 余下）**
+- [ ] .so 插件可订阅 5 类事件（session / turn / message / tool / model / compact / input 中的 5 类）。
 - [ ] `transform_context` 能剔除指定消息（模型不可见）。
-- [ ] 模板命令 `/review src/a.cpp` 正确展开 `$1`。
-- [ ] 插件抛异常：通知类不中断 agent；门控类拒绝执行。
-- [ ] 既有 12 个 .so 插件加载不回归（ABI 兼容）。
-- [ ] 自定义资源目录被扫描：新增 `prompts/x.md` 后模板命令可用（不改代码）。
+- [ ] 插件抛异常：通知类不中断 agent；门控类拒绝执行（fail-closed）。
+- [ ] 模板命令 `/review src/a.cpp` 正确展开 `$1`（可扩展目录来源）。
+- [ ] 自定义资源目录被扫描：新增 `prompts/x.md` 后模板命令可用（**不改代码**）。
 - [ ] 扩展自定义状态重启后读回（append entry 路径 + 恢复）。
+- [ ] 既有 12 个 .so 插件加载不回归（ABI 兼容）。
+
+**3.2c（Skills 兼容）**
+- [ ] Agent Skills frontmatter（`name`/`description`/`allowed-tools`）被解析；
+      `allowed-tools` 与 1.4 的暴露度策略对接后，未列工具对模型不可见。
+- [ ] **`disable-model-invocation: true` 的技能不进模型可调用面**（此前漏测：四个键只测了两个）。
+- [ ] **（与 V5 的交界，metis 命中）** 3.2a 落地即写下「hook 在**并行**批次下的并发契约」：
+      `ToolHookRegistry` 的查找是否只读安全、`budget_agent` 的 hook 读预算状态是否线程安全、
+      FailOpen 往 audit meta 写 warning 是否写共享状态。
+      ⚠️ 当前 ADR-0091 §二.7.2 的并发封口清单**只字未提 hook**，ADR-0069 §4 也只说「同步钩子 only」
+      ⇒ 本条在 ADR 补齐前**只能作为实施自查项**，不可当成已定契约。
 
 ## Capabilities
 
@@ -43,7 +133,25 @@
 
 ## Impact
 
-- **改动面**：`include/agenticdsl/contract/*`（事件契约）、`src/common/tools/tool_coordinator.*`、`pdk/chat_session`、`pdk/skill_interpreter`。
-- **风险**：事件契约一旦发布即 ABI；需版本化（`event_schema_version`）。
-- **估时**：7 天。
-- **依赖**：`coding-agent-turn-loop`。
+- **改动面**：`include/agenticdsl/contract/*`（事件契约 + **canonical hook ABI 声明**）、
+  `src/modules/plugin/plugin_loader.*`（**3.2a 的 dlsym 点**）、
+  `src/common/tools/tool_coordinator.*` + `src/common/tools/coordinator_backend.*`（**3.2a 的透传点**）、
+  `examples/pdk_chat_demo/main.cpp`（**3.2a 的宿主注入点**）、`pdk/chat_session`、`pdk/skill_interpreter`、
+  `src/modules/pdk/manifest_validator.cpp`（顺带缺陷）。
+- **风险**：
+  ① 事件契约一旦发布即 ABI；需版本化（`event_schema_version`）。
+  ② **hook 注入的治理面**：ADR-0069 §8.1 已裁定「宿主拥有 registry、loader 只加载」⇒
+     实施时**不得**让 loader 自建 registry（否则插件可静默装 fail-open hook，不可审计）。
+  ③ **多实例陷阱**（ADR-0069 §8.1 多实例规则）：`CoordinatorBackend` 内部自构的 coordinator
+     今天外部不可达；只注入 engine 那个实例 ⇒ hook 全落在 command/DSL 路径、**chat 主路径零 hook**，
+     与治理意图倒置。这是本提案最容易做错的一处。
+  ④ ADR-0051 已接受「跨线程 cycle 不可检测」；若与 ADR-0091 §二.7.2 的并行工具执行叠加，
+     需按该条播种 tls，否则深度预算每代清零（属 ADR-0091 V5 的实施约束，此处仅提示耦合）。
+- **估时**：原 7 天 → **8.5 人日**（3.2a 2 + 3.2b 5 + 3.2c 1.5）。
+  上调原因：3.2a 是**新增识别出的前置**（原提案假设 hook 已可用）；
+  agent 面签名收敛被显式推给 ADR-0053 修订流程，不计入本提案。
+- **依赖**：`coding-agent-turn-loop`（已 ship）。**3.2a→3.2b/3.2c 不是语义依赖**：
+  只有 **#36 硬依赖 3.2a**（它本身就是 hook 面）；3.2b/3.2c 与 3.2a 是**同文件冲突**
+  （`tool_coordinator.*` / `main.cpp` 装配区）导致的**排期先后**，不是「不做 3.2a 就做不了 3.2b」。
+  ADR-0091 §二.7（V5 并行）与本提案的 hook 面在「工具执行」处耦合 —— 实施顺序建议 **3.2a 先于 V5**，
+  避免同时改 `execute_tool_calls` 与 hook 注入点造成冲突。

@@ -248,7 +248,9 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 
 ## 五、Phase 3 — 接口与扩展（3 周）
 
-**开工前置**：**D5（接口优先级：先 JSON 后 RPC）签批后才开工 3.1** —— ✅ **D5 已于 2026-12-01 由作者批准**（记录见 `openspec/changes/archive/2026-12-01-interfaces-json/`）；**D3（扩展模型：.so + 事件，不引 TS）签批后才开工 3.2**（审计 S3）。
+**开工前置**：**D5（接口优先级：先 JSON 后 RPC）签批后才开工 3.1** —— ✅ **D5 已于 2026-12-01 由作者批准**（记录见 `openspec/changes/archive/2026-12-01-interfaces-json/`）；**D3（扩展模型：.so + 事件，不引 TS）签批后才开工 3.2**（审计 S3）—— ✅ **D3 已于 2026-12-02 由作者批准并正式化**：`docs/adr/adr-0069-tool-coordinator-hooks.md` **§决策 8**（8.1 归属 = **宿主注入**，loader 只加载；8.2 **D3-A 终态 / D3-B 首片**；8.3 canonical ABI 纪律）。审稿留痕 `.rddf/reviews/adr-0069-d3.md`。
+
+> **⚠️ 决策内容的实质变化（2026-12-02 取证后）**：D3 原表述「.so vs 进程内」在代码里早已成立，真正的缺口是**接通与归属** —— 取证发现五类扩展面里 **hook / agent 是死通路、command 无 ABI 符号**（loader 只 dlsym 5 个符号；`set_hook_registry` 零调用方）。⇒ 3.2 的范围因此**重排为三段**（见下）。
 
 ### 3.1 接口（P2，6 天）✅ **已 ship（前半 2026-12-01 + 后半 RPC 2026-12-02）**
 
@@ -256,7 +258,7 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 > **12 个命令**（`prompt`/`steer`/`follow_up`/`abort`/`get_state`/`get_messages`/`compact`/
 > `set_model`/`get_tree`/`fork`/`clone`/`shutdown`）；`id` 原样回显（#68 ✅）；
 > 事件行无 `id`（`type:"event"`）⇒ 消费方可判别。
-> 守卫 `examples/pdk_chat_demo/tests/test_pdk_chat_demo_rpc_mode.cpp`（8 例 / 42 assertions）。
+> 守卫 `examples/pdk_chat_demo/tests/test_pdk_chat_demo_rpc_mode.cpp`（8 例 / **43** assertions，2026-12-02 实测）。
 > ⚠️ **诚实边界**：Pi 的 RPC 是 **33 个命令**，本批只落地 **12 个** ⇒ **#67 记 🟡（部分）**。
 > 并发模型：**带外**（`abort`/`shutdown`/`get_state`/`steer`/`follow_up` —— 长跑 prompt 期间仍生效）
 > + **排队**（其余 —— 单 worker 串行，因 `ChatSession` 不可重入）。逐条现状见 as-built §二.8。
@@ -272,18 +274,88 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 
 **条目**：#65–#70（#69 原路线图漏列）。**承接提案**：`coding-agent-interfaces`。
 
-### 3.2 扩展事件面（P2，6 天）
+### 3.2 扩展事件面（P2，原估 6 天 → **修订为 3 段，合计 ≈8.5 人日**）
 
-- 统一事件目录（session / turn / message / tool / model / compact / input）。
-- `tool_call` 门控（可 block/改参）、`tool_result` 可改（#36）；`transform_context`；`session_before_*`。
-- 扩展组合语义文档（通知/变更/链式/门控/覆盖）+ 错误策略（门控类 fail-closed）。
-- command 注册与 prompt 模板展开（`$1` / `$@` / 默认值，#58）。
-- Skills 兼容 Agent Skills frontmatter（name/description/allowed-tools），全文按需加载（#57）。
-- 资源发现路径可扩展（skills / prompts / themes 目录，#56）；扩展自定义状态持久化（#55）。
+> **2026-12-02 重排依据**：D3 正式化后（ADR-0069 §决策 8）取证发现「扩展面」不是一个整块工作，
+> 而是**一条死通路 + 一批缺失 ABI**。首段必须先做，否则 Phase 3 出口的
+> 「插件能阻断一次危险工具调用」这条验收**物理上不可达**（hook 今天从不执行）。
 
-**验收**：写一个 .so 插件，订阅 5 类事件并阻断一次危险工具调用；模板命令带参数展开正确；自定义状态重启后仍在。
+#### 3.2a **D3-B：接通 hook 通路**（P0，≈2 人日）— **#36 的前置**（非 3.2b/3.2c 的前置）
 
-**条目**：#36、#52–#58（#55/#56 原路线图漏列；#59 packages 非目标，见 §九.2）。**承接提案**：`coding-agent-extension-surface`。
+**做什么**（**六件套**，缺一则 ADR-0069 §决策 7 条件 6 不可达。第 0 件由 metis 补 —— 最容易漏、且漏了会逼实施者走 ADR 明文否决的路）：
+
+0. 🔴 **给 `PluginLoader` 加 hook registry 入参**：`load_all(IToolRegistry&)` /
+   `load_so(path, IToolRegistry&, ...)` 今天**只收 `IToolRegistry&`**
+   （`include/agenticdsl/plugin/plugin_loader.h:74/85-88`），而 `pdk_register_hooks` 需要
+   **`IToolHookRegistry&`** 实参 ⇒ **必须扩参**（或加可选的 hook-registry setter），由宿主传进来。
+   ⚠️ 漏这件的后果很具体：做完第 2 件会发现「符号查到了但没法调」，
+   此时最省事的解法**恰好是 ADR-0069 §8.1 明文否决的「loader 自建 registry」**。
+1. **canonical ABI 声明**补进**既有** contract 头 `include/agenticdsl/contract/itool_hook_registry.h`
+   （⚠️ 该头**已存在**，缺的是其中的 `pdk_register_hooks` 声明 —— 当前该文件内零命中 ⇒ **不要新建头**）。
+   插件 include 它，不再各自 `extern "C"` 自行声明（ADR-0069 §8.3）。
+2. **loader 增查符号并调用**：`dlsym(handle, "pdk_register_hooks")`，实参来自第 0 件的宿主转发。
+3. **`CoordinatorBackend` 新增 hook registry 透传入口**（其内部 `coordinator_` 当前外部不可达，
+   `coordinator_backend.h:47`）—— ⚠️ **不做这件，chat 主路径就永远没 hook**（治理倒置）。
+4. **宿主在装配点把**同一个 `IToolHookRegistry`**（不是 `IToolRegistry`）注入两处 `ToolCoordinator` 实例**
+   （`main.cpp:679` 的 chat 后端 + `:705` 交 engine 的那个）+ 未注入时的启动期 WARN 自检
+   （**两个触发条件**：① registry 未注入；② registry 已注入但 chat 路径无 `set_tool_backend` —— 后者
+   是第二种静默治理倒置，只查 ① 发现不了）。
+5. **新增 E2E**：经 PluginLoader 真实加载 `budget_agent` → 超限调用被 pre-hook Deny → 发 `tool.audit.denied`
+   且 payload **可归因到 hook 名 + deny_reason**（ADR-0069 §5）。只断言「事件发了」= 假绿；
+   只断言「工具未执行」也假绿 —— Deny 与 ToolNotRegistered 都会让调用计数不变，**必须比 `error_code`**。
+   ⚠️ 既有 `tests/test_budget_agent_hooks.cpp:50-56` 是自备 registry/coordinator + 直接 dlopen 的
+   **私有接线，不计入本条**。
+6. **hook 寿命 × 插件卸载契约**（metis 补）：`IToolHookRegistry` 只有 register、**没有 unregister**，
+   而 hook 是插件 `.so` 内的函数指针；demo 关闭序列是 `dispose() → dlclose`（`main.cpp:862-865`）
+   ⇒ **dlclose 后 registry 里全是悬垂函数指针**。本段必须一并定（清空，或保证无在途调用）。
+   ⚠️ 与 3.1b 未来的「卸载插件」RPC 命令直接相撞 —— 已在 `coding-agent-interfaces` 登记该交叉。
+
+**验收**：ADR-0069 §决策 7 **条件 6** 三条腿全绿（loader 腿 / 宿主腿 / E2E 腿，判据见该 ADR）。
+**条目**：**#36**（调用前 block/改参 + 结果可改，🟡→✅）。
+**顺带（同批实施项，非决策）**：修 `manifest_validator.cpp:227-238` 提前 return 吞掉后续可选字段校验。
+
+#### 3.2b **D3-A 余下：command 面 + 事件目录 + 组合语义**（P2，≈5 人日）
+
+> **依赖澄清（2026-12-02 metis）**：本段**无 3.2a 硬依赖** —— 事件目录 / 组合语义 / 资源发现 /
+> 自定义状态持久化都不消费 hook。排在 3.2a 之后只是因为**同文件冲突**
+> （`src/common/tools/tool_coordinator.*` 与 `examples/pdk_chat_demo/main.cpp` 装配区）。
+
+- 统一事件目录（session / turn / message / tool / model / compact / input）+ 五类语义标注（#53/#54）。
+- `transform_context`（请求前修剪）、`session_before_compact` / `_fork` / `_switch` 门控事件（#53/#54）。
+- 扩展组合语义文档（通知/变更/链式/门控/覆盖）+ 错误策略（门控类 fail-closed）（#54）。
+- **command 面 ABI**：`pdk_register_commands(ICommandRegistry&)`（`ICommandRegistry` 已在 contract 层
+  ⇒ 不撞 ADR-0021 §3.5；遵守 §8.1 归属规则）+ prompt 模板展开（`$1` / `$@` / `${1:-default}`，#58）。
+- 资源发现路径可扩展（`skills/` / `prompts/` / `themes/`，全局 + 项目，#56）；
+  扩展自定义状态持久化（append entry + 恢复，#55）。
+- ⚠️ **agent 面不在本段擅自定签名**：`pdk_register_agent` 的规范签名归 **ADR-0053 §决策 3**
+  （现与 `pdk/temporal_agent` 实际导出漂移，收敛方向二选一须在 D3-A 走 ADR-0053 修订流程）。
+
+**验收**：订阅 5 类事件的插件可阻断/改写；模板命令带参数展开正确；自定义状态重启后仍在；
+既有 12 插件加载不回归（ABI 兼容）。
+**条目**：#52、#53、#54、#55、#56、#58。
+
+#### 3.2c Skills 兼容（P2，≈1.5 人日）
+
+- Agent Skills frontmatter（`name` / `description` / `allowed-tools` / `disable-model-invocation`），
+  启动只注入 name/description/path，全文按需加载（#57）。
+- **与已 ship 的 2.1 尾巴复用同一套目录约定**（`SystemPromptSections::skills` 段已填，
+  `pdk/chat_session/src/request_assembly.cpp`）⇒ 本段只做 frontmatter 规范化 + 按需全文。
+
+**条目**：#57。
+
+**承接提案**：`coding-agent-extension-surface`（已按本三段重写 Status / What Changes / AC）。
+
+### Phase 3 剩余工时汇总（2026-12-02，供排期；单项细节见各提案文件）
+
+| 段 | 内容 | 提案 | 估时 |
+|----|------|------|------|
+| 3.2a | D3-B hook 通路接通（**六件套**，含 metis 补的第 0 件） | `coding-agent-extension-surface` | ≈2 人日 |
+| — | `chat-session-impl-dtor-race`（TSan 债；不在 Pi 条目内，但建议排在 V5 前） | `chat-session-impl-dtor-race` | ≈1.5 人日 |
+| 3.2b | D3-A 余下：command 面 + 事件目录 + 组合语义 + 资源发现 + 自定义状态 + 模板 | `coding-agent-extension-surface` | ≈5 人日 |
+| 3.2c | Agent Skills frontmatter | `coding-agent-extension-surface` | ≈1.5 人日 |
+| 3.1b | 补齐 #67 的 21 个 RPC 命令（**O1 计分必备**） | `coding-agent-interfaces` | ≈2.5 人日 ⚠️ **前提未证实**：Pi 侧 33 命令清单的权威来源尚未指认 ⇒ 第一交付物是枚举清单并据此重估 |
+| — | ADR-0091 V8 → V7 → free_text 路径 → V5 → 断言改造 | `coding-agent-tool-protocol` | ≈6 人日 ⚠️ V8 的 1 人日假设「装配入口已存在一半」；V7 的 free_text 搬迁（从 plugin 抽到 harness）1 人日偏乐观 |
+| **合计** | | | **≈18.5 人日** |
 
 ### Phase 3 出口
 
@@ -291,8 +363,47 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 |------|------|
 | 加权覆盖率 | **≥ 75%**（上限 77.9%：#36/52-58/65-70 共 14 条） |
 | O1 计数 | ✅ 累计 ≥ 53（3 + 16 + 20 + 14） |
-| 验收任务 | print/json 跑通；插件能阻断工具（objective §六.1） |
+| 验收任务 | print/json/**rpc** 跑通；**插件能阻断一次危险工具调用**（objective §六.1） |
 | 回归 | 插件 ABI 不变；既有 12 插件可加载（含 1.4 的 exposure 默认 `direct`） |
+
+> **出口硬前置（2026-12-02 加，同日经 metis 校正论证强度）**：**#36 的本体就是 hook 面**
+> （调用前 block/改参 + 结果可改）⇒ **不做 3.2a，#36 不可能转 ✅** —— 这是它排第一的**硬理由**。
+> ⚠️ 但「插件能阻断一次危险工具调用」这条**验收判据**此前标注来源为「（objective §六.1）」——
+> **该引用落空**（已核实）：objective §六.1 的 6 条判据里**没有**这一条，§6.2 的 P2 门禁也只要求
+> 「`--print` 与 `--mode json` 能跑同一任务并产出等价结果」。⇒ 现改为 **roadmap 自持判据**并补齐定义：
+> - **「危险」所指**：本批用 **budget 超限** 作可复现代理（`budget_agent` 的 FailClosed pre-hook 已存在），
+>   **不是**「越界写 / 危险命令」（那属 4.3 的 PathPolicy / ShellGuard 面）——两者语义类不同，
+>   budget-deny 过了不等于越界写也过了。
+> - **验收形式**：ctest E2E（经 PluginLoader 真实加载 + 宿主注入 + Deny + `tool.audit.denied`
+>   且 payload 可归因到 hook 名）；**不新增** acceptance 脚本。
+> - ⚠️ **待办（architect）**：若作者要把这条升级为**正式 Phase 3 门禁**，应写入 objective §6.2 的 P2 行；
+>   planner 不代改 objective。
+> ⇒ 3.2 的顺序结论不变（#36 硬依赖），但**不再以那条落空引用为唯一承重**。
+> ⚠️ 另据 metis：**3.2b / 3.2c 并不硬依赖 3.2a**（事件目录、组合语义、资源发现都不消费 hook）——
+> 把它们排在 3.2a 之后是**文件冲突规避**（同改 `tool_coordinator.*` / `main.cpp` 装配区），属排期约束而非语义依赖。
+>
+> **起点已更新**：3.1 全 ship 后覆盖率 **68.6%（48.0/70）/ O1 44**（2026-12-02，见 as-built §三）。
+>
+> **出口可达性核算（2026-12-02 逐项复算，替代我先前写错的 55.0/78.6%/O1 54）**：
+> Phase 3 剩余 **9 条**，当前构成 = **6 🟡（#36/#52/#53/#56/#57/#67）+ 3 ❌（#54/#55/#58）**。
+>
+> | 情形 | 加权 | 覆盖率 | **O1** |
+> |------|------|--------|--------|
+> | 当前 | 48.0 | 68.6% | 44 |
+> | 3.2a+3.2b+3.2c 全 ✅，**但 #67 仍 🟡**（没补齐 21 个 RPC 命令） | 53.5 | 76.4% | **52** ❌ |
+> | 上表 9 条**全部**转 ✅（含 #67 补齐） | 54.0 | **77.1%** | **53** ✅ |
+>
+> ⚠️ **关键结论：O1 门（≥53）没有余量。** 覆盖率 ≥75% 两条路都能过，
+> 但 **O1 只有「3.2 全做完 + #67 补齐 33 命令」这一种组合刚好等于 53** ——
+> 任何一条滑掉（最可能是 #67 的 21 个命令，或 3.2c 的 #57）出口即不达成。
+> ⇒ **`3.1b`（#67 补齐）不是可选项，是 Phase 3 出口的计分必备项**；已据此调整 §十 与排期建议。
+> （与 §一 的规划态上限 77.9% / O1 53 基本吻合，差异来自 #67 现记 🟡 而非 ❌；
+> §一 的总表是规划态估算，**不在此改写**。）
+>
+> **指针更正（metis 发现原文自相矛盾）**：本文件此前写「累计口径唯一数据源是 baseline §三.1」，
+> 但 baseline §三.1 的实测表**停在 47.9%** 且该节自述「当前态以 as-built 为准」⇒ **指针成环**。
+> 实修：**当前覆盖率与 O1 的唯一权威 = `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §三**；
+> baseline §三.1 只作**阶段换算表与条目映射**的历史基准（其 §A–§I 逐条状态是 2026-11-27 冻结快照，不改）。
 
 ---
 
@@ -366,11 +477,40 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 2.3 streaming ─→ 3.1 接口（D5 先签批） ─→ 4.3 UX/信任（D4 先签批） ─→ 4.4 项目级 MCP
 1.2 ──────────→ 4.1 MCP（全局）
 1.3 ──────────→ 4.2 模型/路由/多模态（窗口已前移 2.0）
-3.2 扩展面（D3 先签批）
+3.1b #67 剩余 21 RPC 命令
+D3 已签批（ADR-0069 §8）─→ 3.2a hook 接通（D3-B，#36）─→ 3.2b command/事件目录/组合语义（D3-A）─→ 3.2c skills frontmatter
+1.7 CoordinatorBackend 接进 chat 主路径 ─────────────↗（hook 注入口在它内部）
 1.4 ──────────→ 4.1/4.2（工具暴露度与 MCP server exposure 共用）
 ```
 
-关键路径：**0.7 → 1.1 → 1.2 → 2.0 → 2.2 → 3.1**。其他可并行（若有多人；单人则严格串行）。
+关键路径：**0.7 → 1.1 → 1.2 → 2.0 → 2.2 → 3.1 → 3.2a（D3-B hook 接通）→ 3.2b**。其他可并行（若有多人；单人则严格串行）。
+
+#### 剩余工作的**合并全序**（2026-12-02；metis 指出三份材料各写各的顺序、没有任何一处写出总序）
+
+```
+3.2a hook 接通（D3-B, #36）      ← 最先：#36 的本体；且让 hook 先在【串行】下跑起来
+   ↓
+chat-session-impl-dtor-race      ← 次之：会话析构的 TSan 债要在加并发【之前】清掉，
+   ↓                                否则新线程让归因不可信
+ADR-0091 V8（能力位进 harness）   ← 决定走哪条协议
+   ↓
+ADR-0091 V7（protocol 打标）      ← 必须在 V5 之前，否则并行后无法归因是哪条路径产生的结果
+   ↓
+ADR-0091 V5（并行执行）           ← 最后：改执行并发度（与 hook 执行耦合，见下）
+   ‖（无交叉，可并行插入）
+3.1b 补齐 #67 的 21 个 RPC 命令   ← O1≥53 的计分必备项；只改 rpc_handler 分发
+3.2b / 3.2c                      ← 无硬前置，但与 3.2a 同文件 ⇒ 建议其后
+```
+
+**文件级冲突点（同批做必须预先声明，否则互相冲掉）**：
+- `examples/pdk_chat_demo/main.cpp` 装配区（`:679` / `:705` 附近）—— **3.2a 的宿主注入** 与 **V8 的能力位装配入口** 改同一处。
+- `include/agenticdsl/tools/tool_call_executor.h` —— **V7 的打标** 与 **V5 的并行化** 同文件；不同批设计则打标点被并行重构冲掉。
+- `src/common/tools/coordinator_backend.*` —— **3.2a 的 hook 透传** 与 **V5 的 `current_call_` 改造** 同文件。
+
+⚠️ **两不管地带（metis 命中，需 ADR 层补）**：3.2a 之后 hook **第一次真执行**，
+V5 之后 hook **第一次在 worker 线程上并发执行插件代码**（hook 作者从未按线程安全写过，因为此前从不执行）。
+但 ADR-0091 §二.7.2 的并发封口清单**只字未提 hook**，ADR-0069 §4「同步钩子 only」也未提线程安全。
+⇒ 需一条 ADR 修订把「并行批次下 hook 的并发契约」显式归给一方（**待 architect**，见本批移交清单）。
 
 ---
 
@@ -459,7 +599,7 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 | 0.7 | ✅ 完成 | 26.4% | 3 | `dsl-test-first-harness` | 29 语义 + 9 元循环 + 冒烟 + 7 个 known-defect；矩阵见 `tests/AGENTS.md` |
 | 1 | ✅ **出口 5/5 达成** | **40.7%**（目标 ≥39）✅ | **18**（目标 ≥18）✅ | objective §六.1 ✅ 已跑通 | 1.1–1.6 全部落地（含 #4/#5/#6/#37/#38 收尾）；真实 LLM 的 ctest case ×2 已于 2026-12-01 补齐（`must_realllm`，qwen 显式 override）；ADR-0090 的 C 裁决（`harness.*` **不**落 transcript）与 transcript 启用（D）已收口；逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` |
 | 2 | ✅ **出口 4/4 达成**（2.0 ✅ / 2.1 全部 ✅ / 2.2 ✅ / 2.3 ✅） | **62.9%**（目标 ≥61）✅ | **39**（目标 ≥39）✅ | objective §六.1 ✅（压缩后仍完成：`scripts/acceptance/phase2-compaction.sh` 6/6，qwen-plus 实跑；规则文件生效：Phase 1 已验） | 2.0 最小模型目录 / 2.1 请求组装（含尾巴 #11/#12/#16/#17）/ **2.2 压缩 v2（ADR-0079 v1.3 ✅ Approved）** / 2.3 真实流式 全部 ship；回归 drop_ratio 0%（288/288 PASS） |
-| 3 | 🟡 **进行中**（3.1 ✅ 全 ship / 3.2 待 D3） | **68.6%**（目标 ≥75） | **44**（目标 ≥53） | objective §六.1（print/json/rpc 跑通 ✅；插件阻断工具待 3.2） | 3.1 前半 ship：`--print` / `--mode json`（严格 JSONL + `message_update` delta-only）/ 有序关闭 / SDK `dispose()` / 删死 flag `--offline`（`openspec/changes/archive/2026-12-01-interfaces-json/`）；**3.1 后半 ship（2026-12-02）：`--mode rpc`（12 命令 + `id` 回显 + 带外/排队并发模型）** ⇒ #67 记 🟡（Pi 33 命令只落 12）/ #68 ✅；剩余 3.2 扩展事件面（D3 先签批） |
+| 3 | 🟡 **进行中**（3.1 ✅ 全 ship / **D3 已签批 2026-12-02** / 3.2 拆 3.2a→3.2b→3.2c，未开工） | **68.6%**（目标 ≥75） | **44**（目标 ≥53） | objective §六.1（print/json/rpc 跑通 ✅；「插件阻断工具」硬依赖 **3.2a**） | 3.1 前半 ship：`--print` / `--mode json`（严格 JSONL + `message_update` delta-only）/ 有序关闭 / SDK `dispose()` / 删死 flag `--offline`（`openspec/changes/archive/2026-12-01-interfaces-json/`）；**3.1 后半 ship（2026-12-02）：`--mode rpc`（12 命令 + `id` 回显 + 带外/排队并发模型）** ⇒ #67 记 🟡（Pi 33 命令只落 12）/ #68 ✅；剩余 **3.2 扩展面** —— 已按 D3 拆为 **3.2a hook 接通（D3-B，P0 前置）→ 3.2b command/事件目录/组合语义 → 3.2c skills frontmatter**；**3.1b = 补齐 #67 的 21 个 RPC 命令（🟡→✅，≈2.5 人日）—— ⚠️ 经复算是 Phase 3 出口 O1≥53 的**计分必备项**，非可选** | 另有 ADR-0091 的 V5/V7/V8 实施（顺序 V8→V7→V5，契约见 ADR-0091 §二.7，≈6 人日）与 `chat-session-impl-dtor-race`（建议排在 3.2a 之后、V5 之前） |
 | 4 | ⚪ 未开始 | 91.4%（目标 ≥88） | **64 ≥ 60** | objective §六.1 | D4 先签批；4.4 在 4.3 之后 |
 
 > **2026-12-01 覆盖口径修正**：Phase 2 行的加权值此前误记为 64.3%（45.0/70）。按

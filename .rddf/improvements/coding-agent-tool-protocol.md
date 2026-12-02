@@ -5,8 +5,19 @@
 **主题**: 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件）
 **Baseline items**: #32（声明集部分）#34 #35 #37 #39 #43（#32 的活动集在 `coding-agent-tool-discovery-tiering`）
 
-## Status: 🟡 PARTIAL（2026-11-30：1.2 已落地协议层与执行回路；ADR-0091 已翻牌 🟡 Partial）
+## Status: 🟡 PARTIAL（2026-12-02：**V5/V7/V8 实施契约已由作者裁定并写入 ADR-0091 §二.7** ⇒ 解除「裁决前不实施」；剩余实施顺序 V8 → V7 → V5）
 
+
+> ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
+>
+> | # | finding | 处置 |
+> |---|---|---|
+> | **P0-4** | 🔴 **同一文件内两版本判据并存**：Status/实施顺序段已按 ADR-0091 §五 更新，但 **AC 段仍是旧版** —— AC-3 写 `isError=true` 与下划线事件名 `tool_execution_end`（ADR §七.2 早已登记「立项前重写」，未执行）；AC-5 写「各 sleep 100ms 总 < 180ms」**绝对阈值**（ADR §五 V5 已明确否决并改自校准比值）；AC-6「真实 LLM 错误率下降」仍是阻断项（ADR V6 已降级为非阻断观察）⇒ **对着 AC 实施会做出与 ADR 不一致的「完成」** | ✅ **AC 段整段重写**：`ok`+`error_code`、事件名点分、自校准比值、补 V7/V8 的可机判 AC、V6 显式降级；并加醒目警示说明为何重写 |
+> | 歧义 | V7 的「本地拒绝（hidden / 审批拒绝 / 未注册）」在**两份物理代码**里：执行回路 `local_reject`（`tool_call_executor.h:177`）与 Coordinator 的 `ExecutionEndGuard` 拒绝分支。「收尾处统一打标」是同一位置还是各打一次？⇒ 会卡住或漏标/重标 | ✅ 登记为**立项时必须产出的映射表**（哪条路径 + 哪种拒绝 + 在哪打标），并指出重标会覆盖 `protocol` 值 |
+> | 隐藏意图 | step 3 的「harness free_text 路径 ≈1 人日」假设 `parse_react_decision` 可直接复用 —— 实际它在插件的**匿名 namespace** 里，是**搬迁 + 接线**；且过渡期「同一解析器两份」无退出判据（ADR §三只写 F 与 A 不并存） | ✅ 上调为 1.5-2 人日并写明原因与缺失的退出判据 |
+> | 隐藏意图 | 「V8 ≈1 人日」建立在「装配入口已存在一半」的未说出口假设上；撤回「修撒谎」前置后，V8 的真实工作量变成改 `HarnessConfig` + `ChatSession` 公开入口 + 装配管线，**比原想象大** | ✅ 在工时表标注该假设待实施验证 |
+> | 边界 | 两份顺序建议（3.2a<V5 与 V8→V7→V5）**逻辑不冲突**但**没有任何一处写出合并全序**；且文件冲突不止一处 | ✅ 补合并全序 `3.2a → dtor-race → V8 → V7 → V5` + 三处文件冲突清单（`main.cpp` 装配区 / `tool_call_executor.h` / `coordinator_backend.*`） |
+> | 顺序理由 | 公开的「归因」理由弱；**更强的理由是 V5 会改变 V7 打标代码的执行上下文（worker 线程）** —— 只按「归因」理解会让实施者在 V7 上过度设计 | ✅ 已补进顺序段 |
 > **2026-11-30 事实订正**：本行原文「ADR-0091 … ❌ Not Implemented」已过期 —— ADR-0091 于 2026-11-30
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：provider 承载 `messages`/`tools`/`tool_calls`
 > （两个 adapter 的请求体与解析）、协议类型下沉 contract、`IToolRegistry::list_metadata()` 通路、声明集唯一入口、
@@ -26,10 +37,21 @@
 > `openspec/changes/archive/2026-11-30-tool-result-chain/`；测试 `tests/test_tool_result_chain.cpp`。
 > **仍缺**：V5（并行执行）、V7（fallback 的 `protocol=free_text` 标注键）、V8（能力表驱动的 fallback）、
 > #36（调用前 block/改参）、#35 的 `update`（判定不适用）。
-> **2026-12-02 裁决请求已提出**：V5 / V7 / V8 的实施期缺口（事件 payload 无 call id ⇒ 并行下 start/end 不可配对；
-> `CoordinatorBackend::current_call_` 共享可变且其安全性显式依赖串行；能力表当前仍在撒谎）已逐条取证，
-> 见 `.rddf/state/decisions/2026-12-02-adr0091-parallel-and-fallback-judgement.md`（Q1–Q3 + 选项对比）——
-> **裁决前不实施**（V7 的标注键本身属决策条款，builder 不单方面定）。
+> **2026-12-02 裁决请求已提出 → 同日已裁定**（作者选 **Q1-A / Q2-A / Q3-A** + V8 能力位走装配期
+> `optional<bool>`）。四组决策已写成**可机判的实施契约**：
+> **`docs/adr/adr-0091-native-tool-calling-protocol.md` §二.7.1–2.7.4**，
+> 且 §五 的 V5 / V7 / V8 判据已机判化。审稿留痕
+> `.rddf/reviews/adr-0091-v5-v7-v8-amendment.md`（oracle 2 轮 + critic 1 轮）。
+> ⇒ **不再阻塞实施**。三条实施注意（都是 oracle/critic 抓出来的坑，别重犯）：
+> ① **配对键必须是 provider 的 `ToolCall.id`**，禁止拿 `request_id` 冒充（两者不同源）；
+> ② **「`thread_local` 修饰非静态数据成员」是非法 C++**（g++-14 实测拒绝），
+>    正确形态是 namespace 作用域 `thread_local` + RAII save/restore；
+> ③ 审批互斥必须 `std::recursive_mutex` 且**超时从回调被调用时起算**（否则嵌套审批自死锁 / 排队审批被误拒）。
+> ⚠️ **本提案此前的前置已作废**：原写「V8 前必须先修 `available_models()` 的撒谎」——
+> 2026-12-02 补取证发现该撒谎**不存在**（`cloud_adapter.cpp:574-588` 已解析 `tool_calls`、
+> `:361-372` 已发送；llama / http adapter 均不宣告 `ToolUse`）⇒ 能力表按 backend 已诚实。
+> 真正的 V8 阻塞是 **harness 拿不到能力表**（`illm_turn.h:57-65` 的 `ITurnProvider` 只有一个虚函数），
+> 解法见 ADR-0091 §二.7.4。
 > 逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §二/§四 与 ADR-0091「实现现状」小节。
 
 > **决策载体**: `docs/adr/adr-0091-native-tool-calling-protocol.md`（D2 工具协议）。
@@ -63,12 +85,69 @@
 
 ## Acceptance Criteria
 
-- [ ] mock provider 返回 2 个 `tool_calls` → 2 个都执行，结果顺序与调用顺序一致。
-- [ ] 非法参数（缺必填/类型错）→ 模型收到可读错误；重试一次可成功。
-- [ ] 未知工具 → `tool_execution_end` 仍发出且 `isError=true`。
-- [ ] 大输出（>50KB）→ 截断 + 落盘路径存在 + 文件内容完整。
-- [ ] 并行两工具：总耗时显著小于串行（mock 各 sleep 100ms，总 < 180ms）。
-- [ ] 真实 LLM：模型不再调用不存在的工具（对比基线错误率下降）。
+> ⚠️ **本段此前与 ADR-0091 §五 有两个版本的判据并存**（metis P0-4 命中：同文件 Status/实施顺序段
+> 已更新，AC 段没跟上 ⇒ 对着 AC 实施会做出与 ADR 不一致的「完成」）。现已按 ADR-0091 §五 + §七.2
+> 的既有登记重写（`isError` → `ok`+`error_code`；事件名 → **点分**；绝对阈值 → **自校准比值**）。
+
+- [ ] **（V1）** mock provider 返回 2 个 `tool_calls` → 2 个都执行，**回填消息顺序 == 调用顺序**、
+      `tool_call_id` 原样带回。
+- [ ] **（V2）** 非法参数（缺必填 / 类型错）→ 模型收到可读错误（`ok=false` + `error_code=InvalidParams`）；
+      重试一次可成功。⚠️「重试一次成功」依赖模型下一轮行为，mock 侧只断言「错误可读且可回」。
+- [ ] **（V3）** 未知工具 → **`tool.execution.end` 仍发出**，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，
+      **不抛异常**。（原写 `isError=true` 与下划线事件名 —— 均已按 ADR 订正）
+- [ ] **（V4a/V4b，已 ship）** 大输出（>50KB 或 >2000 行，先到者）→ 截断 + 落盘路径存在 + 落盘内容完整。
+- [ ] **（V5）** 并行两工具：mock 下 **2 个各 sleep 200ms** 在同一响应返回 ⇒ 批次总耗时
+      **< 1.5× 单个 sleep**（**自校准比值**；原「总 < 180ms」绝对阈值已被 ADR §五 V5 明确否决 ——
+      单跑 <5ms 的断言在 ctest 并行 + CPU 竞争下会漂到 100-300ms，AGENTS.md 模式 #7）；
+      每个 `tool_call_id` 恰好 1 条 start + 1 条 end（**按 id 配对，不断言跨调用发射顺序**）；
+      `build-tsan` 树 0 warning。
+- [ ] **（V7）** native 路径所有经执行回路的 `ToolResult`（**含失败与本地拒绝**）
+      `meta["protocol"]=="native_tool_call"`；fallback `=="free_text"`；
+      F 阶段 `meta["protocol_stage"]=="stage_f"` 且**不含** `protocol` 键。
+- [ ] **（V8）** capable stub ⇒ `TurnRequest.tools` 非空；incapable stub ⇒ tools 为空且走 free_text
+      **并成功调用一次工具**；能力位未填（`nullopt`）⇒ **run 启动即 fail-fast** 且错误信息含 `available_models`。
+- [ ] ~~真实 LLM「不再调用不存在的工具（错误率下降）」~~ → **降级为非阻断人工观察**
+      （ADR-0091 §五 V6 已降级：无 key / 无余额时不可执行，且自由文本基线 ≈100% 无区分度）。
+
+## 实施顺序与工时（2026-12-02，裁定后）
+
+> 顺序不是随意排的：**V8 决定走哪条协议 → V7 给这条协议打标 → V5 才改执行并发度**。
+> 先做 V5 会让「哪条路径产生的结果」无法归因（缺 protocol 标注），V7 的判据也就无从断言。
+> ⚠️ metis 补的更强理由：V5 会**改变 V7 打标代码的执行上下文**（worker 线程）——
+> 若按「只为归因」理解，实施者会在 V7 上过度设计。
+>
+> **全局位置**（合并全序见 roadmap §七）：
+> **3.2a hook 接通 → chat-session-impl-dtor-race → V8 → V7 → V5**。
+> **文件冲突**：V8 的装配入口与 3.2a 的宿主注入同改 `main.cpp:679/:705` 装配区；
+> V7 打标与 V5 并行同改 `include/agenticdsl/tools/tool_call_executor.h`；
+> V5 的 `current_call_` 改造与 3.2a 的 hook 透传同改 `coordinator_backend.*`。
+
+**两条实施前必须定的细节（metis 命中，ADR 未覆盖）**：
+1. **V7「本地拒绝」是两份物理代码**：执行回路的 `local_reject`（`tool_call_executor.h:177`）
+   与 Coordinator 侧 `ExecutionEndGuard` 的拒绝分支（`tool_coordinator.cpp`）。
+   「收尾处统一打标」到底是**同一位置**还是**各打一次**？⇒ 立项时需一张
+   「哪条路径 + 哪种拒绝 + 在哪打标」的映射表，否则漏标或重标（重标会让 `protocol` 值被覆盖）。
+2. **step 3 的 harness free_text 路径 ≈1 人日偏乐观**：`parse_react_decision` 现在在插件的
+   **匿名 namespace** 里（`pdk/loop_agent/src/pdk_entry.cpp`），搬到 harness 是**搬迁 + 接线**，
+   且过渡期「同一解析器存在两份」需要退出判据 —— ADR-0091 §三只写了 F 与 A 不并存，
+   **没写 harness 版与 plugin 版不并存**。建议按 1.5-2 人日排。
+
+| 步 | 内容 | 关键落点 | 估时 |
+|----|------|----------|------|
+| **1** | **V8**：能力位进 harness —— `HarnessConfig` 增 `std::optional<bool> supports_native_tool_calls`；`ChatSession` 增装配入口；宿主在持有 `ILLMProvider` 处读 `available_models()` 填；`nullopt` ⇒ run 启动 fail-fast | `pdk/chat_session/src/agent_harness.{h,cpp}`、`include/agenticdsl/pdk/chat_session.h`、`chat_session.cpp`（`chat_session.cpp:376-379` 的派生点）、`examples/pdk_chat_demo/main.cpp`（装配点） | ≈1 人日 |
+| **2** | **V7**：`meta["protocol"]` 统一在执行回路**收尾处**打标（成功 / 失败 / 本地拒绝全覆盖）；F 阶段用 `meta["protocol_stage"]="stage_f"` 且与 `protocol` 互斥；「provider 支持但调用失败不得降级」用 spy 断言 free_text 解析器未被调用 | `include/agenticdsl/tools/tool_call_executor.h`、harness 的 free_text 路径 | ≈1.5 人日 |
+| **3** | **harness free_text 路径**（V8 的正向可用性 + V7 的标注对象）：能力位 false 时走文本解析并**成功调用一次工具**；落点 = harness turn 体（ADR-0091 §二.4 明确不放 plugin 内） | `agent_harness.cpp` | ≈1 人日 |
+| **4** | **V5**：并行执行 —— jthread + index 槽位；`tool_call_id` 进 payload（+ `ToolCallContext` additive 字段）；`current_call_` → **namespace 作用域 `thread_local` + RAII save/restore**（⚠️ 不是「thread_local 非静态成员」，那是非法 C++，g++-14 实测拒绝）；`recursive_mutex` 审批互斥；超时从回调被调用时起算；tls 跨代际播种；**含 hook 的并行批次须一并 TSan**（hook 并发契约目前无 ADR 归属，见 extension-surface） | `tool_call_executor.h`、`coordinator_backend.{h,cpp}`、`execution_policy.h` 的 `ToolCallContext` | ≈2 人日 |
+| **5** | 受影响断言改造：`tests/test_coordinator_backend.cpp:199-202`（跨调用顺序 → 按 call id 配对 + 计数）；核对 `test_tool_exposure_tiering.cpp:109/:206`；**新增** V5 计时用例（自校准比值）+ V7/V8 用例；`build-tsan` 复跑 | `tests/` | ≈0.5 人日 |
+
+**合计 ≈6 人日**（原 1.2 剩余项估 3 天 —— 上调原因：V5 的并发安全封口（递归锁 / tls 播种 / 超时口径）
+与 V8 的装配管线都是裁定时才暴露出来的、原本没算的工作）。
+
+**同批义务**（ADR-0091 §七.2 已登记）：`tool_call_id` 进 payload 时，
+**必须同批**在 `docs/adr/adr-0068-event-emission-contract.md` 附录 A 登记该字段。
+
+**不在本提案**：per-model 能力粒度（`cloud_adapter.cpp:617` 对所有 cloud 模型无条件宣告 `ToolUse`）
+—— ADR-0091 §二.7.4 记为 refinement，另议。
 
 ## Capabilities
 

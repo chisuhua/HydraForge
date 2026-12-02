@@ -5,8 +5,18 @@
 **主题**: print / JSON / RPC / SDK 四种接口共用同一 agent + session
 **Baseline items**: #65 #66 #67 #68 #69 #70
 
-## Status: 🟡 PARTIAL（3.1 已完整 ship：前半 2026-12-01 + 后半 RPC #67/#68 于 2026-12-02）
+## Status: 🟡 PARTIAL（3.1 两段均 ship；**#68 ✅ / #67 🟡** —— Pi 的 RPC 是 33 命令，本仓落 12；补齐全量另立一段 3.1b）
 
+
+> ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
+>
+> | # | finding | 处置 |
+> |---|---|---|
+> | 缺失 AC | 🔴 **3.1b 无清单的估时不可被挑战**：「对着 `get_commands` 类接口逐一核」假设 Pi 侧有可机读的 33 命令清单，但 **baseline #67 只有「33 命令，id 关联」六个字，无清单**；该接口是否存在、清单权威来源在哪**均未证实** | ✅ **第一交付物改为「清单本体 + 显式 N/A 集（逐条理由）」**，并据此**重估 2.5 人日**；目标集 = 清单 − N/A（不是「全做完」）；「清单→逐条断言的映射」本身列为交付物（否则「与 Pi 对齐」不可证伪） |
+> | AI slop | 「每条命令 id 回显 + 错误不抛」对 21 条是 21×2 断言的体力活 ⇒ 容易被写成 21 个复制粘贴的 TEST_CASE 或干脆漏几条 | ✅ 要求**表驱动用例**（一张 `{method, params, 期望}` 表 + 一个循环） |
+> | 歧义 | 归类原则「会改会话状态的进队列，只碰自带锁面的走带外」**对 steer/follow_up 不自洽**（它们写队列＝改状态，却在带外）⇒ 补 21 条命令时每条都要重新争论归属 | ✅ 改写为真正的判据：「**改的是不是自带锁的独立面**」，逐面点名（`steering_mutex_` / `follow_up_mutex_` / `cancellation_mutex_` / handler 原子量 vs 无锁的 `Impl::messages` 与分支树） |
+> | 边界 | 3.1b 若加「卸载插件」命令，会与 `IToolHookRegistry` **无 unregister + dlclose 悬垂指针**直接相撞 | ✅ 登记该交叉，并规定**必须在 hook 寿命契约定下来之后**才能做 |
+> | 计数 | 主 AC「三种模式结果等价」自登记至今未勾，且**无判定方法**（json 可从事件流重建工具序列，interactive/print 拿什么比？） | ⚠️ 如实登记为**待补**：Phase 3 出口引用它之前必须补判定脚本或降级措辞（已进移交清单） |
 **Ship evidence**（`openspec/changes/archive/2026-12-01-interfaces-json/`）：
 
 - ✅ **#65 共用同一 agent/session**：`interactive` / `print` / `json` 三模式共用同一 `ChatSession` +
@@ -64,6 +74,44 @@ Pi 的判据是「所有接口共用同一 agent 与 session 机制」——不�
   > 「SIGTERM 有序关闭」：外部停止信号 ⇒ 收尾行 `reason="signal"`；`shutdown` 命令 ⇒ `reason="command"`。
 - [ ] SDK：`dispose()` 后无回调触发（ASan/TSan 0）。
 - [ ] `--offline` 不再被解析（`grep -rn '"offline"' src/` = 0）；CLI `--help` 不含该 flag。
+
+## 剩余段：3.1b —— #67 补齐 RPC 命令面（2026-12-02 登记）
+
+**为什么单列**：`--mode rpc` 的**协议骨架**（id 回显 / 带外-排队分轨 / 有序关闭 / 事件行判别）
+已在 2026-12-02 ship，这部分是 #68 的 ✅ 依据；但 Pi 的命令面是 **33 个命令**，本仓只落 **12 个**
+⇒ **#67 只能记 🟡**。补齐是**纯增量**（往 `rpc_handler.cpp` 的命令分发里加方法），
+不需要重开任何决策 ⇒ 可与 3.2a 并行排期，也可推到 Phase 4 前。
+
+**已落 12 个**：`prompt` / `steer` / `follow_up` / `abort` / `get_state` / `get_messages` /
+`compact` / `set_model` / `get_tree` / `fork` / `clone` / `shutdown`。
+
+**待补的大致类别**（Pi 侧，按能力归类，具体清单在实施时对着 `get_commands` 类接口逐一核）：
+模型/参数类（thinking level、provider 切换 —— 依赖 4.2 的 #45/#46）、
+会话类（rename / branch 列表 / 导出 / 剪枝）、工具类（enable/disable、exposure 调整 —— 可复用 1.4 的策略）、
+扩展类（注册/卸载插件 —— **依赖 3.2a 的 hook 面**）。
+
+**估时**：≈2.5 人日（不含依赖 4.2 / 3.2a 的那部分命令 —— 那些应随其前置一起做，不在此计）。
+**验收**：
+- [ ] **第一交付物 = 33 命令清单本体**（⚠️ metis 命中：baseline #67 只有「33 命令，id 关联」六个字，
+      **无清单**；而本提案原文说「对着 `get_commands` 类接口逐一核」——该接口是否存在、
+      Pi 侧清单的权威来源在哪，**均未证实** ⇒ 2.5 人日的估时是**建立在这个未证前提上的**）。
+      ⇒ 先产出「清单 + 显式 N/A 集（每条写不做的理由）」，**据清单重估工时**，再动手。
+- [ ] 目标集 = **清单 − N/A 集**（不是「全部做完」）：如需要 4.2 thinking level 或 3.2a hook 的命令，
+      登记为**依赖 N/A** 而非静默漏掉。
+- [ ] 每条命令都有 `id` 回显 + 错误不抛的断言（21 条 = 21×2 断言的体力活 ⇒
+      **用表驱动用例**（一张 `{method, params, 期望}` 表 + 一个循环），不要写 21 个 TEST_CASE）。
+- [ ] **清单 → 逐条断言的映射本身是交付物**（否则「与 Pi 对齐」不可证伪）。
+
+**带外 / 排队的归类判定原则（metis 指出原文对 steer/follow_up 不自洽）**：
+不是「会不会改状态」，而是「**改的是不是自带锁的独立面**」——
+- 带外 = 只碰**自带锁或原子**的面：`steering_mutex_` / `follow_up_mutex_`（所以 `steer` / `follow_up` 是带外）、
+  `cancellation_mutex_`（`abort`）、handler 自己的原子量（`get_state`）。
+- 排队 = 碰**无锁的会话状态**（`Impl::messages`、分支树）。
+⇒ 补新命令时按这条判，**不要重新争论一遍**。
+
+⚠️ **与 3.2a 的交叉**：若 3.1b 加「卸载插件」命令，会与 `IToolHookRegistry` **无 unregister**
++ `dlclose` 悬垂指针的问题直接相撞（见 `coding-agent-extension-surface` 六件套第 6 件）
+⇒ 该命令**必须在 hook 寿命契约定下来之后**才能做，已在此登记避免遗漏。
 
 ## Capabilities
 
