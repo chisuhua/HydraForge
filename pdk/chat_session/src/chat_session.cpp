@@ -435,36 +435,43 @@ public:
     }
 
     ~Impl() {
-        // fix-tsan-residual-2026-09-15: 5 步析构顺序 + step ①.5 barrier wait
-        // (per ITimerService contract line 86 "cancel 与 callback 不互斥"
-        //  + "外部注入 timer 必须自行保证生命周期").
-        //
-        // ① cancel periodic timer (atomic exchange 0)
+        // ── chat-session-impl-dtor-race（2026-12-02）────────────────────────────
+        // 顺序原则：**先停并 join input thread，再做 timer 收尾**。
+        // `input_thread_main` 是 `timer_` 的唯一读者（:1351 读它决定是否注册 periodic，
+        // :1381 把它交给 TimerGuard）；旧顺序先 cancel/写 `timer_` 再 join ⇒ writer 与
+        // reader 并发（TSan: data race）。join 之后所有 `timer_` 访问都是单线程。
+        // ───────────────────────────────────────────────────────────────────────
+
+        // ① 停输入线程：置位 → close 源（唤醒阻塞 read）→ notify → join
+        stop_input_thread_.store(true, std::memory_order_release);
+        if (input_) {
+            input_->close();
+        }
+        input_cv_.notify_all();
+        if (input_thread_.joinable()) {
+            input_thread_.join();
+        }
+
+        // ② cancel periodic timer
+        //    （input thread 的 TimerGuard 通常已 cancel 并把 id 置 0；这里覆盖
+        //      input thread 未启动 / 注册失败的路径。）
         auto id = periodic_id_.exchange(0, std::memory_order_acq_rel);
         if (id != 0 && timer_) {
             timer_->cancel(id);
         }
-        // ①.5 barrier wait: cancel 不互斥 callback, 必须等所有 in-flight 结束
-        // 否则 callback 进入 body 访问 this->shutdown_check_pending_ / this->input_
-        // 时 Impl 可能已开始销毁 → UB. in_flight_callbacks_ RAII decrement by callback.
+
+        // ③ barrier wait: ITimerService 的 cancel 与 callback 不互斥
+        //    (contract line 86) ⇒ 等所有 in-flight callback 归零，
+        //    否则 callback 会访问已进入析构的成员（shutdown_check_pending_ / input_）。
         {
             std::unique_lock<std::mutex> lock(in_flight_mutex_);
             in_flight_cv_.wait(lock, [this] {
                 return in_flight_callbacks_.load(std::memory_order_acquire) == 0;
             });
         }
-        // ② timer_=nullptr (现在安全, 因为所有 callback 已结束)
+
+        // ④ timer_=nullptr（此时无并发读者、无 in-flight callback）
         timer_ = nullptr;
-        // ③ stop_input_thread_ 置位 + 唤醒 (让阻塞在 read_line 的 input thread 退出)
-        stop_input_thread_.store(true);
-        if (input_) {
-            input_->close();
-        }
-        // ④ notify cv so any blocked pop_next_input wakes and returns nullopt
-        input_cv_.notify_all();
-        if (input_thread_.joinable()) {
-            input_thread_.join();
-        }
         // ⑤ input_/logger_ unique_ptr 自动析构
         //    (self-pipe fd 关在 ~StdinInputSource 内, Sprint 31 D4 语义保留)
     }

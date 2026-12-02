@@ -5,7 +5,7 @@
 **主题**: `ChatSession::Impl` 析构与 input thread / timer callback 的两处并发缺陷（data race + heap-use-after-free）
 **Baseline items**: 无（不是 Pi 能力缺口，是既有实现的 TSan 缺陷）
 
-## Status: 🔴 OPEN（2026-12-02 登记；两条 TSan 缺陷均已实测复现。**既有性判定不对称**：缺陷 A 成立（机制代码级核实 + 2026-09-15 KI 已登记同族）；缺陷 B 仅证明「出错行是旧代码行」，**未证明触发条件不是 3.1 新增路径引入** ⇒ 根因报告是修复前置 gate）
+## Status: 🟡 PARTIAL（缺陷 A 已修并验证：`~Impl` 先 join input thread 再做 timer 收尾，TSan 20/20 + churn 10/10 零告警；缺陷 B 根因已定位 = **链接层双析构**（`.so` 的 `cancellation_globals.o` 与宿主的 atexit 各析构同一个 `g_cancellation_registry`）⇒ 按前置 gate **升级为独立 change**，见 `.rddf/reviews/chat-session-impl-dtor-race.md`）
 
 
 > ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
@@ -19,8 +19,12 @@
 > | 边界 | 复现矩阵**漏最坏交错**：`--mode rpc` 带外 `shutdown` 撞上在途 `prompt` = reader/worker/input **三线程**在析构处交错，比 json 的 EOF 关闭更凶 | ✅ 补进 AC 复现矩阵 |
 ## Why
 
-在 `build-tsan`（`Debug` + `AGENTICDSL_ENABLE_TSAN=ON` + `AGENTICDSL_BUILD_EXAMPLES=ON`）下实测到两条独立告警，
-**推测为同一根因家族**（⚠️ metis 判定这是**假设而非结论**）：两条告警都落在 `~Impl` 与仍在运行的 input thread / timer callback 的交界处，但**缺陷 A 的机制已代码级核实、缺陷 B 的根因尚未定位**。若 B 实为双所有权（本仓有 `shared_ptr + raw + new unique_ptr` double-free 前科），**就是两个病**，下面的打包估时失效。
+在 `build-tsan`（`Debug` + `AGENTICDSL_ENABLE_TSAN=ON` + `AGENTICDSL_BUILD_EXAMPLES=ON`）下实测到两条告警。
+**2026-12-02 根因定位后确认是「两个病」，不是同一根因家族**（metis 当初的怀疑成立）：
+- **缺陷 A**：`chat_session.cpp` 内部顺序问题（`~Impl` 在 join 前写 `timer_`）→ **已修**；
+- **缺陷 B**：**链接/所有权层**的静态析构双注册（`pdk_chat_session` 同时链接进可执行文件与
+  `libLoopAgent.so`，`.so` 在 `dlclose` 时析构了宿主的 `g_cancellation_registry`，宿主 atexit 再析构一次）
+  → **升级为独立 change**（详见 `.rddf/reviews/chat-session-impl-dtor-race.md`）。
 
 ### 缺陷 A —— data race：`~Impl` 置空 `timer_` 与 `input_thread_main` 使用它并发
 
@@ -92,11 +96,11 @@ SUMMARY: ThreadSanitizer: heap-use-after-free  /usr/include/c++/14/ext/atomicity
 
 ## Acceptance Criteria
 
-- [ ] `./build-tsan/examples/pdk_chat_demo/tests/test_chat_session_queues` ⇒ **0 ThreadSanitizer 告警**（当前 1）
-- [ ] `pdk_chat_demo --mock --mode json`（TSan 树，管道 stdin）⇒ **0 告警**（当前 1）
-- [ ] `pdk_chat_demo --mock --mode rpc`（TSan 树）⇒ **0 告警**
-- [ ] 新增回归用例：ChatSession 建销 × ≥50 轮，TSan 0 warning。
-- [ ] ⚠️ **「修前必红」的可实现性先解决**（metis 命中）：TSan race 是**时序依赖**的统计事件
+- [x] `./build-tsan/examples/pdk_chat_demo/tests/test_chat_session_queues` ⇒ **0 ThreadSanitizer 告警**（实测 20/20 次 0 告警）
+- [ ] `pdk_chat_demo --mock --mode json`（TSan 树，管道 stdin）⇒ **0 告警**（当前仍 1：**缺陷 B**，需独立 change 关闭）
+- [ ] `pdk_chat_demo --mock --mode rpc`（TSan 树）⇒ **0 告警**（当前仍 1：同一缺陷 B）
+- [x] 新增回归用例：ChatSession 建销 × **50** 轮（`test_chat_session` 7.C32-1），TSan 0 warning（实测 10/10 次 0 告警）。
+- [x] ⚠️ **「修前必红」的可实现性先解决**（metis 命中）——采用方案 ②：**K=20 统计判据**（实测 20/20 次 0 告警；用例内 K=50）：TSan race 是**时序依赖**的统计事件
       （当前 repro 是「1 条告警、测试本身仍 PASS」）⇒ 直接写「修前回退必红」**可能不可兑现**。
       二选一并写进 PR：
       ① **确定性复现**：在 `chat_session.cpp:1351`（`timer_ != nullptr` 检查）与 `:1352`
@@ -104,11 +108,11 @@ SUMMARY: ThreadSanitizer: heap-use-after-free  /usr/include/c++/14/ext/atomicity
       ② **统计性判据**：写成「**K 次运行中 ≥1 次告警 → 修后 K 次 0 告警**」，并**写明 K**（建议 K=20，
         与 fix-timer-service-lost-wakeup 的 3/15 复现率量级一致）。
       不写 K、不给确定性手段，就等于把「0 warning」变成掷骰子。
-- [ ] 复现矩阵补最坏交错：**`--mode rpc` 带外 `shutdown` 撞上在途 `prompt`**
+- [x] 复现矩阵补最坏交错：**`--mode rpc` 带外 `shutdown` 撞上在途 `prompt`**（已跑：该路径上 A 不再出现；B 同样触发，佐证 B 与关闭路径无关）
       （reader / worker / input 三线程在析构处交错）—— 比 json 的 EOF 关闭更凶，当前矩阵没覆盖。
-- [ ] 全量 `ctest --test-dir build-test -LE must_realllm -j2 -E test_skill_interpreter` 不降（当前 294/294）
-- [ ] examples 树 `ctest -LE must_realllm` 不降（当前 38/38）
-- [ ] 公开 API **零变化**（`ChatSession` 的构造/成员函数签名不动）
+- [x] 全量 `ctest --test-dir build-test -LE must_realllm -j2 -E test_skill_interpreter` 不降（实测 297/297）
+- [x] examples 树 `ctest -LE must_realllm` 不降（实测 38/38）
+- [x] 公开 API **零变化**（`ChatSession` 的构造/成员函数签名不动；仅 `~Impl` 内部顺序调整）
 
 ## Capabilities
 

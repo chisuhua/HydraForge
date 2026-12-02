@@ -358,16 +358,18 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
    DSL/`loop_agent` 路径走 Coordinator ⇒ 校验与审计在 chat 主路径**尚未统一**（ADR-0091 §七.2）。
 4. **`ToolMetadata` 扩展空间受限**：新字段只能末尾追加（全仓 115 处 `ToolMetadata{...}` 位置聚合初始化依赖）。
 
-5. **`ChatSession::~Impl()` 有一处 TSan 级 heap-use-after-free（**既有**，非本会话引入）**：
-   2026-12-02 在 `build-tsan` 树跑 demo 的 `--mode json` 时命中 —— 栈落在
-   `pdk/chat_session/src/chat_session.cpp:470`（`~Impl()` 的**成员隐式析构**处）→
-   `~unique_ptr<Impl>` → `atomicity.h:__exchange_and_add`，`SUMMARY: heap-use-after-free`。
-   **归因实验**（不是推理）：把本会话新增的 usage-entry 写入临时关掉（`if (false)`）后重建
-   `pdk_chat_demo` ⇒ **同一个 UAF 照样出现** ⇒ 与本会话改动无关。
-   与 AGENTS.md 早先登记的 KI（`test_chat_session` / `test_chat_session_queues` 的 `~Impl` dtor race）
-   **同一族**（`input_thread_` / timer / self-pipe 成员析构顺序）。
-   ⚠️ **非阻塞**：本会话新增的并发代码 `test_pdk_chat_demo_rpc_mode` 在 TSan 下 **0 warning**；
-   该 UAF 需独立 change 修（属 `chat-session` 生命周期面，不在 Pi 对齐条目里）。
+5. **`ChatSession` 生命周期：缺陷 A 已修，缺陷 B（链接层）升级为独立 change**（2026-12-02）：
+   - **A（已修）**：`~Impl` 曾在 join input thread **之前**写 `timer_ = nullptr`，而
+     `input_thread_main` 启动时读 `timer_` ⇒ data race。修复：先停/join input thread，再做
+     timer 收尾。验证：`test_chat_session_queues` TSan **20/20 次 0 告警**；新增
+     `test_chat_session` 7.C32-1（建销 ×50）**10/10 次 0 告警**。
+   - **B（未修，已定位）**：`--mode json` / `--mode rpc` 在 TSan 下仍报 1 条 `heap-use-after-free`。
+     根因**不是** `~Impl` 顺序，而是**链接层双析构**：`pdk_chat_session` 是 STATIC 库，
+     `cancellation_globals.cpp` 同时进入可执行文件与 `libLoopAgent.so`；`dlclose` 时 `.so` 的
+     `__cxa_finalize` 析构了宿主的 `g_cancellation_registry`，进程退出时宿主的 atexit 再析构一次。
+     完整取证（两段栈 + gdb refcount watchpoint）与候选方案见
+     `.rddf/reviews/chat-session-impl-dtor-race.md`；**需独立 change 收敛**（属插件构建/ABI 归属），
+     建议排在 ADR-0091 V5 之前。⚠️ **非阻塞主门禁**（TSan 非默认门禁）。
 
 ---
 

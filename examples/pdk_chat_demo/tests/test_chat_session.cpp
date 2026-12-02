@@ -237,3 +237,28 @@ TEST_CASE("7.C31-1 ChatSession self-pipe + poll read interrupt by timer wake-up"
   // (析构在 session 离开 scope 时自动触发)
   // ASan 检查: 0 fd leak (pipe_write_fd_ + pipe_read_fd_ 在 ~Impl 关闭)
 }
+
+TEST_CASE("7.C32-1 ChatSession create/destroy churn does not race timer_ with input thread",
+          "[chat_session][timer][lifetime]") {
+  // chat-session-impl-dtor-race 缺陷 A 的回归守卫（2026-12-02）。
+  //
+  // 旧实现：~Impl 先 cancel/写 `timer_ = nullptr`，再 join input thread；而
+  // `input_thread_main` 启动时会读 `timer_` 决定是否 register_periodic ⇒ 构造后立刻析构
+  // 即构成 data race（TSan 实测：`test_chat_session_queues` 1 条告警）。
+  // 修复：析构先停并 join input thread，再做 timer 收尾 ⇒ 无并发读者。
+  //
+  // 统计口径（metis P1-7）：TSan race 是时序依赖事件，单次运行不可靠。
+  // 本用例在同一进程内跑 50 轮，配合 TSan 树使用（K=50 ≥ 建议的 20）；
+  // 判定 = TSan 树跑本轮 0 告警（修复前在并发/低负载下都能踩到，见提案复现命令）。
+  FakeTimerService fake_timer;
+  ChatConfig cfg = ChatConfig::from_json("../config.json");
+  SessionConfig session_cfg;
+  session_cfg.enable_input_thread = true;
+
+  for (int i = 0; i < 50; ++i) {
+    ChatSession session(nullptr, nullptr, nullptr, cfg.agent, session_cfg, nullptr,
+                        &fake_timer);
+    // 立即析构：把「input thread 刚启动就读 timer_」与「~Impl 写 timer_」的窗口撑开。
+  }
+  SUCCEED("50 create/destroy rounds completed");
+}
