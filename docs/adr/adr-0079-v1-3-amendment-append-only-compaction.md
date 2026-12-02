@@ -492,6 +492,12 @@ prompt / 工具声明快照）才是 **system 消息**，且排在摘要**之前
 - [x] **V5b**（可机判）：若 compaction entry 带 `meta.system_message` ⇒ ✅「system snapshot precedes the summary」 投影里存在一条
       `role == "system"` 的消息，且它的**位置在摘要之前**。
 - [x] **V6**：`usage` / `model_change` / `session_meta` entry **不进**投影，但 `usage` 计入统计。 ✅「usage / model_change / session_meta do not enter the context」（`usage` 可由 `load_jsonl()` 读回）
+  > **2026-12-02 补齐生产写入方（事实登记，无决策变更）**：此前 `usage` entry 只有**写侧 API**
+  > （`SessionManager::append_usage_entry()`）+ 单测，**零生产调用方** ⇒ 会话文件里从来没有 usage entry，
+  > 「计入统计」只在单测里成立。现由 chat 路径在每轮结束时写入
+  > （`pdk/chat_session/src/chat_session.cpp`，形状按 D18：`{kind, provider?, model?, usage}`），
+  > 守卫 = `examples/pdk_chat_demo/tests/test_usage_entry_persistence.cpp`
+  > （判据：jsonl 里出现 usage entry 且带本轮 tokens / **且它不进投影**）。
 - [x] **V7a**：`context_edit` 改**投影**中的目标内容，**原始 entry 内容不变**、计费不变； ✅「context_edit rewrites the projection only」+「context_edit with null replacement drops the target」
       `replacement == null` ⇒ 目标**完全不进上下文**。
 - [ ] **V7b**（**前瞻**）：导出接口落地后，导出内容**不受 `context_edit` 影响**

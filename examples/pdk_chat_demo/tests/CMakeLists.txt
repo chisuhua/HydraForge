@@ -307,6 +307,36 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+# test_usage_entry_persistence - Pi #18: usage entry「不进上下文但计统计」的生产链路
+# （此前只有 SessionManager 写侧 API + 单测，零生产调用方 ⇒ 会话里从来没有 usage entry）
+add_executable(test_usage_entry_persistence
+    test_usage_entry_persistence.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_usage_entry_persistence PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_usage_entry_persistence PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_usage_entry_persistence PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(
+    NAME test_usage_entry_persistence
+    COMMAND test_usage_entry_persistence
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
 # test_session_persistence - T1: session save/restore, corrupted JSON, stale cleanup
 add_executable(test_session_persistence
     test_session_persistence.cpp

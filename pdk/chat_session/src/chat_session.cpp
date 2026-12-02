@@ -924,6 +924,22 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         impl_->persist_messages(impl_->messages, messages_before, session_id_);
         // 落盘后本轮尾巴结束 ⇒ 下一次压缩重建 messages 时不应再保留任何 in-flight 尾巴
         impl_->in_flight_from_index_ = impl_->messages.size();
+        // Pi #18：用量落成 `usage` entry（**不进上下文但计统计**，ADR-0079 v1.3 D18 / INV-4）。
+        // 形状按 D18：`{kind, provider?, model?, usage}`；`usage` 内是本轮的用量数字。
+        // ⚠️ 此前该 entry 类型只有写侧 API、**零生产调用方** ⇒ 会话文件里从来没有 usage entry，
+        //    「可回放、可审计」不成立 ⇒ 本处补上生产者（与 #16 / #17 / #28 同一落点层）。
+        // 无用量（tokens=0 且 cost=0 ⇒ 本轮没发生 LLM 调用，如纯 DSL 路径）⇒ 不写，避免噪声。
+        if (result.total_tokens > 0 || result.cost_usd > 0.0) {
+            const std::string usage_id = impl_->session_manager_->append_usage_entry(
+                nlohmann::json{{"kind", "turn"},
+                               {"provider", impl_->agent_cfg.provider},
+                               {"model", impl_->agent_cfg.model},
+                               {"usage", nlohmann::json{{"tokens", result.total_tokens},
+                                                        {"cost_usd", result.cost_usd}}}});
+            // usage entry 不进上下文 ⇒ **不**进 `last_projection_ids_`（那与 messages 按下标对齐）；
+            // 只推进链尾，让下一条消息挂在它之后（与 `set_model` 落 model_change 的做法一致）。
+            impl_->last_node_id_ = usage_id;
+        }
     }
 
     // transcript 的 assistant 行（ADR-0079 v1.1 D6）：仅成功且文本非空白时写；
