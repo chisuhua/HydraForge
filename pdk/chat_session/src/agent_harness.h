@@ -53,6 +53,17 @@ struct HarnessConfig {
   /// 输出截断（1.6 / ADR-0091 §二.2.5，Pi #39）：50KB / 2000 行先到者；`dump_root` 空 = 不落盘。
   /// 默认值即契约阈值 —— 不配置也生效（否则长输出会直接冲爆上下文）。
   agenticdsl::ToolOutputLimit tool_output_limit;
+  /// ADR-0091 §二.7.4：**装配期能力位**（能力表 `available_models()` 的投影）。
+  ///
+  /// - `true`  ⇒ provider 支持原生工具调用 ⇒ 下发 `tools` 字段，走原生协议路径。
+  /// - `false` ⇒ provider 不支持 ⇒ **不下发** `tools` 字段，走自由文本 fallback（§二.4）。
+  /// - `nullopt` ⇒ **未填** ⇒ `run()` 启动即 fail-fast（错误信息点名 `available_models()`）。
+  ///
+  /// 为什么是 `optional` 而不是裸 `bool`（ADR-0091 §二.7.4 已裁决）：
+  /// `= false` 会让「宿主忘了装配」**静默**退化成 free_text（有能力却不用 = §二.6
+  /// 要消灭的静默退化）；`= true` 会让无能力的 provider 每轮 `InvalidRequest`。
+  /// `optional` + fail-fast 把代价留在**装配期**而非转嫁最终用户。
+  std::optional<bool> supports_native_tool_calls;
 };
 
 /// 一次 run 的结果。
@@ -77,6 +88,14 @@ class AgentHarness {
 
   void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
   void set_config(const HarnessConfig& config);
+
+  /// ADR-0091 §二.7.4：装配期能力位（能力表的投影）。
+  ///
+  /// 宿主在**持有 `ILLMProvider` 的装配点**读 `available_models()` ⇒ 用
+  /// `agenticdsl::native_tool_capability()` 得出结论 ⇒ 经 `ChatSession` 的同名入口
+  /// 转发到本方法。**未设置 ⇒ `run()` 启动即 fail-fast**（错误信息点名
+  /// `available_models()`），避免「有能力却静默走 free_text」的退化。
+  void set_model_capabilities(std::optional<bool> supports_native_tool_calls);
 
   /// 运行期改模型（Pi #17：`model_change` entry 的落点是会话层，harness 只负责用它发请求）。
   void set_model(const std::string& model);

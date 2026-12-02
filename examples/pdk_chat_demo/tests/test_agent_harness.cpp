@@ -127,6 +127,15 @@ agenticdsl::ToolRegistry make_registry() {
   return registry;
 }
 
+/// ADR-0091 §二.7.4：装配期能力位（能力表 `available_models()` 的投影）。
+/// 未填（nullopt）⇒ harness run 启动即 fail-fast —— 本文件用的 provider 都支持原生
+/// 工具调用（脚本化的 native tool_calls），故能力位 = true。
+HarnessConfig native_capable_config() {
+  HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
+  return cfg;
+}
+
 }  // namespace
 
 TEST_CASE("harness turn loop counts one turn per provider response", "[agent-harness][turn]") {
@@ -137,7 +146,7 @@ TEST_CASE("harness turn loop counts one turn per provider response", "[agent-har
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(std::make_shared<ScriptedTurnProvider>(provider));
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
 
   auto result = harness.run("hello", {}, "sess-1");
 
@@ -160,7 +169,7 @@ TEST_CASE("harness turn loop feeds tool results back into the next turn context"
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
 
   auto result = harness.run("call the tool", {}, "sess-2");
 
@@ -194,7 +203,7 @@ TEST_CASE("harness turn loop handles three serial tool calls", "[agent-harness][
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
 
   auto result = harness.run("three tools", {}, "sess-3");
 
@@ -226,6 +235,7 @@ TEST_CASE("harness max_turns is not a failure and reports a distinguishable stop
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.max_turns = 2;
   harness.set_config(cfg);
 
@@ -249,6 +259,7 @@ TEST_CASE("harness reports unregistered tools explicitly instead of silently dro
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/not_registered"};
   harness.set_config(cfg);
 
@@ -272,7 +283,7 @@ TEST_CASE("harness.turn.end carries assistant text and tool result summaries",
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
 
   auto result = harness.run("hello", {}, "sess-4");
   cap.drain();
@@ -314,7 +325,7 @@ TEST_CASE("harness emits the five registered event topics", "[agent-harness][eve
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
 
   auto result = harness.run("hello", {}, "sess-6");
   cap.bus->wait_for_drain();
@@ -340,7 +351,7 @@ TEST_CASE("harness consumes one llm-call credit per provider response",
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
   int consumed = 0;
   harness.set_llm_call_consumer([&consumed] { ++consumed; return true; });
 
@@ -361,7 +372,7 @@ TEST_CASE("harness stops with BudgetExhausted when the credit consumer refuses",
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
   int allowed = 1;  // 只放行 1 次
   harness.set_llm_call_consumer([&allowed] { return allowed-- > 0; });
 
@@ -397,12 +408,12 @@ TEST_CASE("harness accumulates usage across turns monotonically",
   auto single_provider = std::make_shared<ScriptedTurnProvider>();
   single_provider->script = {with_usage("final", 10, 5)};
   single.set_provider(single_provider);
-  single.set_config(HarnessConfig{});
+  single.set_config(native_capable_config());
   const auto single_result = single.run("go", {}, "sess-u1");
 
   AgentHarness multi(registry, cap.bus.get());
   multi.set_provider(provider);
-  multi.set_config(HarnessConfig{});
+  multi.set_config(native_capable_config());
   const auto multi_result = multi.run("go", {}, "sess-u2");
 
   REQUIRE(single_result.ok);
@@ -423,6 +434,7 @@ TEST_CASE("harness folds multi-turn messages when fold_turns is on", "[agent-har
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.fold_turns = true;
   harness.set_config(cfg);
 
@@ -439,6 +451,7 @@ TEST_CASE("harness folds multi-turn messages when fold_turns is on", "[agent-har
   AgentHarness harness2(registry, cap.bus.get());
   harness2.set_provider(provider2);
   HarnessConfig cfg2;
+  cfg2.supports_native_tool_calls = true;
   cfg2.fold_turns = false;
   harness2.set_config(cfg2);
 
@@ -491,6 +504,8 @@ struct ChatSessionFixture {
     session_cfg.persist_dir = "";
     session = std::make_unique<ChatSession>(engine.get(), bus, registry.get(), agent_cfg,
                                             session_cfg);
+    // ADR-0091 §二.7.4：装配期能力位（否则 harness run 启动即 fail-fast）。
+    session->set_model_capabilities(true);
   }
 };
 
@@ -535,7 +550,7 @@ TEST_CASE("harness injects a steering message at the turn boundary",
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
   std::vector<std::string> queued = {"turn left instead"};
   harness.set_steering_source([&queued]() -> std::optional<std::string> {
     if (queued.empty()) return std::nullopt;
@@ -575,7 +590,7 @@ TEST_CASE("harness returns queued messages when the run is cancelled",
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
   harness.set_pending_snapshot(
       [] { return std::vector<std::string>{"queued A", "queued B"}; });
 
@@ -600,7 +615,7 @@ TEST_CASE("harness does not report pending messages when the run settles",
 
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
-  harness.set_config(HarnessConfig{});
+  harness.set_config(native_capable_config());
   harness.set_pending_snapshot(
       [] { return std::vector<std::string>{"should not be reported"}; });
 
@@ -723,6 +738,7 @@ TEST_CASE("harness declares by exposure tier and blocks hidden tool calls",
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/later", "demo/internal"};
   harness.set_config(cfg);
 
@@ -792,6 +808,7 @@ TEST_CASE("harness activates a deferred tool on first use and exposes its schema
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/later"};
   harness.set_config(cfg);
 
@@ -847,6 +864,7 @@ TEST_CASE("harness keeps deferred activation for the whole session",
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/later"};
   harness.set_config(cfg);
 
@@ -869,6 +887,7 @@ TEST_CASE("harness does not activate an unknown tool", "[agent-harness][deferred
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/later"};
   harness.set_config(cfg);
 
@@ -904,6 +923,7 @@ TEST_CASE("harness exposes tool_search and returns name-only matches",
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/read_file", "demo/write_file"};
   harness.set_config(cfg);
 
@@ -950,6 +970,7 @@ TEST_CASE("harness tool_search hits can be activated by name afterwards",
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/read_file"};
   harness.set_config(cfg);
 
@@ -1002,6 +1023,7 @@ TEST_CASE("model_only tools are declared but denied without an approval gate",
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/gated"};
   harness.set_config(cfg);
 
@@ -1043,6 +1065,7 @@ TEST_CASE("model_only tool call is gated by the injected approval gate",
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/gated"};
   harness.set_config(cfg);
 
@@ -1078,6 +1101,7 @@ TEST_CASE("model_only tool call is rejected when the approval gate refuses",
   AgentHarness harness(registry, cap.bus.get());
   harness.set_provider(provider);
   HarnessConfig cfg;
+  cfg.supports_native_tool_calls = true;
   cfg.tools = {"demo/echo", "demo/gated"};
   harness.set_config(cfg);
   harness.set_approval_gate([](const agenticdsl::ToolCall&, const agenticdsl::ToolMetadata&) {

@@ -238,6 +238,9 @@ public:
     // harness turn 体 (ADR-0090): provider 经 ITurnProvider 契约持有
     std::shared_ptr<agenticdsl::ITurnProvider> turn_provider_;
     std::unique_ptr<AgentHarness> harness_;
+    // ADR-0091 §二.7.4：装配期能力位（能力表 available_models() 的投影）。
+    // nullopt = 未填 ⇒ harness run 启动即 fail-fast（错误信息点名 available_models()）。
+    std::optional<bool> model_capabilities_;
     std::string persist_dir_expanded;
 
     // === 压缩 v2 (ADR-0079 v1.3 / Pi #30) ===
@@ -566,6 +569,13 @@ void ChatSession::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provid
     impl_->turn_provider_ = std::move(provider);
     if (impl_->harness_) {
         impl_->harness_->set_provider(impl_->turn_provider_);
+    }
+}
+
+void ChatSession::set_model_capabilities(std::optional<bool> supports_native_tool_calls) {
+    impl_->model_capabilities_ = supports_native_tool_calls;
+    if (impl_->harness_) {
+        impl_->harness_->set_model_capabilities(supports_native_tool_calls);
     }
 }
 

@@ -129,6 +129,8 @@ TEST_CASE("usage entry: a chat turn persists a usage entry into the session json
   auto provider = std::make_shared<UsageTurnProvider>();
   provider->script = {text_with_usage("hello from the model", 11, 7)};
   session.set_provider(provider);
+  // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+  session.set_model_capabilities(true);
 
   auto result = session.chat("hi");
   REQUIRE(result.success);

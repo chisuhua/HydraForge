@@ -131,6 +131,8 @@ TEST_CASE("harness: 一次 run 在真实 LLM 上走到 settled（无工具）",
 
   HarnessConfig hc;
   hc.max_turns = 3;
+  // ADR-0091 §二.7.4：装配期能力位（真实 provider 宣告 ToolUse ⇒ 原生协议路径）。
+  hc.supports_native_tool_calls = true;
   hc.model = cfg.model;
   hc.tools = {};  // 空 = 全部已注册工具（此处 registry 为空）
   harness.set_config(hc);
@@ -208,6 +210,8 @@ TEST_CASE("harness: 工具声明带 schema 下发，调用结果以 role:tool �
 
   HarnessConfig hc;
   hc.max_turns = 4;
+  // ADR-0091 §二.7.4：装配期能力位（真实 provider 宣告 ToolUse ⇒ 原生协议路径）。
+  hc.supports_native_tool_calls = true;
   hc.model = cfg.model;
   hc.tools = {"echo"};
   harness.set_config(hc);

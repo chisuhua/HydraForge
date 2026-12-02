@@ -119,6 +119,8 @@ struct Fixture {
     session_cfg.persist_dir = "";
     session = std::make_unique<ChatSession>(engine.get(), bus, registry.get(), agent_cfg,
                                             session_cfg);
+    // ADR-0091 §二.7.4：装配期能力位（mock provider 宣告 ToolUse ⇒ 原生协议路径）。
+    session->set_model_capabilities(true);
   }
 
   /// 解析已收集的行里 id == `id` 的那条（找不到返回空 object）。

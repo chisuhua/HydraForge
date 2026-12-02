@@ -307,6 +307,19 @@ public:
     /// 与 `enable_turn_loop` 无关：未开启 turn 循环时注入无副作用。
     void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
 
+    /// ADR-0091 §二.7.4：**装配期能力位**入口（能力表 `available_models()` 的投影）。
+    ///
+    /// 宿主在**持有 `ILLMProvider` 的装配点**读 `available_models()` ⇒ 用
+    /// `agenticdsl::native_tool_capability()`（`src/common/llm/llm_types.h`）得出结论
+    /// ⇒ 调用本方法。harness 据此决定走原生协议（`true`）还是自由文本 fallback（`false`）。
+    ///
+    /// ⚠️ **不调用 ⇒ harness `run()` 启动即 fail-fast**（错误信息点名 `available_models()`）——
+    /// 这是刻意的：静默退化成 free_text = 「有能力却不用」的静默退化（ADR-0091 §二.6）。
+    ///
+    /// ⚠️ **不得**从配置文件 / 环境变量直填本值：能力表是唯一触发源（§二.4）。
+    /// ⚠️ 运行期 provider 切换接线后**必须**重算本值或重建会话（否则退化为静态猜测）。
+    void set_model_capabilities(std::optional<bool> supports_native_tool_calls);
+
     /// 注入工具执行后端（#34）：非空时**校验 / 审批 / 审计 / 事件**全部交给它
     /// （ADR-0091 §二.2.3「校验执行点 = ToolCoordinator pipeline」+ §二.2.4「单点发射」）。
     /// 生命周期由宿主保证（ChatSession 不持有）。空 = 内建执行回路（不校验 schema）。

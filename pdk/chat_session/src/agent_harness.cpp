@@ -5,6 +5,7 @@
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/tool_call_executor.h"
+#include "agenticdsl/tools/free_text_tool_call.h"
 
 #include <algorithm>
 #include <cctype>
@@ -40,12 +41,36 @@ std::string deferred_index_text(const std::vector<agenticdsl::ToolIndexEntry>& d
   return text;
 }
 
+/// ADR-0091 §二.4：`free_text` fallback 路径的工具索引。
+///
+/// 能力表判定 provider **不支持**原生工具调用 ⇒ 不下发 `tools` 字段 ⇒ 模型无从知道
+/// 能调用什么 ⇒ 必须用 system 消息告知工具名（**只有名字 + 一行描述，无 schema**，
+/// 与 deferred 索引同一口径）。
+std::string free_text_index_text(const std::vector<agenticdsl::ToolIndexEntry>& declared) {
+  if (declared.empty()) return {};
+  std::string text =
+      "[available tools] 当前 provider 不支持原生工具调用；请用自由文本指定工具，"
+      "格式为 {\"name\": \"<工具名>\", \"arguments\": {<参数>}}：\n";
+  for (const auto& e : declared) {
+    text += "- " + e.name;
+    if (!e.description.empty()) text += " — " + e.description;
+    text += "\n";
+  }
+  return text;
+}
+
 std::vector<ChatMessage> assemble_messages(
     const std::vector<ChatMessage>& history, const std::string& user_input,
     const std::vector<ChatMessage>& conversation,
-    const std::vector<agenticdsl::ToolIndexEntry>& deferred) {
+    const std::vector<agenticdsl::ToolIndexEntry>& deferred,
+    const std::vector<agenticdsl::ToolIndexEntry>& free_text_index = {}) {
   std::vector<ChatMessage> out;
-  const std::string index = deferred_index_text(deferred);
+  // 两种索引（deferred 激活索引 / free_text 工具索引）拼成**一条** system 消息。
+  std::string index = deferred_index_text(deferred);
+  const std::string ft_index = free_text_index_text(free_text_index);
+  if (!ft_index.empty()) {
+    index = index.empty() ? ft_index : index + "\n" + ft_index;
+  }
 
   // 已有 system 消息 ⇒ 追加索引到它的尾部；否则单独插一条 system。
   bool has_system = false;
@@ -188,6 +213,10 @@ void AgentHarness::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provi
 
 void AgentHarness::set_config(const HarnessConfig& config) { config_ = config; }
 
+void AgentHarness::set_model_capabilities(std::optional<bool> supports_native_tool_calls) {
+  config_.supports_native_tool_calls = supports_native_tool_calls;
+}
+
 void AgentHarness::set_llm_call_consumer(std::function<bool()> consumer) {
   llm_call_consumer_ = std::move(consumer);
 }
@@ -245,6 +274,26 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
          {{"error_code", "NoProvider"}, {"message", out.error_message}}, session_id);
     return out;
   }
+
+  // ADR-0091 §二.7.4：能力位是**装配期事实**（能力表 `available_models()` 的投影）。
+  // 未填（nullopt）⇒ **run 启动即 fail-fast**：错误信息点名 `available_models()`。
+  //
+  // 为什么必须 fail-fast 而不是「当作 false 走 free_text」：
+  //   宿主忘了装配时静默走 free_text = 「有能力却不用」（§二.6 要消灭的静默退化），
+  //   且用户看到的现象是「工具突然不工作了」而不是「装配漏了一步」。
+  if (!config_.supports_native_tool_calls.has_value()) {
+    out.ok = false;
+    out.stop_reason = "error";
+    out.error_message =
+        "harness: model capability unresolved — host must read available_models() and call "
+        "ChatSession::set_model_capabilities() before running";
+    snapshot_pending();
+    emit(bus_, "harness.run.error",
+         {{"error_code", "CapabilityUnknown"}, {"message", out.error_message}}, session_id);
+    return out;
+  }
+  // true = 原生工具调用协议；false = 自由文本 fallback（§二.4）。
+  const bool native_mode = *config_.supports_native_tool_calls;
 
   // 声明集 = 活动集 ∩ 暴露度策略（1.4a / ADR-0091 §2.5）。
   // 未注册的工具名 ⇒ **显式错误**，不静默丢弃（预检：不等 provider 调用就失败）。
@@ -333,12 +382,22 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
          session_id);
 
     agenticdsl::TurnRequest req;
-    req.messages = assemble_messages(hist, user_input, conversation, decl.deferred);
-    req.tools = decl.declared;
-    // 1.4b2a：存在尚未激活的 deferred 工具时，把 harness 内建的 `tool_search` 一起声明给模型
-    // （它是 harness 能力，不是 registry 工具 ⇒ 不进 registry，避免跨会话泄漏）。
-    if (!decl.deferred.empty()) {
-      req.tools.push_back(make_tool_search_spec());
+    // free_text 路径（能力表判定 provider 不支持原生工具调用）：不下发 `tools` 字段，
+    // 改用 system 消息告知工具名 —— 否则模型无从知道能调用什么（fallback 必须**正向可用**）。
+    std::vector<agenticdsl::ToolIndexEntry> free_text_index;
+    if (!native_mode) {
+      for (const auto& spec : decl.declared) {
+        free_text_index.push_back({spec.name, spec.description});
+      }
+    }
+    req.messages = assemble_messages(hist, user_input, conversation, decl.deferred, free_text_index);
+    if (native_mode) {
+      req.tools = decl.declared;
+      // 1.4b2a：存在尚未激活的 deferred 工具时，把 harness 内建的 `tool_search` 一起声明给模型
+      // （它是 harness 能力，不是 registry 工具 ⇒ 不进 registry，避免跨会话泄漏）。
+      if (!decl.deferred.empty()) {
+        req.tools.push_back(make_tool_search_spec());
+      }
     }
     req.model = config_.model;
 
@@ -364,16 +423,47 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       return out;
     }
 
-    const bool wants_tools = !resp.tool_calls.empty();
+    // ADR-0091 §二.4：能力表判定 provider **不支持**原生工具调用 ⇒ 走自由文本 fallback。
+    //
+    // 解析器与 `pdk/loop_agent` 插件**共用同一份实现**（不是两份拷贝）：
+    // `agenticdsl::parse_free_text_tool_call`（见 include/agenticdsl/tools/free_text_tool_call.h）。
+    //
+    // ⚠️ 只有 `!native_mode` 才会调用它 —— 原生路径**绝不**碰自由文本解析器
+    //    （ADR-0091 §二.6：不得静默降级）。
+    std::vector<agenticdsl::ToolCall> turn_calls = resp.tool_calls;
+    std::string assistant_text = resp.text;
+    if (!native_mode && turn_calls.empty()) {
+      agenticdsl::FreeTextToolCall parsed;
+      bool parsed_ok = true;
+      try {
+        parsed = agenticdsl::parse_free_text_tool_call(resp.text);
+      } catch (const std::exception&) {
+        // 畸形 payload（如 `name` 不是字符串 ⇒ json::type_error）⇒ 视为「没有工具调用」。
+        parsed_ok = false;
+      }
+      if (parsed_ok && parsed.is_tool_call) {
+        agenticdsl::ToolCall call;
+        // free_text 没有 provider 给的调用 ID ⇒ 合成一个（回填 role:"tool" 需要它）。
+        call.id = "free_text_" + std::to_string(turn) + "_0";
+        call.name = parsed.tool_name;
+        call.arguments = parsed.arguments.dump();
+        turn_calls.push_back(std::move(call));
+      } else if (parsed_ok) {
+        // 最终回答（"Final Answer: ..." 抽取后的文本）。
+        assistant_text = parsed.response;
+      }
+    }
+
+    const bool wants_tools = !turn_calls.empty();
     emit(bus_, "harness.turn.decision",
          {{"decision", wants_tools ? "tool_call" : "respond"},
-          {"tool", wants_tools ? resp.tool_calls.front().name : std::string()}},
+          {"tool", wants_tools ? turn_calls.front().name : std::string()}},
          session_id);
 
     // assistant 消息**必须**带 tool_calls（协议必需）：否则随后 push 的 role:"tool" 消息
     // 在 transcript 里无所依附 ⇒ 模型看不到自己请求过哪些调用（真实 LLM 验收发现的「反复重做」）
     ChatMessage assistant_msg{"assistant", resp.text};
-    assistant_msg.tool_calls = resp.tool_calls;
+    assistant_msg.tool_calls = turn_calls;
     conversation.push_back(std::move(assistant_msg));
 
     if (!wants_tools) {
@@ -389,7 +479,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
         conversation.push_back(ChatMessage{"user", *steering});
         continue;
       }
-      out.response = resp.text;
+      out.response = assistant_text;
       out.ok = true;
       // ADR-0079 v1.3 #27：provider 因输出上限截断 ⇒ 可恢复（宿主做一次压缩 + 重跑）。
       // 这不是 provider 错误 ⇒ ok 仍为 true，但 stop_reason 必须可区分。
@@ -405,7 +495,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
 
     // 1.4b1 按需激活：模型按名调用了一个「当前只在索引里（deferred）」的工具 ⇒ 激活它。
     // 激活是**会话级**状态（不进 registry，避免跨会话泄漏与未加锁的读路径竞争）。
-    for (const auto& call : resp.tool_calls) {
+    for (const auto& call : turn_calls) {
       if (call.name == kToolSearchName) continue;       // 检索能力，不是待激活的工具
       if (is_declared(decl, call.name)) continue;      // 已在声明集里
       if (!is_deferred(decl, call.name)) continue;      // 不在索引里 ⇒ 不是 deferred
@@ -418,7 +508,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     // 合并时保持**原始调用顺序**（回填消息与调用一一对应）。
     std::vector<agenticdsl::ToolCall> exec_calls;
     std::vector<agenticdsl::ToolCall> search_calls;
-    for (const auto& call : resp.tool_calls) {
+    for (const auto& call : turn_calls) {
       if (call.name == kToolSearchName) {
         search_calls.push_back(call);
       } else {

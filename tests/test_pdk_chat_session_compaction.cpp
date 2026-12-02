@@ -103,6 +103,8 @@ struct Fixture {
     session = std::make_unique<ChatSession>(nullptr, bus, &registry, agent, sess, nullptr,
                                             nullptr, nullptr, nullptr, &mgr);
     if (with_provider) session->set_provider(provider);
+    // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+    session->set_model_capabilities(true);
   }
 };
 
@@ -387,6 +389,8 @@ TEST_CASE("SessionConfig::compact_threshold_tokens overrides the model-derived t
   auto session = std::make_unique<ChatSession>(nullptr, f.bus, &f.registry, f.agent, cfg,
                                                nullptr, nullptr, nullptr, nullptr, &f.mgr);
   session->set_provider(f.provider);
+  // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+  session->set_model_capabilities(true);
 
   REQUIRE(session->chat("first").success);
   REQUIRE(session->chat("second").success);

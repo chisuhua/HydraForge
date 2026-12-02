@@ -76,6 +76,8 @@ struct Fixture {
     session = std::make_unique<ChatSession>(nullptr, bus, &registry, agent, sess, nullptr,
                                             nullptr, nullptr, nullptr, &mgr);
     session->set_provider(provider);
+    // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+    session->set_model_capabilities(true);
   }
 };
 
@@ -128,6 +130,8 @@ TEST_CASE("runtime provider replacement does not resurrect a disposed session",
 
   auto replacement = std::make_shared<StubProvider>();
   f.session->set_provider(replacement);
+  // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+  f.session->set_model_capabilities(true);
 
   REQUIRE_FALSE(f.session->chat("after replacement").success);
   REQUIRE(replacement->calls.load() == 0);

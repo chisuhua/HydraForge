@@ -350,6 +350,8 @@ TEST_CASE("session persistence: harness turn and SessionManager agree on the sam
 
   ChatSession s(nullptr, bus, &registry, agent, sess, nullptr, nullptr, nullptr, nullptr, &mgr);
   s.set_provider(std::make_shared<OneShotTurnProvider>());
+  // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+  s.set_model_capabilities(true);
 
   auto result = s.chat("hello jsonl");
   REQUIRE(result.success);

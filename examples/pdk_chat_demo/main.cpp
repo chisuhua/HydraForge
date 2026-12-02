@@ -703,6 +703,13 @@ int main(int argc, char* argv[]) {
     //     开关 enable_turn_loop 默认关闭 ⇒ 注入本身无行为影响。
     if (auto* provider = engine->get_llm_provider()) {
         session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(*provider));
+        // ADR-0091 §二.7.4：**装配期能力位** = 能力表（`available_models()`）的投影。
+        // 宿主在这里读能力表并把结论交给 ChatSession ⇒ harness 据此决定走原生协议
+        // （true）还是自由文本 fallback（false）。
+        // ⚠️ 不设置 ⇒ harness run 启动即 fail-fast（这是刻意的：避免「有能力却静默
+        //    退化成 free_text」的静默退化）。⚠️ 不得从配置文件 / env 直填本值。
+        session.set_model_capabilities(
+            agenticdsl::native_tool_capability(provider->available_models()));
     }
 
     std::cout << "[main] Session started: " << session.session_id() << std::endl;

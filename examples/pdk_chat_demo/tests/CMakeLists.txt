@@ -174,6 +174,38 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+# test_agent_harness_capability - ADR-0091 §二.7.4 + §五 V8: 装配期能力位
+# （capable ⇒ tools 非空 / incapable ⇒ tools 空 + free_text fallback / 未填 ⇒ fail-fast）
+add_executable(test_agent_harness_capability
+    test_agent_harness_capability.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_agent_harness_capability PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    pdk_chat_session
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_agent_harness_capability PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/pdk/chat_session/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_agent_harness_capability PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(
+    NAME test_agent_harness_capability
+    COMMAND test_agent_harness_capability
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
 # test_e2e_mock
 add_executable(test_e2e_mock
     test_e2e_mock.cpp

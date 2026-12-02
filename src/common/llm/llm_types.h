@@ -153,6 +153,25 @@ public:
   virtual std::vector<ModelInfo> available_models() const = 0;
 };
 
+/// ADR-0091 §二.7.4：能力表（`available_models()`）→ **装配期能力位**。
+///
+/// 这是能力位的**唯一**合法产生方式（能力表是唯一触发源，ADR-0091 §二.4）：
+/// 任一模型宣告 `ToolUse` ⇒ true；否则 false。
+/// ⚠️ 禁止从配置文件 / 环境变量直填能力位 —— 那会让「能力表」退化成装饰品。
+///
+/// 已知口径（ADR-0091 §二.4 / §二.7.4）：
+/// - cloud adapter 宣告 `ToolUse` ⇒ true（原生协议路径）。
+/// - llama / http（本地）adapter 只宣告 `Chat` + `Completion` ⇒ false（free_text 路径）。
+/// - 空能力表 ⇒ false（没有模型宣告支持 ⇒ 不走原生协议）。
+inline bool native_tool_capability(const std::vector<ILLMProvider::ModelInfo>& models) {
+  for (const auto& m : models) {
+    for (const auto cap : m.capabilities) {
+      if (cap == ILLMProvider::ModelCapability::ToolUse) return true;
+    }
+  }
+  return false;
+}
+
 inline std::vector<std::string> split(const std::string& s) {
   std::vector<std::string> result;
   std::istringstream iss(s);

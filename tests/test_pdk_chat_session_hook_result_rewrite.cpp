@@ -102,6 +102,8 @@ TEST_CASE("harness: post-hook rewritten tool result is what the model sees next 
 
   HarnessConfig config;
   config.max_turns = 3;
+  // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+  config.supports_native_tool_calls = true;
   config.tools = {"test/echo"};
   config.tool_backend = &backend;
   harness.set_config(config);

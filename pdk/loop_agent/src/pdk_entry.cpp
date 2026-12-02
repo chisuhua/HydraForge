@@ -29,6 +29,7 @@
 #include <core/engine.h>
 #include "agenticdsl/tools/tool_specs.h"
 #include "agenticdsl/tools/tool_declarations.h"
+#include "agenticdsl/tools/free_text_tool_call.h"  // ADR-0091 §二.4: free_text 解析（与 harness 共用）
 
 // §4.0.4 chat-async-io-consumer-loop: use SHARED CancellationRegistry from hydraforge::pdk
 // (was: file-static g_loop_registry; now: g_cancellation_registry global, same identity as ChatSession)
@@ -231,85 +232,18 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
 // Helper: 三级 fallback ReAct 决策解析器 (design D1)
 // ============================================================
 nlohmann::json parse_react_decision(const std::string& response) {
-    // --- L1: 整体 JSON ---
-    // 尝试两种常见格式:
-    //   {"name": "...", "arguments": {...}}  (OpenAI function_call)
-    //   {"tool": "...", "args": {...}}
-    try {
-        auto j = nlohmann::json::parse(response);
-        if (j.is_object()) {
-            // 检测 name+arguments 风格 (OpenAI function_call)
-            if (j.contains("name") && j.contains("arguments")) {
-                std::string tool = j["name"].get<std::string>();
-                nlohmann::json args = j["arguments"];
-                // arguments 可能是 JSON 字符串 (二次 parse)
-                if (args.is_string()) {
-                    try { args = nlohmann::json::parse(args.get<std::string>()); }
-                    catch (...) { args = {{"input", j["arguments"].get<std::string>()}}; }
-                }
-                nlohmann::json out = ok_result(true);
-                out["final"] = false;
-                out["action_tool"] = tool;
-                out["action_args"] = args;
-                out["response"] = response;
-                return out;
-            }
-            // 检测 tool+args 风格
-            if (j.contains("tool") && j.contains("args")) {
-                nlohmann::json out = ok_result(true);
-                out["final"] = false;
-                out["action_tool"] = j["tool"].get<std::string>();
-                nlohmann::json args = j["args"];
-                out["action_args"] = args.is_string()
-                    ? nlohmann::json{{"input", args.get<std::string>()}}
-                    : args;
-                out["response"] = response;
-                return out;
-            }
-        }
-    } catch (const nlohmann::json::parse_error&) {
-        // L1 失败 → fall through to L2
-    }
-
-    // --- L2: XML 标签 ---
-    {
-        static const std::regex xml_re(R"(<tool>([^<]+)</tool>\s*<args>(\{[\s\S]*?\}|[^<]+)</args>)");
-        std::smatch m;
-        if (std::regex_search(response, m, xml_re)) {
-            std::string tool = m[1].str();
-            std::string args_str = m[2].str();
-            nlohmann::json args;
-            try {
-                args = nlohmann::json::parse(args_str);
-            } catch (...) {
-                args = {{"input", args_str}};
-            }
-            nlohmann::json out = ok_result(true);
-            out["final"] = false;
-            out["action_tool"] = tool;
-            out["action_args"] = args;
-            out["response"] = response;
-            return out;
-        }
-    }
-
-    // --- L3: 自然语言 → final fallback ---
-    // 含 "Final Answer:" → 取后续文本；否则原响应文本
-    std::string final_text = response;
-    {
-        static const std::regex final_re(R"(Final Answer:\s*(.*))",
-                                         std::regex::icase | std::regex::ECMAScript);
-        std::smatch m;
-        if (std::regex_search(response, m, final_re)) {
-            final_text = m[1].str();
-        }
-    }
-
+    // ADR-0091 §二.4：自由文本解析下沉为**公共单一实现** —— 插件与 harness turn 体
+    // 共用同一份代码（不是两份拷贝）。
+    //
+    // 迁移背景：本函数原先自带一份三级 fallback 解析器（只存在于本插件的匿名 namespace）
+    // ⇒ harness 路径拿不到它，而 §二.4 要求「能力表判定不支持时走自由文本 fallback」。
+    // 迁移后语义与输出形状**逐字不变**（final / action_tool / action_args / response）。
+    const auto parsed = ::agenticdsl::parse_free_text_tool_call(response);
     nlohmann::json out = ok_result(true);
-    out["final"] = true;
-    out["action_tool"] = "finish";
-    out["action_args"] = final_text;
-    out["response"] = final_text;
+    out["final"] = !parsed.is_tool_call;
+    out["action_tool"] = parsed.tool_name;
+    out["action_args"] = parsed.arguments;
+    out["response"] = parsed.response;
     return out;
 }
 

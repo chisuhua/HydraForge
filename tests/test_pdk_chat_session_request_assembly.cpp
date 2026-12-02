@@ -328,6 +328,8 @@ TEST_CASE("ChatSession: harness path puts AGENTS.md into the first request syste
 
   auto provider = std::make_shared<RecordingTurnProvider>();
   session.set_provider(provider);
+  // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+  session.set_model_capabilities(true);
 
   const auto result = session.chat("hello");
   REQUIRE(result.success);
@@ -366,6 +368,8 @@ TEST_CASE("ChatSession: load_context_files=false keeps the system prompt bare",
 
   auto provider = std::make_shared<RecordingTurnProvider>();
   session.set_provider(provider);
+  // ADR-0091 §二.7.4：装配期能力位（脚本化 provider 走原生协议路径）。
+  session.set_model_capabilities(true);
 
   REQUIRE(session.chat("hello").success);
   REQUIRE_FALSE(provider->requests.empty());

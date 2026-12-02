@@ -259,6 +259,44 @@ loader 的 dlsym 清单不含 `pdk_register_hooks`，且 `set_hook_registry` 全
 
 ---
 
+## 二.10、ADR-0091 §二.7.4：V8 能力表驱动的 fallback（2026-12-02）
+
+**问题**：ADR-0091 §二.4 裁决「能力表是 fallback 的唯一触发源」，但落地被两件事卡住：
+① harness **物理上拿不到**能力表（`ITurnProvider` 只有一个虚函数 `generate`，`available_models()` 在 L1）；
+② free_text 解析器只存在于插件的**匿名 namespace**（`pdk/loop_agent`）⇒ harness 路径无路可走。
+
+| 件 | 内容 | 代码落点 | 守卫 |
+|----|------|----------|------|
+| 1 | 装配期能力位（`optional<bool>`）+ fail-fast | `pdk/chat_session/src/agent_harness.{h,cpp}`（`HarnessConfig::supports_native_tool_calls` / `set_model_capabilities`） | `test_agent_harness_capability` V8-3 |
+| 2 | 宿主装配入口（中间入口：宿主不能直接构造 `HarnessConfig`） | `include/agenticdsl/pdk/chat_session.h`、`chat_session.cpp` | 同上 |
+| 3 | 能力位的**唯一**产生方式（能力表 → 布尔） | `src/common/llm/llm_types.h::native_tool_capability()` | V8-4（三口径） |
+| 4 | free_text 解析器**下沉为公共单一实现**（插件 + harness 共用） | `include/agenticdsl/tools/free_text_tool_call.h`（新）、`src/common/tools/free_text_tool_call.cpp`（新）、`pdk/loop_agent/src/pdk_entry.cpp`（改为委托） | 插件既有用例零回归 + V8-2 |
+| 5 | harness 的 free_text 路径（不下发 `tools` / system 消息列工具名 / 自由文本还原成调用并执行） | `pdk/chat_session/src/agent_harness.cpp`（turn 体） | V8-1 / V8-2 |
+| 6 | 宿主装配点接线 | `examples/pdk_chat_demo/main.cpp` | demo 冒烟 exit 0 |
+
+**关键口径**：
+
+- **能力位不是配置项**：`nullopt` ⇒ run 起点 fail-fast（错误信息点名 `available_models`）。
+  裸 `bool` 被 ADR 明确否决（`= false` 会让「宿主忘装配」静默退化成 free_text）。
+- **fallback 必须正向可用**：不下发 `tools` 的同时，用 system 消息告知工具名 ——
+  否则模型无从知道能调用什么，「能力表判定不支持」就等于「工具全废」。
+- **解析器只有一份**：下沉到公共层后，`pdk/loop_agent` 的 `parse_react_decision` 与 harness
+  共用同一实现 ⇒ metis 命中的「同一解析器两份、需要退出判据」隐患**不存在**。
+- **原生路径绝不碰自由文本解析器**（`!native_mode` 守卫）= ADR-0091 §二.6「不得静默降级」
+  的可观测形式（V7 会用 spy 断言它）。
+
+**覆盖计数**：本段**不改变** Pi 条目覆盖计数（fallback 是 HydraForge 侧的本地推理兜底，
+Pi 侧无对应条目）；O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**。
+
+**诚实边界**：
+
+- 能力位是**装配期**事实：运行期 provider 切换接线后 MUST 重算或重建会话（ADR-0091 §二.7.4 登记的义务）。
+- free_text 路径的**参数无 schema 校验**（模型自由给出 ⇒ 由执行回路按既有规则处理）；
+  原生路径的 schema 校验（V2）不在 free_text 路径生效。
+- V7（`meta["protocol"]` 标注）与 V5（并行执行）仍未落地 —— 顺序见 roadmap §五。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。

@@ -149,6 +149,9 @@ TEST_CASE("Mock mode -- end-to-end flow", "[e2e][mock]") {
 
     ChatSession session(engine.get(), bus, &engine->get_tool_registry(), agent, sess);
     session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(*mock_ptr));
+    // ADR-0091 §二.7.4：装配期能力位（mock provider 宣告 ToolUse ⇒ 原生协议路径）。
+    session.set_model_capabilities(
+        agenticdsl::native_tool_capability(mock_ptr->available_models()));
     (void)session.chat("hello");
 
     bool found_user_input = false;
