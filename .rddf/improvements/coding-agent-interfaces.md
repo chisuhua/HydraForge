@@ -5,7 +5,7 @@
 **主题**: print / JSON / RPC / SDK 四种接口共用同一 agent + session
 **Baseline items**: #65 #66 #67 #68 #69 #70
 
-## Status: 🟡 PARTIAL（3.1 两段均 ship；**#68 ✅ / #67 🟡** —— Pi 的 RPC 是 33 命令，本仓落 12；补齐全量另立一段 3.1b）
+## Status: 🟡 PARTIAL（3.1 两段均 ship；**#68 ✅ / #67 🟡** —— Pi 的 RPC 是 33 命令；**2026-12-03 3.1b 已补**：清单本体产出（33 条逐条 + **11 条显式 N/A 集**逐条理由），本批实现 **11 条**（clear_queue / new_session / cycle_model / get_available_models / switch_session / get_session_stats / get_fork_messages / get_entries / get_last_assistant_text / set_session_name / get_commands）⇒ 命令面 **22/33**；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 8 定向，10 例 / 91 断言）⇒ core 301/301 + examples 40/40 + TSan 0 warning；change `2026-12-03-interfaces-rpc-commands` 已归档。⚠️ **#67 是否升 ✅ 由 roadmap / 作者裁决**（余下 11 条已逐条说明为何不适用））
 
 
 > ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
@@ -82,8 +82,13 @@ Pi 的判据是「所有接口共用同一 agent 与 session 机制」——不�
 ⇒ **#67 只能记 🟡**。补齐是**纯增量**（往 `rpc_handler.cpp` 的命令分发里加方法），
 不需要重开任何决策 ⇒ 可与 3.2a 并行排期，也可推到 Phase 4 前。
 
-**已落 12 个**：`prompt` / `steer` / `follow_up` / `abort` / `get_state` / `get_messages` /
-`compact` / `set_model` / `get_tree` / `fork` / `clone` / `shutdown`。
+**已落 12 个**（2026-12-02，3.1 后半）：`prompt` / `steer` / `follow_up` / `abort` / `get_state` /
+`get_messages` / `compact` / `set_model` / `get_tree` / `fork` / `clone` / `shutdown`。
+
+**2026-12-03 本批再落 11 个**（3.1b）：`clear_queue` / `new_session` / `cycle_model` /
+`get_available_models` / `switch_session` / `get_session_stats` / `get_fork_messages` /
+`get_entries` / `get_last_assistant_text` / `set_session_name` / `get_commands`
+⇒ 命令面 **22/33**（另 11 条显式 N/A，理由见清单文档 §二）。
 
 **待补的大致类别**（Pi 侧，按能力归类，具体清单在实施时对着 `get_commands` 类接口逐一核）：
 模型/参数类（thinking level、provider 切换 —— 依赖 4.2 的 #45/#46）、
@@ -92,15 +97,28 @@ Pi 的判据是「所有接口共用同一 agent 与 session 机制」——不�
 
 **估时**：≈2.5 人日（不含依赖 4.2 / 3.2a 的那部分命令 —— 那些应随其前置一起做，不在此计）。
 **验收**：
-- [ ] **第一交付物 = 33 命令清单本体**（⚠️ metis 命中：baseline #67 只有「33 命令，id 关联」六个字，
+- [x] **第一交付物 = 33 命令清单本体**（⚠️ metis 命中：baseline #67 只有「33 命令，id 关联」六个字，
       **无清单**；而本提案原文说「对着 `get_commands` 类接口逐一核」——该接口是否存在、
       Pi 侧清单的权威来源在哪，**均未证实** ⇒ 2.5 人日的估时是**建立在这个未证前提上的**）。
       ⇒ 先产出「清单 + 显式 N/A 集（每条写不做的理由）」，**据清单重估工时**，再动手。
-- [ ] 目标集 = **清单 − N/A 集**（不是「全部做完」）：如需要 4.2 thinking level 或 3.2a hook 的命令，
+      > **✅ 达成（2026-12-03）**：清单本体 = `docs/research/2026-12-03-pi-rpc-command-inventory.md`
+      > —— 从 Pi 的 `rpc-commands.md`（`/workspace/main/pi/packages/coding-agent/docs/`）逐条抄出
+      > **33 条**（10 组：Prompting 6 / State 2 / Model 3 / Thinking 3 / Queue modes 2 /
+      > Compaction 2 / Retry 2 / Bash 2 / Session 10 / Discoverable 1）+ **11 条显式 N/A 集**
+      > （逐条理由 + 可核对的代码位置：thinking ×3 无数据模型 / queue modes ×2 无两种投递模式 /
+      > auto_compaction 无开关 / auto_retry ×2 无机制 / bash ×2 无上下文注入落点 / export_html 无导出器）。
+- [x] 目标集 = **清单 − N/A 集**（不是「全部做完」）：如需要 4.2 thinking level 或 3.2a hook 的命令，
       登记为**依赖 N/A** 而非静默漏掉。
-- [ ] 每条命令都有 `id` 回显 + 错误不抛的断言（21 条 = 21×2 断言的体力活 ⇒
+      > **✅ 达成（2026-12-03）**：目标集 = **11 条**（清单 − 已落地 11 − N/A 11）⇒ 全部实现。
+      > 「卸载插件」命令**未做**：它撞 3.2a 的 hook 寿命契约（无 unregister + dlclose 悬垂）⇒ 仍登记为依赖。
+- [x] 每条命令都有 `id` 回显 + 错误不抛的断言（21 条 = 21×2 断言的体力活 ⇒
       **用表驱动用例**（一张 `{method, params, 期望}` 表 + 一个循环），不要写 21 个 TEST_CASE）。
-- [ ] **清单 → 逐条断言的映射本身是交付物**（否则「与 Pi 对齐」不可证伪）。
+      > **✅ 达成（2026-12-03）**：`tests/test_pdk_chat_demo_rpc_commands.cpp` —— 一张
+      > `{method, params, expect_ok, expect_key, expect_error_code, out_of_band}` 表 + 一个循环
+      > （带外命令额外断言「不 drain 也能看到响应」⇒ 归类可判）+ 8 个定向用例。
+- [x] **清单 → 逐条断言的映射本身是交付物**（否则「与 Pi 对齐」不可证伪）。
+      > **✅ 达成（2026-12-03）**：清单文档 §一的表格逐条给出「本仓落点 / 状态」，§三给出与 Pi 的
+      > 形状差异；§四给出验收口径（命令面 22/33 + 11 条 N/A）。
 
 **带外 / 排队的归类判定原则（metis 指出原文对 steer/follow_up 不自洽）**：
 不是「会不会改状态」，而是「**改的是不是自带锁的独立面**」——

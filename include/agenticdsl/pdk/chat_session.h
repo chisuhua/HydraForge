@@ -407,6 +407,13 @@ public:
     // try_clear_queue atomically empties the queue, returns count cleared
     size_t try_clear_queue(QueueKind kind);
 
+    /// 清空队列并**返回被清掉的文本**（Pi #67 的 `clear_queue` 语义：客户端要拿回被丢弃的
+    /// 文本好放回编辑框）。
+    ///
+    /// 与 `try_clear_queue`（只回计数）并存：后者保留给既有调用点。
+    /// 计数不变量与 `try_clear_queue` 一致（`pending_input_count_` 同步扣减）。
+    std::vector<std::string> drain_queue(QueueKind kind);
+
     // Test-only injection helpers (production code uses input thread)
     bool try_push_steering_for_test(const std::string& msg);
     bool try_push_follow_up_for_test(const std::string& msg);
@@ -446,6 +453,13 @@ public:
     //   2) JSONL 为空但存在 legacy JSON ⇒ 先 `SessionManager::migrate_legacy_json` 迁移再恢复；
     //   3) 都没有 ⇒ 返回 false（不抛异常）。
     bool load_from_disk(const std::string& session_id);
+
+    /// 切到**空**的新会话（Pi #67 的 `new_session` 语义）。
+    ///
+    /// 与 `load_from_disk` 的区别：后者要求目标会话**已有内容**（JSONL 为空 ⇒ 恢复失败 ⇒
+    /// 上下文原样保留）；本方法**无条件清空**内存上下文并把落点切到新会话 ⇒ 适合「开新会话」。
+    /// @return false = `session_id` 为空（参数非法）；成功时内存上下文为空、transcript 落点已切。
+    bool reset_session(const std::string& session_id);
 
     // 保存当前 session 到磁盘。
     //   注入了 SessionManager ⇒ **不写文件**（JSONL 单写者已落盘），返回 true = 「会话已持久化」。

@@ -359,6 +359,36 @@ O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**（Phase 3 出口 ≥75% / O1 �
 
 ---
 
+## 二.13、Pi #67：RPC 命令面补齐（3.1b，2026-12-03）
+
+**问题**：baseline #67「RPC 命令面（33 命令，id 关联）」只有六个字、**无清单** ⇒
+「补齐」没有边界；本仓只落 12 条 ⇒ #67 长期 🟡，而 Phase 3 出口（O1 ≥ 53）卡在这条。
+
+| 件 | 内容 | 代码落点 | 守卫 |
+|----|------|----------|------|
+| 1 | **清单本体**（第一交付物）：33 条逐条（Pi `rpc-commands.md` 抄录）+ **11 条显式 N/A 集**（逐条理由 + 可核对位置） | `docs/research/2026-12-03-pi-rpc-command-inventory.md` | 文档本身（§四验收口径） |
+| 2 | 本批 **11 条命令**：clear_queue / new_session / cycle_model / get_available_models / switch_session / get_session_stats / get_fork_messages / get_entries / get_last_assistant_text / set_session_name / get_commands | `examples/pdk_chat_demo/rpc_handler.{h,cpp}` | `test_pdk_chat_demo_rpc_commands`（**表驱动** + 8 定向，10 例 / 91 断言） |
+| 3 | 两处 **additive** 的 ChatSession API：`drain_queue`（清队列并**归还文本**）/ `reset_session`（切到**空**会话） | `include/agenticdsl/pdk/chat_session.h` + `pdk/chat_session/src/chat_session.cpp` | V5-? 同文件（clear_queue / new_session 定向用例） |
+| 4 | 模型目录 = **装配期快照**（RPC 侧不持 provider；`ITurnProvider` 只有 `generate`） | `examples/pdk_chat_demo/main.cpp` → `RpcHandler`（末尾带默认值的参数） | cycle_model / get_available_models 定向用例 |
+| 5 | **异常兜底**：worker / 读线程的未捕获异常 ⇒ `ok:false` + `command_failed`（此前会 `std::terminate` 整进程） | `rpc_handler.cpp` | 表驱动里的失败分支 |
+| 6 | `get_state` 补 Pi 同名键（model / isStreaming / pendingMessageCount / sessionFile）；`messageCount` **键缺席**（读 `history()` 是 data race） | `rpc_handler.cpp` | 表驱动（get_state 不在本批表内 ⇒ 由既有 `rpc_mode` 用例覆盖） |
+
+**关键口径**：
+
+- **线格式不追 Pi，语义追 Pi**：Pi 用 `{"type":...}` + `success/data`；本仓用
+  `{"id","method","params"}` + `ok/result`（`id` 原样回显是 #68 的独立贡献）⇒ 参数名差异
+  逐条登记在清单 §三，不假装等价。
+- **归类按既有判据**（不逐条重争）：改会话状态 ⇒ 排队；只碰自带锁的独立面 / 只读快照 ⇒ 带外。
+  带外命令额外断言「不 drain 也能看到响应」⇒ **归类可机判**。
+- **N/A 是显式的**：11 条不适用命令的理由都能核到代码位置（无数据模型 / 无机制 / 无落点），
+  不是「没时间」⇒ 「目标集 = 清单 − N/A」可复核。
+
+**覆盖计数**：#67 的命令面从 **12/33 → 22/33**（另 11 条显式 N/A）。
+⚠️ **#67 是否升 ✅、Phase 3 出口的 O1 算式（53 vs 52）待作者 / roadmap 裁决** ——
+本仓登记事实，不自行改写 baseline 评分（裁决请求见 roadmap §十）。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。

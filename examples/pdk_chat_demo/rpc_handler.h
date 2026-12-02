@@ -13,15 +13,21 @@
 //
 // 并发模型（为什么这样分）：
 //   - **带外（out-of-band）**：读命令的线程**立即**处理并立即回响应 ——
-//     `abort` / `shutdown` / `get_state` / `steer` / `follow_up`。
+//     `abort` / `shutdown` / `get_state` / `steer` / `follow_up` / `clear_queue` /
+//     `get_available_models` / `get_commands`。
 //     这几个必须能在一次长跑的 `prompt` **进行中**生效（否则没法取消/插话）。
-//     它们只碰**自带锁**的会话面（取消、steering/follow-up 队列），不碰 `messages`。
+//     它们只碰**自带锁**的会话面（取消、steering/follow-up 队列）或**只读快照**。
 //   - **排队（queued）**：交给**单个 worker 线程**串行执行 ——
-//     `prompt` / `get_messages` / `compact` / `set_model` / `get_tree` / `fork` / `clone`。
-//     这些会读写会话状态（`messages` / 分支树），必须**串行**（ChatSession 不是可重入的）。
+//     `prompt` / `get_messages` / `compact` / `set_model` / `get_tree` / `fork` / `clone` /
+//     `new_session` / `switch_session` / `cycle_model` / `set_session_name` /
+//     `get_session_stats` / `get_entries` / `get_fork_messages` / `get_last_assistant_text`。
+//     这些会读写会话状态（`messages` / 分支树 / 模型名），必须**串行**（ChatSession 不是可重入的）。
 //
 // ⇒ 因此「两个并发请求」是真实存在的：`{"id":"1","method":"prompt"}` 还在跑时，
 // `{"id":"2","method":"get_state"}` 会**立刻**回响应（id=2），与 id=1 的响应互不串扰。
+//
+// 命令面清单（33 条 Pi RPC 命令 + 逐条 N/A 理由）见
+// `docs/research/2026-12-03-pi-rpc-command-inventory.md`。
 //
 // stdout 只放协议（诊断走 stderr），与 `--mode json` 的纪律一致（Pi #65/#66）。
 #pragma once
@@ -47,16 +53,33 @@
 
 namespace pdk_chat_demo {
 
+/// 模型目录条目（Pi 的 Model object 的**本仓子集**）。
+///
+/// 为什么是**快照**而不是 provider 指针：RPC 模式不持有 `ILLMProvider`
+/// （`ITurnProvider` 只有 `generate` 一个虚函数，没有 `available_models()`）⇒
+/// 由**装配期**从 provider 的 `available_models()` 快照过来（见 `main.cpp`）。
+struct RpcModel {
+  std::string name;             ///< 模型标识（= `LLMParams::model`）
+  std::string provider;         ///< 提供方（mock / openai / …）
+  std::int64_t context_window = 0;   ///< 上下文窗口（tokens）
+  std::vector<std::string> capabilities;  ///< 能力标签（Pi 的 Model object 无此字段）
+};
+
 class RpcHandler {
  public:
     /// @param session 会话（RPC 命令的执行对象）
     /// @param bus     事件总线（RPC 模式把 bus 事件转成 `type:"event"` 行）
     /// @param out     协议输出流（默认 stdout）
     /// @param stop_requested 外部停止信号（信号处理 / shutdown 标志）；返回 true ⇒ 读循环退出
+    /// @param models  模型目录快照（`get_available_models` / `cycle_model` 用；空 ⇒ 这两条命令
+    ///                回空目录 / 明确错误）
+    /// @param initial_model 当前模型名（`cycle_model` 的起点）
     RpcHandler(hydraforge::pdk::ChatSession& session,
                std::shared_ptr<agenticdsl::IInteractionBus> bus,
                std::ostream* out = &std::cout,
-               std::function<bool()> stop_requested = {});
+               std::function<bool()> stop_requested = {},
+               std::vector<RpcModel> models = {},
+               std::string initial_model = {});
 
     ~RpcHandler();
 

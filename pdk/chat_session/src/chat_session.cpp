@@ -1005,6 +1005,20 @@ std::filesystem::path session_file_path(const std::string& dir, const std::strin
 
 }  // namespace
 
+bool ChatSession::reset_session(const std::string& session_id) {
+  // Pi #67 `new_session`：新会话是**空**的 ⇒ 不能走 load_from_disk（空 JSONL ⇒ 恢复失败 ⇒
+  // 上下文原样保留）。这里无条件清空内存上下文并切换落点。
+  if (session_id.empty()) return false;
+  impl_->messages.clear();
+  impl_->last_projection_ids_.clear();
+  impl_->last_node_id_.clear();
+  impl_->in_flight_from_index_ = 0;
+  impl_->current_branch_id_ = "main";
+  session_id_ = session_id;
+  impl_->reset_transcript_writer(session_id_);
+  return true;
+}
+
 bool ChatSession::load_from_disk(const std::string& session_id) {
     // 1.5 JSONL 单写者：注入了 SessionManager 时，**JSONL 树是唯一的持久化来源**。
     //   顺序：JSONL 直接恢复 → 否则（存在 legacy JSON 快照）先迁移进 JSONL 再恢复。
@@ -1288,6 +1302,21 @@ size_t ChatSession::try_clear_queue(QueueKind kind) {
     // §2.7 NC2 fix: fetch_sub(N) — preserves count invariant for the other queue
     impl_->pending_input_count_.fetch_sub(count, std::memory_order_acq_rel);
     return count;
+}
+
+std::vector<std::string> ChatSession::drain_queue(QueueKind kind) {
+  std::lock_guard<std::mutex> lock(
+      kind == QueueKind::Steering ? impl_->steering_mutex_ : impl_->follow_up_mutex_);
+  auto& q = (kind == QueueKind::Steering ? impl_->steering_queue_ : impl_->follow_up_queue_);
+  std::vector<std::string> drained;
+  drained.reserve(q.size());
+  while (!q.empty()) {
+    drained.push_back(std::move(q.front()));
+    q.pop();
+  }
+  // count invariant same as try_clear_queue (fetch_sub(N))
+  impl_->pending_input_count_.fetch_sub(drained.size(), std::memory_order_acq_rel);
+  return drained;
 }
 
 std::optional<InputMessage> ChatSession::try_pop_input() {

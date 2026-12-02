@@ -114,7 +114,8 @@ int run_non_interactive(const std::string& mode, const pdk_chat_demo::CliOptions
                         hydraforge::pdk::ChatSession& session,
                         const std::shared_ptr<agenticdsl::IInteractionBus>& bus,
                         std::ostream* out, const std::string& provider,
-                        const std::string& model) {
+                        const std::string& model,
+                        const std::vector<pdk_chat_demo::RpcModel>& rpc_models) {
     if (mode == "print") {
         std::string prompt;
         for (const auto& part : cli.positional) {
@@ -149,7 +150,8 @@ int run_non_interactive(const std::string& mode, const pdk_chat_demo::CliOptions
     if (mode == "rpc") {
         pdk_chat_demo::RpcHandler rpc(
             session, bus, out,
-            [] { return g_shutdown_requested.load(std::memory_order_acquire); });
+            [] { return g_shutdown_requested.load(std::memory_order_acquire); },
+            rpc_models, model);
         const int rc = rpc.run(std::cin);
         bus->wait_for_drain();
         return rc;
@@ -792,8 +794,29 @@ int main(int argc, char* argv[]) {
 
     int exit_code = 0;
     if (!interactive_mode) {
+        // RPC 的模型目录（Pi `get_available_models` / `cycle_model`）= **装配期**从 provider
+        // 的 `available_models()` 取快照（RPC 模式不持有 provider 指针）。
+        std::vector<pdk_chat_demo::RpcModel> rpc_models;
+        if (auto* prov = engine->get_llm_provider()) {
+            for (const auto& mi : prov->available_models()) {
+                pdk_chat_demo::RpcModel m;
+                m.name = mi.name;
+                m.provider = mi.provider;
+                m.context_window = mi.context_window;
+                for (const auto cap : mi.capabilities) {
+                    switch (cap) {
+                        case agenticdsl::ILLMProvider::ModelCapability::Chat: m.capabilities.push_back("chat"); break;
+                        case agenticdsl::ILLMProvider::ModelCapability::Completion: m.capabilities.push_back("completion"); break;
+                        case agenticdsl::ILLMProvider::ModelCapability::Embedding: m.capabilities.push_back("embedding"); break;
+                        case agenticdsl::ILLMProvider::ModelCapability::ToolUse: m.capabilities.push_back("tool_use"); break;
+                        case agenticdsl::ILLMProvider::ModelCapability::Vision: m.capabilities.push_back("vision"); break;
+                    }
+                }
+                rpc_models.push_back(std::move(m));
+            }
+        }
         exit_code = run_non_interactive(mode, cli_options, session, bus, &proto_out,
-                                        config.agent.provider, config.agent.model);
+                                        config.agent.provider, config.agent.model, rpc_models);
     } else {
     std::cout << std::endl << "User> " << std::flush;
 

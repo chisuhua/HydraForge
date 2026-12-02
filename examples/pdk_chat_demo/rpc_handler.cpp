@@ -5,12 +5,15 @@
 #include "commands/command_globals.h"
 #include "tui/tree_renderer.h"
 
+#include <algorithm>
 #include <chrono>
 #include <deque>
+#include <unordered_map>
 #include <utility>
 
 #include <agenticdsl/contract/bus_event.h>
 #include <agenticdsl/contract/itool_registry.h>
+#include <common/tools/command_registry.h>
 #include <common/tools/tool_coordinator.h>
 #include <core/session_manager.h>
 #include <core/types/tool_result.h>
@@ -21,9 +24,15 @@ namespace {
 
 /// 需要排队（会改会话状态）的命令 —— 由 worker 线程**串行**执行。
 bool is_queued_method(const std::string& method) {
+    // 判据（沿用 coding-agent-interfaces 3.1b 段，**不逐条重争**）：改会话状态（messages /
+    // 分支树 / 模型名 / 会话 id）⇒ 排队（单 worker 串行）；只碰**自带锁**的独立面或只读快照
+    // ⇒ 带外（读线程立即处理，长跑中的 prompt 期间也要能生效）。
     return method == "prompt" || method == "get_messages" || method == "compact" ||
            method == "set_model" || method == "get_tree" || method == "fork" ||
-           method == "clone";
+           method == "clone" || method == "new_session" || method == "switch_session" ||
+           method == "cycle_model" || method == "set_session_name" ||
+           method == "get_session_stats" || method == "get_entries" ||
+           method == "get_fork_messages" || method == "get_last_assistant_text";
 }
 
 }  // namespace
@@ -40,6 +49,10 @@ public:
     std::shared_ptr<agenticdsl::IInteractionBus> bus;
     std::ostream* out;
     std::function<bool()> stop_requested;
+    /// 模型目录快照（装配期从 provider 的 `available_models()` 取；见 `RpcModel`）。
+    std::vector<RpcModel> models;
+    /// 当前模型名（`set_model` / `cycle_model` 会更新；`cycle_model` 以它为起点）。
+    std::string current_model;
 
     /// stdout 写保护：读线程（带外响应）与 worker（排队响应）与总线回调线程都会写。
     std::mutex out_mutex_;
@@ -59,8 +72,14 @@ public:
     std::vector<size_t> sub_ids_;
 
     Impl(hydraforge::pdk::ChatSession& s, std::shared_ptr<agenticdsl::IInteractionBus> b,
-         std::ostream* o, std::function<bool()> stop)
-        : session(s), bus(std::move(b)), out(o), stop_requested(std::move(stop)) {
+         std::ostream* o, std::function<bool()> stop, std::vector<RpcModel> mdl,
+         std::string init_model)
+        : session(s),
+          bus(std::move(b)),
+          out(o),
+          stop_requested(std::move(stop)),
+          models(std::move(mdl)),
+          current_model(std::move(init_model)) {
         if (bus) {
             const auto topics = {
                 "conversation.user_message",
@@ -128,6 +147,27 @@ public:
 
     // ── 命令实现 ────────────────────────────────────────────────────────────
 
+    /// 模型目录条目 → JSON（Pi 的 Model object 的本仓子集）。
+    static nlohmann::json model_json(const RpcModel& m) {
+        return nlohmann::json{{"name", m.name},
+                              {"provider", m.provider},
+                              {"contextWindow", m.context_window},
+                              {"capabilities", m.capabilities}};
+    }
+
+    /// 当前会话文件路径（无 SessionManager ⇒ 空串）。
+    std::string session_file_path() const {
+        if (g_session_manager == nullptr) return {};
+        try {
+            const auto dir = g_session_manager->dir();
+            const auto sid = g_session_manager->current_session_id();
+            if (sid.empty()) return dir.string();
+            return (dir / (sid + ".jsonl")).string();
+        } catch (const std::exception&) {
+            return {};
+        }
+    }
+
     /// 带外命令：读线程立即执行 + 立即回响应。
     void handle_out_of_band(const std::string& id, const std::string& method,
                             const nlohmann::json& params) {
@@ -157,6 +197,17 @@ public:
                              {"queued_follow_up",
                               static_cast<int>(session.queue_size(
                                   hydraforge::pdk::QueueKind::FollowUp))},
+                             // Pi 同名键（补齐可得的部分；见清单文档 §三）：
+                             // ⚠️ `messageCount` **刻意缺席** —— `history()` 在 prompt 执行中会被改，读它就是
+                             // data race（本命令只报「自带锁的面」的原因）。
+                             {"model", current_model},
+                             {"isStreaming", in_flight_.load(std::memory_order_acquire)},
+                             {"pendingMessageCount",
+                                              static_cast<int>(session.queue_size(
+                                                                      hydraforge::pdk::QueueKind::Steering) +
+                                                               session.queue_size(
+                                                                   hydraforge::pdk::QueueKind::FollowUp))},
+                             {"sessionFile", session_file_path()},
                          });
             return;
         }
@@ -169,6 +220,34 @@ public:
             const bool ok = (method == "steer") ? session.push_steering(text)
                                                 : session.push_follow_up(text);
             write_ok(id, nlohmann::json{{"queued", ok}});
+            return;
+        }
+        if (method == "clear_queue") {
+            // Pi：清空 steering / follow-up 并**返回被清的文本**（客户端要放回编辑框）。
+            const auto steering = session.drain_queue(hydraforge::pdk::QueueKind::Steering);
+            const auto follow_up = session.drain_queue(hydraforge::pdk::QueueKind::FollowUp);
+            write_ok(id, nlohmann::json{{"steering", steering}, {"followUp", follow_up}});
+            return;
+        }
+        if (method == "get_available_models") {
+            nlohmann::json arr = nlohmann::json::array();
+            for (const auto& m : models) arr.push_back(model_json(m));
+            write_ok(id, nlohmann::json{{"models", arr}});
+            return;
+        }
+        if (method == "get_commands") {
+            // 本仓的可发现命令面 = `CommandRegistry`（slash 命令）⇒ source="extension"。
+            // Pi 还列 prompt 模板与 skill（`source:"prompt"` / `"skill"`）—— 本仓**无**这两个
+            // 会话级注册面（技能是 PDK 插件）⇒ 不伪造该两类键，见清单文档 §三。
+            nlohmann::json arr = nlohmann::json::array();
+            if (g_command_registry != nullptr) {
+                for (const auto& spec : g_command_registry->list_commands()) {
+                    arr.push_back(nlohmann::json{{"name", spec.name},
+                                                 {"description", spec.description},
+                                                 {"source", "extension"}});
+                }
+            }
+            write_ok(id, nlohmann::json{{"commands", arr}});
             return;
         }
         write_err(id, "unknown_method", "no such method: " + method);
@@ -218,6 +297,7 @@ public:
                 write_err(id, "set_model_failed", "set_model rejected (no session manager?)");
                 return;
             }
+            current_model = model;   // cycle_model 以它为起点
             write_ok(id, nlohmann::json{{"model", model}});
             return;
         }
@@ -265,6 +345,209 @@ public:
             write_ok(id, std::move(res));
             return;
         }
+        if (method == "new_session" || method == "switch_session") {
+            if (g_session_manager == nullptr) {
+                write_err(id, "no_session_manager", "SessionManager not injected");
+                return;
+            }
+            std::string sid = params.value("session_id", std::string{});
+            try {
+                if (method == "new_session") {
+                    if (sid.empty()) {
+                        sid = "rpc-" + std::to_string(
+                                          std::chrono::system_clock::now().time_since_epoch().count());
+                    }
+                    g_session_manager->open(sid);   // 创建/打开会话文件
+                    session.reset_session(sid);      // 新会话 = **空**上下文（Pi 语义）
+                    write_ok(id, nlohmann::json{{"session_id", sid}, {"cancelled", false}});
+                    return;
+                }
+                if (sid.empty()) {
+                    write_err(id, "invalid_params",
+                              "switch_session requires a non-empty 'session_id'");
+                    return;
+                }
+                if (!session.load_from_disk(sid)) {
+                    write_err(id, "session_not_found", "no restorable session: " + sid);
+                    return;
+                }
+                write_ok(id, nlohmann::json{{"session_id", sid}, {"cancelled", false}});
+            } catch (const std::exception& e) {
+                write_err(id, method + "_failed", e.what());
+            }
+            return;
+        }
+        if (method == "cycle_model") {
+            if (models.empty()) {
+                write_err(id, "no_models", "model catalog is empty (provider exposes no models)");
+                return;
+            }
+            std::size_t idx = 0;
+            for (std::size_t i = 0; i < models.size(); ++i) {
+                if (models[i].name == current_model) {
+                    idx = i;
+                    break;
+                }
+            }
+            const RpcModel& next = models[(idx + 1) % models.size()];
+            if (!session.set_model(next.name)) {
+                write_err(id, "set_model_failed", "set_model rejected (no session manager?)");
+                return;
+            }
+            current_model = next.name;
+            write_ok(id, nlohmann::json{{"model", model_json(next)}});
+            return;
+        }
+        if (method == "set_session_name") {
+            const std::string name = params.value("name", std::string{});
+            if (name.empty()) {
+                write_err(id, "invalid_params", "set_session_name requires a non-empty 'name'");
+                return;
+            }
+            if (g_session_manager == nullptr) {
+                write_err(id, "no_session_manager", "SessionManager not injected");
+                return;
+            }
+            try {
+                g_session_manager->rename_session(name);
+            } catch (const std::exception& e) {
+                write_err(id, "rename_failed", e.what());
+                return;
+            }
+            write_ok(id, nlohmann::json{{"name", name}});
+            return;
+        }
+        if (method == "get_session_stats") {
+            if (g_session_manager == nullptr) {
+                write_err(id, "no_session_manager", "SessionManager not injected");
+                return;
+            }
+            const auto nodes = g_session_manager->list_all_nodes();
+            int user_messages = 0;
+            int assistant_messages = 0;
+            int tool_calls = 0;
+            int tool_results = 0;
+            long long tokens = 0;
+            double cost = 0.0;
+            for (const auto& node : nodes) {
+                if (node.type == "usage") {
+                    // usage entry 的形状：`{kind, provider?, model?, usage:{tokens, cost_usd}}`
+                    const auto& meta = node.meta;
+                    if (meta.is_object()) {
+                        const auto& u =
+                            (meta.contains("usage") && meta["usage"].is_object()) ? meta["usage"] : meta;
+                        tokens += u.value("tokens", 0LL);
+                        cost += u.value("cost_usd", 0.0);
+                    }
+                    continue;
+                }
+                if (node.type != "message") continue;
+                const std::string role = node.content.value("role", std::string{});
+                if (role == "user") {
+                    ++user_messages;
+                } else if (role == "assistant") {
+                    ++assistant_messages;
+                } else if (role == "tool") {
+                    ++tool_results;
+                }
+                if (node.content.contains("tool_calls") && node.content["tool_calls"].is_array()) {
+                    tool_calls += static_cast<int>(node.content["tool_calls"].size());
+                }
+            }
+            write_ok(id, nlohmann::json{
+                             {"sessionId", g_session_manager->current_session_id()},
+                             {"sessionFile", session_file_path()},
+                             {"userMessages", user_messages},
+                             {"assistantMessages", assistant_messages},
+                             {"toolCalls", tool_calls},
+                             {"toolResults", tool_results},
+                             {"totalMessages", static_cast<int>(nodes.size())},
+                             {"tokens", nlohmann::json{{"total", tokens}}},
+                             {"cost", cost},
+                         });
+            return;
+        }
+        if (method == "get_entries") {
+            if (g_session_manager == nullptr) {
+                write_err(id, "no_session_manager", "SessionManager not injected");
+                return;
+            }
+            const auto nodes = g_session_manager->list_all_nodes();
+            const std::string since = params.value("since", std::string{});
+            std::size_t start = 0;
+            if (!since.empty()) {
+                bool found = false;
+                for (std::size_t i = 0; i < nodes.size(); ++i) {
+                    if (nodes[i].id == since) {
+                        start = i + 1;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    write_err(id, "invalid_params", "unknown 'since' entry id: " + since);
+                    return;
+                }
+            }
+            nlohmann::json entries = nlohmann::json::array();
+            for (std::size_t i = start; i < nodes.size(); ++i) {
+                const auto& node = nodes[i];
+                nlohmann::json entry{{"type", node.type},
+                                      {"id", node.id},
+                                      {"parentId", node.parent_id},
+                                      {"branchId", node.branch_id},
+                                      {"message", node.content}};
+                if (!node.meta.is_null()) entry["meta"] = node.meta;
+                entries.push_back(std::move(entry));
+            }
+            write_ok(id, nlohmann::json{{"entries", entries},
+                                        {"leafId", g_session_manager->last_entry_id()}});
+            return;
+        }
+        if (method == "get_fork_messages") {
+            if (g_session_manager == nullptr) {
+                write_err(id, "no_session_manager", "SessionManager not injected");
+                return;
+            }
+            const auto nodes = g_session_manager->list_all_nodes();
+            std::unordered_map<std::string, agenticdsl::SessionNode> by_id;
+            by_id.reserve(nodes.size());
+            for (const auto& node : nodes) by_id.emplace(node.id, node);
+            // 从当前分支的叶往根回溯 ⇒ 列出**可分叉**的用户消息（Pi 语义）
+            std::string node_id =
+                g_session_manager->get_branch_leaf(g_session_manager->current_branch());
+            std::vector<nlohmann::json> messages;
+            while (!node_id.empty()) {
+                const auto it = by_id.find(node_id);
+                if (it == by_id.end()) break;
+                const auto& node = it->second;
+                if (node.type == "message" &&
+                    node.content.value("role", std::string{}) == "user") {
+                    messages.push_back(nlohmann::json{
+                        {"entryId", node.id},
+                        {"text", node.content.value("content", std::string{})}});
+                }
+                node_id = node.parent_id;
+            }
+            std::reverse(messages.begin(), messages.end());   // 最早在前
+            write_ok(id, nlohmann::json{{"messages", messages}});
+            return;
+        }
+        if (method == "get_last_assistant_text") {
+            // 排队命令 ⇒ 与 prompt 串行 ⇒ 读 `history()` 安全（带外命令不敢读，见 get_state）
+            const auto hist = session.history();
+            std::string text;
+            for (const auto& message : hist) {
+                if (message.value("role", std::string{}) != "assistant") continue;
+                const std::string candidate = message.value("content", std::string{});
+                if (candidate.empty()) continue;
+                text = candidate;
+            }
+            write_ok(id, nlohmann::json{
+                             {"text", text.empty() ? nlohmann::json(nullptr) : nlohmann::json(text)},
+                         });
+            return;
+        }
         write_err(id, "unknown_method", "no such method: " + method);
     }
 
@@ -288,7 +571,15 @@ public:
                 queue_.pop_front();
                 active_.fetch_add(1, std::memory_order_acq_rel);
             }
-            handle_queued(cmd);
+            try {
+                handle_queued(cmd);
+            } catch (const std::exception& e) {
+                // worker 线程里未捕获的异常 ⇒ `std::terminate`（整个进程死）⇒ 必须兜住，
+                // 把它变成一条**可诊断**的错误响应（与 V5 的 `execute_one_call_guarded` 同纪律）。
+                write_err(cmd.id, "command_failed", e.what());
+            } catch (...) {
+                write_err(cmd.id, "command_failed", "unknown exception in RPC command handler");
+            }
             active_.fetch_sub(1, std::memory_order_acq_rel);
             // ⚠️ **必须**通知：drain() 等的是「队列空 **且** 无在途命令」，
             //    而 worker 弹出命令后队列已空、命令还在执行 —— 不通知的话 drain 会
@@ -305,8 +596,10 @@ public:
 
 RpcHandler::RpcHandler(hydraforge::pdk::ChatSession& session,
                        std::shared_ptr<agenticdsl::IInteractionBus> bus, std::ostream* out,
-                       std::function<bool()> stop_requested)
-    : impl_(std::make_unique<Impl>(session, std::move(bus), out, std::move(stop_requested))) {
+                       std::function<bool()> stop_requested, std::vector<RpcModel> models,
+                       std::string initial_model)
+    : impl_(std::make_unique<Impl>(session, std::move(bus), out, std::move(stop_requested),
+                                   std::move(models), std::move(initial_model))) {
     impl_->worker_ = std::thread([this] { impl_->worker_loop(); });
 }
 
@@ -337,7 +630,14 @@ void RpcHandler::submit_line(const std::string& line) {
         impl_->queue_cv_.notify_one();
         return;
     }
-    impl_->handle_out_of_band(id, method, params);
+    // 读线程同样兜住异常（未捕获 ⇒ 进程死）⇒ 转成错误响应。
+    try {
+        impl_->handle_out_of_band(id, method, params);
+    } catch (const std::exception& e) {
+        impl_->write_err(id, "command_failed", e.what());
+    } catch (...) {
+        impl_->write_err(id, "command_failed", "unknown exception in RPC command handler");
+    }
 }
 
 void RpcHandler::drain() {
