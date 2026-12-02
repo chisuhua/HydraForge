@@ -250,7 +250,16 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 
 **开工前置**：**D5（接口优先级：先 JSON 后 RPC）签批后才开工 3.1** —— ✅ **D5 已于 2026-12-01 由作者批准**（记录见 `openspec/changes/archive/2026-12-01-interfaces-json/`）；**D3（扩展模型：.so + 事件，不引 TS）签批后才开工 3.2**（审计 S3）。
 
-### 3.1 接口（P2，6 天）
+### 3.1 接口（P2，6 天）✅ **已 ship（前半 2026-12-01 + 后半 RPC 2026-12-02）**
+
+> **后半（RPC，2026-12-02）**：`--mode rpc` —— stdin 逐行 JSON 请求 → stdout JSONL 响应/事件；
+> **12 个命令**（`prompt`/`steer`/`follow_up`/`abort`/`get_state`/`get_messages`/`compact`/
+> `set_model`/`get_tree`/`fork`/`clone`/`shutdown`）；`id` 原样回显（#68 ✅）；
+> 事件行无 `id`（`type:"event"`）⇒ 消费方可判别。
+> 守卫 `examples/pdk_chat_demo/tests/test_pdk_chat_demo_rpc_mode.cpp`（8 例 / 42 assertions）。
+> ⚠️ **诚实边界**：Pi 的 RPC 是 **33 个命令**，本批只落地 **12 个** ⇒ **#67 记 🟡（部分）**。
+> 并发模型：**带外**（`abort`/`shutdown`/`get_state`/`steer`/`follow_up` —— 长跑 prompt 期间仍生效）
+> + **排队**（其余 —— 单 worker 串行，因 `ChatSession` 不可重入）。逐条现状见 as-built §二.8。
 
 - `--print`：一次性，输出最终 assistant 文本；error/aborted 非零退出；非 TTY 自动降级。
 - `--mode json`：严格 JSONL，首条 session header，`message_update` delta-only；stdout 只放协议。
@@ -450,7 +459,7 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 | 0.7 | ✅ 完成 | 26.4% | 3 | `dsl-test-first-harness` | 29 语义 + 9 元循环 + 冒烟 + 7 个 known-defect；矩阵见 `tests/AGENTS.md` |
 | 1 | ✅ **出口 5/5 达成** | **40.7%**（目标 ≥39）✅ | **18**（目标 ≥18）✅ | objective §六.1 ✅ 已跑通 | 1.1–1.6 全部落地（含 #4/#5/#6/#37/#38 收尾）；真实 LLM 的 ctest case ×2 已于 2026-12-01 补齐（`must_realllm`，qwen 显式 override）；ADR-0090 的 C 裁决（`harness.*` **不**落 transcript）与 transcript 启用（D）已收口；逐条现状见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` |
 | 2 | ✅ **出口 4/4 达成**（2.0 ✅ / 2.1 全部 ✅ / 2.2 ✅ / 2.3 ✅） | **62.9%**（目标 ≥61）✅ | **39**（目标 ≥39）✅ | objective §六.1 ✅（压缩后仍完成：`scripts/acceptance/phase2-compaction.sh` 6/6，qwen-plus 实跑；规则文件生效：Phase 1 已验） | 2.0 最小模型目录 / 2.1 请求组装（含尾巴 #11/#12/#16/#17）/ **2.2 压缩 v2（ADR-0079 v1.3 ✅ Approved）** / 2.3 真实流式 全部 ship；回归 drop_ratio 0%（288/288 PASS） |
-| 3 | 🟡 **进行中**（3.1 前半 ✅ / 3.1 RPC 待做 / 3.2 待 D3） | **66.4%**（目标 ≥75） | **43**（目标 ≥53） | objective §六.1（print/json 跑通 ✅；插件阻断工具待 3.2） | 3.1 前半 ship：`--print` / `--mode json`（严格 JSONL + `message_update` delta-only）/ 有序关闭 / SDK `dispose()` / 删死 flag `--offline`（`openspec/changes/archive/2026-12-01-interfaces-json/`）；剩余 `--mode rpc`（#67/#68）+ 3.2 扩展事件面（D3 先签批） |
+| 3 | 🟡 **进行中**（3.1 ✅ 全 ship / 3.2 待 D3） | **68.6%**（目标 ≥75） | **44**（目标 ≥53） | objective §六.1（print/json/rpc 跑通 ✅；插件阻断工具待 3.2） | 3.1 前半 ship：`--print` / `--mode json`（严格 JSONL + `message_update` delta-only）/ 有序关闭 / SDK `dispose()` / 删死 flag `--offline`（`openspec/changes/archive/2026-12-01-interfaces-json/`）；**3.1 后半 ship（2026-12-02）：`--mode rpc`（12 命令 + `id` 回显 + 带外/排队并发模型）** ⇒ #67 记 🟡（Pi 33 命令只落 12）/ #68 ✅；剩余 3.2 扩展事件面（D3 先签批） |
 | 4 | ⚪ 未开始 | 91.4%（目标 ≥88） | **64 ≥ 60** | objective §六.1 | D4 先签批；4.4 在 4.3 之后 |
 
 > **2026-12-01 覆盖口径修正**：Phase 2 行的加权值此前误记为 64.3%（45.0/70）。按

@@ -5,7 +5,7 @@
 **主题**: print / JSON / RPC / SDK 四种接口共用同一 agent + session
 **Baseline items**: #65 #66 #67 #68 #69 #70
 
-## Status: 🟡 PARTIAL（3.1 前半已 ship 2026-12-01；`--mode rpc` 与 #67/#68 待做）
+## Status: 🟡 PARTIAL（3.1 已完整 ship：前半 2026-12-01 + 后半 RPC #67/#68 于 2026-12-02）
 
 **Ship evidence**（`openspec/changes/archive/2026-12-01-interfaces-json/`）：
 
@@ -18,8 +18,19 @@
 - ✅ **#69 有序关闭**：EOF ⇒ `eof`；第一次信号 ⇒ 优雅退出；**第二次信号 ⇒ `_Exit(130)`**。
 - ✅ **#70 SDK `dispose()`**：幂等；取消在途 run、关输入线程、释放 provider/harness；
   之后 `chat()` 恒失败且不再调 provider；demo 在 `dlclose` 插件前显式调用。
-- ⏸ **未做**：`--mode rpc`（#67）与命令-响应 `id` 关联（#68）—— D5 规定「先 JSON 再 RPC」，
-  属后续 change；「首个请求 system 快照 + patch 重放」（第 5 条统一事件模型的持久化部分）同理。
+- ✅ **2026-12-02 已补：3.1 后半 —— `--mode rpc`（#67/#68）**
+  —— `examples/pdk_chat_demo/rpc_handler.{h,cpp}`（新建）：stdin 逐行 JSON 请求 →
+  stdout JSONL 响应/事件；**12 个命令**（`prompt` / `steer` / `follow_up` / `abort` /
+  `get_state` / `get_messages` / `compact` / `set_model` / `get_tree` / `fork` / `clone` /
+  `shutdown`）；`id` **原样回显**（`ok:true`+`result` / `ok:false`+`error{code,message}`），
+  事件行**无 `id`**（`type:"event"`）⇒ 消费方可判别。
+  守卫 `examples/pdk_chat_demo/tests/test_pdk_chat_demo_rpc_mode.cpp`（8 例 / 43 assertions：
+  id 回显 / 未知 method 仍回显 id / 非法输入不抛 / prompt 走 mock / **并发两请求不串话**
+  （带外 `get_state` 在 prompt 还在跑时先回）/ abort 带外生效 / steering 入队 / shutdown 收尾）。
+  ⚠️ **诚实边界**：Pi 的 RPC 是 **33 个命令**，本批只落地 **12 个** ⇒ **#67 记 🟡（部分）**，
+  不是 ✅；**#68 记 ✅**。逐条现状见 as-built §二.8。
+  ⚠️ **未做**：standalone PDK 仓库双仓同步（新增 `ChatSession::push_steering` /
+  `push_follow_up` 公开 API，ADR-0021 §7）—— 需 `git push`，等用户确认。
 - ⚠️ **诚实边界**：`message_update` 是「一轮一条 delta」的诚实版（消费方累加即得全文）。
   真·增量需把 2.3 的 provider 层流式（**零生产调用方**）穿透到 harness —— 独立改进项。
 
@@ -46,7 +57,11 @@ Pi 的判据是「所有接口共用同一 agent 与 session 机制」——不�
 - [ ] 同一验收任务在 interactive / print / json 三种模式下结果等价（文本与工具序列一致）。
 - [ ] `--print` 在 provider 错误时退出码非 0，stdout 无杂讯。
 - [ ] JSON 流可被脚本回放：按行解析出 turn/tool 事件，重建工具序列。
-- [ ] RPC：`id` 回显正确；并发两个请求不串话；SIGTERM 有序关闭。
+- [x] RPC：`id` 回显正确；并发两个请求不串话；SIGTERM 有序关闭。
+  > **2026-12-02 兑现**：守卫 `examples/pdk_chat_demo/tests/test_pdk_chat_demo_rpc_mode.cpp`
+  > （8 例 / 43 assertions）。「并发不串话」用**顺序**判定：带外的 `get_state`（id=s1）
+  > 必然排在排队的 `prompt`（id=p1）**之前**（若实现是全串行则顺序相反 ⇒ 有区分度）。
+  > 「SIGTERM 有序关闭」：外部停止信号 ⇒ 收尾行 `reason="signal"`；`shutdown` 命令 ⇒ `reason="command"`。
 - [ ] SDK：`dispose()` 后无回调触发（ASan/TSan 0）。
 - [ ] `--offline` 不再被解析（`grep -rn '"offline"' src/` = 0）；CLI `--help` 不含该 flag。
 

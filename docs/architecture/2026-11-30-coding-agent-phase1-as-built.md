@@ -192,6 +192,35 @@
 
 ---
 
+## 二.8、Phase 3.1 后半：RPC 命令面（#67 / #68）
+
+| 条目 | 内容 | 代码落点 | 守卫 |
+|------|------|----------|------|
+| **#67 RPC 命令面** | `--mode rpc`：stdin 逐行 JSON 请求 → stdout JSONL 响应/事件；**12 个命令**：`prompt` / `steer` / `follow_up` / `abort` / `get_state` / `get_messages` / `compact` / `set_model` / `get_tree` / `fork` / `clone` / `shutdown` | `examples/pdk_chat_demo/rpc_handler.{h,cpp}`（新建）；`examples/pdk_chat_demo/main.cpp`（`run_non_interactive` 的 rpc 分支）；`examples/pdk_chat_demo/cli_args_parser.cpp`（`--mode rpc`）；`include/agenticdsl/pdk/chat_session.h`（**新增** `push_steering` / `push_follow_up`） | `examples/pdk_chat_demo/tests/test_pdk_chat_demo_rpc_mode.cpp`（8 例 / 43 assertions；**TSan 0 warning**） |
+| **#68 id 关联** | 请求 `{"id","method","params"}` ⇒ 响应 **原样回显 `id`**（`ok:true` + `result` / `ok:false` + `error{code,message}`）；事件行**无 `id`**（只有 `type:"event"`）⇒ 消费方可判别 | 同上 | 同上（`id 回显正确` / `未知 method 仍回显 id` / `非法输入不抛且回错误`） |
+
+**关键口径**：
+
+- **带外 vs 排队**（并发模型的唯一设计点）：
+  - **带外**（读命令的线程**立即**处理并立即回响应）：`abort` / `shutdown` / `get_state` / `steer` / `follow_up`
+    —— 这几个必须能在一次长跑的 `prompt` **进行中**生效（否则没法取消/插话），
+    且它们只碰**自带锁**的会话面（取消、steering/follow-up 队列），**不碰 `messages`**。
+  - **排队**（单个 worker 线程**串行**执行）：`prompt` / `get_messages` / `compact` / `set_model` /
+    `get_tree` / `fork` / `clone` —— 这些会读写会话状态（`messages` / 分支树），
+    `ChatSession` **不是可重入的** ⇒ 必须串行。
+  - ⇒ 「两个并发请求」是**真实存在**的：`prompt` 还在跑时 `get_state` 已被回答，
+    且两条响应**各自带着自己的 id**（顺序可判：带外的那条先出现）。
+- **`get_state` 刻意不读 `history()`**：`messages` 在 `prompt` 执行中会被改 ⇒ 读它就是 data race。
+  `get_state` 只报自带锁的面（session_id / 队列长度 / handler 自己的状态）。
+- **`push_steering` / `push_follow_up` 是新增的公开 API**（additive）：此前只有
+  `try_push_*_for_test`。RPC 模式下「stdin 命令通道」是**正当的生产输入源**
+  （与交互模式的输入线程同位）⇒ 不该借用 `_for_test` 名字。
+  ⚠️ **未做**：standalone PDK 仓库的双仓同步（ADR-0021 §7，需 `git push` ⇒ 等用户确认）。
+- **诚实边界**：Pi 的 RPC 有 **33 个命令**，本批只落地 **12 个**（提案的「最小命令集」）
+  ⇒ **#67 记 🟡（部分），不是 ✅**；#68（id 关联 + 异步）记 ✅。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
@@ -205,11 +234,18 @@
 | **现状（2026-12-01，+ Phase 2.2 的 #18/#19-#25/#27/#28/#30）** | **35** | **14** | **18** | **3** | **42.0/70 = 60.0%** |
 | **现状（2026-12-01，+ Phase 2.1 尾巴的 #11/#12/#16/#17）** | **39** | **10** | **18** | **3** | **44.0/70 = 62.9%** |
 | **现状（2026-12-01，+ Phase 3.1 前半的 #65/#66/#69/#70）** | **43** | **7** | **17** | **3** | **46.5/70 = 66.4%** |
+| **现状（2026-12-02，+ Phase 3.1 后半的 #67/#68）** | **44** | **8** | **15** | **3** | **48.0/70 = 68.6%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
 > `39 ✅ / 10 🟡` 不自洽（`39 + 10×0.5 = 44.0`）。已改为 **62.9%**；Phase 2 出口判据
 > （≥61% / O1 ≥39）结论不变。Phase 3.1 前半 +4 条（#65/#66/#69/#70）⇒ **46.5/70 = 66.4%**。
+>
+> **2026-12-02 算术**：Phase 3.1 后半（#67/#68）⇒ #68 ❌→✅（+1）、#67 ❌→🟡（+0.5）
+> ⇒ `44 + 8×0.5 = 48.0` ⇒ **68.6%**，O1 **44**。
+> ⚠️ **#67 记 🟡 的理由**：Pi 的 RPC 命令面是 **33 个命令**，本批只落地 **12 个**
+> （提案 `coding-agent-interfaces` 的「最小命令集」）⇒ **部分具备，不是 ✅**。
+> Phase 3 出口（≥75% / O1 ≥53）**尚未达成**。
 
 Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
 （#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。
@@ -278,6 +314,17 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 3. **`ToolCoordinator` 仍是两条路径**：chat 主路径走执行回路（`tool_call_executor.h`），
    DSL/`loop_agent` 路径走 Coordinator ⇒ 校验与审计在 chat 主路径**尚未统一**（ADR-0091 §七.2）。
 4. **`ToolMetadata` 扩展空间受限**：新字段只能末尾追加（全仓 115 处 `ToolMetadata{...}` 位置聚合初始化依赖）。
+
+5. **`ChatSession::~Impl()` 有一处 TSan 级 heap-use-after-free（**既有**，非本会话引入）**：
+   2026-12-02 在 `build-tsan` 树跑 demo 的 `--mode json` 时命中 —— 栈落在
+   `pdk/chat_session/src/chat_session.cpp:470`（`~Impl()` 的**成员隐式析构**处）→
+   `~unique_ptr<Impl>` → `atomicity.h:__exchange_and_add`，`SUMMARY: heap-use-after-free`。
+   **归因实验**（不是推理）：把本会话新增的 usage-entry 写入临时关掉（`if (false)`）后重建
+   `pdk_chat_demo` ⇒ **同一个 UAF 照样出现** ⇒ 与本会话改动无关。
+   与 AGENTS.md 早先登记的 KI（`test_chat_session` / `test_chat_session_queues` 的 `~Impl` dtor race）
+   **同一族**（`input_thread_` / timer / self-pipe 成员析构顺序）。
+   ⚠️ **非阻塞**：本会话新增的并发代码 `test_pdk_chat_demo_rpc_mode` 在 TSan 下 **0 warning**；
+   该 UAF 需独立 change 修（属 `chat-session` 生命周期面，不在 Pi 对齐条目里）。
 
 ---
 
