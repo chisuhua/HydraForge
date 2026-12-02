@@ -107,6 +107,12 @@
   `restore_from_jsonl` 与 `hydrate_from_resume` **两条**恢复路径都已改接投影。
 - **诚实边界**：V19（摘要质量可查）依赖真实 LLM，属出口验收脚本；#28 的交互触发点（`/tree`）仍是 stub
   （`switch_branch_with_summary()` 已提供并被测试）。
+- **`usage` entry 的生产写入方于 2026-12-02 补齐**（此前只有写侧 API + 单测 ⇒ 会话文件里从来没有 usage entry）：
+  chat 每轮落一条 `{kind, provider, model, usage:{tokens, cost_usd}}`，且**不进上下文**（投影仍只有 user + assistant）。
+  守卫 `examples/pdk_chat_demo/tests/test_usage_entry_persistence.cpp`。
+  **真实 LLM 实跑**（DashScope `qwen-plus`，`scripts/acceptance/phase2-compaction.sh` 6/6 PASS）：
+  会话文件里确有 4 条 usage entry（`{"kind":"turn","provider":"qwen","model":"qwen-plus","usage":{...}}`），
+  且**压缩路径不受影响**（2 次 compaction / `first_kept=node_8` / 原始 entry 未丢）⇒ 切点算法正确跳过非消息 entry。
 
 ---
 
