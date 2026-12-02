@@ -41,4 +41,14 @@ struct FreeTextToolCall {
 /// `nlohmann::json::type_error`（调用方需自行兜底；harness 侧已 try/catch）。
 FreeTextToolCall parse_free_text_tool_call(const std::string& response);
 
+/// ADR-0091 §二.7.3 的可观测性挂钩：自由文本解析器的**调用计数**。
+///
+/// 用途：断言「原生路径绝不触碰自由文本解析器」= §二.6「不得静默降级」的可观测形式
+/// （V7 判据要求用 spy 断言解析器未被调用）。
+/// ⚠️ 生产路径**不读**它（只有测试读）；写入是原子的（多线程安全）。
+std::uint64_t free_text_parse_count();
+
+/// 复位计数（测试用）。
+void reset_free_text_parse_count();
+
 }  // namespace agenticdsl

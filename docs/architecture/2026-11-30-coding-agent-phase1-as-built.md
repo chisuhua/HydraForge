@@ -297,6 +297,34 @@ Pi 侧无对应条目）；O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**。
 
 ---
 
+## 二.11、ADR-0091 §二.7.3：V7 协议标注（2026-12-02）
+
+**问题**：ADR-0091 §二.7.3（作者裁决 Q3-A）已把标注键写死，但**全仓零命中** ⇒
+消费者无法回答「这条工具结果从哪条协议来」；「provider 支持但调用失败 ⇒ 不得降级」
+这条禁令也**不可观测**。
+
+| 件 | 内容 | 代码落点 | 守卫 |
+|----|------|----------|------|
+| 1 | 协议枚举 + 键名 + 取值（`kUnset` ⇒ 键缺席） | `include/agenticdsl/tools/tool_call_executor.h` | `test_pdk_chat_session_protocol_labeling` V7-3 |
+| 2 | 打标点 = **执行回路收尾处唯一一次**（结果产出后、截断前） | 同上（`execute_tool_calls`） | V7-1（成功 / 未注册 / 审批拒绝 / hidden 四条路径） |
+| 3 | harness 按能力位传协议 | `pdk/chat_session/src/agent_harness.cpp` | V7-4（native）/ V7-6（free_text） |
+| 4 | 「不得降级」的可观测形式 = 解析器调用计数 | `include/agenticdsl/tools/free_text_tool_call.h`、`src/common/tools/free_text_tool_call.cpp` | V7-5（capability=true + `InvalidRequest` ⇒ 计数不变） |
+| 5 | 阶段 F **不适用**（阶段 A 已落地 ⇒ F 从未实现） | —— | V7-7（无 `protocol_stage` 键） |
+
+**关键口径**：
+
+- **只有一个打标点** ⇒ 不漏标（metis 命中的「两份物理代码」风险被规避）：
+  执行回路的 `local_reject`（hidden / 审批拒绝 / 未注册）与 Coordinator 侧拒绝分支
+  产出的是**同一种结果对象** ⇒ 收尾处一次打标全覆盖。
+- **只打一次** ⇒ 不会「重标覆盖」（metis 命中的第二个风险）。
+- **键缺席 ≠ native**：回路之外（DSL / `loop_agent` 路径）的结果不带该键 ⇒ 消费者读作「不适用」。
+- **协议参数是末尾带默认值** ⇒ 既有调用点零修改即保持「键缺席」语义。
+
+**覆盖计数**：本段**不改变** Pi 条目覆盖计数（协议标注是内部可观测性，不是 Pi 条目）；
+O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。

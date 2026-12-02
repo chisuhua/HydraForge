@@ -12,12 +12,27 @@
 
 #include "agenticdsl/tools/free_text_tool_call.h"
 
+#include <atomic>
 #include <regex>
 #include <utility>
 
 namespace agenticdsl {
 
+namespace {
+/// ADR-0091 §二.7.3 的 spy 挂钩：解析器调用计数（原子，多线程安全）。
+std::atomic<std::uint64_t> g_free_text_parse_count{0};
+}  // namespace
+
+std::uint64_t free_text_parse_count() {
+  return g_free_text_parse_count.load(std::memory_order_relaxed);
+}
+
+void reset_free_text_parse_count() {
+  g_free_text_parse_count.store(0, std::memory_order_relaxed);
+}
+
 FreeTextToolCall parse_free_text_tool_call(const std::string& response) {
+  g_free_text_parse_count.fetch_add(1, std::memory_order_relaxed);
   FreeTextToolCall out;
 
   // --- L1: 整体 JSON ---

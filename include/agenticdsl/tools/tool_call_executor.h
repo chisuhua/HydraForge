@@ -52,6 +52,35 @@ struct ToolExecutionBatch {
   }
 };
 
+/// ADR-0091 §二.7.3：执行回路的**协议标注**（值域二选一，**不得混用**）。
+///
+/// - `kNativeToolCall` ⇒ 原生 function calling 协议（provider 的 `tools` / `tool_calls`）。
+/// - `kFreeText`       ⇒ 自由文本 fallback 协议（能力表判定 provider 不支持时）。
+/// - `kUnset`          ⇒ **不适用**（默认）⇒ 结果**不带** `protocol` 键。
+///   回路之外产生的 `ToolResult`（DSL / `loop_agent` 路径）走这个口径 ——
+///   消费者 MUST 把**键缺席**读作「不适用」，**不是** native（ADR-0091 §二.7.3）。
+enum class ToolCallProtocol {
+  kUnset = 0,
+  kNativeToolCall,
+  kFreeText,
+};
+
+/// 标注键名（ADR-0091 §二.7.3：`ToolResult.meta["protocol"]`）。
+inline constexpr const char* kToolProtocolKey = "protocol";
+
+/// 标注取值（`kUnset` ⇒ 空串 = 不打标）。
+inline const char* tool_call_protocol_value(ToolCallProtocol protocol) {
+  switch (protocol) {
+    case ToolCallProtocol::kNativeToolCall:
+      return "native_tool_call";
+    case ToolCallProtocol::kFreeText:
+      return "free_text";
+    case ToolCallProtocol::kUnset:
+      break;
+  }
+  return "";
+}
+
 namespace detail {
 inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
                             const std::string& session_id, const std::string& tool,
@@ -126,13 +155,17 @@ inline bool apply_tool_arguments(const std::string& raw_arguments,
 /// @param is_model_hidden 可选闸口：返回 true 的工具按「未注册」处理（1.4a / kHidden）。
 ///        错误码刻意与「未注册」相同 —— 模型不得借错误信息区分「被隐藏」与「不存在」，
 ///        否则 hidden 的语义（不可枚举）不成立。审计区分靠事件 payload 的内部字段。
+/// @param protocol 协议标注（ADR-0091 §二.7.3）：在**收尾处统一打标**
+///        （backend 返回后、截断前）⇒ 成功 / 失败 / 本地拒绝（hidden、审批拒绝、未注册）
+///        **全覆盖**。`kUnset`（默认）⇒ 结果**不带** `protocol` 键（回路之外的 ToolResult）。
 inline ToolExecutionBatch execute_tool_calls(
     IToolRegistry& registry, const std::vector<ToolCall>& calls,
     const std::string& session_id = "", IInteractionBus* bus = nullptr,
     const std::function<bool(const std::string&)>& is_model_hidden = {},
     const ToolApprovalGate& approval_gate = {},
     const ToolOutputLimit& output_limit = {},
-    IToolExecutionBackend* backend = nullptr) {
+    IToolExecutionBackend* backend = nullptr,
+    ToolCallProtocol protocol = ToolCallProtocol::kUnset) {
   ToolExecutionBatch batch;
   batch.outcomes.reserve(calls.size());
   batch.tool_messages.reserve(calls.size());
@@ -266,6 +299,14 @@ inline ToolExecutionBatch execute_tool_calls(
                              std::chrono::steady_clock::now() - started)
                              .count();
     outcome.result.latency_ms = static_cast<std::uint64_t>(elapsed);
+
+    // ADR-0091 §二.7.3：协议标注在**收尾处统一打标**（backend 返回后、截断前）
+    // ⇒ 成功 / 失败 / 本地拒绝（hidden / 审批拒绝 / 未注册）**全覆盖**。
+    // ⚠️ 只给成功路径打标 = 违反本条（失败结果同样要能被归因到协议）。
+    // ⚠️ 只打一次（收尾处）—— 避免重标覆盖（metis 命中的风险）。
+    if (protocol != ToolCallProtocol::kUnset) {
+      outcome.result.meta[kToolProtocolKey] = tool_call_protocol_value(protocol);
+    }
 
     // Pi #38：链 ID 落到结果（顶层 = 新链；嵌套/子引擎调用 = 继承的父链 ID）。
     if (!outcome.result.chain_id.has_value()) outcome.result.chain_id = chain;

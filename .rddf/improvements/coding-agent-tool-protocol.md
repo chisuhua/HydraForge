@@ -5,7 +5,7 @@
 **主题**: 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件）
 **Baseline items**: #32（声明集部分）#34 #35 #37 #39 #43（#32 的活动集在 `coding-agent-tool-discovery-tiering`）
 
-## Status: 🟡 PARTIAL（2026-12-02：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**剩余实施顺序 V7 → V5**（V5 会新增 worker 线程，V7 打标须在其之前完成））
+## Status: 🟡 PARTIAL（2026-12-02：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**V7 亦已落地**（执行回路收尾处统一打标 `meta["protocol"]` = native_tool_call / free_text；回路之外键缺席；阶段 F 不适用；「不得降级」= 解析器调用计数可观测；change `2026-12-02-tool-protocol-v7-protocol-label` 已归档，守卫 7 例 / 36 断言 ⇒ core 299/299 + examples 39/39）。**剩余实施顺序 V5**（V5 会新增 worker 线程，V7 打标已在其之前完成 ⇒ V5 的并发批次会带上 protocol 标注））
 
 
 > ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
@@ -101,9 +101,14 @@
       单跑 <5ms 的断言在 ctest 并行 + CPU 竞争下会漂到 100-300ms，AGENTS.md 模式 #7）；
       每个 `tool_call_id` 恰好 1 条 start + 1 条 end（**按 id 配对，不断言跨调用发射顺序**）；
       `build-tsan` 树 0 warning。
-- [ ] **（V7）** native 路径所有经执行回路的 `ToolResult`（**含失败与本地拒绝**）
+- [x] **（V7）** native 路径所有经执行回路的 `ToolResult`（**含失败与本地拒绝**）
       `meta["protocol"]=="native_tool_call"`；fallback `=="free_text"`；
       F 阶段 `meta["protocol_stage"]=="stage_f"` 且**不含** `protocol` 键。
+      > **✅ 达成（2026-12-02）**：守卫 `tests/test_pdk_chat_session_protocol_labeling.cpp`
+      > （7 例 / 36 断言）；打标点 = 执行回路收尾处**唯一一次**（成功 / 失败 / 本地拒绝全覆盖）；
+      > 回路之外**键缺席**；**阶段 F 不适用**（阶段 A 已落地 ⇒ F 从未实现 ⇒ `protocol_stage` 全仓零命中）；
+      > 「不得降级」= 自由文本解析器调用计数（capability=true + `InvalidRequest` ⇒ 计数不变）。
+      > change `2026-12-02-tool-protocol-v7-protocol-label`（已归档，`--strict` valid）。
 - [x] **（V8）** capable stub ⇒ `TurnRequest.tools` 非空；incapable stub ⇒ tools 为空且走 free_text
       **并成功调用一次工具**；能力位未填（`nullopt`）⇒ **run 启动即 fail-fast** 且错误信息含 `available_models`。
       > **✅ 达成（2026-12-02）**：守卫 `examples/pdk_chat_demo/tests/test_agent_harness_capability.cpp`

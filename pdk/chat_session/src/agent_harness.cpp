@@ -519,7 +519,10 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     auto batch = agenticdsl::execute_tool_calls(
         registry_, exec_calls, session_id, bus_,
         [this](const std::string& name) { return is_hidden_tool(name); },
-        config_.approval_gate, config_.tool_output_limit, config_.tool_backend);
+        config_.approval_gate, config_.tool_output_limit, config_.tool_backend,
+        // ADR-0091 §二.7.3：协议标注（成功 / 失败 / 本地拒绝全覆盖，由执行回路收尾处打标）。
+        native_mode ? agenticdsl::ToolCallProtocol::kNativeToolCall
+                    : agenticdsl::ToolCallProtocol::kFreeText);
 
     // 检索结果：名字 + 一行描述（**不含 schema**）；模型对返回的名字按名调用即可激活。
     std::vector<agenticdsl::ChatMessage> search_messages;
