@@ -852,8 +852,15 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
    在 qwen 上不通过 —— 该 loop 对模型输出形态有耦合，属**既有**欠账，不在 Phase 1 范围。
 2. **standalone PDK 仓库未构建验证**：1.4b3 新增 contract 头 `tool_approval.h` 已进 `PDK_CONTRACT_DEPS`（**16 头**，2026-12-02 实测；脚本与 `tests/test_sync_pdk_contract.sh` 两侧一致）
    并通过 DRY_RUN 漂移校验，但**未跑独立仓库的实际编译**。
-3. **`ToolCoordinator` 仍是两条路径**：chat 主路径走执行回路（`tool_call_executor.h`），
-   DSL/`loop_agent` 路径走 Coordinator ⇒ 校验与审计在 chat 主路径**尚未统一**（ADR-0091 §七.2）。
+3. ~~**`ToolCoordinator` 仍是两条路径**~~（**2026-12-03 事实订正**）：原文写「chat 主路径走执行回路
+   （`tool_call_executor.h`），DSL/`loop_agent` 路径走 Coordinator ⇒ 校验与审计在 chat 主路径**尚未统一**」——
+   **已过期**：chat 主路径自 **#34（2026-11-30，V2 接线）** 起**经 `CoordinatorBackend` 走 Coordinator**
+   （`examples/pdk_chat_demo/main.cpp:687/724` 注入 backend，`:767` 实例化 `ToolCoordinator`）⇒
+   schema 校验 + coercion 在 chat 主路径**已生效**（ADR-0091 V2，`tests/test_coordinator_backend.cpp`）。
+   （**3.2a = #36 hook 通路**，2026-12-02 接通，与本条的 V2 接线是**两个不同 change**。）
+   **剩余的真实差异**是**事件/审计族未统一**：`tool.execution.*` 已由 Coordinator 单点发射
+   （`tool_call_executor.h:309`：仅「本地拒绝」由执行回路兜底，且**不带** `tool.audit.*`），
+   `harness.turn.*` 在 harness 侧 ⇒ 归属 ADR-0091 §七.2。
 4. **`ToolMetadata` 扩展空间受限**：新字段只能末尾追加（全仓 115 处 `ToolMetadata{...}` 位置聚合初始化依赖）。
 
 5. **`ChatSession` 生命周期：缺陷 A 已修，缺陷 B（链接层）升级为独立 change**（2026-12-02）：

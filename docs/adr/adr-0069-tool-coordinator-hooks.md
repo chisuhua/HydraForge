@@ -126,6 +126,10 @@ public:
 ### 4. 失败语义
 
 - **同步钩子 only**；异步 hook defer (与 ADR-0030 V2 异步运行时协同, 不在本期)。
+  > **2026-12-03 指针补充（不反转本条决策）**：「同步」= **不引入异步回调**，**不等于单线程** ——
+  > ADR-0091 V5 落地后 pre/post hook 在**并行批次的 worker 线程**里执行 ⇒ hook 的**并发契约**
+  > （可重入 / 查找只读 / 卸载前置条件 / 共享状态自负责 / 顺序非契约）由
+  > **ADR-0091 §二.7.2 H1–H7** 承载，**本 ADR 不另定一套**。
 - hook 抛异常时按注册声明处理: `FailClosed` (安全类: 预算/合规) → 视为 Deny 并记 `tool.audit.denied`; `FailOpen` (观测类) → 跳过该 hook 继续, 记 warning 到 audit meta。
 - post-hook 抛异常同理 (FailClosed → 返回错误 ToolResult; FailOpen → 返回原始结果)。
 

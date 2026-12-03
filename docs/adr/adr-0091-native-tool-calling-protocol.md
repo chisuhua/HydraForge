@@ -1,7 +1,7 @@
 # ADR-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback
 
 **日期**: 2026-11-28
-**状态**: 🟡 Partial（2026-11-30 翻牌，**2026-12-02 增补 §二.7 实施契约** —— 决策方向未变；协议层 / 声明集 / 参数校验（V2，1.7 接线）/ 混合调用（V9）/ 截断（V4a/V4b，1.6）均已落地；**§五 判据已全部兑现** —— V8（能力表驱动）与 V7（协议标注）于 2026-12-02 落地、V5（并行执行）于 2026-12-03 落地，见 §五 V8 / V7 / V5；状态仍为 🟡 Partial —— **待作者裁决是否翻牌**（剩余边界：hook 回调并发契约无 ADR 归属 / 工具级 USD 预算未覆盖，见「实现现状」）
+**状态**: 🟡 Partial（2026-11-30 翻牌，**2026-12-02 增补 §二.7 实施契约** —— 决策方向未变；协议层 / 声明集 / 参数校验（V2，1.7 接线）/ 混合调用（V9）/ 截断（V4a/V4b，1.6）均已落地；**§五 判据已全部兑现** —— V8（能力表驱动）与 V7（协议标注）于 2026-12-02 落地、V5（并行执行）于 2026-12-03 落地，见 §五 V8 / V7 / V5；状态仍为 🟡 Partial —— **待作者裁决是否翻牌**（2026-12-03：§二.7.2 已补 hook / 扩展 handler 并发条款 H1–H7 ⇒ 「hook 回调并发契约无 ADR 归属」这条边界**已关闭**；剩余边界 = 工具级 USD 预算未覆盖，见「实现现状」）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0091.md`）
 **父决策**: [adr-0090-turn-loop-ownership-cpp-harness.md](adr-0090-turn-loop-ownership-cpp-harness.md)（turn 循环归属；本 ADR 定义 turn 体内的「模型 → 工具」协议）
 **法律关系**: 本 ADR **登记并裁决** ADR-0058（✅ Approved，校验执行点 = `call_tool` 入口）与 ADR-0073 D3（✅ Approved，执行点 = ToolCoordinator pipeline）之间**既有的不一致**（§二.2.3）；与 ADR-0087 决策 3（`SerializingDecorator` 为 OPT-IN）一致；与 ADR-0074 D7 的重试阶梯边界见 §二.3。
@@ -26,6 +26,13 @@
 > 同批**撤回**本文上一版把「`available_models()` 在撒谎」写成 V8 前置的错误取证（见「实现现状」V8 行的更正）。
 > 裁决请求：`.rddf/state/decisions/2026-12-02-adr0091-parallel-and-fallback-judgement.md`；
 > 审稿留痕：`.rddf/reviews/adr-0091-v5-v7-v8-amendment.md`。
+>
+> **修订记录 2026-12-03（§二.7.2 补 hook / 扩展 handler 并发条款，方向未反转）**：3.2a 后 hook 真执行、
+> V5 后 hook 在 worker 线程并发跑插件代码，但 §二.7.2 只字未提 hook、ADR-0069 §4 只说「同步钩子 only」
+> ⇒ 并发契约**无 ADR 归属**。本修订补 **H1–H7**（可重入 / 查找只读 / 卸载前置 / 共享状态自负责 /
+> warnings per-call / 扩展 handler 同理 / 顺序非契约），**关闭**状态行里登记的「hook 回调并发契约无 ADR
+> 归属」这条剩余边界。§一–§四 与 §二.1–§二.6 的决策内容**一字未改**。
+> 审稿留痕：`.rddf/reviews/adr-0091-hook-concurrency-amendment.md`。
 > **遗留（不在本修订内）**：正文已 370 行，超「arch 档」≤250 行的目标 —— §二.7 偏实施规格，
 > 待实施 change 立项时把 §二.7.1/§二.7.2 的落地细节下沉到该 change 的 design.md，正文只留决策与禁令。
 
@@ -219,6 +226,39 @@
   per-thread ⇒ 并行 worker 每代**深度预算清零**，把 ADR-0051 v1「跨线程 cycle 不可检测」的**已接受限制**
   升级为**可跨代际无限递归**的洞。**规定**：spawn worker 时把父线程这两个 tls 播种进 worker 起始状态；
   若不播种，须在此登记并给出替代上界（如 chain 深度上限）。
+
+**hook 与扩展 handler 的并发契约（2026-12-03 补，作者已裁）**
+
+§二.7.2 的三条款封了 `current_call_` / 审批互斥 / 嵌套守卫，但**只字未提 hook**；ADR-0069 §4 只说
+「同步钩子 only」（= **不引入异步回调**，**不等于**单线程）。V5 之后 pre/post hook 在 worker 线程里执行
+⇒ **插件代码进入并行面**，必须显式定契约。
+
+- **H1 hook 必须可重入**：`ToolHookRegistry::apply_pre_hooks / apply_post_hooks` 在同一并行批次里被
+  多个 worker **并发**调用 ⇒ hook 实现 MUST NOT 假设串行、MUST NOT 依赖「上一次调用的全局副作用」。
+- **H2 注册表查找只读**：**生产路径**上注册只发生在插件加载期（`pdk_register_hooks`；examples 树零直接
+  调用）⇒ 并发 `apply_*` 本身安全；**批次在飞时不得注册**（契约约束，实现侧不加锁）。
+- **H3 卸载前置条件**：`ToolHookRegistry::clear()`（实现注释 `src/common/tools/tool_hook_registry.h:58`；
+  测试示范 `tests/test_hook_wiring_e2e.cpp:226-256`；同款纪律见 `docs/specs/extension-events.md` 的
+  「生命周期」段）**MUST 在无任何在飞批次时调用**（宿主先停会话 / join 再 `dlclose`）。
+  ⚠️ `PluginLoader::unload_plugin`（`plugin_loader.cpp:580-616`）**不负责 clear** ⇒ **clear 是宿主责任**。
+  当前实现无锁 ⇒ 并发 `clear()` 是数据竞争；但该风险的本质是**代码寿命**（`dlclose` 后函数指针悬垂），
+  加锁治不了 ⇒ 本条把「先停再卸」从惯例升格为**契约**（静止点 = `execute_tool_calls` 的 jthread join）。
+- **H4 共享状态自负责**：hook 读宿主共享状态（如 `budget_agent` 的 pre-hook 读
+  `BudgetStore::remaining_usd()`）⇒ 该读 MUST 自带同步（现状：`BudgetStore` 内部 mutex ✓）。
+  ⚠️ **check-then-act 不原子**：并行批次可能**同时**看到「预算未耗尽」而双双放行 ⇒ 超支是
+  **已接受限制**（预算门是软门；硬上限需执行侧 reserve，归属 budget_agent / ADR-0031 §8，
+  **不在本 ADR 范围**）。
+- **H5 warnings 是 per-call**：`hook_warnings` 是每次 `execute` 的局部 vector（引用传参）⇒
+  FailOpen 写 warning **不跨线程共享**（本条是澄清，不是新约束）。
+- **H6 扩展 handler 同理**：`ExtensionRegistry::dispatch_extension_event` 复制订阅表后在**锁外**调用
+  handler（handler 可再订阅/退订 ⇒ 不能持锁调用）⇒ 并行批次下 handler **可能并发执行**；
+  `subscribe / unsubscribe / clear` 加锁 ⇒ 与 dispatch 并发安全。⇒ handler 实现 MUST 线程安全。
+  ⚠️ **卸载前置条件同 H3**：加锁只保表安全，**不保代码寿命** ⇒ 宿主 MUST 在 `dlclose` 前
+  `ExtensionRegistry::clear()`；且**无任何在飞 dispatch**（扩展事件的派发点不止工具批次 ——
+  `turn.start` / `turn.decision` / `message.assembled` / `model.*` 在 harness 线程同步派发 ⇒
+  静止点是「停会话」，不只是 join 工具批次）。
+- **H7 顺序不是契约**：同一次调用内 hook 按 priority + 注册序**串行**、同一事件内 handler 按注册序
+  **串行**；**跨调用 / 跨事件**在并行下**不保证**顺序（与 §二.7.1 的事件顺序口径一致）。
 
 #### 2.7.3 V7 标注键（Q3-A）
 

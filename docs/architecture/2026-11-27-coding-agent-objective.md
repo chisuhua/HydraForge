@@ -205,8 +205,20 @@ HydraForge 的资产更厚（PathPolicy / ShellGuard / SecureToolRegistry / IApp
 |----------------------|------|
 | P0（Phase 1） | 验收任务能用**单次**真实 LLM 调用完成 3 步以上工具链（多 turn 生效） |
 | P1（Phase 2） | 压缩后继续完成任务；AGENTS.md 规则生效（改文件前先读规则） |
-| P2（Phase 3） | `--print` 与 `--mode json` 能跑同一任务并产出等价结果 |
+| P2（Phase 3） | `--print` 与 `--mode json` 能跑同一任务并产出等价结果 **且 插件能阻断一次危险工具调用**（门控拒绝 ⇒ 该调用**不执行**，模型收到可读拒绝结果） |
 | P3（Phase 4） | 一个外部 MCP server 的工具可被调用；`/model` 切换后任务可继续 |
+
+> **2026-12-03 增补（作者裁决，architect 执行）**：P2 门禁增加「插件能阻断一次危险工具调用」。
+> 理由：Phase 3 的产物是**接口与扩展面**；此前 P2 只验「同一任务的两种输出等价」（= 接口一致性），
+> **不验扩展面是否真的有控制力** ⇒ 一个「订阅了事件但什么也拦不住」的扩展面也能过门。
+> 证据（可机判）：**两条通路均须有 E2E 证据** —— ① hook Deny 路径
+> （`tests/test_hook_wiring_e2e.cpp`：Deny ⇒ 工具**未执行** + `tool.audit.denied` 可归因到 hook 名与理由）
+> 与 ② 扩展门控拒绝（`tests/test_pdk_chat_session_extension_events.cpp`：`tool.before_call` 拒绝 ⇒
+> 工具**未执行** + 回填一条拒绝结果）。⚠️ **不豁免其中一条**（两条护的是不同机制：
+> ADR-0069 的 hook 面 vs ADR-0069 §8 的扩展事件面）。
+> ⚠️ **该门禁不要求「插件一定拒绝」**：要求的是「**能**拒绝」⇒ 门禁验的是**通路存在且生效**，
+> 不是「默认策略就是拒绝」。失败策略语义见 `docs/specs/extension-events.md`（通知 fail-open /
+> 门控 fail-closed）。
 
 ### 6.3 反向指标
 
