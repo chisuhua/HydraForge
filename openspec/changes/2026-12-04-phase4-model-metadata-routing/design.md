@@ -87,8 +87,11 @@
 ⇒ **新装饰器** `RoutingProvider : public ILLMProvider`（同 `CostTrackingDecorator` 的既有模式）：
 
 ```
-RoutingProvider(ILLMProvider& inner, IModelRouter& router, VirtualModelCatalog catalog,
-                std::function<RoutingContext()> ctx_factory)
+// ⚠️ 所有权：必须持有 **std::unique_ptr<ILLMProvider>**（与 `CostTrackingDecorator`
+//    `cost_tracking_decorator.h:41` 同款）⇒ **禁止** `ILLMProvider&` 引用成员
+//    （引用成员 + 临时 unique_ptr ⇒ inner 悬垂）。
+RoutingProvider(std::unique_ptr<ILLMProvider> inner, IModelRouter* router,
+                VirtualModelCatalog catalog, std::function<RoutingContext()> ctx_factory)
   generate(req):
     1. req.params.model 命中虚拟模型？
          否 ⇒ 直接透传（physical_model = req.params.model, reason = "direct"）
@@ -100,13 +103,34 @@ RoutingProvider(ILLMProvider& inner, IModelRouter& router, VirtualModelCatalog c
 
 ### D4.1 装配位置（oracle 预审第 2 条：**必须在 wrap_chain 之外、整条链最外**）
 
+**engine 有【两个】装配点**（oracle 复审 N2 —— 只改一个会**主路径零生效**）：
+
+| 装配点 | 代码 | 谁走它 |
+|--------|------|--------|
+| **A. 构造函数（默认 mock provider）** | `src/core/engine.cpp:106`：`owned_provider_ = decorate_provider(std::move(base_provider));` | `from_markdown` 系列 + 默认引擎（**生产面**） |
+| **B. `set_llm_provider()`（注入真实 provider）** | `src/core/engine.h:137-139`：`owned_provider_ = decorate_provider(std::move(provider));` | **demo / 生产主路径**（`examples/pdk_chat_demo/main.cpp:522` 实证） |
+
+⚠️ **只改 A ⇒ B 注入的真实 provider 完全不被包装 ⇒ 路由对 chat 主路径零生效**；
+只改 B ⇒ 默认引擎（ctor 路径）无路由。
+
+⇒ **收敛点 = `decorate_provider` 内部末尾**（`engine.cpp:298-301`：`if (factories.empty()) return base;
+return wrap_chain(...)`）—— 在那里把链**再包一层** RoutingProvider ⇒ **两个装配点自动覆盖**：
+
 ```cpp
-// src/core/engine.cpp:106（现状）
-owned_provider_ = decorate_provider(std::move(base_provider));
-// 改为
-owned_provider_ = std::make_unique<RoutingProvider>(
-    decorate_provider(std::move(base_provider)), router, catalog, ctx_factory);
+// src/core/engine.cpp:decorate_provider 末尾（改后）
+auto chain = factories.empty() ? std::move(base)
+                               : ILLMProviderDecorator::wrap_chain(std::move(base),
+                                                                    std::move(factories));
+// RoutingProvider 在**整链最外** ⇒ CostTracking 等内层看到的是**物理模型名**。
+// ⚠️ router_ / catalog_ / ctx_factory_ 未注入时 ⇒ **不包装**（pass-through）⇒ 行为逐字不变。
+return model_router_ ? std::make_unique<RoutingProvider>(
+                           std::move(chain), model_router_, model_catalog_, ctx_factory_)
+                     : std::move(chain);
 ```
+
+**engine 侧注入接口（additive）**：router / catalog / ctx_factory 经 `set_model_router(...)` 一类的
+**setter** 进入（构造参数会牵动既有 ctor 签名 ⇒ 破坏面大）；`get_llm_provider()` 的**签名与返回语义
+不变**（`engine.h:134`）。
 
 **为什么必须是这个位置（三条理由，都有实测证据）**：
 
@@ -136,8 +160,10 @@ DSL 路径旁路）；② `LLMProviderFactory` 构造期改写（路由是**逐�
 
 - `RoutingContext` 需要 `task_type / session_id / budget_remaining / required_tags`
   （`model_router.h:32-40`），而 `GenerationRequest`（`llm_types.h:84-95`）**一个都不携带**
-  ⇒ **ctx 由装配层注入**：`std::function<RoutingContext()> ctx_factory`（demo 里填 session_id +
-  静态 task_type）。
+  ⇒ **ctx 由装配层注入**：`std::function<RoutingContext()> ctx_factory`。
+  ⚠️ **engine 装配时 `session_id` 不可得**（session 是 **ChatSession 层**概念，而 engine 先于 session
+  存在）⇒ **本期留空**（与「ctx 字段可空」自洽）；后续由 ChatSession 层 setter **后绑**
+  （登记为后续项，**本期不做** —— 引入二次绑定生命周期问题）。
   ⚠️ **本期 ctx 字段可空** ⇒ 策略退化为「纯候选排序」（仍是确定性行为，只是上下文维度缺失）。
 - `reason ∈ {user, continuation, retry, direct}`：`continuation` / `retry` 是 **turn 循环概念**
   （第几轮 / 是否重试），**provider 层装饰器无法区分** ⇒ 本期**只实现 `user` / `direct`**；
@@ -206,8 +232,9 @@ oracle 预审第 4 条指出的关键错误：`model_change` entry 由 `set_mode
   `content: [{"type":"text",...},{"type":"image_url","image_url":{"url":...}}]`；
   **为空** ⇒ 现有 `content` 字符串路径**逐字不变**。
 - ⚠️ **上限校验只做字节**（oracle 预审第 11 条 —— 「2000×2000 px」在本地**不可校验**）：
-  - **只做字节上限** 4.5 MiB，定义为**解码后的原始字节**；`data:` URL 形态按
-    base64 **×3/4** 折算（否则 4.5 MiB 的原始数据会以 6 MiB 的 base64 形态通过）；
+  - **只做字节上限** 4.5 MiB（**人为保守值**：参照主流 provider 的单图 5 MB 量级取整），
+    定义为**解码后的原始字节**；`data:` URL 形态按 base64 **×3/4** 折算
+    （`(len*3)/4` 向下取整、容忍 `=` 填充；否则 4.5 MiB 的原始数据会以 6 MiB 的 base64 形态通过）；
   - **像素尺寸**不做本地校验（仓库**无图像解码依赖** ⇒ 手写 PNG IHDR / JPEG SOF 解析器本身即新攻击面）
     ⇒ **交 provider 400 透传**，错误信息里给出上限值与「请先本地缩放」；
   - **`http(s)` URL 形态显式豁免本地校验**（本地根本没有字节可数）⇒ 只校验形态合法；

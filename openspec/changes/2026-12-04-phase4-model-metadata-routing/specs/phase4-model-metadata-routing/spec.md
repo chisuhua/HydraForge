@@ -8,8 +8,8 @@
 请求 MUST 能携带**本次期望的**思考级别，且宿主 MUST 把该级别映射成 provider 的原生参数后下发。
 
 未设置思考级别的请求 MUST 与启用该能力之前**逐字节等价**（不下发任何 thinking 相关字段）。
-provider 已知不支持思考级别时 MUST NOT 下发 thinking 字段，但 MUST **告警**
-（点名模型 + 级别 + provider）—— 显式设了级别却被丢弃 MUST NOT 是静默的。
+provider 已知不支持思考级别、或该 provider **未收录在映射表内**时，MUST NOT 下发 thinking 字段，
+但 MUST **告警**（点名模型 + 级别 + provider）—— 显式设了级别却被丢弃 MUST NOT 是静默的。
 
 #### Scenario: 请求的级别被映射后下发
 
@@ -28,6 +28,14 @@ provider 已知不支持思考级别时 MUST NOT 下发 thinking 字段，但 MU
 #### Scenario: provider 已知不支持 ⇒ 不下发但告警
 
 - GIVEN 一个 provider 已知不支持思考级别
+- WHEN 请求携带 `thinking_level = medium`
+- THEN 请求体 MUST NOT 含 thinking 字段
+- AND MUST NOT 因此失败
+- AND MUST 产生一条**点名该 provider**的告警
+
+#### Scenario: provider 未收录在映射表内 ⇒ 不下发但告警
+
+- GIVEN 一个**不在映射表内**的 provider
 - WHEN 请求携带 `thinking_level = medium`
 - THEN 请求体 MUST NOT 含 thinking 字段
 - AND MUST NOT 因此失败

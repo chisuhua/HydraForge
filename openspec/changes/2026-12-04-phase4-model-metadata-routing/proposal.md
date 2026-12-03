@@ -77,9 +77,12 @@ Phase 3 收口后，as-built §四.1 剩 17 条未达成条目，其中 **6 条*
   `include/agenticdsl/contract/llm_protocol.h`（`ChatMessage` content_blocks + model）·
   `src/common/llm/llm_config.h`（thinking_level + sampling_override）·
   `src/common/llm/llm_types.h`（`GenerationResult` 物理模型 / routing）·
-  `src/common/llm/cloud_adapter.cpp`（请求构造）· `src/common/llm/orchestration_illm_provider.cpp`
-  （路由生效）· `pdk/chat_session/src/agent_harness.cpp`（物理模型写回消息 + 事件）·
+  `src/common/llm/cloud_adapter.cpp`（请求构造）· `src/common/llm/routing_provider.{h,cpp}`
+  （**新装饰器：路由生效**）· `src/core/engine.cpp` 的 `decorate_provider`（**装配收敛点** ⇒
+  `engine.cpp:106` 与 `engine.h:137-139` **两个装配点自动覆盖**）· `src/core/engine.h`
+  （additive 注入 setter）· `pdk/chat_session/src/agent_harness.cpp`（物理模型写回消息 + 事件）·
   `pdk/model_router/`（策略适配）。
+  ⚠️ **不改** `src/common/llm/orchestration_illm_provider.cpp`（**零生产调用方** ⇒ 接那里改了不生效）。
 - **风险**：① 路由在 provider 层 ⇒ 物理模型要**五跳**回传（provider → `GenerationResult` →
   `TurnResponse` → harness → 消息/entry）⇒ 用**一个子结构体** + 单行拷贝消除「部分漏拷」；
   ② `model.selected` 事件在 provider 调用**之前**发射 ⇒ 物理模型**那时不可知** ⇒ 其语义不变，
