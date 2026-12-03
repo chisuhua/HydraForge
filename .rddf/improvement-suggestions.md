@@ -52,6 +52,7 @@
 | [chat-async-io-cancellation-chain](chat-async-io-cancellation-chain.md) | ✅ SHIPPED (2026-08-09, Wave 3-A Phase B) | P0 | chat-async-io Phase B | PlanExecute循环；ForkJoin循环；SkillInterpreter隔离 |
 | [chat-async-io-model-switching](chat-async-io-model-switching.md) | ✅ SHIPPED (2026-08-09, Wave 3-A Phase C FINAL) | P2 | chat-async-io Phase C | PlanExecute循环 |
 | [chat-async-io-queue-infra](chat-async-io-queue-infra.md) | ✅ SHIPPED (2026-08-09, Wave 3-A Phase A) | P1 | chat-async-io Phase A | PlanExecute循环 |
+| [chat-session-impl-dtor-race](chat-session-impl-dtor-race.md) | ✅ SHIPPED（2026-12-03） | 🟠 P1 | 不在 pi-alignment 条目内（属 `pdk/chat_session` 生命周期质量） | `ChatSession::Impl` 析构与 input thread / timer callback 的两处并发缺陷（data race + heap-use-after-free） |
 | [chat-slash-commands-migration](chat-slash-commands-migration.md) | ✅ SHIPPED (2026-08-09, Wave 1 + 间接 ship) | P1 | wave-1 | PlanExecute循环 |
 | [chat-streaming-slash-tui](chat-streaming-slash-tui.md) | ✅ SHIPPED (2026-08-07, Wave 2-B) | P1 | wave-2 | PlanExecute循环 |
 | [cli-args-cxxopts](cli-args-cxxopts.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | wave-3 | PlanExecute循环 |
@@ -90,7 +91,6 @@
 | [adr-0070-declare-command](adr-0070-declare-command.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | wave-1 | PlanExecute循环；ForkJoin循环 |
 | [adr-0072-flip-to-partial](adr-0072-flip-to-partial.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | post-6c | ADR-0072 翻牌治理证据链补建;实施先于翻牌异常关闭 |
 | [adr-0073-partial-flip](adr-0073-partial-flip.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | phase-6b | ADR-0073 状态同步 + 实施范围审计 |
-| [chat-session-impl-dtor-race](chat-session-impl-dtor-race.md) | 🟡 PARTIAL（缺陷 A 已修并验证：`~Impl` 先 join input thread 再做 timer 收尾，TSan 20/20 + churn 10/10 零告警；缺陷 B 根因已定位 = **链接层双析构**（`.so` 的 `cancellation_globals.o` 与宿主的 atexit 各析构同一个 `g_cancellation_registry`）⇒ 按前置 gate **升级为独立 change**，见 `.rddf/reviews/chat-session-impl-dtor-race.md`） | 🟠 P1 | 不在 pi-alignment 条目内（属 `pdk/chat_session` 生命周期质量） | `ChatSession::Impl` 析构与 input thread / timer callback 的两处并发缺陷（data race + heap-use-after-free） |
 | [coding-agent-extension-surface](coding-agent-extension-surface.md) | 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；**3.2c（Skills frontmatter）已于 2026-12-03 部分达成** —— 四键解析（公共解析点 `include/agenticdsl/skill/skill_frontmatter.h`）+ `disable-model-invocation` ⇒ 不注入模型 skills 段 + `allowed-tools` ⇒ **执行期**工具白名单（越权在子进程侧被拒）；守卫 `test_skill_frontmatter` 5 例 / 23 断言 ⇒ core 302/302 + examples 41/41；change `2026-12-03-skills-frontmatter` 已归档。⚠️ **残余**：「`allowed-tools` 与 1.4 暴露度策略对接 ⇒ **未列工具对模型不可见**」（= harness 侧 per-call 工具暴露度）**未做** ⇒ #57 仍记 🟡；**3.2b（command 面 / 事件目录 / 组合语义 / 资源发现 / 自定义状态 / 模板）待做**。**2026-12-03 验收债收口**：verifier 的 2 个守卫缺口已补（GAP-1 = RPC「后台路径异常不逃逸」的回归守卫 `test_pdk_chat_demo_rpc_error_containment` 2 例 / 10 断言；GAP-2 = frontmatter ⇒ capability ⇒ 子进程拒绝的端到端守卫 `test_skill_interpreter` 用例 7.4b + `test_skill_frontmatter.cpp` 头注释订正）⇒ change `2026-12-03-pi-alignment-guard-gaps` 已归档 ⇒ core 303/303 + examples 42/42。⚠️ **带外路径边界**：`handle_out_of_band` 的 8 条命令当前**无可达抛异常点** ⇒ 那侧 try/catch 是防御性代码（**按代码审阅记录，未假装有断言**）⇒ 待 3.2b 的 command 面 ABI 把扩展命令接进 RPC 后补一条带外用例） | 🟠 P1 | pi-alignment P3（3.2） | 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容 |
 | [coding-agent-interfaces](coding-agent-interfaces.md) | 🟡 PARTIAL（3.1 两段均 ship；**#68 ✅ / #67 🟡** —— Pi 的 RPC 是 33 命令；**2026-12-03 3.1b 已补**：清单本体产出（33 条逐条 + **11 条显式 N/A 集**逐条理由），本批实现 **11 条**（clear_queue / new_session / cycle_model / get_available_models / switch_session / get_session_stats / get_fork_messages / get_entries / get_last_assistant_text / set_session_name / get_commands）⇒ 命令面 **22/33**；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 8 定向，10 例 / 91 断言）⇒ core 301/301 + examples 40/40 + TSan 0 warning；change `2026-12-03-interfaces-rpc-commands` 已归档。⚠️ **#67 是否升 ✅ 由 roadmap / 作者裁决**（余下 11 条已逐条说明为何不适用）） | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
 | [coding-agent-model-metadata](coding-agent-model-metadata.md) | 🟡 PARTIAL（第 1 项切片 ✅ 已 ship 2026-12-01；其余归 Phase 4） | 🟢 P2 | pi-alignment P2（2.0 切片）+ P4（4.2） | 模型目录（contextWindow/价格/模态）+ thinking level + 虚拟模型路由 |
@@ -139,7 +139,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 99 份** — SHIPPED 45 · PARTIAL-SHIPPED 2 · PARTIAL 16 · OPEN 8 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 99 份** — SHIPPED 46 · PARTIAL-SHIPPED 2 · PARTIAL 15 · OPEN 8 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

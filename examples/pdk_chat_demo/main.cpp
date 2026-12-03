@@ -654,7 +654,15 @@ int main(int argc, char* argv[]) {
     // Pi #65：只有 interactive 模式需要 stdin 读线程（print/json 由 main 自己读，
     // 两处同时读 stdin 会互相偷行）。
     config.session.enable_input_thread = interactive_mode;
-    hydraforge::pdk::g_cancellation_registry = std::make_shared<hydraforge::pdk::CancellationRegistry>();
+    // §4.0.3: 共享 CancellationRegistry（ChatSession + loop_agent）。
+    // ⚠️ 2026-12-03 缺陷 B 修复：全局改成**非拥有观察指针**（裸指针）⇒ 所有权留在**宿主**
+    // （本局部 shared_ptr + ChatSession 的成员副本）⇒ 消除「libLoopAgent.so 的 dlclose
+    // 析构器 + 宿主 atexit 把同一个 shared_ptr 各析构一次」的 heap-use-after-free
+    // （根因见 `.rddf/reviews/chat-session-impl-dtor-race.md` §2）。
+    // **声明顺序**：本局部变量**早于** `session` ⇒ 析构**晚于**它 ⇒ registry 覆盖
+    // 插件使用期（插件在 `unload_all_plugins` 时才 dlclose，那时 registry 仍存活）。
+    auto cancellation_registry = std::make_shared<hydraforge::pdk::CancellationRegistry>();
+    hydraforge::pdk::g_cancellation_registry = cancellation_registry.get();
 
     // #34 / ADR-0091 §二.2.3+§二.2.4：把 ToolCoordinator 接进 **chat 主路径**。
     // 之后工具调用的 4 步校验（schema/coercion/required/business）、layer check、审批、审计与
@@ -673,7 +681,7 @@ int main(int argc, char* argv[]) {
     hydraforge::pdk::ChatSession session(
         engine.get(), bus, &engine->get_tool_registry(),
         config.agent, config.session,
-        hydraforge::pdk::g_cancellation_registry,  // §4.0.3 shared registry
+        cancellation_registry,                    // §4.0.3 shared registry（宿主持有所有权）
         nullptr,                                  // timer: D9 lazy (main loop 不自注册 periodic)
         std::make_unique<agenticdsl::StdinInputSource>(),
         std::make_unique<agenticdsl::StderrLogger>(),

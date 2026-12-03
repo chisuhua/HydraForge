@@ -5,7 +5,14 @@
 **主题**: `ChatSession::Impl` 析构与 input thread / timer callback 的两处并发缺陷（data race + heap-use-after-free）
 **Baseline items**: 无（不是 Pi 能力缺口，是既有实现的 TSan 缺陷）
 
-## Status: 🟡 PARTIAL（缺陷 A 已修并验证：`~Impl` 先 join input thread 再做 timer 收尾，TSan 20/20 + churn 10/10 零告警；缺陷 B 根因已定位 = **链接层双析构**（`.so` 的 `cancellation_globals.o` 与宿主的 atexit 各析构同一个 `g_cancellation_registry`）⇒ 按前置 gate **升级为独立 change**，见 `.rddf/reviews/chat-session-impl-dtor-race.md`）
+## Status: ✅ SHIPPED（2026-12-03）
+
+- **缺陷 A**（2026-12-02 修）：`~Impl` 先 join input thread 再做 timer 收尾 ⇒ TSan 20/20 + churn 10/10 零告警。
+- **缺陷 B**（2026-12-03 修）：根因 = **链接层双析构**（`pdk_chat_session` 是 STATIC 库 ⇒ 同一份 `cancellation_globals.o` 被链进可执行文件与 `libLoopAgent.so`；宿主 `--export-dynamic` ⇒ 符号插入让 .so 的静态析构器指向**宿主那个** `shared_ptr` ⇒ dlclose 与宿主 atexit 各析构一次 ⇒ heap-use-after-free）。**修法 = 结构消除**：全局 `g_cancellation_registry` 由 `std::shared_ptr` 改为**非拥有观察指针**（裸指针）⇒ **平凡可析构** ⇒ 根本不注册静态析构器 ⇒ 该类双析构不可能再发生；所有权回到宿主（demo 的 `shared_ptr` + ChatSession 成员副本），插件侧零改动。**守卫**：编译期 `static_assert(std::is_trivially_destructible_v<...>)`（改回智能指针 ⇒ 编译失败）+ TSan 端到端（`--mode json` / `--mode rpc` 各 0 告警，K=20 统计判据 0/0）。
+- **验证**：core 303/303 + examples 42/42；TSan 定向 23/24（唯一失败是 `test_loop_agent_plan_execute_realllm` = `must_realllm` 真实 LLM 路径，环境余额问题，非本改动）。
+- 变更记录：`.rddf/reviews/chat-session-impl-dtor-race.md`（根因报告）·
+  `openspec/changes/archive/2026-12-03-fix-cancellation-registry-double-destruction/`（5 文件）。
+- ⚠️ **遗留（诚实边界）**：① 树外第三方插件若自带旧头（`shared_ptr` 布局）编译 ⇒ 需重编；② 第三方宿主若在插件存活期释放 registry ⇒ 观察指针悬垂（契约：宿主持有、插件只读）。
 
 
 > ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
@@ -97,8 +104,8 @@ SUMMARY: ThreadSanitizer: heap-use-after-free  /usr/include/c++/14/ext/atomicity
 ## Acceptance Criteria
 
 - [x] `./build-tsan/examples/pdk_chat_demo/tests/test_chat_session_queues` ⇒ **0 ThreadSanitizer 告警**（实测 20/20 次 0 告警）
-- [ ] `pdk_chat_demo --mock --mode json`（TSan 树，管道 stdin）⇒ **0 告警**（当前仍 1：**缺陷 B**，需独立 change 关闭）
-- [ ] `pdk_chat_demo --mock --mode rpc`（TSan 树）⇒ **0 告警**（当前仍 1：同一缺陷 B）
+- [x] `pdk_chat_demo --mock --mode json`（TSan 树，管道 stdin）⇒ **0 告警**（缺陷 B 已于 2026-12-03 关闭：全局 `g_cancellation_registry` 改为**非拥有观察指针** ⇒ 平凡可析构 ⇒ 不注册静态析构器 ⇒ 双析构结构上消失；实测 K=20 次 0 告警 / 0 异常退出）
+- [x] `pdk_chat_demo --mock --mode rpc`（TSan 树）⇒ **0 告警**（同一修复；实测 0 告警）
 - [x] 新增回归用例：ChatSession 建销 × **50** 轮（`test_chat_session` 7.C32-1），TSan 0 warning（实测 10/10 次 0 告警）。
 - [x] ⚠️ **「修前必红」的可实现性先解决**（metis 命中）——采用方案 ②：**K=20 统计判据**（实测 20/20 次 0 告警；用例内 K=50）：TSan race 是**时序依赖**的统计事件
       （当前 repro 是「1 条告警、测试本身仍 PASS」）⇒ 直接写「修前回退必红」**可能不可兑现**。

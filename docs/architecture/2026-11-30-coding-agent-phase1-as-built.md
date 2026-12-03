@@ -437,6 +437,44 @@ steer / follow_up / clear_queue / get_available_models / get_commands）调用�
 
 ---
 
+## 二.16、缺陷 B：链接层双析构（`g_cancellation_registry`）——已修（2026-12-03）
+
+**与 Pi 条目无关**（是 `pdk/chat_session` 的生命周期质量缺陷），但落在 Phase 3 的验证清单里
+（TSan 0 warning 判据对 demo 路径未达成）。
+
+**根因（TSan 双栈 + 符号表取证，报告见 `.rddf/reviews/chat-session-impl-dtor-race.md` §2）**：
+
+1. `pdk_chat_session` 是 **STATIC** 库 ⇒ 同一份 `cancellation_globals.o` 被链进
+   **可执行文件**（demo）与 **`libLoopAgent.so`**（`pdk/loop_agent` PRIVATE 链它）
+   ⇒ **两个**静态析构器；
+2. 宿主用 `-Wl,--export-dynamic` ⇒ **ELF 符号插入**让 .so 的引用绑定到**宿主那个对象**
+   ⇒ `dlclose` 时 .so 的析构器析构**宿主的 shared_ptr**（计数 2→1）；
+3. `~Impl` 成员析构（1→0）**释放控制块**；
+4. 进程退出时宿主 atexit 析构器**再对已释放的控制块减计数** ⇒ **heap-use-after-free**。
+
+**修法 = 结构消除（不是打补丁）**：全局 `g_cancellation_registry` 由
+`std::shared_ptr<CancellationRegistry>` 改为**非拥有观察指针**（裸指针）⇒
+**平凡可析构** ⇒ 根本不注册静态析构器 ⇒ 该类双析构**不可能再发生**。
+所有权回到**宿主**（demo 的局部 `shared_ptr` + `ChatSession` 的成员副本），**插件侧零改动**。
+
+**守卫**：
+
+| 层 | 守卫 | 抓什么 |
+|----|------|--------|
+| 编译期 | `static_assert(std::is_trivially_destructible_v<decltype(g_cancellation_registry)>)` | 有人把全局改回智能指针 ⇒ **编译失败** |
+| 端到端（TSan） | `--mode json` / `--mode rpc` 各 0 告警 | 双析构的真实后果（UAF） |
+
+**实测**：修复前 `--mode json` 每次 **1 条** `heap-use-after-free`（TSan）；
+修复后 **K=20 次 0 告警 / 0 异常退出**，`--mode rpc` 同样 0 告警。
+TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余额问题，非本改动）。
+
+⚠️ **诚实边界**：① 树外第三方插件若自带旧头（`shared_ptr` 布局）编译 ⇒ **需重编**；
+② 第三方宿主若在插件存活期释放 registry ⇒ 观察指针悬垂（契约：宿主持有、插件只读）。
+
+**覆盖计数**：不变（不是 Pi 条目）⇒ O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
