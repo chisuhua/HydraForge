@@ -49,6 +49,15 @@ class ExtensionRegistry : public IExtensionRegistry {
   void unsubscribe_context_transform(size_t token) override;
   void transform_context(std::vector<ChatMessage>& messages) const override;
 
+  /// 注入扩展自定义状态的读写器（Pi #55；**非拥有**）。
+  /// 未注入 ⇒ `extension_state()` 返回 nullptr（扩展面无状态能力）。
+  void set_extension_state_store(IExtensionStateStore* store) {
+    state_store_ = store;
+  }
+
+  /// 扩展自定义状态的读写器（Pi #55）；未注入 ⇒ nullptr。
+  IExtensionStateStore* extension_state() override { return state_store_; }
+
   /// 清空全部订阅（handler 多为插件 `.so` 内的可调用体 ⇒ 卸载前必须调用）。
   void clear();
 
@@ -70,6 +79,8 @@ class ExtensionRegistry : public IExtensionRegistry {
   std::vector<EventSubscription> event_subs_;
   std::vector<std::pair<size_t, ExtensionContextTransform>> transforms_;
   size_t next_token_ = 1;
+  /// Pi #55：扩展自定义状态的读写器（**非拥有**；宿主注入）。
+  IExtensionStateStore* state_store_ = nullptr;
 };
 
 /// 工厂函数：创建扩展注册对象（与 `make_in_memory_agent_registry()` 同模式）。

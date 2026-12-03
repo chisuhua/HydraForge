@@ -163,8 +163,12 @@ std::vector<std::pair<std::string, nlohmann::json>> project_path(
       edits[target] = n.meta.contains("replacement") ? n.meta["replacement"]
                                                      : nlohmann::json(nullptr);
     } else if (t == "usage" || t == "model_change" || t == "session_meta" ||
-               t == "compaction") {
-      continue;  // 不进上下文（usage 计统计，其余为元数据）
+               t == "compaction" || t == "custom" || t == "custom_message") {
+      // 不进上下文（usage 计统计，其余为元数据）。
+      // ⚠️ `custom` / `custom_message` 在 ADR-0079 v1.3 D18 的 entry 类型清单内
+      // ⇒ 属**已知**类型（Pi #55 的扩展自定义状态落在这里）⇒ 静默跳过，
+      //    不走「未知 type」告警分支（那分支是给版本错配 / 文件损坏用的）。
+      continue;
     } else {
       // 未知 type：跳过 + 告警（本仓刻意偏离 Pi 的静默 return []，见 D12 表末行）
       if (on_unknown_type) on_unknown_type(n);

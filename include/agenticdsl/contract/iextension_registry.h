@@ -186,6 +186,34 @@ using ExtensionEventHandler = std::function<void(ExtensionEvent&)>;
 /// 例：剔除某条消息（`messages.erase(...)`）⇒ 该消息**不出现在**发给 provider 的请求里。
 using ExtensionContextTransform = std::function<void(std::vector<ChatMessage>&)>;
 
+/// 扩展自定义状态的读写（Pi #55）。
+///
+/// 落点 = **会话 entry 层**（ADR-0079 v1.3 D18 的 append-only + 表驱动投影已 ship）
+/// ⇒ 本接口只补「扩展写 + 恢复读」：
+/// - 写：追加一条 `type: "custom"` 的 entry（`meta` = `{extension_id, payload}`）
+///   ⇒ **不进模型上下文**（投影跳过非消息类型，与 `usage` / `compaction` 同口径）；
+/// - 读：沿当前分支的 entry 链过滤 `type == "custom"` 且 `extension_id` 匹配
+///   ⇒ **重启后读回**（会话文件重开即可见）。
+class IExtensionStateStore {
+ public:
+  virtual ~IExtensionStateStore() = default;
+
+  /// 追加一条扩展自定义状态（append-only）。
+  /// @param extension_id 扩展标识（同一扩展的多条状态用同一 id；空 ⇒ 拒绝）
+  /// @param payload 状态载荷（JSON）
+  /// @return true = 已追加；false = 未追加（无存储 / 扩展 id 为空）
+  virtual bool append_extension_state(const std::string& extension_id,
+                                      const nlohmann::json& payload) = 0;
+
+  /// 读回某扩展的全部自定义状态（**按追加顺序**）。
+  virtual std::vector<nlohmann::json> read_extension_state(
+      const std::string& extension_id) const = 0;
+
+  /// 读回全部扩展的自定义状态（扩展 id → 状态列表，按扩展 id 字典序）。
+  virtual std::vector<std::pair<std::string, std::vector<nlohmann::json>>>
+      read_all_extension_state() const = 0;
+};
+
 /// 扩展注册对象（**宿主拥有**，ADR-0069 §8.1）。
 ///
 /// 生命周期约束：handler 是插件 `.so` 内的可调用体 ⇒ 宿主在 `dlclose` 插件**之前**
@@ -240,6 +268,9 @@ class IExtensionRegistry {
 
   /// 按注册顺序应用全部上下文变换器（就地改写 `messages`）。
   virtual void transform_context(std::vector<ChatMessage>& messages) const = 0;
+
+  /// 扩展自定义状态的读写器（Pi #55）；**未注入 ⇒ nullptr**（扩展面无状态能力）。
+  virtual IExtensionStateStore* extension_state() { return nullptr; }
 };
 
 }  // namespace agenticdsl
