@@ -33,6 +33,7 @@
 #include "agenticdsl/contract/llm_protocol.h"
 #include "agenticdsl/plugin/plugin_loader.h"
 #include "common/extensions/extension_registry.h"
+#include "common/tools/command_registry.h"
 #include "common/tools/registry.h"
 
 using namespace agenticdsl;
@@ -54,12 +55,14 @@ struct Probe {
   void* handle = nullptr;
   int (*count_for)(const char*) = nullptr;
   int (*transform_hits)() = nullptr;
+  int (*provider_calls)() = nullptr;
 
   explicit Probe(const char* so_path) {
     handle = dlopen(so_path, RTLD_NOW | RTLD_LOCAL);
     if (handle == nullptr) return;
     count_for = reinterpret_cast<int (*)(const char*)>(dlsym(handle, "pdk_probe_count_for"));
     transform_hits = reinterpret_cast<int (*)()>(dlsym(handle, "pdk_probe_transform_hits"));
+    provider_calls = reinterpret_cast<int (*)()>(dlsym(handle, "pdk_probe_provider_calls"));
   }
   ~Probe() {
     // 不 dlclose：loader 负责卸载（这里只是借用同一对象的符号）。
@@ -68,6 +71,7 @@ struct Probe {
     return count_for == nullptr ? -1 : count_for(topic.c_str());
   }
   int transforms() const { return transform_hits == nullptr ? -1 : transform_hits(); }
+  int providers() const { return provider_calls == nullptr ? -1 : provider_calls(); }
 };
 
 }  // namespace
@@ -128,4 +132,37 @@ TEST_CASE("plugin subscribes five event classes and one context transform throug
   REQUIRE(probe.transforms() == hits_before + 1);
   REQUIRE(messages.size() == 1);
   REQUIRE(messages[0].role == "user");
+}
+
+TEST_CASE("plugin registers tool, command and provider through the unified object",
+          "[extension][pi52][e2e]") {
+  ensure_plugin_path_env();
+  hydraforge::PluginLoader loader;
+  ExtensionRegistry registry;
+  ToolRegistry tools;
+  CommandRegistry commands;
+  registry.set_tool_registry(&tools);
+  registry.set_command_registry(&commands);
+  loader.set_extension_registry(&registry);
+
+  REQUIRE(loader.load_so(TEST_EXT_PROBE_SO_PATH, tools));
+
+  // 工具：落在**宿主**的工具注册表（与既有 `pdk_register_tools` 同一份存储）。
+  REQUIRE(tools.has_tool("test/ext_probe/echo"));
+  const auto called = tools.call_tool("test/ext_probe/echo", {{"text", "hi"}});
+  REQUIRE(called["echoed"] == true);
+
+  // 命令：落在**宿主**的命令注册表。
+  const auto resolved = commands.resolve_command("/ext-probe");
+  REQUIRE(resolved.has_value());
+  REQUIRE(resolved->description == "probe command");
+
+  // provider：统一注册面注册的工厂被 loader 的 create_llm_provider **真的用上**
+  // （探针工厂只计数 ⇒ 计数 +1 即证明走的是统一路径而非 legacy 符号）。
+  Probe probe(TEST_EXT_PROBE_SO_PATH);
+  REQUIRE(probe.provider_calls != nullptr);
+  const int before = probe.providers();
+  const auto provider = loader.create_llm_provider("test.ext_probe", nullptr);
+  REQUIRE(provider == nullptr);          // 探针不实现真实 provider
+  REQUIRE(probe.providers() == before + 1);
 }

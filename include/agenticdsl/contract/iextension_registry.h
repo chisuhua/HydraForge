@@ -23,15 +23,20 @@
 #pragma once
 
 #include "agenticdsl/contract/llm_protocol.h"
+#include "agenticdsl/contract/icommand_registry.h"   // CommandSpec（命令注册面）
+#include "agenticdsl/contract/itool_registry.h"      // ToolFunc / ToolMetadata（工具注册面）
 
 #include <nlohmann/json.hpp>
 
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace agenticdsl {
+
+class ILLMProvider;  // 前向声明（contract 层不反向依赖 L1 的 llm_types.h）
 
 /// 扩展事件的**类别**（roadmap 3.2b 的 7 类：session / turn / message / tool / model /
 /// compact / input）。
@@ -214,6 +219,11 @@ class IExtensionStateStore {
       read_all_extension_state() const = 0;
 };
 
+/// 扩展注册的 provider 工厂（与既有 `pdk_create_llm_provider` 同形态：
+/// 吃一个**不透明**配置指针，返回 provider 实例；配置的解释权归插件自己）。
+using ExtensionProviderFactory =
+    std::function<std::shared_ptr<ILLMProvider>(const void* config)>;
+
 /// 扩展注册对象（**宿主拥有**，ADR-0069 §8.1）。
 ///
 /// 生命周期约束：handler 是插件 `.so` 内的可调用体 ⇒ 宿主在 `dlclose` 插件**之前**
@@ -271,6 +281,48 @@ class IExtensionRegistry {
 
   /// 扩展自定义状态的读写器（Pi #55）；**未注入 ⇒ nullptr**（扩展面无状态能力）。
   virtual IExtensionStateStore* extension_state() { return nullptr; }
+
+  // ==================== 统一注册面（Pi #52） ====================
+  //
+  // 插件经**同一个对象**注册它的各类扩展（tool / command / provider）⇒
+  // 「进程内扩展模型」有了一个统一 API 对象（此前各面各有各的 ABI，插件要记好几套）。
+
+  /// 注册一个工具 ⇒ **转发**给宿主的工具注册表。
+  ///
+  /// ⚠️ 与既有 `pdk_register_tools(IToolRegistry&)` 写的是**同一份存储**
+  /// （宿主的 `IToolRegistry`）⇒ 不是第二套工具表。
+  /// @return true = 已注册；false = 未注册（宿主未注入工具注册表 / 名为空）
+  virtual bool register_extension_tool(const std::string& name,
+                                       const ToolMetadata& metadata,
+                                       IToolRegistry::ToolFunc handler) {
+    (void)name;
+    (void)metadata;
+    (void)handler;
+    return false;
+  }
+
+  /// 注册一个命令 ⇒ **转发**给宿主的命令注册表（`/xxx` 形式）。
+  /// @return true = 已注册；false = 未注册（宿主未注入命令注册表 / 冲突）
+  virtual bool register_extension_command(const hydraforge::pdk::CommandSpec& spec) {
+    (void)spec;
+    return false;
+  }
+
+  /// 注册一个 provider 工厂（宿主按名取用）。
+  /// @return true = 已注册；false = 未注册（名为空 / 工厂为空）
+  virtual bool register_extension_provider(const std::string& name,
+                                           ExtensionProviderFactory factory) {
+    (void)name;
+    (void)factory;
+    return false;
+  }
+
+  /// 取回已注册的 provider 工厂（宿主用；未注册 ⇒ nullptr）。
+  virtual ExtensionProviderFactory extension_provider_factory(
+      const std::string& name) const {
+    (void)name;
+    return nullptr;
+  }
 };
 
 }  // namespace agenticdsl

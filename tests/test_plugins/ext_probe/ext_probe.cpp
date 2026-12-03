@@ -16,11 +16,13 @@
 
 #include <agenticdsl/contract/iextension_registry.h>
 #include <agenticdsl/contract/itool_registry.h>
+#include <agenticdsl/pdk/command_macros.h>
 #include <agenticdsl/plugin/plugin_info.h>
 
 #include <cstring>
 #include <map>
 #include <string>
+#include <unordered_map>
 
 namespace {
 
@@ -32,6 +34,9 @@ std::map<std::string, int>& probe_counts() {
 
 /// 变换器命中次数。
 int g_transform_hits = 0;
+
+/// provider 工厂被调用次数（Pi #52：统一注册面的 provider 路径）。
+int g_provider_calls = 0;
 
 }  // namespace
 
@@ -73,6 +78,36 @@ extern "C" void pdk_register_extension(::agenticdsl::IExtensionRegistry& registr
           }
         }
       });
+
+  // Pi #52：统一注册面 —— 工具 / 命令 / provider 都经这**同一个对象**注册。
+  ::agenticdsl::ToolMetadata meta;
+  meta.name = "test/ext_probe/echo";
+  meta.description = "probe echo tool";
+  meta.domain = "test";
+  meta.category = ::agenticdsl::ToolCategory::ReadOnly;
+  meta.min_layer = ::agenticdsl::LayerProfile::Workflow;
+  registry.register_extension_tool(
+      "test/ext_probe/echo", meta,
+      [](const std::unordered_map<std::string, std::string>& args) {
+        return nlohmann::json{{"echoed", args.count("text") > 0}};
+      });
+
+  ::hydraforge::pdk::CommandSpec spec;
+  spec.name = "/ext-probe";
+  spec.description = "probe command";
+  spec.usage = "/ext-probe";
+  spec.plugin_origin = "test.ext_probe";
+  spec.handler = [](::agenticdsl::ToolCallContext&) { return std::string("probe"); };
+  registry.register_extension_command(spec);
+
+  // provider 工厂：只计数（探针不实现真实 provider）⇒ 测试据此断言
+  // 「统一注册面注册的 provider 被 loader 的 create_llm_provider 真的用上了」。
+  registry.register_extension_provider(
+      "test.ext_probe",
+      [](const void*) -> std::shared_ptr<::agenticdsl::ILLMProvider> {
+        ++g_provider_calls;
+        return nullptr;
+      });
 }
 
 // --- 测试探针（读插件内计数）---
@@ -83,3 +118,5 @@ extern "C" int pdk_probe_count_for(const char* topic) {
 }
 
 extern "C" int pdk_probe_transform_hits() { return g_transform_hits; }
+
+extern "C" int pdk_probe_provider_calls() { return g_provider_calls; }

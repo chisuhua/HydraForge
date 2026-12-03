@@ -396,6 +396,12 @@ int main(int argc, char* argv[]) {
     // ⚠️ 声明在 loader **之后** ⇒ 先于 loader 析构（扩展 handler 是插件 .so 内的可调用体）。
     auto host_extension_registry = std::make_unique<agenticdsl::ExtensionRegistry>();
     loader.set_extension_registry(host_extension_registry.get());
+    // Pi #52：统一注册面 ⇒ 插件经**同一个对象**注册工具 / 命令 / provider。
+    // 工具注册表在插件加载时已就绪；**命令注册表也必须提前就绪**（插件在加载期注册命令）
+    // ⇒ 提前构造（coordinator 晚些再注入，见 `set_coordinator`）。
+    agenticdsl::CommandRegistry command_registry;
+    host_extension_registry->set_tool_registry(&engine->get_tool_registry());
+    host_extension_registry->set_command_registry(&command_registry);
 
     for (const auto& plugin_cfg : config.plugins) {
         if (plugin_cfg.type == "so") {
@@ -791,7 +797,8 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    agenticdsl::CommandRegistry command_registry(coord_ptr);
+    // 命令注册表已在插件加载前构造（Pi #52）⇒ 此处只注入 coordinator。
+    command_registry.set_coordinator(coord_ptr);
     pdk_chat_demo::g_command_coordinator = coord_ptr;
     pdk_chat_demo::g_command_session = &session;
     pdk_chat_demo::g_command_registry = &command_registry;

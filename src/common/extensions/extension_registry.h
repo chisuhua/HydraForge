@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -58,6 +59,24 @@ class ExtensionRegistry : public IExtensionRegistry {
   /// 扩展自定义状态的读写器（Pi #55）；未注入 ⇒ nullptr。
   IExtensionStateStore* extension_state() override { return state_store_; }
 
+  // ==================== 统一注册面（Pi #52） ====================
+
+  /// 注入宿主的工具注册表（**非拥有**）⇒ `register_extension_tool` 转发到它。
+  /// 未注入 ⇒ 工具注册返回 false（不静默丢）。
+  void set_tool_registry(IToolRegistry* registry) { tool_registry_ = registry; }
+
+  /// 注入宿主的命令注册表（**非拥有**）⇒ `register_extension_command` 转发到它。
+  void set_command_registry(ICommandRegistry* registry) { command_registry_ = registry; }
+
+  bool register_extension_tool(const std::string& name,
+                               const ToolMetadata& metadata,
+                               IToolRegistry::ToolFunc handler) override;
+  bool register_extension_command(const hydraforge::pdk::CommandSpec& spec) override;
+  bool register_extension_provider(const std::string& name,
+                                   ExtensionProviderFactory factory) override;
+  ExtensionProviderFactory extension_provider_factory(
+      const std::string& name) const override;
+
   /// 清空全部订阅（handler 多为插件 `.so` 内的可调用体 ⇒ 卸载前必须调用）。
   void clear();
 
@@ -81,6 +100,11 @@ class ExtensionRegistry : public IExtensionRegistry {
   size_t next_token_ = 1;
   /// Pi #55：扩展自定义状态的读写器（**非拥有**；宿主注入）。
   IExtensionStateStore* state_store_ = nullptr;
+  /// Pi #52：宿主的工具 / 命令注册表（**非拥有**；宿主注入 ⇒ 统一注册面转发到它们）。
+  IToolRegistry* tool_registry_ = nullptr;
+  ICommandRegistry* command_registry_ = nullptr;
+  /// Pi #52：已注册的 provider 工厂（名字 → 工厂）。
+  std::map<std::string, ExtensionProviderFactory> provider_factories_;
 };
 
 /// 工厂函数：创建扩展注册对象（与 `make_in_memory_agent_registry()` 同模式）。

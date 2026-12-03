@@ -618,6 +618,26 @@ bool PluginLoader::unload_plugin(const std::string& name) {
 std::shared_ptr<::agenticdsl::ILLMProvider>
 PluginLoader::create_llm_provider(const std::string& plugin_name,
                                   const void* config) {
+  // Pi #52：**统一注册面优先** —— 插件经 `pdk_register_extension` 注册的 provider 工厂
+  // （宿主注入的扩展注册对象）先被 consulted；未注册 ⇒ 回落到既有
+  // `pdk_create_llm_provider` 符号（ABI 兼容路径）。
+  // ⚠️ 两条路径**同一份语义**（按插件名取工厂），不是两套存储。
+  if (impl_->extension_registry_ != nullptr) {
+    auto factory = impl_->extension_registry_->extension_provider_factory(plugin_name);
+    if (factory) {
+      auto provider = factory(config);
+      if (provider) {
+        for (auto& lp : loaded_) {
+          if (std::string(lp.info.name) == plugin_name) {
+            lp.provider_refs.push_back(provider);
+            break;
+          }
+        }
+      }
+      return provider;
+    }
+  }
+
   for (auto& lp : loaded_) {
     if (std::string(lp.info.name) != plugin_name) continue;
 

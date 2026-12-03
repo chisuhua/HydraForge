@@ -19,10 +19,13 @@
 
 #include "agenticdsl/contract/iextension_registry.h"
 #include "common/extensions/extension_registry.h"
+#include "common/tools/command_registry.h"
+#include "common/tools/registry.h"
 
 #include <algorithm>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using namespace agenticdsl;
@@ -357,4 +360,73 @@ TEST_CASE("default subscription semantics follow the topic kind", "[extension][p
   REQUIRE(default_failure_policy(*gating) == ExtensionFailurePolicy::kFailClosed);
   REQUIRE(default_handler_kind(*notification) == ExtensionHandlerKind::kNotify);
   REQUIRE(default_failure_policy(*notification) == ExtensionFailurePolicy::kFailOpen);
+}
+
+// ================= Pi #52：统一注册面 =================
+
+TEST_CASE("unified registration object forwards tools to the host registry", "[extension][pi52]") {
+  ExtensionRegistry registry;
+  ToolRegistry tools;
+  registry.set_tool_registry(&tools);
+
+  ToolMetadata meta;
+  meta.name = "ext/echo";
+  meta.description = "echo";
+  meta.domain = "test";
+  meta.category = ToolCategory::ReadOnly;
+  meta.min_layer = LayerProfile::Workflow;
+
+  REQUIRE(registry.register_extension_tool(
+      "ext/echo", meta,
+      [](const std::unordered_map<std::string, std::string>&) {
+        return nlohmann::json{{"ok", true}};
+      }));
+  // 落进**宿主**的工具注册表（与既有 `pdk_register_tools` 同一份存储）。
+  REQUIRE(tools.has_tool("ext/echo"));
+  const auto called = tools.call_tool("ext/echo", {});
+  REQUIRE(called["ok"] == true);
+}
+
+TEST_CASE("unified registration object refuses to register without the host registry",
+          "[extension][pi52]") {
+  ExtensionRegistry registry;   // 未注入工具 / 命令注册表
+  ToolMetadata meta;
+  meta.name = "ext/echo";
+  REQUIRE_FALSE(registry.register_extension_tool(
+      "ext/echo", meta, [](const std::unordered_map<std::string, std::string>&) {
+        return nlohmann::json::object();
+      }));
+  hydraforge::pdk::CommandSpec spec;
+  spec.name = "/ext";
+  spec.description = "ext";
+  spec.handler = [](ToolCallContext&) { return std::string("ok"); };
+  REQUIRE_FALSE(registry.register_extension_command(spec));
+}
+
+TEST_CASE("unified registration object forwards commands to the host registry", "[extension][pi52]") {
+  ExtensionRegistry registry;
+  CommandRegistry commands;
+  registry.set_command_registry(&commands);
+
+  hydraforge::pdk::CommandSpec spec;
+  spec.name = "/ext-probe";
+  spec.description = "probe";
+  spec.usage = "/ext-probe";
+  spec.plugin_origin = "test.ext";
+  spec.handler = [](ToolCallContext&) { return std::string("probe"); };
+
+  REQUIRE(registry.register_extension_command(spec));
+  const auto resolved = commands.resolve_command("/ext-probe");
+  REQUIRE(resolved.has_value());
+  REQUIRE(resolved->description == "probe");
+}
+
+TEST_CASE("unified registration object stores provider factories by name", "[extension][pi52]") {
+  ExtensionRegistry registry;
+  REQUIRE(registry.extension_provider_factory("nope") == nullptr);
+  REQUIRE_FALSE(registry.register_extension_provider("", nullptr));
+  REQUIRE(registry.register_extension_provider(
+      "my.provider", [](const void*) -> std::shared_ptr<ILLMProvider> { return nullptr; }));
+  REQUIRE(registry.extension_provider_factory("my.provider") != nullptr);
+  REQUIRE(registry.extension_provider_factory("other") == nullptr);
 }

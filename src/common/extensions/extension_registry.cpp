@@ -215,6 +215,51 @@ size_t ExtensionRegistry::event_subscription_count() const {
   return event_subs_.size();
 }
 
+// ==================== 统一注册面（Pi #52） ====================
+
+bool ExtensionRegistry::register_extension_tool(const std::string& name,
+                                                const ToolMetadata& metadata,
+                                                IToolRegistry::ToolFunc handler) {
+  if (name.empty() || !handler) return false;
+  IToolRegistry* registry = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mtx_);
+    registry = tool_registry_;
+  }
+  // 宿主未注入工具注册表 ⇒ 无法注册（**不静默丢**）。
+  if (registry == nullptr) return false;
+  // ⚠️ 与既有 `pdk_register_tools` 写的是**同一份存储**（宿主的 IToolRegistry）。
+  registry->register_tool_function(name, metadata, std::move(handler));
+  return true;
+}
+
+bool ExtensionRegistry::register_extension_command(
+    const hydraforge::pdk::CommandSpec& spec) {
+  ICommandRegistry* registry = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mtx_);
+    registry = command_registry_;
+  }
+  if (registry == nullptr) return false;
+  return registry->register_command(spec);
+}
+
+bool ExtensionRegistry::register_extension_provider(const std::string& name,
+                                                    ExtensionProviderFactory factory) {
+  if (name.empty() || !factory) return false;
+  std::lock_guard<std::mutex> lock(mtx_);
+  provider_factories_[name] = std::move(factory);
+  return true;
+}
+
+ExtensionProviderFactory ExtensionRegistry::extension_provider_factory(
+    const std::string& name) const {
+  std::lock_guard<std::mutex> lock(mtx_);
+  const auto it = provider_factories_.find(name);
+  if (it == provider_factories_.end()) return nullptr;
+  return it->second;
+}
+
 size_t ExtensionRegistry::context_transform_count() const {
   std::lock_guard<std::mutex> lock(mtx_);
   return transforms_.size();

@@ -22,6 +22,15 @@ class CommandRegistry : public ICommandRegistry {
    *                     仅委托工具命令使用; null 时委托命令返回友好错误 */
   explicit CommandRegistry(ToolCoordinator* coordinator = nullptr);
 
+  /** @brief 注入/更换 ToolCoordinator（非 owning）。
+   *
+   *  为什么需要 setter：命令注册表必须在**插件加载之前**就存在（插件经统一注册面
+   *  注册命令，Pi #52）⇒ 构造时 coordinator 往往还没就绪 ⇒ 晚些再注入。
+   *  换 coordinator 会让**已注册的**命令改走新的治理路径（命令是**调用时**才取
+   *  coordinator，不是注册时快照）。
+   */
+  void set_coordinator(ToolCoordinator* coordinator) { coordinator_ = coordinator; }
+
   bool register_command(const hydraforge::pdk::CommandSpec& spec) override;
   std::optional<hydraforge::pdk::CommandSpec> resolve_command(
       const std::string& name) const override;
