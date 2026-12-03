@@ -39,6 +39,13 @@
 - [ ] 两个模型（不同 contextWindow）下，压缩阈值按各自窗口计算。
 - [ ] 设置 thinking level=high 后，provider 请求体含对应字段（Recording Provider 断言）。
 - [ ] 虚拟模型路由：同一请求的 `model_change` 记录选择，assistant 记录派发；`state` 跨请求保持。
+      > **🟡 部分达成（2026-12-03 gap 复审）**：`model_change` entry **已**把 provider+model
+      > 持久化进**会话分支**（`src/core/session_manager.cpp:733-739` + 生产写入方
+      > `pdk/chat_session/src/chat_session.cpp:1922-1931`）⇒ 「选择随分支保存」这一半已落地
+      > （基线 #50 因此由 ❌ 改记 🟡）；**仍缺**：①「虚拟模型 + 选择理由（reason）+ 路由 state」层
+      > （`model_router.h:76-77` 的 `route()` 仍是纯选择，**结果在
+      > `src/common/llm/orchestration_illm_provider.cpp:34-43` 被显式丢弃**）② assistant 行**不记**模型
+      > （`chat_session.cpp:884-890`）③ 无「物理模型」概念（provider 侧别名不可见，基线 #48 仍 🟡）。
 - [ ] 图片输入：mock provider 收到 image content block；超出上限自动压缩。
 - [ ] 既有 8 个 provider 测试不回归。
 

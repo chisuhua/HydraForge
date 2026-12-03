@@ -38,6 +38,13 @@
 - [ ] `/tree` 切换后下一轮上下文来自新分支。
 - [ ] `session-tree-tui` 的 blocked-by 依赖修正为单依赖。
 - [ ] 安全文档三句否定式声明存在（grep）。
+      > **🟡 部分达成（2026-12-03 gap 复审）**：第一句已有 —— `docs/security.md:9-11`
+      > 「## 一、无内置沙箱 / HydraForge **不提供内置沙箱**」+ 设施清单表（`:13-20`）；
+      > **仍缺**：第二句「扩展与主进程同权限」与第三句「如何获得真正隔离（容器/microVM）」未写
+      > （基线 #63 因此维持 🟡，但**理由已过期** —— 此前记「README 无此声明」不成立）。
+      > ⚠️ **同批事实订正**：`docs/security.md` 原写「`SkillInterpreter` 没有 seccomp」——**与实现相反**
+      > （`skill_child_main.cpp:329-418` 有 syscall 级 seccomp BPF 白名单 + 默认 KILL，`:654-658` 无条件加载），
+      > 已改为「有 syscall 级 seccomp 白名单，但无 namespace/cgroup ⇒ 非完整沙箱」。
 - [ ] 导出含 `sk-` 形态串的会话时给出警告（导出内容不被修改）。
 
 ## Capabilities

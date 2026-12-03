@@ -19,8 +19,13 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 | `PathPolicy` / `ShellGuard` | 文件路径与 shell 命令的白名单约束 | `src/common/policy/` |
 | `SkillInterpreter` | **子进程**隔离（posix_spawn + IPC） | `src/modules/skill_interpreter/` |
 
-⚠️ **`SkillInterpreter` 是「进程隔离」，不是「沙箱」**：它没有 seccomp / namespace / cgroup 限制。
-不要把它当作安全边界来声明。
+⚠️ **`SkillInterpreter` 是「进程隔离」，不是「沙箱」**：它有 **syscall 级 seccomp BPF 白名单**
+（`src/modules/skill_interpreter/skill_child_main.cpp:329-418` `apply_seccomp_filter()`，
+约 25-30 个 syscall 白名单 + 默认 `KILL`，`:654-658` 无条件加载；父进程侧
+`skill_interpreter.cpp:274,291` 用 `posix_spawn --skill-child` 拉起），
+但**没有** namespace / cgroup / 资源限额隔离 ⇒ 仍**不能**当作「沙箱」来声明。
+⚠️ **2026-12-03 事实订正**：本句此前写「它没有 seccomp / namespace / cgroup 限制」——
+**seccomp 部分与实现相反**（BPF 白名单确实存在），已改为上文的准确表述。
 
 ---
 

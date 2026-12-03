@@ -94,7 +94,7 @@
 
 | 批次 | 内容 | 代码落点 | 守卫 |
 |------|------|----------|------|
-| **2.2** 压缩 v2（#18/#19-#25/#27/#28/#30） | **append-only 压缩**：`compaction` entry（`summary` / `first_kept_entry_id` / `tokens_before` / `usage` / `system_message`）+ **表驱动投影**（摘要置顶、跳过被压缩区、`context_edit` 只改投影、非消息类型不进上下文、未知 type 告警）；**切点**（尾部累计 `keepRecentTokens` + 白名单 + 禁止切在 tool result）；**迭代压缩**（从上一轮 `first_kept` 起算）；**chat 两处检查点**（新 prompt 前 / 每轮 provider 调用前）+ **一次溢出恢复**（`finish_reason=length`）；`usage` / `model_change` / `context_edit` / `branch_summary` entry；**P1** 计数器从文件 seed；**P2** 分支叶 = 文件序最后一条；`compact()` 退役 | `src/core/session_manager.{h,cpp}`（`type`/`meta` + `project_context` + 4 类 entry API + P1/P2）；`src/core/compaction.{h,cpp}`（切点 / 摘要模板 / token 估算）；`pdk/chat_session/src/chat_session.cpp`（`maybe_compact` / `compact_now` / `switch_branch_with_summary` / 投影恢复）；`pdk/chat_session/src/agent_harness.{h,cpp}`（turn 边界检查点 + `stop_reason=length`）；`include/agenticdsl/contract/illm_turn.h`（`finish_reason`，additive）；`examples/pdk_chat_demo/commands/compact_command.cpp` | `test_session_compaction_entries`（18 例）· `test_compaction_cut_point`（9）· `test_pdk_chat_session_compaction`（8）· `test_session_manager_preconditions`（5） |
+| **2.2** 压缩 v2（#18/#19-#25/#27/#28/#30/**#31**） | **append-only 压缩**：`compaction` entry（`summary` / `first_kept_entry_id` / `tokens_before` / `usage` / `system_message`）+ **表驱动投影**（摘要置顶、跳过被压缩区、`context_edit` 只改投影、非消息类型不进上下文、未知 type 告警）；**切点**（尾部累计 `keepRecentTokens` + 白名单 + 禁止切在 tool result）；**迭代压缩**（从上一轮 `first_kept` 起算）；**chat 两处检查点**（新 prompt 前 / 每轮 provider 调用前）+ **一次溢出恢复**（`finish_reason=length`）；`usage` / `model_change` / `context_edit` / `branch_summary` entry；**P1** 计数器从文件 seed；**P2** 分支叶 = 文件序最后一条；`compact()` 退役 | `src/core/session_manager.{h,cpp}`（`type`/`meta` + `project_context` + 4 类 entry API + P1/P2）；`src/core/compaction.{h,cpp}`（切点 / 摘要模板 / token 估算）；`pdk/chat_session/src/chat_session.cpp`（`maybe_compact` / `compact_now` / `switch_branch_with_summary` / 投影恢复）；`pdk/chat_session/src/agent_harness.{h,cpp}`（turn 边界检查点 + `stop_reason=length`）；`include/agenticdsl/contract/illm_turn.h`（`finish_reason`，additive）；`examples/pdk_chat_demo/commands/compact_command.cpp` | `test_session_compaction_entries`（18 例）· `test_compaction_cut_point`（9）· `test_pdk_chat_session_compaction`（8）· `test_session_manager_preconditions`（5） |
 
 **关键口径**：
 
@@ -107,6 +107,14 @@
   `restore_from_jsonl` 与 `hydrate_from_resume` **两条**恢复路径都已改接投影。
 - **诚实边界**：V19（摘要质量可查）依赖真实 LLM，属出口验收脚本；#28 的交互触发点（`/tree`）仍是 stub
   （`switch_branch_with_summary()` 已提供并被测试）。
+- **#31（压缩不删除原始 entry）在此批一并达成**（2026-12-03 复审订正，见 §三.2）：
+  基线记 ⚠（「`SessionManager::compact()` 会重写文件（需核实是否丢历史）」）—— 现已**核实并关闭**：
+  重写式 `compact()` **退役**（`src/core/session_manager.cpp:665-678` 直接抛 `std::runtime_error`，
+  `[[deprecated]]` 于 `session_manager.h:333-334`），压缩改为**追加**一条 `compaction` entry
+  （`append_compaction_entry()`，`session_manager.cpp:707-720`）+ **投影**（`project_context_entries()`，
+  `:766-803`）⇒ **原始 entry 永不改写**（ADR-0079 v1.3 D15 / INV-1）。
+  守卫：`tests/test_session_compaction_entries.cpp`（18 例）+ `tests/test_session_manager_preconditions.cpp:135`
+  （「compact() refuses to rewrite the file」）。⚠️ 唯一残留路径 `compact()` 是**抛错**而非重写 ⇒ 无残留删史风险。
 - **`usage` entry 的生产写入方于 2026-12-02 补齐**（此前只有写侧 API + 单测 ⇒ 会话文件里从来没有 usage entry）：
   chat 每轮落一条 `{kind, provider, model, usage:{tokens, cost_usd}}`，且**不进上下文**（投影仍只有 user + assistant）。
   守卫 `examples/pdk_chat_demo/tests/test_usage_entry_persistence.cpp`。
@@ -723,6 +731,7 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-03，+ Phase 3.2b 的 #55）** | **50** | **6** | **11** | **3** | **53.0/70 = 75.7%** |
 | **现状（2026-12-03，+ Phase 3.2b 的 #52）** | **51** | **5** | **11** | **3** | **53.5/70 = 76.4%** |
 | **现状（2026-12-03，+ Phase 3.2c 的 #57）** | **52** | **4** | **11** | **3** | **54.0/70 = 77.1%** |
+| **现状（2026-12-03，gap 复审后：#31 ⚠→✅、#50 ❌→🟡）** | **53** | **5** | **10** | **2** | **55.5/70 = 79.3%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -787,6 +796,20 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 > **对出口判据的影响**：加权阈值（≥75%）**两种口径都过**（订正后 70.0% → 3.2 全做完 77.1%）；
 > **O1 门（≥53）的结论不变**：3.2 全做完（#52–#58 共 7 条全 ✅）⇒ O1 **52**；
 > 再加 #67 记 ✅ ⇒ O1 **53** ⇒ 出口达成 ⇒ **裁决请求不变**（见 roadmap §十）。
+>
+> **✅ 2026-12-03 复审订正（gap 重新调研后）：O1 = 53 ⇒ Phase 3 出口达成。**
+> 复审（`docs/research/2026-12-03-pi-gap-reaudit.md`）逐条核对了 70 条的现状，发现**两处记账偏差**
+> （**不是**新增实现，而是**已落地的能力没被记进 ✅**）：
+> - **#31 ⚠ → ✅**：基线 #31 的差距写「需核实是否丢历史」—— 已核实并关闭：重写式
+>   `SessionManager::compact()` **退役**（抛错），压缩改为**追加** `compaction` entry + 投影
+>   ⇒ **原始 entry 永不改写**（ADR-0079 v1.3 D15 / INV-1；见 §二.4）。
+> - **#50 ❌ → 🟡**：`model_change` entry 已把 **provider + model** 持久化进**会话分支**
+>   （`session_manager.cpp:733-739` + 生产写入方 `chat_session.cpp:1922-1931`）⇒「模型选择状态随分支保存」
+>   这一半已落地（与 #17 同源），缺的只是「路由 state / 物理派发结果」⇒ 按 Pi 判据仍非 ✅，但**不应记 ❌**。
+> ⇒ **现状 = 53 ✅ / 5 🟡 / 10 ❌ / 2 ⚠ = 55.5/70 = 79.3%**，**O1 = 53**。
+> ⇒ **Phase 3 出口两个门禁同时达成**（加权 79.3% ≥ 75%；O1 53 ≥ 53）⇒ **出口达成**，
+> 且**与 #67 的口径无关**（#67 仍记 🟡，作者 2026-12-03 裁定不变）。
+> ⚠️ 逐条状态与证据见 **§三.2 逐条矩阵**；缺口的归属见 **§四**。
 
 Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**全部转为 ✅**
 （#1 #2 #3 #4 #5 #6 #32 #33 #34 #35 #37 #38 #39 #40 #43）。基线加权 5.5 → 现状 **15.0**（+9.5）。
@@ -818,7 +841,122 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 
 ---
 
+## 三.2 逐条状态矩阵（70 条，2026-12-03 复审后）
+
+> **为什么新增**：此前只有 **Phase 1 的 16 条**有逐条表（§二），其余条目只有**批次级**落地记录
+> （且写成 `#19-#25` 这样的区间 ⇒ 机检查不到）⇒ 覆盖率无法**逐条机判**、缺口的**归属**也只散在
+> roadmap §9.1。本表是 70 条的**唯一逐条权威**：状态 + 证据 + 归属。
+> 复审过程与逐条取证见 `docs/research/2026-12-03-pi-gap-reaudit.md`。
+> **基线列** = 2026-11-27 冻结快照（`docs/research/2026-11-27-pi-capability-baseline.md` §二）。
+
+| # | 机制 | 基线 | 现状 | 证据 | 归属 / 差距 |
+|---|------|------|------|------|-------------|
+| 1 | turn = 一次 assistant 响应 + 派生 tool call/result | ❌ | **✅** | `agent_harness.cpp:296-297`, `:338-381` | — |
+| 2 | run 可含多个 turn | ❌ | **✅** | `agent_harness.cpp:242-249`（`max_turns` 循环） | — |
+| 3 | 独立「已静止」终态 | 🟡 | **✅** | `agent_harness.cpp:322`（`stop_reason="settled"`）+ `harness.run.done` | — |
+| 4 | `turn_start/end` 事件，end 带 message + toolResults | 🟡 | **✅** | `harness.turn.end` 载荷 = turn+decision+text+tool_results；`test_agent_harness` `[pi-4]` | 摘要不含完整工具输出 |
+| 5 | steering / follow-up 双队列 | 🟡 | **✅** | `set_steering_source`（turn 边界注入）+ chat 队列；`test_agent_harness` `[pi-5]` | follow-up 不在 run 内注入 |
+| 6 | 中止 run 且把排队消息回吐 | 🟡 | **✅** | `set_pending_snapshot` → `pending_messages`；`[pi-6]` | — |
+| 7 | 请求四要素（prompt + branch + 工具声明 + 模型设置） | 🟡 | **✅** | §二.2 + ADR-0091 V10（声明集唯一入口） | — |
+| 8 | system prompt 分段 + 增量补丁 | ❌ | **✅** | `request_assembly.h:40,62`（`SystemPromptSections` / `apply_patch`） | — |
+| 9 | 上下文文件发现（AGENTS.md 等） | ❌ | **✅** | §二.2 + `test_pdk_chat_session_request_assembly`（20 例） | — |
+| 10 | `SYSTEM.md` 替换 / `APPEND_SYSTEM.md` 追加 | 🟡 | **✅** | §二.2 | — |
+| 11 | 技能只注入 name/description/path | ❌ | **✅** | §二.5 + §二.14（四键 frontmatter）+ §二.23（作用域） | — |
+| 12 | prompt 模板在 user message 构造前展开 | 🟡 | **✅** | §二.5 + §二.17（`$N`/`$@`/`${N:-default}`/引号） | — |
+| 13 | 多模态：文件 / 图片 / 粘贴 / shell 输出进消息 | ❌ | **❌** | `llm_protocol.h:34-48`（`ChatMessage` 无图片字段）；`ModelCapability::Vision` 仅标签 | Phase 4.2 `coding-agent-model-metadata` |
+| 14 | append-only JSONL 树，entry 有 id/parentId | ✅ | **✅** | `src/core/session_manager.h` | 基线已 ✅（无工作项） |
+| 15 | 上下文仅由 active branch 重建 | ✅ | **✅** | `build_context_entries()` + `test_session_build_context` | 基线已 ✅（无工作项） |
+| 16 | `context_edit`：改未来上下文 | ❌ | **✅** | §二.5（只改投影，INV-3）+ `edit_context()` | — |
+| 17 | 模型/思考级别变更落 entry | 🟡 | **✅** | §二.5（`set_model()` → `model_change` entry） | 无 thinking level（见 #45） |
+| 18 | 「不进上下文但计统计」的 usage entry | ❌ | **✅** | §二.4（`append_usage_entry()` + 2026-12-02 生产写入方）+ `test_usage_entry_persistence` | — |
+| 19 | 阈值：`contextTokens > contextWindow - reserveTokens` | 🟡 | **✅** | `chat_session.cpp:1772`（显式覆盖优先，否则 contextWindow − reserve）+ `model_catalog.h:131` | — |
+| 20 | 三处检查点（工具批次后 / 新 prompt 前 / run 后溢出恢复） | 🟡 | **✅** | §二.4（chat 两处 + turn 边界 + `finish_reason=length` 恢复） | — |
+| 21 | 跳过条件（批次终止且无排队） | ❌ | **✅** | `chat_session.cpp:1764/1765/1784`（未启用 / 无会话 / 未过阈值 ⇒ `return 0`） | — |
+| 22 | 切点算法（尾部累计 + 白名单 + 禁止切在 toolResult） | 🟡 | **✅** | `src/core/compaction.cpp:85-107` + `test_compaction_cut_point`（9 例） | — |
+| 23 | 压缩产物为可持久 entry | 🟡 | **✅** | `append_compaction_entry()` + 投影 + `test_session_compaction_entries`（18 例） | — |
+| 24 | 迭代压缩从上轮 `firstKeptEntryId` 起算 | ❌ | **✅** | `chat_session.cpp:1840-1848`（迭代从上一轮 `first_kept_entry_id` 起算 ⇒ 切点单调后移） | — |
+| 25 | 压缩边界带 system prompt / 工具 checkpoint | ❌ | **✅** | `session_manager.cpp:718`（`system_message`）+ `compaction.cpp:101-103`（tool 边界保护） | — |
+| 26 | 超长单条 user span 双摘要合并 | ❌ | **❌（不采用）** | `context_compactor.cpp:93-111` 无该路径 | **明确不采用**（baseline §三.1 / roadmap §9.2） |
+| 27 | overflow/length 恢复有序流程 | ❌ | **✅** | `agent_harness.cpp:610`（`stop_reason="length"`）+ `chat_session.cpp:812`（一次压缩重试） | — |
+| 28 | 分支摘要（换枝时摘要弃枝） | ❌ | **✅** | §二.4（`switch_branch_with_summary()`） | `/tree` 交互触发点仍是 stub |
+| 29 | 摘要关闭 prompt-cache 写入 | ⚠ | **⚠** | 无 prompt cache 机制（`cache_control`/`cache_creation` 零命中） | 无机制 ⇒ 该约束**无对象**（不计分） |
+| 30 | 压缩可被拦截 / 取消 / 替换 | 🟡 | **✅** | `chat_session.cpp:1802/1893/1738`（`context.compact.before` / `.success` / `.failed`） | — |
+| 31 | 压缩不删除原始 entry | ⚠ | **✅**（2026-12-03 复审订正） | `session_manager.cpp:665-678`（重写式 `compact()` **退役抛错**）+ `:707-720`（追加）+ 投影 ⇒ **原始 entry 永不改写**（ADR-0079 v1.3 D15 / INV-1）；守卫 `test_session_manager_preconditions.cpp:135` | — |
+| 32 | 注册集合 ≠ 声明集合；活动集可变 | 🟡 | **✅** | `tool_declarations.h::build_tool_declarations` + 每轮重算 + 激活集（`agent_harness.cpp:269-272`） | — |
+| 33 | 暴露度分层（direct/model-only/codemode/deferred/hidden） | ❌ | **✅** | `execution_policy.h:81`（4 档枚举）+ `tool_declarations.h` 分档记账 | — |
+| 34 | 参数 JSON Schema 校验 + 宽松强制转换 | 🟡 | **✅** | `coordinator_backend.{h,cpp}`（chat 主路径执行后端）+ `test_coordinator_backend`（5 例） | — |
+| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **✅** | 执行回路 + `ExecutionEndGuard`（覆盖全部退出路径） | `update` = **不适用**（无长跑流式工具 ⇒ 造主题即死代码） |
+| 36 | 调用前可 block/改参，结果可改 | 🟡 | **✅** | §二.9（3.2a hook 通路）+ ADR-0091 §二.7.2 H1–H7（并发契约） | — |
+| 37 | 结果结构：content blocks + details + isError + usage | 🟡 | **✅** | `tool_result.h`（`usage`/`details` 末尾追加）+ `tool_call_executor.h` 提升 | 不采用 Anthropic content blocks |
+| 38 | 嵌套工具调用（链 ID / usage 累加） | 🟡 | **✅** | `tool_chain.h`（thread-local Scope）+ `test_tool_result_chain` | — |
+| 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | **✅** | `tool_output_truncation.h`（50KB / 2000 行）+ `test_tool_output_truncation`（7 例） | — |
+| 40 | 工具搜索（发现未声明工具并激活） | ❌ | **✅** | `agent_harness.cpp:78-136`（关键词打分）+ `:327-336`（按名激活） | — |
+| 41 | 脚本化调用层（codemode） | ⚠ | **⚠** | DSL 图为等价物（`docs/specs/dsl.md:778-834` `tool_call` 节点） | **范式差异**（非缺失，不计分） |
+| 42 | MCP（stdio / streamable HTTP，`mcp__server__tool`） | ❌ | **❌** | 零协议代码（`grep mcp` 仅注释）；ADR-0076 是 **server** 方向，**不能**当凭证 | Phase 4.1 / 4.4 `coding-agent-mcp-client` |
+| 43 | 工具注解（readOnly/destructive/idempotent/openWorld） | 🟡 | **✅** | `execution_policy.h`（末尾 4 注解）+ pdk fs/shell 7 工具逐个声明 + `test_tool_annotations` | **不下发到模型**（OpenAI/DeepSeek 无该字段） |
+| 44 | provider 抽象 + 认证优先级 | ✅ | **✅** | `llm_types.h` + `LLMProviderFactory` | 基线已 ✅（无工作项） |
+| 45 | 思考级别一等公民（off..max，按模型裁剪） | ❌ | **❌** | `llm_types.h:71-105` 无 thinking 字段；`model_catalog.h:13` 明示不做 | Phase 4.2 `coding-agent-model-metadata` |
+| 46 | 按思考级别配置采样 | ❌ | **❌** | 同上（无 level→sampling profile 映射） | Phase 4.2 |
+| 47 | 虚拟模型路由（选择 → 派发） | 🟡 | **🟡** | `model_router.h:76-77`（`route()` 纯选择，无 state/reason）+ `orchestration_illm_provider.cpp:34-43`（**路由结果被显式丢弃**） | Phase 4.2（缺「虚拟模型 + reason + state」层） |
+| 48 | 选择与派发分离记录（assistant 记实际物理模型） | 🟡 | **🟡** | assistant 行**无模型字段**（`chat_session.cpp:884-890`）；模型只在 `usage` / `model_change` / `model.selected` 三处旁路 | Phase 4.2 |
+| 49 | 缓存友好（continuation 用 previous / retry 用 failed） | ❌ | **❌（不采用）** | 无 prompt cache 协议接线（`cache_control`/`previous_response_id` 零命中） | **明确不采用**（baseline §三.1 / roadmap §9.2） |
+| 50 | 路由状态持久化在会话分支 | ❌ | **🟡**（2026-12-03 复审订正） | `model_change` entry 已持久化 **provider + model** 到会话分支（`session_manager.cpp:733-739` + 生产写入方 `chat_session.cpp:1922-1931`）⇒ 「模型选择随分支保存」已落地（与 #17 同源）；缺「路由 state / 物理派发结果」 | Phase 4.2 |
+| 51 | 按实际物理模型计算窗口 / 压缩阈值 | ❌ | **✅** | `model_catalog.h:54,131`（`context_window` + `compaction_threshold_tokens()`） | — |
+| 52 | 进程内扩展模型（tool / command / provider / UI） | 🟡 | **✅** | §二.22（统一注册对象 `IExtensionRegistry`） | **UI 面 = 显式 N/A**（本仓无 UI 消费面） |
+| 53 | 完整生命周期事件面（目录 + 门控） | 🟡 | **✅** | §二.19（15 主题目录 + `transform_context` + `tool.before_call` 门控） | — |
+| 54 | handler 组合语义（通知/变更/链式/门控/覆盖） | ❌ | **✅** | §二.20 + `docs/specs/extension-events.md`（R1–R6） | — |
+| 55 | 扩展可持久化自定义状态 | ❌ | **✅** | §二.21（会话 `custom` entry + 重启读回） | 不跨会话 |
+| 56 | 资源发现可扩展（skills/prompts/themes 路径） | 🟡 | **✅** | §二.18（`resource_roots.h` + `HYDRAFORGE_RESOURCE_DIRS`） | themes 类别不存在（显式 N/A） |
+| 57 | Agent Skills 规范（frontmatter，按需全文） | 🟡 | **✅** | §二.14（四键）+ §二.23（技能作用域 ⇒ 未列工具对模型不可见） | — |
+| 58 | prompt 模板规范（`$1`/`$@`/默认值/引号） | ❌ | **✅** | §二.17（`prompt_template.h`）+ `test_prompt_template`（10 例） | — |
+| 59 | packages（npm/git/本地，版本钉住） | ❌ | **❌（不采用）** | objective §七 非目标表 + baseline §五 | **明确不采用**（非目标） |
+| 60 | 项目信任门控资源加载 | ❌ | **❌** | 零信任判定（`docs/security.md:45` 自述「当前实现根本不存在 trust 概念」） | Phase 4.3 `coding-agent-session-ux-trust` |
+| 61 | 信任决策顺序 + 持久化 | ❌ | **❌** | 无 CLI 询问点、无决策落盘（`~/.hydraforge/` 下无信任记录） | Phase 4.3 |
+| 62 | 上下文文件不受 trust 门控 | ⚠ | **✅** | `docs/security.md:32-61`（§二 专章） | — |
+| 63 | 明确声明「无内置沙箱」 | 🟡 | **🟡** | 声明**已存在**：`docs/security.md:9-23`（2026-12-01 随 #62 新建）⇒ 基线理由「README 无此声明」**已过期**；⚠️ 原文「无 seccomp」与实现相反（**2026-12-03 已订正**：BPF 白名单确实存在，无 namespace/cgroup）；仍缺「扩展同进程同权限」第三句 + 仓库无根 README | Phase 4.3（补第三句后复评） |
+| 64 | 凭证最小化（导出 / 分享警告） | ❌ | **❌** | **无导出面**（RPC 23 个 method 无 export；`export_html` 判 N/A）⇒ 无处可加警告 | Phase 4.3 |
+| 65 | 所有接口共用同一 agent/session 机制 | 🟡 | **✅** | §二.7（print / json / rpc / sdk 共用 `ChatSession`） | — |
+| 66 | JSON 事件流（严格 JSONL，delta-only） | ❌ | **✅** | §二.7（`--mode json`） | — |
+| 67 | RPC 命令面（33 命令，id 关联） | ❌ | **🟡** | **22/33** 实做 + **11** 条显式 N/A（`docs/research/2026-12-03-pi-rpc-command-inventory.md`）；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 9 定向） | **作者 2026-12-03 裁定记 🟡**（N/A 不计覆盖） |
+| 68 | 命令-响应关联（id 回显，异步） | ❌ | **✅** | §二.8（id 回显 + 带外/排队并发模型）+ `test_pdk_chat_demo_rpc_mode` | — |
+| 69 | 有序关闭（EOF/信号，二次信号即退） | 🟡 | **✅** | §二.7 | — |
+| 70 | SDK 边界（session 拥有模型/工具/队列/压缩） | 🟡 | **✅** | §二.7（`ChatSession::dispose()`，`chat_session.h:396-399`） | — |
+
+**复算**：✅ = 53（1–12、14–25、27、28、30–40、43、44、51–58、62、65、66、68–70）· 🟡 = 5（#47 #48 #50 #63 #67）·
+❌ = 10（#13 #26 #42 #45 #46 #49 #59 #60 #61 #64）· ⚠ = 2（#29 #41）⇒ **加权 = 53 + 5×0.5 = 55.5/70 = 79.3%**，**O1 = 53**。
+（#26 / #49 / #59 三条**明确不采用**，按基线口径计 0 ⇒ 与 ❌ 同分，不影响加权与 O1。）
+
 ## 四、已知缺口清单（按归属）
+
+### 四.1 当前未达成条目（**17 条**，2026-12-03 复审后）
+
+> **权威状态**：§三.2 逐条矩阵（70 行）｜ **归属**：roadmap §9.1 条目→提案映射。
+> **口径**：🟡 5 条（部分具备）+ ❌ 10 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）。
+
+| 条目 | 状态 | 缺什么 | 归属（提案 / Phase） |
+|------|------|--------|-------------------|
+| **#13** 多模态 | ❌ | 图片/文件/粘贴的内容块、请求序列化、provider 适配（`Vision` 仍只是标签） | `coding-agent-model-metadata` · 4.2 |
+| **#26** 超长单条双摘要 | ❌（**不采用**） | —— | **不采用**（baseline §三.1 / roadmap §9.2） |
+| **#29** 摘要关闭 prompt-cache | ⚠ | 无 prompt cache 机制 ⇒ 该约束**无对象** | 无归属（不计分） |
+| **#41** 脚本化调用层 | ⚠ | DSL 图为等价物，非 Pi codemode 同形 | 无归属（范式差异，不计分） |
+| **#42** MCP client | ❌ | stdio/HTTP transport、JSON-RPC、`tools/list`+`tools/call`、`mcp__server__tool` 命名 | `coding-agent-mcp-client` · 4.1（全局配置）+ 4.4（项目级，依赖 #60/#61） |
+| **#45** 思考级别 | ❌ | 思考级别数据模型（off..max + 按模型裁剪）+ 请求参数映射 + 目录暴露 | `coding-agent-model-metadata` · 4.2 |
+| **#46** 按级别配采样 | ❌ | level→sampling profile 映射 | `coding-agent-model-metadata` · 4.2 |
+| **#47** 虚拟模型路由 | 🟡 | 「虚拟模型 + 选择理由 + state」层；当前 `route()` 是纯选择且**结果被丢弃** | `coding-agent-model-metadata` · 4.2 |
+| **#48** 选择/派发分离记录 | 🟡 | assistant 行不记模型；无「物理模型」概念（provider 别名不可见） | `coding-agent-model-metadata` · 4.2 |
+| **#49** 缓存友好 | ❌（**不采用**） | —— | **不采用**（provider 侧 prompt-cache 协议面） |
+| **#50** 路由状态持久化 | 🟡 | 「模型选择随分支保存」已落地；缺「路由 state / 物理派发结果」 | `coding-agent-model-metadata` · 4.2 |
+| **#59** packages | ❌（**不采用**） | —— | **不采用**（objective §七 非目标） |
+| **#60** 项目信任门控 | ❌ | 资源加载前的信任判定 + 拒绝即不加载 | `coding-agent-session-ux-trust` · 4.3 |
+| **#61** 信任决策顺序 + 持久化 | ❌ | 决策顺序（CLI → 已存决策 → ask）+ 落盘位置 | `coding-agent-session-ux-trust` · 4.3 |
+| **#63** 明确声明「无内置沙箱」 | 🟡 | 声明已有（`docs/security.md`）但缺「扩展同进程同权限」第三句 + 无根 README | `coding-agent-session-ux-trust` · 4.3（补第三句后复评） |
+| **#64** 凭证最小化 | ❌ | 无导出面 ⇒ 无「导出/分享前扫描 `sk-`/token/私钥形态串并警告」落点 | `coding-agent-session-ux-trust` · 4.3 |
+| **#67** RPC 命令面 | 🟡 | 22/33 实做；11 条显式 N/A（无数据模型/机制） | `coding-agent-interfaces`（3.1b 已 ship）；**作者 2026-12-03 裁定记 🟡** |
+
+⚠️ **这 17 条都不阻塞 Phase 3 出口**（出口按 §三.2 的加权与 O1 判定，2026-12-03 已达成）；
+它们是 **Phase 4** 的工作面（4.2 模型元数据与路由 / 4.1+4.4 MCP / 4.3 信任与 UX）+ 2 条不采用。
+
+### 四.2 历史缺口（已关闭，保留作追溯）
 
 | 缺口 | 归属 | 触发条件 |
 |------|------|----------|
@@ -850,8 +988,10 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
    **DashScope qwen-plus**（`HYDRAFORGE_REAL_LLM_PROVIDER=qwen`）真跑；其余协议断言仍是 mock / Recording Provider 证据。
    ⇒ 「DeepSeek 上的行为」未验证；`test_plan_execute_realllm`（已软停用的 `PlanExecuteLoop` verify 阶段）
    在 qwen 上不通过 —— 该 loop 对模型输出形态有耦合，属**既有**欠账，不在 Phase 1 范围。
-2. **standalone PDK 仓库未构建验证**：1.4b3 新增 contract 头 `tool_approval.h` 已进 `PDK_CONTRACT_DEPS`（**16 头**，2026-12-02 实测；脚本与 `tests/test_sync_pdk_contract.sh` 两侧一致）
+2. **standalone PDK 仓库未构建验证**：contract 头已进 `PDK_CONTRACT_DEPS`（**17 头**，2026-12-03 实测；
+   1.4b3 的 `tool_approval.h` + 3.2b 的 `iextension_registry.h`；脚本与 `tests/test_sync_pdk_contract.sh` 两侧一致）
    并通过 DRY_RUN 漂移校验，但**未跑独立仓库的实际编译**。
+   ⚠️ **2026-12-03 事实订正**：本条此前记「16 头」—— 3.2b 的 #53 新增 `iextension_registry.h` 后已 **17 头**。
 3. ~~**`ToolCoordinator` 仍是两条路径**~~（**2026-12-03 事实订正**）：原文写「chat 主路径走执行回路
    （`tool_call_executor.h`），DSL/`loop_agent` 路径走 Coordinator ⇒ 校验与审计在 chat 主路径**尚未统一**」——
    **已过期**：chat 主路径自 **#34（2026-11-30，V2 接线）** 起**经 `CoordinatorBackend` 走 Coordinator**

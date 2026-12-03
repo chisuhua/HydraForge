@@ -73,7 +73,7 @@
 | 28 | 分支摘要（换枝时摘要弃枝） | ❌ | — |
 | 29 | 摘要关闭 prompt-cache 写入 | ⚠ | 无 prompt cache 机制 |
 | 30 | 压缩可被拦截/取消/替换（before/success/failed） | 🟡 | `context.compact.before/after` 事件存在，无取消/替换 |
-| 31 | 压缩不删除原始 entry | ⚠ | 树保留，但 `SessionManager::compact()` 会重写文件（需核实是否丢历史） |
+| 31 | 压缩不删除原始 entry | ⚠ | 树保留，但 `SessionManager::compact()` 会重写文件（需核实是否丢历史）　**⇒ 2026-12-03 复审：已核实并关闭 —— 重写式 `compact()` 退役（抛错），压缩改为追加 `compaction` entry + 投影 ⇒ 原始 entry 永不改写 ⇒ 现记 ✅**（as-built §二.4 / §三.2） |
 
 ### E. 工具调用（32-43）
 
@@ -102,7 +102,7 @@
 | 47 | 虚拟模型路由（选择→派发） | 🟡 | `pdk/model_router` 4 策略，但非请求级路由，无 state/reason |
 | 48 | 选择与派发分离记录（assistant 记实际物理模型） | 🟡 | 无 |
 | 49 | 缓存友好（continuation 用 previous / retry 用 failed） | ❌ | 无 prompt cache |
-| 50 | 路由状态持久化在会话分支 | ❌ | 无 |
+| 50 | 路由状态持久化在会话分支 | ❌ | 无　**⇒ 2026-12-03 复审：❌→🟡 —— `model_change` entry 已把 provider+model 持久化进会话分支（模型选择随分支保存已落地，与 #17 同源），缺「路由 state / 物理派发结果」⇒ 非 ✅ 但也不该记 ❌**（as-built §三.2） |
 | 51 | 按实际物理模型计算窗口/压缩阈值 | ❌ | 无 contextWindow 数据 |
 
 ### G. 扩展 / 资源（52-59）
@@ -125,7 +125,7 @@
 | 60 | 项目信任门控资源加载 | ❌ | 无 trust 概念 |
 | 61 | 信任决策顺序 + 持久化 | ❌ | 无 |
 | 62 | 上下文文件不受 trust 门控 | ⚠ | 无上下文文件读取，谈不上门控 |
-| 63 | 明确声明「无内置沙箱」 | 🟡 | README 无此声明；SkillInterpreter 是子进程（无 seccomp） |
+| 63 | 明确声明「无内置沙箱」 | 🟡 | README 无此声明；SkillInterpreter 是子进程（无 seccomp）　**⇒ 2026-12-03 复审：理由已过期 —— 声明已存在于 `docs/security.md:9-23`；且「无 seccomp」与实现相反（BPF 白名单确实存在，已订正该文件）。状态维持 🟡（缺「扩展同进程同权限」第三句 + 无根 README）**（as-built §三.2） |
 | 64 | 凭证最小化（导出/分享警告） | ❌ | 无导出 |
 
 ### I. 接口（65-70）
@@ -174,6 +174,13 @@
 | **不采用** | 26、49、59 | 3 |
 | **⚠ 不计** | 29、31、41 | 3 |
 
+> **2026-12-03 复审订正（#31 已转 ✅）**：上表「⚠ 不计 3 条」中的 **#31（压缩不删除原始 entry）**
+> 已于 Phase 2.2（压缩 v2）达成并经 2026-12-03 复核确认（重写式 `SessionManager::compact()` **退役**，
+> 压缩改为追加 `compaction` entry + 投影 ⇒ 原始 entry 永不改写）⇒ **⚠ 不计 ⇒ 2 条（29、41）**；
+> **全库可计上限 64/70 = 91.4% → 65/70 = 92.9%**。
+> ⚠️ **表里的「Phase 2 = 20 条」不重写**（历史排期口径不动）；#31 的实现落在 2.2 批内
+> （见 as-built §二.4）⇒ 现状计数见 as-built §三 / §三.2。
+
 - #62 原为 ⚠（无上下文文件读取）；2.1 实现 context files 后转为可计条目（要求「不受 trust 门控」）。
 - #51（按物理模型算窗口）前移到 Phase 2（2.0），解除「压缩依赖模型目录」的倒置。
 - #32 拆两半：声明集在 Phase 1（tool-protocol），活动集在 Phase 1（tool-discovery）。
@@ -209,17 +216,20 @@
 
 ## 四、HydraForge 现状补充（不属于 70 条，但影响路线图）
 
-| 事实 | 影响 |
-|------|------|
-| `react` DSL 是**单趟**，无回边 | P0 必须引入 harness 循环，否则无法多步工具调用 |
-| `--print` / `--offline` 解析后**零消费**（`main.cpp` 无引用） | 「已有 CLI 能力」是假象，接口工作流从零开始 |
-| `loop/run` 返回 `tokens_used=0` / `cost_usd=0`（`pdk_entry.cpp:851-852`） | 预算与压缩都缺输入，P0 必须修 |
-| chat 主路径绕过 `ToolCoordinator`（`registry->call_tool`，`chat_session.cpp:502`） | 审批/hook/审计对 chat 不生效，P0/P2 必接 |
-| `SecureToolRegistry` / `PathPolicy` / `ShellGuard` 只在 tests 实例化 | 安全设施闲置，P2 决定默认值 |
-| DSL fork 分支**串行**（`topo_scheduler.cpp:397-398`） | fork-join 的并行只在 C++ 类里，DSL 路径名不副实 |
-| `tools` 参数被 `loop/run` 忽略 | 模型不知道工具清单，是工具可靠性的根因 |
-| 两套持久化：`ChatSession` JSON 与 `SessionManager` JSONL | 迁移与一致性风险，P1 处理 |
-| `SkillInterpreter` 无 seccomp/namespace | 只能声明「进程隔离」，不能声明「沙箱」 |
+> ⚠️ **2026-12-03 复核**：本节是**现状**陈述（不是快照），逐条复核后 **6 行已过期** ⇒ 已就地标注
+> 「**已过期**」+ 新证据；未标注者仍成立。现状权威仍以 as-built §二/§三 为准。
+
+| 事实 | 影响 | 2026-12-03 复核 |
+|------|------|----------------|
+| `react` DSL 是**单趟**，无回边 | P0 必须引入 harness 循环，否则无法多步工具调用 | **仍成立**（且已**转为设计决策**：ADR-0089 v1.4 软停用 C++ loop，turn 循环归 harness） |
+| `--print` / `--offline` 解析后**零消费**（`main.cpp` 无引用） | 「已有 CLI 能力」是假象，接口工作流从零开始 | **已过期**：`--print` 已实装（Phase 3.1）；`--offline` **已删除**（`cli_args_parser.cpp:28` 注释：「无本地模型路径，保留只会误导」） |
+| `loop/run` 返回 `tokens_used=0` / `cost_usd=0`（`pdk_entry.cpp:851-852`） | 预算与压缩都缺输入，P0 必须修 | **部分仍成立**：真实路径（`pdk_entry.cpp:837-838`）仍返回 0/0.0；chat 主路径已走 harness 的真实 usage 累加（`agent_harness.cpp:298-299`）⇒ **成本账本在 chat 路径可用，`loop/run` 路径仍缺** |
+| chat 主路径绕过 `ToolCoordinator`（`registry->call_tool`，`chat_session.cpp:502`） | 审批/hook/审计对 chat 不生效，P0/P2 必接 | **已过期**：chat 主路径自 **#34**（2026-11-30，V2 接线）起经 `CoordinatorBackend` 走 Coordinator（`examples/pdk_chat_demo/main.cpp:687/724`）⇒ 校验 / coercion / hook 均生效 |
+| `SecureToolRegistry` / `PathPolicy` / `ShellGuard` 只在 tests 实例化 | 安全设施闲置，P2 决定默认值 | **部分已过期**：`PathPolicy` 已进生产（`pdk/chat_session/src/chat_session.cpp` 落盘根约束 + `src/common/tools/tool_coordinator.cpp`）；`SecureToolRegistry` / `ShellGuard` 仍**未接入** chat 主路径 |
+| DSL fork 分支**串行**（`topo_scheduler.cpp:397-398`） | fork-join 的并行只在 C++ 类里，DSL 路径名不副实 | **已过期**：DSL fork 现**真并行**（`topo_scheduler.cpp:301-319` `execute_parallel` + Taskflow；change `2026-10-10-fork-join-dsl-real-parallel` / `2026-10-12-fork-join-dsl-completion-feedback`） |
+| `tools` 参数被 `loop/run` 忽略 | 模型不知道工具清单，是工具可靠性的根因 | **已过期**：`loop/run` 已读 `tools`（`pdk/loop_agent/src/pdk_entry.cpp:714`）+ 声明集下发（ADR-0091 V10） |
+| 两套持久化：`ChatSession` JSON 与 `SessionManager` JSONL | 迁移与一致性风险，P1 处理 | **部分已过期**：chat 落盘改为 `SessionManager` JSONL（append-only）；`SessionWriter` 降级为**可选 transcript**（`chat_session.cpp:322-341`，`enable_transcript` 默认关）⇒ 双写不再是默认路径 |
+| `SkillInterpreter` 无 seccomp/namespace | 只能声明「进程隔离」，不能声明「沙箱」 | **部分已过期**：**有** seccomp BPF + `NO_NEW_PRIVS`（`src/modules/skill_interpreter/skill_child_main.cpp:31-33,316,329` `apply_seccomp_filter()`）；**无** namespace 隔离 ⇒ 仍**不能**声明「沙箱」，但比本行原述强 |
 
 ---
 
