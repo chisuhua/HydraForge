@@ -213,6 +213,9 @@ void scan_skill_root(const fs::path& root, std::vector<SkillEntry>* out) {
     if (!fm.name.empty()) se.name = fm.name;
     se.description = fm.description;
     se.disable_model_invocation = fm.disable_model_invocation;
+    // Pi #57 残余：技能**允许**的工具（未列出的工具对模型不可见）。
+    se.allowed_tools = fm.allowed_tools;
+    se.has_allowed_tools = fm.has_allowed_tools;
     se.location = skill_md.string();
     out->push_back(std::move(se));
   }

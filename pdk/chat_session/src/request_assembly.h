@@ -127,6 +127,11 @@ struct SkillEntry {
   /// Pi #57 / 3.2c：frontmatter `disable-model-invocation: true` ⇒ 该技能**不注入**
   /// 模型的 `<available_skills>` 段（模型看不见；仍可被宿主显式调用）。
   bool disable_model_invocation = false;
+  /// Pi #57 残余：frontmatter `allowed-tools`（技能**允许**的工具名列表）。
+  /// 技能被模型读入后 ⇒ **未列出的工具对模型不可见**（见 harness 的技能作用域）。
+  std::vector<std::string> allowed_tools;
+  /// 是否**显式声明**了 `allowed-tools`（空列表 ≠ 未声明 —— 前者是「不许用任何工具」）。
+  bool has_allowed_tools = false;
 };
 
 struct SkillDiscoveryOptions {

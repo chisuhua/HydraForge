@@ -38,6 +38,21 @@
 
 namespace hydraforge::pdk {
 
+/// Pi #57 残余：**技能作用域**解析器（harness 侧 per-turn 工具暴露度）。
+///
+/// 参数 = 上一轮**最后一次工具调用**（工具名 + 参数 JSON 字符串；首轮为空串）。
+/// 返回：
+/// - `std::nullopt` ⇒ 当前**没有**技能作用域（模型看到全部工具 ⇒ 既有行为逐字不变）；
+/// - 工具名列表     ⇒ 该作用域下模型**只应看到**这些工具
+///   （**空列表** = 该技能未列任何工具 ⇒ 模型看不到任何工具）。
+///
+/// ⚠️ 语义由**提供方**（宿主 / 会话）定义：harness 只负责「拿到作用域 ⇒ 收窄可见集」。
+/// 本仓的技能调用路径 = **模型读入技能的 SKILL.md**（`request_assembly` 的
+/// `<available_skills>` 段只给 name/description/location，全文按需读）⇒
+/// 提供方据此把「刚读入的技能」的 `allowed-tools` 作为作用域返回。
+using SkillScopeResolver = std::function<std::optional<std::vector<std::string>>(
+    const std::string& tool_name, const std::string& arguments)>;
+
 /// harness run 的配置（由 AgentConfig 派生）。
 struct HarnessConfig {
   int max_turns = 50;               ///< §二.10：旧的 agent 步数上限语义并入此处
@@ -74,6 +89,12 @@ struct HarnessConfig {
   ///   `tool.before_call`（门控）/ `tool.after_call` / `session.end`。
   ///   门控类被拒绝 ⇒ 本次 run 以 `stop_reason=error` 结束（附拒绝理由）。
   agenticdsl::IExtensionRegistry* extension_registry = nullptr;
+
+  /// Pi #57 残余：**技能作用域**解析器（可选）。
+  /// 非空且返回作用域 ⇒ 本轮的**可见工具集**被收窄到该作用域
+  /// （未列出的工具视同 `kHidden` ⇒ **不下发给模型**，与 1.4 暴露度策略同一机制）。
+  /// 空 ⇒ 无技能作用域（模型看到全部工具，既有行为不变）。
+  SkillScopeResolver skill_scope_resolver;
 };
 
 /// 一次 run 的结果。
@@ -177,6 +198,13 @@ class AgentHarness {
   /// 1.4b1：会话级「已激活」工具名（按需激活的 deferred 工具）。
   /// 刻意**不进 registry** —— registry 是引擎级且读路径未加锁，挂在它上面会跨会话泄漏。
   std::vector<std::string> activated_;
+  /// Pi #57 残余：上一轮**最后一次**工具调用（供技能作用域解析器判断
+  /// 「模型是否刚读入了某个技能」）。
+  std::string last_tool_name_;
+  std::string last_tool_args_;
+  /// 本轮生效的暴露度策略（含技能作用域）—— 同时作为**按名调用**的闸口
+  /// （1.4：`excludes` 命中的工具不可按名调用）。
+  std::shared_ptr<const agenticdsl::ToolExposurePolicy> current_exposure_policy_;
 };
 
 }  // namespace hydraforge::pdk

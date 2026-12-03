@@ -243,6 +243,13 @@ public:
     std::optional<bool> model_capabilities_;
     std::string persist_dir_expanded;
 
+    // === Pi #57 残余：技能作用域（allowed-tools ⇒ 未列工具对模型不可见）===
+    // 技能列表（懒发现一次）；作用域 = 当前生效技能的 `allowed-tools`（粘性：技能被读入后
+    // 持续生效，直到读到另一个技能）。
+    std::vector<SkillEntry> skills_;
+    bool skills_discovered_ = false;
+    std::optional<std::vector<std::string>> skill_scope_;
+
     // === 压缩 v2 (ADR-0079 v1.3 / Pi #30) ===
     CompactionGate compaction_gate_;
     CompactionSummarizer compaction_summarizer_;
@@ -382,6 +389,11 @@ public:
             hcfg.tools = agent_cfg.tools;
             hcfg.model = agent_cfg.model;
             hcfg.exposure_policy = agent_cfg.exposure_policy;   // 1.4b2：运行时暴露度策略
+            // Pi #57 残余：技能作用域 ⇒ 未列工具对模型不可见（复用 1.4 暴露度机制）。
+            hcfg.skill_scope_resolver = [this](const std::string& tool_name,
+                                               const std::string& arguments) {
+                return resolve_skill_scope(tool_name, arguments);
+            };
             // 1.6 / ADR-0091 §二.2.5：截断后落盘到 <persist_dir>/<session_id>/，
             // 并用 PathPolicy 把落盘根锁在 persist_dir 内（ADR-0004 约束）。
             if (!persist_dir_expanded.empty()) {
@@ -503,6 +515,15 @@ public:
     /// harness 路径的历史（system 段 + 已落库消息，**排除**末尾的本次用户输入）。
     /// 末尾排除是因为 `AgentHarness::assemble_messages()` 会自行追加本次输入。
     std::vector<agenticdsl::ChatMessage> build_harness_history() const;
+    /// Pi #57 残余：解析当前**技能作用域**（技能 `allowed-tools`）。
+    ///
+    /// 本仓的技能调用路径 = **模型读入技能的 SKILL.md**（`<available_skills>` 段只给
+    /// name/description/location，全文按需读）⇒ 读到某个技能的 SKILL.md ⇒ 该技能的
+    /// `allowed-tools` 成为作用域（**未列出的工具对模型不可见**）。
+    ///
+    /// 粘性：作用域持续生效，直到读到另一个技能（或技能未声明 allowed-tools ⇒ 解除）。
+    std::optional<std::vector<std::string>> resolve_skill_scope(
+        const std::string& tool_name, const std::string& arguments);
 
     /// 检查点：必要时压缩一次（D5 九步）。
     /// @param reason `before_prompt` | `turn_boundary` | `overflow` | `manual`
@@ -1601,6 +1622,82 @@ std::string ChatSession::Impl::compaction_session_id() const {
         if (!sid.empty()) return sid;
     }
     return active_session_id_;
+}
+
+// === Pi #57 残余：技能作用域 ===
+
+namespace {
+
+/// 该工具是否是「读文件」类（读入技能 SKILL.md 的入口）。
+///
+/// 判定优先看**元数据**（domain == "fs" 且 read_only），退化才看**名字约定**
+/// （`*/read`）⇒ 不把「某个工具叫 read 就一定是文件读」写死。
+bool looks_like_file_read(const agenticdsl::IToolRegistry* registry,
+                          const std::string& tool_name) {
+  if (registry != nullptr) {
+    for (const auto& [name, meta] : registry->list_metadata()) {
+      if (name != tool_name) continue;
+      if (meta.read_only && (meta.domain == "fs" || meta.domain == "file")) return true;
+      break;
+    }
+  }
+  return tool_name == "read" || tool_name.size() > 5 &&
+                             tool_name.compare(tool_name.size() - 5, 5, "/read") == 0;
+}
+
+/// 从工具参数（JSON 字符串）里取路径参数。
+std::string extract_path_argument(const std::string& arguments) {
+  if (arguments.empty()) return {};
+  try {
+    const auto j = nlohmann::json::parse(arguments);
+    if (j.is_object()) {
+      for (const char* key : {"path", "file", "filename"}) {
+        if (j.contains(key) && j[key].is_string()) return j[key].get<std::string>();
+      }
+    }
+  } catch (const std::exception&) {
+    // 参数不是合法 JSON ⇒ 不判定（视为「不是技能读取」）。
+  }
+  return {};
+}
+
+}  // namespace
+
+std::optional<std::vector<std::string>> ChatSession::Impl::resolve_skill_scope(
+    const std::string& tool_name, const std::string& arguments) {
+  // 技能列表：懒发现一次（与 system prompt 的发现同口径：work_dir + 追加资源目录）。
+  if (!skills_discovered_) {
+    SkillDiscoveryOptions opts;
+    opts.work_dir = agent_cfg.context_work_dir;
+    opts.extra_roots = agent_cfg.resource_roots;
+    skills_ = discover_skills(opts);
+    skills_discovered_ = true;
+  }
+
+  if (looks_like_file_read(registry, tool_name)) {
+    const std::string path = extract_path_argument(arguments);
+    if (!path.empty()) {
+      for (const auto& skill : skills_) {
+        // 模型看不见的技能（disable-model-invocation）不会被读入 ⇒ 不参与作用域。
+        if (skill.disable_model_invocation) continue;
+        if (skill.location.empty()) continue;
+        // 路径匹配：读到的文件就是该技能的 SKILL.md（绝对路径比较 + 后缀比较兜底）。
+        const bool same = path == skill.location ||
+                          (path.size() > skill.location.size() &&
+                           path.compare(path.size() - skill.location.size(),
+                                        skill.location.size(), skill.location) == 0);
+        if (!same) continue;
+        if (!skill.has_allowed_tools) {
+          // 未声明 allowed-tools ⇒ 不收窄（解除作用域）。
+          skill_scope_.reset();
+        } else {
+          skill_scope_ = skill.allowed_tools;
+        }
+        break;
+      }
+    }
+  }
+  return skill_scope_;
 }
 
 std::vector<agenticdsl::ChatMessage> ChatSession::Impl::build_harness_history() const {

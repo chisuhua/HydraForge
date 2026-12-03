@@ -257,6 +257,8 @@ void AgentHarness::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
 }
 
 bool AgentHarness::is_hidden_tool(const std::string& name) const {
+  // 1.4b2 / Pi #57 残余：**策略**层面的排除（含技能作用域）同样让工具「不可按名调用」。
+  if (current_exposure_policy_ && current_exposure_policy_->is_excluded(name)) return true;
   for (const auto& [n, meta] : registry_.list_metadata()) {
     if (n == name) return meta.exposure == agenticdsl::ToolExposure::kHidden;
   }
@@ -390,9 +392,34 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     }
 
     // 每轮**重算**声明集（1.4b1）：上一轮按名激活的 deferred 工具 ⇒ 本轮进完整 schema。
+    //
+    // Pi #57 残余：技能作用域 ⇒ 本轮**可见工具集**收窄（未列出的工具视同 kHidden ⇒
+    // 不下发给模型）。实现复用 **1.4 的暴露度策略**（`excludes`）⇒ 与「排除名单」
+    // 同一套机制，不另造可见性开关。
+    std::shared_ptr<const agenticdsl::ToolExposurePolicy> effective_policy =
+        config_.exposure_policy;
+    if (config_.skill_scope_resolver) {
+      const auto scope =
+          config_.skill_scope_resolver(last_tool_name_, last_tool_args_);
+      if (scope.has_value()) {
+        agenticdsl::ToolExposurePolicy scoped;
+        if (config_.exposure_policy) scoped = *config_.exposure_policy;
+        for (const auto& name : registry_.list_tools()) {
+          if (std::find(scope->begin(), scope->end(), name) == scope->end()) {
+            scoped.excludes.push_back(name);
+          }
+        }
+        effective_policy = std::make_shared<const agenticdsl::ToolExposurePolicy>(
+            std::move(scoped));
+      }
+    }
+    // 本轮的策略同时是**按名调用**的闸口（1.4：`excludes` 命中的工具「不可按名调用」）。
+    // 未下发的工具被模型幻觉式点名时按「未注册」拒绝（不暴露「它被隐藏」）。
+    current_exposure_policy_ = effective_policy;
+
     const auto decl = agenticdsl::build_tool_declarations(
         registry_, config_.tools, /*strict=*/true, activated_,
-        config_.exposure_policy.get());
+        effective_policy.get());
 
     const int turn = out.turns + 1;
     emit(bus_, "harness.turn.start",
@@ -681,6 +708,14 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
              {"tool_call_id", outcome.call.id}, {"ok", outcome.result.ok}});
         config_.extension_registry->dispatch_extension_event(after_ev);
       }
+    }
+
+    // Pi #57 残余：记住本轮**最后一次**工具调用 ⇒ 下一轮的技能作用域解析器据此判断
+    // 「模型是否刚读入了某个技能」。
+    if (!batch.outcomes.empty()) {
+      const auto& last = batch.outcomes.back().call;
+      last_tool_name_ = last.name;
+      last_tool_args_ = last.arguments;
     }
 
     // 检索结果：名字 + 一行描述（**不含 schema**）；模型对返回的名字按名调用即可激活。
