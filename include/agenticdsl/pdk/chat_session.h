@@ -109,6 +109,7 @@
 #include <agenticdsl/contract/resume_token.h>
 #include <agenticdsl/contract/timer_service.h>
 #include <agenticdsl/pdk/cancellation_registry.h>
+#include <agenticdsl/pdk/resource_roots.h>   // Pi #56：资源目录可扩展
 #include <core/engine.h>
 #include <core/session_manager.h>
 
@@ -159,6 +160,13 @@ struct AgentConfig {
     /// 运行时暴露度策略（1.4b2）：覆盖工具自身的 `ToolMetadata::exposure`，
     /// 并支持排除名单（`excludes`）。nullptr = 纯用元数据默认。
     std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
+
+    // === 资源发现目录（Pi #56 / 3.2b）===
+    /// **追加**的资源目录（prompts / skills）。默认目录（用户级 + 项目级）保持不变；
+    /// 追加目录扫在默认目录**之后** ⇒ 同名时追加目录胜。
+    /// 宿主通常由 `hydraforge::pdk::resource_roots_from_env()`（环境变量
+    /// `HYDRAFORGE_RESOURCE_DIRS`）填充 ⇒ 用户**不改代码**即可扩展资源目录。
+    std::vector<hydraforge::pdk::ResourceRoot> resource_roots;
     int timeout_ms = 300000;
     double budget_limit_usd = 1.0;
 

@@ -170,8 +170,10 @@ std::string assemble_chat_system_prompt(const AssembleOptions& opts) {
   // 与上下文文件**同受** `load_context_files` 控制 —— 两者都是「读项目/用户目录下的文件」，
   // 拆成两个开关只会让嵌入方漏关一个。
   if (opts.load_context_files) {
-    sections.skills = render_skills_section(
-        discover_skills(SkillDiscoveryOptions{opts.work_dir}));
+    SkillDiscoveryOptions skill_opts;
+    skill_opts.work_dir = opts.work_dir;
+    skill_opts.extra_roots = opts.resource_roots;   // Pi #56：追加的资源目录
+    sections.skills = render_skills_section(discover_skills(skill_opts));
   }
 
   const fs::path work_dir = resolve_work_dir(opts.work_dir);
@@ -231,6 +233,11 @@ std::vector<SkillEntry> discover_skills(const SkillDiscoveryOptions& opts) {
   }
   const fs::path wd = resolve_work_dir(opts.work_dir);
   if (!wd.empty()) scan_skill_root(wd / ".hydraforge" / "skills", &found);
+  // Pi #56：**追加**的资源目录（宿主/插件注入）⇒ 扫在默认目录之后 ⇒ 同名时追加目录胜。
+  for (const auto& root : opts.extra_roots) {
+    if (root.kind != ResourceKind::kSkill || root.path.empty()) continue;
+    scan_skill_root(fs::path(root.path), &found);
+  }
 
   // 项目级覆盖用户级同名技能（后扫到的胜出 —— 项目根在后）
   std::vector<SkillEntry> deduped;
@@ -297,6 +304,11 @@ std::vector<PromptTemplate> discover_prompt_templates(const PromptTemplateOption
   }
   const fs::path wd = resolve_work_dir(opts.work_dir);
   if (!wd.empty()) scan_prompt_root(wd / ".hydraforge" / "prompts", &found);
+  // Pi #56：**追加**的资源目录（宿主/插件注入）⇒ 扫在默认目录之后 ⇒ 同名时追加目录胜。
+  for (const auto& root : opts.extra_roots) {
+    if (root.kind != ResourceKind::kPrompt || root.path.empty()) continue;
+    scan_prompt_root(fs::path(root.path), &found);
+  }
 
   std::vector<PromptTemplate> deduped;
   for (const auto& t : found) {

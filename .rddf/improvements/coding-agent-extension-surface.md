@@ -5,7 +5,7 @@
 **主题**: 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容
 **Baseline items**: #36 #52 #53 #54 #55 #56 #57 #58（#59 packages 非目标）
 
-## Status: 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；**3.2c（Skills frontmatter）已于 2026-12-03 部分达成** —— 四键解析（公共解析点 `include/agenticdsl/skill/skill_frontmatter.h`）+ `disable-model-invocation` ⇒ 不注入模型 skills 段 + `allowed-tools` ⇒ **执行期**工具白名单（越权在子进程侧被拒）；守卫 `test_skill_frontmatter` 5 例 / 23 断言 ⇒ core 302/302 + examples 41/41；change `2026-12-03-skills-frontmatter` 已归档。⚠️ **残余**：「`allowed-tools` 与 1.4 暴露度策略对接 ⇒ **未列工具对模型不可见**」（= harness 侧 per-call 工具暴露度）**未做** ⇒ #57 仍记 🟡；**3.2b（command 面 / 事件目录 / 组合语义 / 资源发现 / 自定义状态 / 模板）待做**。**2026-12-03 验收债收口**：verifier 的 2 个守卫缺口已补（GAP-1 = RPC「后台路径异常不逃逸」的回归守卫 `test_pdk_chat_demo_rpc_error_containment` 2 例 / 10 断言；GAP-2 = frontmatter ⇒ capability ⇒ 子进程拒绝的端到端守卫 `test_skill_interpreter` 用例 7.4b + `test_skill_frontmatter.cpp` 头注释订正）⇒ change `2026-12-03-pi-alignment-guard-gaps` 已归档 ⇒ core 303/303 + examples 42/42。⚠️ **带外路径边界**：`handle_out_of_band` 的 8 条命令当前**无可达抛异常点** ⇒ 那侧 try/catch 是防御性代码（**按代码审阅记录，未假装有断言**）⇒ 待 3.2b 的 command 面 ABI 把扩展命令接进 RPC 后补一条带外用例）
+## Status: 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；**3.2c（Skills frontmatter）已于 2026-12-03 部分达成** —— 四键解析（公共解析点 `include/agenticdsl/skill/skill_frontmatter.h`）+ `disable-model-invocation` ⇒ 不注入模型 skills 段 + `allowed-tools` ⇒ **执行期**工具白名单（越权在子进程侧被拒）；守卫 `test_skill_frontmatter` 5 例 / 23 断言 ⇒ core 302/302 + examples 41/41；change `2026-12-03-skills-frontmatter` 已归档。⚠️ **残余**：「`allowed-tools` 与 1.4 暴露度策略对接 ⇒ **未列工具对模型不可见**」（= harness 侧 per-call 工具暴露度）**未做** ⇒ #57 仍记 🟡；**3.2b（command 面 / 事件目录 / 组合语义 / 资源发现 / 自定义状态 / 模板）待做**。 **2026-12-03 3.2b 已落 2 项**：**#58**（模板占位符规范：公共实现 `include/agenticdsl/pdk/prompt_template.h`，`$N`/`$@`/`${N:-default}`/引号；守卫 10 例 / 43 断言，change `2026-12-03-prompt-template-placeholder-spec` 已归档）与 **#56**（资源目录可扩展：公共约定 `include/agenticdsl/pdk/resource_roots.h`，环境变量 `HYDRAFORGE_RESOURCE_DIRS` ⇒ 用户不改代码；守卫 6 例 / 24 断言 + 真实进程 e2e，change `2026-12-03-resource-discovery-extensible-roots` 已归档）⇒ **O1 47 / 加权 50.5/70 = 72.1%**（core 305/305 + examples 44/44）；**3.2b 余 #52 / #53 / #54 / #55****2026-12-03 验收债收口**：verifier 的 2 个守卫缺口已补（GAP-1 = RPC「后台路径异常不逃逸」的回归守卫 `test_pdk_chat_demo_rpc_error_containment` 2 例 / 10 断言；GAP-2 = frontmatter ⇒ capability ⇒ 子进程拒绝的端到端守卫 `test_skill_interpreter` 用例 7.4b + `test_skill_frontmatter.cpp` 头注释订正）⇒ change `2026-12-03-pi-alignment-guard-gaps` 已归档 ⇒ core 303/303 + examples 42/42。⚠️ **带外路径边界**：`handle_out_of_band` 的 8 条命令当前**无可达抛异常点** ⇒ 那侧 try/catch 是防御性代码（**按代码审阅记录，未假装有断言**）⇒ 待 3.2b 的 command 面 ABI 把扩展命令接进 RPC 后补一条带外用例）
 
 
 > ### metis 结论（2026-12-02，批量 1 轮；覆盖：本文件 + `coding-agent-tool-protocol` + `coding-agent-interfaces` + `chat-session-impl-dtor-race` + roadmap §五/§七/§十）
@@ -117,7 +117,19 @@ schemas）全部不校验的缺陷。已在 ADR-0052 / ADR-0053 修订记录登�
       > `2026-12-03-prompt-template-placeholder-spec` 已归档。
       > ⚠️ **残余**：括注里的「**可扩展目录来源**」属 **#56**（`discover_prompt_templates` 的
       > 目录可扩展）—— 展开入口本就接受外部模板表 ⇒ 换目录不改展开逻辑。
-- [ ] 自定义资源目录被扫描：新增 `prompts/x.md` 后模板命令可用（**不改代码**）。
+- [x] 自定义资源目录被扫描：新增 `prompts/x.md` 后模板命令可用（**不改代码**）。
+      > **✅ 达成（2026-12-03，baseline #56）**：公共约定落在
+      > `include/agenticdsl/pdk/resource_roots.h`（**header-only**）：`ResourceKind`（开放枚举）/
+      > `ResourceRoot` / `parse_resource_roots`（`kind=path`、裸 path ⇒ 全部类别、未知 kind 忽略）/
+      > `resource_roots_from_env`（环境变量 `HYDRAFORGE_RESOURCE_DIRS`，单一真源）；
+      > 发现层（prompts / skills）支持追加目录，扫在默认目录**之后** ⇒ 同名时追加目录胜；
+      > 宿主（demo）用 `resource_roots_from_env()` 填充 ⇒ **用户只 export 环境变量即可**。
+      > 守卫 `examples/pdk_chat_demo/tests/test_resource_roots.cpp`（6 例 / 24 断言）
+      > + **真实进程 e2e**（`HYDRAFORGE_RESOURCE_DIRS=prompts=… --mode rpc` ⇒ `/rev src/a.cpp alice`
+      > 展开为「审查目标: src/a.cpp / 作者: alice」）⇒ core 305/305 + examples 44/44；
+      > change `2026-12-03-resource-discovery-extensible-roots` 已归档。
+      > ⚠️ **themes 未实现**：本仓无 theme 的内容格式与消费者 ⇒ 该类别不存在
+      > （按 #35 / #41 同口径：无适用对象 ⇒ 不造死代码；**不声称已实现 themes**；机制已 kind-可扩展）。
 - [ ] 扩展自定义状态重启后读回（append entry 路径 + 恢复）。
 - [ ] 既有 12 个 .so 插件加载不回归（ABI 兼容）。
 

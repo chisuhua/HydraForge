@@ -21,6 +21,8 @@
 #include <string>
 #include <vector>
 
+#include "agenticdsl/pdk/resource_roots.h"   // Pi #56：资源目录可扩展
+
 namespace hydraforge::pdk {
 
 /// system prompt 的分段（渲染顺序固定，见 render_system_prompt）。
@@ -103,6 +105,8 @@ struct AssembleOptions {
   std::string user_system_prompt;
   /// 额外追加段（CLI `--append-system-prompt`；追加在最后）。
   std::string append_system_prompt;
+  /// Pi #56：**追加**的资源目录（宿主注入；通常来自 `HYDRAFORGE_RESOURCE_DIRS`）。
+  std::vector<ResourceRoot> resource_roots;
 };
 
 /// 组装最终 system 文本。
@@ -128,6 +132,9 @@ struct SkillEntry {
 struct SkillDiscoveryOptions {
   std::string work_dir;  ///< 工作目录（空 ⇒ 当前目录）
   bool include_user_scope = true;  ///< 是否扫 `~/.hydraforge/skills`
+  /// Pi #56：**追加**的资源目录（宿主/插件注入）。扫描顺序在默认目录**之后**
+  /// ⇒ 同名时追加目录胜（与「项目级覆盖用户级」同向）。
+  std::vector<ResourceRoot> extra_roots;
 };
 
 /// 发现技能（项目级覆盖用户级同名技能）。
@@ -152,6 +159,9 @@ struct PromptTemplate {
 struct PromptTemplateOptions {
   std::string work_dir;
   bool include_user_scope = true;
+  /// Pi #56：**追加**的资源目录（宿主/插件注入）。扫描顺序在默认目录**之后**
+  /// ⇒ 同名时追加目录胜（与「项目级覆盖用户级」同向）。
+  std::vector<ResourceRoot> extra_roots;
 };
 
 std::vector<PromptTemplate> discover_prompt_templates(const PromptTemplateOptions& opts);

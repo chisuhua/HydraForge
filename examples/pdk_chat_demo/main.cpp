@@ -301,6 +301,9 @@ int main(int argc, char* argv[]) {
         // Phase 2.1（Pi #9）：CLI 侧**默认**读上下文文件（AGENTS.md 族 + SYSTEM.md / APPEND_SYSTEM.md）；
         // 库侧 `AgentConfig::load_context_files` 默认 false（fail-safe：库不该在用户不知情时读文件）。
         config.agent.load_context_files = !cli_options.no_context_files;
+        // Pi #56：资源发现目录可扩展 —— 用户只要 export HYDRAFORGE_RESOURCE_DIRS=...
+        // 就让新目录里的 prompts / skills 被扫描（**不改代码**）。
+        config.agent.resource_roots = hydraforge::pdk::resource_roots_from_env();
         // 1.4b2：工具暴露度策略（$HOME/.hydraforge/tools.json）+ CLI 覆盖
         //   --tools    : 白名单（逗号分隔）覆盖 config.json 的 agent.tools
         //   --no-tools : 排除名单（逗号分隔，名字或 * 前缀）⇒ 视同 hidden
@@ -879,8 +882,9 @@ int main(int argc, char* argv[]) {
             // 非内建命令：若是 prompt 模板（`.hydraforge/prompts/*.md`）⇒ 交给 chat
             // （模板在「变成 user message 前」展开，Pi #12）；否则报未知命令。
             {
-                const auto templates = hydraforge::pdk::discover_prompt_templates(
-                    hydraforge::pdk::PromptTemplateOptions{});
+                hydraforge::pdk::PromptTemplateOptions tpl_opts;
+                tpl_opts.extra_roots = config.agent.resource_roots;   // Pi #56：与 chat 主路径同源
+                const auto templates = hydraforge::pdk::discover_prompt_templates(tpl_opts);
                 if (!hydraforge::pdk::expand_prompt_template(input, templates).has_value()) {
                     std::string name;
                     auto pos = input.find(' ');

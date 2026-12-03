@@ -671,8 +671,12 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     // 与上下文文件**同受** `load_context_files` 控制（都是「读用户/项目目录下的文件」）。
     std::string effective_input = user_input;
     if (impl_->agent_cfg.load_context_files) {
-        const auto templates = discover_prompt_templates(
-            PromptTemplateOptions{impl_->agent_cfg.context_work_dir});
+        // Pi #56：追加的资源目录（宿主注入；通常来自 `HYDRAFORGE_RESOURCE_DIRS`）
+        // ⇒ 用户不改代码即可让新目录里的模板被扫描。
+        PromptTemplateOptions tpl_opts;
+        tpl_opts.work_dir = impl_->agent_cfg.context_work_dir;
+        tpl_opts.extra_roots = impl_->agent_cfg.resource_roots;
+        const auto templates = discover_prompt_templates(tpl_opts);
         if (auto expanded = expand_prompt_template(user_input, templates)) {
             effective_input = std::move(*expanded);
         }
@@ -1602,6 +1606,7 @@ std::vector<agenticdsl::ChatMessage> ChatSession::Impl::build_harness_history() 
         sys_opts.work_dir = agent_cfg.context_work_dir;
         sys_opts.load_context_files = agent_cfg.load_context_files;
         sys_opts.user_system_prompt = agent_cfg.system_prompt;
+        sys_opts.resource_roots = agent_cfg.resource_roots;   // Pi #56：追加的资源目录
         const std::string system_text = assemble_chat_system_prompt(sys_opts);
         if (!system_text.empty()) {
             history.push_back(agenticdsl::ChatMessage{"system", system_text});
@@ -1767,6 +1772,7 @@ std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool for
         sys_opts.work_dir = agent_cfg.context_work_dir;
         sys_opts.load_context_files = agent_cfg.load_context_files;
         sys_opts.user_system_prompt = agent_cfg.system_prompt;
+        sys_opts.resource_roots = agent_cfg.resource_roots;   // Pi #56：追加的资源目录
         spec.system_message = assemble_chat_system_prompt(sys_opts);
     }
     const std::string entry_id = session_manager_->append_compaction_entry(spec);
