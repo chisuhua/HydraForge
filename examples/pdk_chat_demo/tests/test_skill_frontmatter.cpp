@@ -6,7 +6,13 @@
 //  - `allowed-tools` 两种写法（`a, b` 与 `[a, b]`）+「未声明 ≠ 空列表」；
 //  - `disable-model-invocation: true` ⇒ 该技能**不注入**模型的 `<available_skills>` 段；
 //  - `allowed-tools` ⇒ 执行期的工具白名单（frontmatter 声明则替换，未声明则**保留**基线
-//    白名单 ⇒ 不放宽既有沙箱）；越权工具在子进程侧被拒（"tool not allowed"）。
+//    白名单 ⇒ 不放宽既有沙箱）。
+//
+// ⚠️ 本文件只覆盖到**能力面派生**为止（frontmatter ⇒ capability）。
+// 「越权工具在子进程侧被拒（"tool not allowed"）」是**派生之后**的**执行侧**行为
+// （既有代码 `src/modules/skill_interpreter/skill_interpreter.cpp` 的 `dispatch_call_tool`），
+// 它的端到端守卫在 `tests/test_skill_interpreter.cpp` 的用例 **7.4b**
+// （断言：越权工具**未执行** + 拒绝原因可见）—— 不在本文件里重复断言。
 //
 // 作者：AgenticDSL Pi 对齐 Phase 3（3.2c）
 // 最后修改日期：2026-12-03

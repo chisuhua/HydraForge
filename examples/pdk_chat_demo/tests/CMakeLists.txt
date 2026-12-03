@@ -397,6 +397,35 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+# test_pdk_chat_demo_rpc_error_containment - Pi #67 / 3.1b：后台路径异常不逃逸的回归守卫
+add_executable(test_pdk_chat_demo_rpc_error_containment
+    test_pdk_chat_demo_rpc_error_containment.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_pdk_chat_demo_rpc_error_containment PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_pdk_chat_demo_rpc_error_containment PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_pdk_chat_demo_rpc_error_containment PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(
+    NAME test_pdk_chat_demo_rpc_error_containment
+    COMMAND test_pdk_chat_demo_rpc_error_containment
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
 # test_skill_frontmatter - Pi #57 / 3.2c：Agent Skills frontmatter 四键规范化
 add_executable(test_skill_frontmatter
     test_skill_frontmatter.cpp

@@ -253,6 +253,48 @@ TEST_CASE("7.4 capability 越权 — shell/exec 被拒绝", "[skill_interpreter]
     cleanup_file(skill);
 }
 
+TEST_CASE("7.4b frontmatter allowed-tools 越权工具在子进程侧被拒", "[skill_interpreter][pi-57]") {
+    // 端到端：**frontmatter 声明**的白名单 ⇒ capability 派生 ⇒ 子进程侧拒绝越权工具。
+    //
+    // 为什么这条用例存在（验收债 GAP-2）：`test_skill_frontmatter.cpp` 的头注释声称覆盖
+    // 「越权工具在子进程侧被拒（tool not allowed）」，但它那 5 个用例只测了 **capability 派生**
+    // （派生 ≠ 拒绝）。被声称的拒绝逻辑在 `skill_interpreter.cpp` 的 `dispatch_call_tool`
+    // （既有代码）⇒ 本用例把「frontmatter → capability → 子进程拒绝」**整条链**接上，
+    // 且断言的是**可观测事实**（工具没被执行 + 拒绝原因可见），不是内部状态。
+    MockToolRegistry tools;
+    test::MockBus bus;
+    SkillInterpreter interpreter(tools, bus, nullptr, nullptr);
+
+    const std::string content =
+        "---\n"
+        "name: cap-frontmatter\n"
+        "version: 0.1\n"
+        "description: frontmatter capability enforcement\n"
+        "allowed-tools: fs.read\n"   // shell/exec 不在声明里
+        "---\n"
+        "call_tool(\"shell/exec\", {\"cmd\": \"ls\"})\n"
+        "return {}\n";
+    std::string skill = create_temp_skill(content);
+    REQUIRE(!skill.empty());
+
+    // capability 由 **frontmatter 派生**（3.2c 的公共派生点），不是手搓的白名单。
+    const SkillCapability cap =
+        skill_capability_from_frontmatter(content, default_skill_capability());
+    REQUIRE(cap.allowed_tools.size() == 1);
+    REQUIRE(cap.allowed_tools[0] == "fs.read");
+
+    auto result = interpreter.run(skill, cap);
+
+    // ① 越权工具**没有执行**：父进程的 registry 里没有这次调用。
+    for (const auto& c : tools.calls) {
+        REQUIRE(c.first != "shell/exec");
+    }
+    // ② 拒绝原因**可见**（子进程把 IPC 错误写进 stderr）。
+    REQUIRE(result.stderr_content.find("tool not allowed") != std::string::npos);
+
+    cleanup_file(skill);
+}
+
 TEST_CASE("7.6 非 Linux 平台降级", "[skill_interpreter]") {
     MockToolRegistry tools;
     test::MockBus bus;

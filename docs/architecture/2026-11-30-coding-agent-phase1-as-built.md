@@ -409,6 +409,34 @@ O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**（Phase 3 出口 ≥75% / O1 �
 
 ---
 
+## 二.15、Phase 3 验收债收口（2 个守卫缺口，2026-12-03）
+
+verifier 验收（`.rddf/reviews/pi-alignment-verify.md`）判「通过（有条件）」，留了 2 个
+**「承诺 > 证据」**的守卫缺口。两者都**不是行为缺陷**，是**回归守卫缺失**。
+
+| 缺口 | 承诺来源 | 缺什么 | 本次补什么 |
+|------|---------|--------|-----------|
+| **GAP-1** | 归档 change `2026-12-03-interfaces-rpc-commands` 的 Requirement「后台路径 MUST NOT 让异常逃逸」 | 实现已在（`rpc_handler.cpp` 的 worker / 读线程两处 `try/catch`）⇒ 但**全仓零断言** | 新增 `test_pdk_chat_demo_rpc_error_containment`（2 例 / 10 断言）：用**真实产品路径**制造异常（`SessionManager` 未 `open()` ⇒ `flush_append` 抛「no session opened」）⇒ 断言 `ok:false` + `error.code="command_failed"` + 错误信息可读 + **进程存活** + 失败不毒死队列 |
+| **GAP-2** | `test_skill_frontmatter.cpp` 的**头注释**声称覆盖「越权工具在子进程侧被拒」 | 那 5 个用例只测到 **capability 派生**（派生 ≠ 拒绝） | `test_skill_interpreter` 新增用例 **7.4b**：frontmatter ⇒ 派生 ⇒ 子进程拒绝**整条链**，断言「越权工具**未执行**」+「拒绝原因可见」；同时把头注释订正到与证据一致 |
+
+**翻转验证**（守卫必须能红，否则是假绿）：
+
+| 变异 | 期望 | 实测 |
+|------|------|------|
+| 删掉 `dispatch_call_tool` 的白名单检查 | 7.4b 红 | ✅ 红（`"shell/exec" != "shell/exec"`） |
+| 删掉 `worker_loop` 的 `try/catch` | RPC 守卫红（进程被 `std::terminate` 杀） | ✅ 红（SIGABRT） |
+
+**诚实边界（带外路径）**：`handle_out_of_band` 的 8 条命令（abort / shutdown / get_state /
+steer / follow_up / clear_queue / get_available_models / get_commands）调用的都是
+**不落盘、不抛异常**的会话面 ⇒ **当前没有可达的抛异常点** ⇒ 那侧 `try/catch` 是
+**防御性代码**，本次用**代码审阅结论**记录，**不假装有断言**；待 3.2b 的 command 面 ABI
+把扩展命令接进 RPC 后（插件命令抛异常）补一条带外用例。
+
+**覆盖计数**：不变（两个缺口都**不改变** Pi 条目的覆盖状态，只是把「已承诺」变成「可回归」）
+⇒ O1 与加权覆盖率维持 **45 / 48.5 = 69.3%**。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
