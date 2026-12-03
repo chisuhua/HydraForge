@@ -222,3 +222,139 @@ TEST_CASE("dispatching an unknown topic is a no-op with a warning", "[extension]
   REQUIRE(allowed);
   REQUIRE(event.warnings.size() == 1);
 }
+
+// ================= Pi #54：组合语义 + 失败策略 =================
+
+TEST_CASE("notify handler changes are rolled back", "[extension][pi54]") {
+  ExtensionRegistry registry;
+  registry.subscribe_extension_event(
+      "turn.start", ExtensionHandlerKind::kNotify, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) { event.payload["injected"] = true; });
+
+  auto event = make_event("turn.start");
+  registry.dispatch_extension_event(event);
+  // 通知 = 知情不改 ⇒ payload 不被改写。
+  REQUIRE_FALSE(event.payload.contains("injected"));
+}
+
+TEST_CASE("transform handler changes accumulate", "[extension][pi54]") {
+  ExtensionRegistry registry;
+  registry.subscribe_extension_event(
+      "turn.start", ExtensionHandlerKind::kTransform, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) { event.payload["first"] = 1; });
+  registry.subscribe_extension_event(
+      "turn.start", ExtensionHandlerKind::kTransform, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) {
+        // 第二个 handler 看到第一个的改写（链式传递）。
+        REQUIRE(event.payload.contains("first"));
+        event.payload["second"] = 2;
+      });
+
+  auto event = make_event("turn.start");
+  registry.dispatch_extension_event(event);
+  REQUIRE(event.payload["first"] == 1);
+  REQUIRE(event.payload["second"] == 2);
+}
+
+TEST_CASE("chain handler that claims the chain stops later handlers", "[extension][pi54]") {
+  ExtensionRegistry registry;
+  int later_hits = 0;
+  registry.subscribe_extension_event(
+      "turn.decision", ExtensionHandlerKind::kChain, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) {
+        event.chain_resolved = true;
+        event.payload["claimed_by"] = "first";
+      });
+  registry.subscribe_extension_event(
+      "turn.decision", ExtensionHandlerKind::kChain, ExtensionFailurePolicy::kFailOpen,
+      [&later_hits](ExtensionEvent&) { ++later_hits; });
+
+  auto event = make_event("turn.decision");
+  registry.dispatch_extension_event(event);
+  REQUIRE(later_hits == 0);          // 链条已被认领 ⇒ 后续 handler 不执行
+  REQUIRE(event.payload["claimed_by"] == "first");
+}
+
+TEST_CASE("override handler: the last writer wins", "[extension][pi54]") {
+  ExtensionRegistry registry;
+  registry.subscribe_extension_event(
+      "turn.start", ExtensionHandlerKind::kOverride, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) { event.payload["who"] = "first"; });
+  registry.subscribe_extension_event(
+      "turn.start", ExtensionHandlerKind::kOverride, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) { event.payload["who"] = "second"; });
+  registry.subscribe_extension_event(
+      "turn.start", ExtensionHandlerKind::kOverride, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent&) { /* 不写入 ⇒ 不构成覆盖 */ });
+
+  auto event = make_event("turn.start");
+  registry.dispatch_extension_event(event);
+  REQUIRE(event.payload["who"] == "second");
+}
+
+TEST_CASE("gate handlers: first reason wins and later reasons are recorded", "[extension][pi54]") {
+  ExtensionRegistry registry;
+  registry.subscribe_extension_event(
+      "tool.before_call", ExtensionHandlerKind::kGate, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) {
+        event.cancelled = true;
+        event.cancel_reason = "first reason";
+      });
+  registry.subscribe_extension_event(
+      "tool.before_call", ExtensionHandlerKind::kGate, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent& event) {
+        event.cancelled = true;
+        event.cancel_reason = "second reason";
+      });
+
+  auto event = make_event("tool.before_call");
+  const bool allowed = registry.dispatch_extension_event(event);
+  REQUIRE_FALSE(allowed);
+  REQUIRE(event.cancel_reason == "first reason");
+  REQUIRE(event.warnings.size() == 1);
+  REQUIRE(event.warnings[0].find("second reason") != std::string::npos);
+}
+
+TEST_CASE("per subscription failure policy is honored on a gating topic", "[extension][pi54]") {
+  ExtensionRegistry fail_open;
+  fail_open.subscribe_extension_event(
+      "tool.before_call", ExtensionHandlerKind::kGate, ExtensionFailurePolicy::kFailOpen,
+      [](ExtensionEvent&) { throw std::runtime_error("boom"); });
+  auto open_event = make_event("tool.before_call");
+  REQUIRE(fail_open.dispatch_extension_event(open_event));
+  REQUIRE_FALSE(open_event.cancelled);
+
+  ExtensionRegistry fail_closed;
+  fail_closed.subscribe_extension_event(
+      "tool.before_call", ExtensionHandlerKind::kGate, ExtensionFailurePolicy::kFailClosed,
+      [](ExtensionEvent&) { throw std::runtime_error("boom"); });
+  auto closed_event = make_event("tool.before_call");
+  REQUIRE_FALSE(fail_closed.dispatch_extension_event(closed_event));
+  REQUIRE(closed_event.cancelled);
+  REQUIRE(closed_event.cancel_reason.find("boom") != std::string::npos);
+}
+
+TEST_CASE("fail closed on a notification topic degrades to no effect", "[extension][pi54]") {
+  ExtensionRegistry registry;
+  registry.subscribe_extension_event(
+      "turn.start", ExtensionHandlerKind::kNotify, ExtensionFailurePolicy::kFailClosed,
+      [](ExtensionEvent&) { throw std::runtime_error("boom"); });
+
+  auto event = make_event("turn.start");
+  // 通知类主题不允许否决 ⇒ fail-closed 退化为「该 handler 无效果」。
+  REQUIRE(registry.dispatch_extension_event(event));
+  REQUIRE_FALSE(event.cancelled);
+  REQUIRE(event.warnings.size() == 1);
+}
+
+TEST_CASE("default subscription semantics follow the topic kind", "[extension][pi54]") {
+  const auto* gating = find_extension_event("tool.before_call");
+  const auto* notification = find_extension_event("turn.start");
+  REQUIRE(gating != nullptr);
+  REQUIRE(notification != nullptr);
+  // 门控类主题 ⇒ 默认 kGate + fail-closed；通知类主题 ⇒ 默认 kNotify + fail-open。
+  REQUIRE(default_handler_kind(*gating) == ExtensionHandlerKind::kGate);
+  REQUIRE(default_failure_policy(*gating) == ExtensionFailurePolicy::kFailClosed);
+  REQUIRE(default_handler_kind(*notification) == ExtensionHandlerKind::kNotify);
+  REQUIRE(default_failure_policy(*notification) == ExtensionFailurePolicy::kFailOpen);
+}

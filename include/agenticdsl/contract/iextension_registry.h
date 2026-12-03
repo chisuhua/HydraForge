@@ -46,11 +46,42 @@ enum class ExtensionEventClass {
 };
 
 /// 扩展事件的**门控属性**（#53 的两类语义）。
+///
+/// ⚠️ 这是**主题级**属性（由目录固定）：只有**门控类主题**的取消请求才有否决效力；
+/// 通知类主题的取消请求一律丢弃。单个订阅的**组合语义**见 `ExtensionHandlerKind`。
 enum class ExtensionEventKind {
   /// 通知类：handler 的取消请求被忽略；异常 ⇒ fail-open（记 warning，agent 不中断）。
   kNotification = 0,
   /// 门控类：任一 handler 取消 ⇒ 事件被拒（`cancelled=true`）；异常 ⇒ fail-closed。
   kGating,
+};
+
+/// 单个订阅的**组合语义**（#54 的五类）—— 决定**同一主题上多个 handler 如何叠加**。
+///
+/// 与 `ExtensionEventKind` 的关系：主题级属性决定「取消请求有没有否决效力」；
+/// 订阅级语义决定「多个 handler 怎么叠加」。两者**正交**。
+enum class ExtensionHandlerKind {
+  /// 通知：全部执行；本 handler 对 payload 的改写被**回滚**（知情不改）。
+  kNotify = 0,
+  /// 就地变更：全部执行；payload 改写**累积**（链式传递）。
+  kTransform,
+  /// 链式：按序执行；**首个把 `chain_resolved` 置真**的 handler 认领链条 ⇒
+  /// 后续 handler **不再执行**。
+  kChain,
+  /// 门控：全部执行（便于叠加否决理由）；任一 handler 取消 ⇒ 事件被拒。
+  kGate,
+  /// 覆盖：按序执行；**最后一个实际改写了 payload 的** handler 的版本生效
+  /// （其余改写被丢弃）。
+  kOverride,
+};
+
+/// 单个订阅的**失败策略**（#54）。
+enum class ExtensionFailurePolicy {
+  /// fail-open：handler 抛异常 ⇒ 记 warning、跳过该 handler、事件结果不受影响。
+  kFailOpen = 0,
+  /// fail-closed：handler 抛异常 ⇒ **门控类主题**上事件被拒（拒绝理由记录异常信息）；
+  /// 通知类主题上退化为「该 handler 的效果被丢弃 + 记 warning」（主题不允许否决）。
+  kFailClosed,
 };
 
 /// 目录条目：插件能订阅的**唯一**合法主题。
@@ -116,11 +147,25 @@ inline const ExtensionEventDescriptor* find_extension_event(const std::string& t
   return nullptr;
 }
 
+/// 主题的**默认组合语义**（门控类主题 ⇒ kGate；通知类主题 ⇒ kNotify）。
+inline ExtensionHandlerKind default_handler_kind(const ExtensionEventDescriptor& d) {
+  return d.kind == ExtensionEventKind::kGating ? ExtensionHandlerKind::kGate
+                                                : ExtensionHandlerKind::kNotify;
+}
+
+/// 主题的**默认失败策略**（门控类 ⇒ fail-closed；通知类 ⇒ fail-open）。
+inline ExtensionFailurePolicy default_failure_policy(const ExtensionEventDescriptor& d) {
+  return d.kind == ExtensionEventKind::kGating ? ExtensionFailurePolicy::kFailClosed
+                                                : ExtensionFailurePolicy::kFailOpen;
+}
+
 /// 一次扩展事件。
 ///
-/// - `payload`：事件的业务数据；**门控类 handler 可以改写它**
-///   （例：`turn.decision` 改 `decision` 字段）。
+/// - `payload`：事件的业务数据；handler 可以改写它
+///   （例：`turn.decision` 改 `decision` 字段；`kTransform` 订阅的改写**累积**，
+///   `kOverride` 订阅的改写**最后一个写入者胜**）。
 /// - `cancelled` / `cancel_reason`：门控类的拒绝结果。
+/// - `chain_resolved`：`kChain` 订阅用它**认领链条**（首个认领者 ⇒ 后续 handler 不再执行）。
 /// - `warnings`：handler 抛出的异常诊断（**不抛给调用方**，也不中断 agent）。
 struct ExtensionEvent {
   std::string topic;
@@ -129,6 +174,7 @@ struct ExtensionEvent {
   nlohmann::json payload = nlohmann::json::object();
   bool cancelled = false;
   std::string cancel_reason;
+  bool chain_resolved = false;
   std::vector<std::string> warnings;
 };
 
@@ -148,11 +194,25 @@ class IExtensionRegistry {
  public:
   virtual ~IExtensionRegistry() = default;
 
-  /// 订阅一个扩展事件。
+  /// 订阅一个扩展事件（**默认组合语义**：kind 由主题的目录属性推导，
+  /// policy 由主题的目录属性推导 —— 与 #53 的行为逐字一致）。
+  ///
   /// @param topic 目录里的主题名；**不在目录里 ⇒ 返回 0（订阅被拒）**。
   /// @param handler 事件 handler
   /// @return 订阅 token（0 = 失败）
   virtual size_t subscribe_extension_event(const std::string& topic,
+                                           ExtensionEventHandler handler) = 0;
+
+  /// 订阅一个扩展事件（**显式组合语义 + 失败策略**，#54）。
+  ///
+  /// @param topic 目录里的主题名；不在目录里 ⇒ 返回 0。
+  /// @param handler_kind 该订阅的组合语义（五类）
+  /// @param policy 该订阅的失败策略
+  /// @param handler 事件 handler
+  /// @return 订阅 token（0 = 失败）
+  virtual size_t subscribe_extension_event(const std::string& topic,
+                                           ExtensionHandlerKind handler_kind,
+                                           ExtensionFailurePolicy policy,
                                            ExtensionEventHandler handler) = 0;
 
   /// 取消订阅（token 来自 subscribe）。
@@ -160,11 +220,14 @@ class IExtensionRegistry {
 
   /// 派发一个扩展事件（**同步**）。
   ///
-  /// 语义（本头实现的范围 = #53）：
-  /// - 通知类：全部 handler 按注册顺序执行；返回值忽略；异常 ⇒ fail-open（记 warning）。
-  /// - 门控类：任一 handler 设置 `cancelled` ⇒ 事件被拒；handler 异常 ⇒ **fail-closed**
-  ///   （事件被拒，reason 记录异常）。
-  /// @param event 事件（handler 可改写 payload）
+  /// 组合语义（#54；主题级 + 订阅级两层，详见 `docs/specs/extension-events.md`）：
+  /// - **R1（主题级）**：只有**门控类主题**的取消请求有否决效力；通知类主题一律丢弃。
+  /// - **R2（订阅级）**：同一主题上多个 handler 的叠加方式由各自的
+  ///   `ExtensionHandlerKind` 决定（通知 / 就地变更 / 链式 / 门控 / 覆盖）。
+  /// - **R3（失败策略）**：handler 抛异常 ⇒ 按该订阅的 `ExtensionFailurePolicy` 处理
+  ///   （fail-open = 跳过该 handler；fail-closed = 门控类主题上拒绝事件）。
+  ///
+  /// @param event 事件（handler 可改写 payload / 设置 cancelled / chain_resolved）
   /// @return true = 放行；false = 被拒（`event.cancelled == true`）
   virtual bool dispatch_extension_event(ExtensionEvent& event) = 0;
 

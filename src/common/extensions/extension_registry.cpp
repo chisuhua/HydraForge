@@ -23,7 +23,38 @@
 
 namespace agenticdsl {
 
+namespace {
+
+/// 失败策略落地（R3，#54）。
+///
+/// - fail-open：什么都不做（事件结果不受该 handler 影响）。
+/// - fail-closed：**门控类主题**上事件被拒（拒绝理由记录异常）；通知类主题上退化为
+///   「该 handler 的效果被丢弃」（主题不允许否决 ⇒ 无处可拒）。
+void apply_failure_policy(ExtensionEvent& event, ExtensionEventKind topic_kind,
+                           ExtensionFailurePolicy policy, const std::string& reason) {
+  if (policy == ExtensionFailurePolicy::kFailOpen) return;
+  if (topic_kind != ExtensionEventKind::kGating) return;
+  event.cancelled = true;
+  if (event.cancel_reason.empty()) {
+    event.cancel_reason = "extension handler failed: " + reason;
+  }
+}
+
+}  // namespace
+
 size_t ExtensionRegistry::subscribe_extension_event(const std::string& topic,
+                                                     ExtensionEventHandler handler) {
+  // 不在目录里的主题 ⇒ 拒订阅（否则插件会订阅到一个永远沉默的主题 = 假绿）。
+  const ExtensionEventDescriptor* desc = find_extension_event(topic);
+  if (desc == nullptr) return 0;
+  if (!handler) return 0;
+  return subscribe_extension_event(topic, default_handler_kind(*desc),
+                                   default_failure_policy(*desc), std::move(handler));
+}
+
+size_t ExtensionRegistry::subscribe_extension_event(const std::string& topic,
+                                                     ExtensionHandlerKind handler_kind,
+                                                     ExtensionFailurePolicy policy,
                                                      ExtensionEventHandler handler) {
   // 不在目录里的主题 ⇒ 拒订阅（否则插件会订阅到一个永远沉默的主题 = 假绿）。
   if (find_extension_event(topic) == nullptr) return 0;
@@ -31,7 +62,8 @@ size_t ExtensionRegistry::subscribe_extension_event(const std::string& topic,
 
   std::lock_guard<std::mutex> lock(mtx_);
   const size_t token = next_token_++;
-  event_subs_.push_back(EventSubscription{token, topic, std::move(handler)});
+  event_subs_.push_back(
+      EventSubscription{token, topic, handler_kind, policy, std::move(handler)});
   return token;
 }
 
@@ -61,31 +93,74 @@ bool ExtensionRegistry::dispatch_extension_event(ExtensionEvent& event) {
     snapshot = event_subs_;
   }
 
+  // 「覆盖」语义的落地：最后一个**实际写入** payload 的 kOverride handler 胜出。
+  bool override_written = false;
+  nlohmann::json override_payload;
+
   for (const auto& sub : snapshot) {
     if (sub.topic != event.topic) continue;
+
+    // 链式：链条已被前面的 handler 认领 ⇒ 后续 handler 不再执行。
+    if (sub.handler_kind == ExtensionHandlerKind::kChain && event.chain_resolved) continue;
+
+    const nlohmann::json payload_before = event.payload;
+    const bool cancelled_before = event.cancelled;
+    const std::string reason_before = event.cancel_reason;
+
     try {
       sub.handler(event);
     } catch (const std::exception& e) {
       event.warnings.push_back("extension handler threw: " + std::string(e.what()));
-      if (event.kind == ExtensionEventKind::kGating) {
-        // fail-closed：门控类 handler 崩溃 ⇒ 事件被拒（不放行）。
-        event.cancelled = true;
-        if (event.cancel_reason.empty()) {
-          event.cancel_reason = std::string("extension handler failed: ") + e.what();
-        }
-      }
+      // 失败的 handler 视为「没有效果」：回滚它可能已做的改写。
+      event.payload = payload_before;
+      event.cancelled = cancelled_before;
+      apply_failure_policy(event, desc->kind, sub.policy, e.what());
+      continue;
     } catch (...) {
       event.warnings.push_back("extension handler threw (unknown exception)");
-      if (event.kind == ExtensionEventKind::kGating) {
-        event.cancelled = true;
-        if (event.cancel_reason.empty()) {
-          event.cancel_reason = "extension handler failed (unknown exception)";
+      event.payload = payload_before;
+      event.cancelled = cancelled_before;
+      apply_failure_policy(event, desc->kind, sub.policy, "unknown exception");
+      continue;
+    }
+
+    switch (sub.handler_kind) {
+      case ExtensionHandlerKind::kNotify:
+        // 通知：知情不改 ⇒ 回滚本 handler 对 payload 的改写。
+        event.payload = payload_before;
+        // R1：通知类订阅的取消请求一律丢弃（只有门控类订阅能否决）。
+        if (!cancelled_before) event.cancelled = false;
+        break;
+      case ExtensionHandlerKind::kTransform:
+        // 就地变更：payload 改写**累积**（天然链式传递）。
+        break;
+      case ExtensionHandlerKind::kChain:
+        // 链式：本 handler 若置了 chain_resolved ⇒ 后续 handler 不再执行。
+        break;
+      case ExtensionHandlerKind::kGate:
+        // 门控：取消即拒绝（后续 handler 仍执行 ⇒ 否决理由可叠加）。
+        // **第一条理由保留**，后续理由追加进 warnings（诊断不丢信息）。
+        if (event.cancelled && cancelled_before &&
+            event.cancel_reason != reason_before) {
+          event.warnings.push_back("additional rejection reason: " + event.cancel_reason);
+          event.cancel_reason = reason_before;
         }
-      }
+        break;
+      case ExtensionHandlerKind::kOverride:
+        // 覆盖：只有**实际写入**的 handler 才覆盖前一个的版本。
+        if (event.payload != payload_before) {
+          override_written = true;
+          override_payload = event.payload;
+        }
+        break;
     }
   }
-  // 通知类：**只有门控类能拒绝事件** ⇒ 通知类 handler 的取消请求被丢弃
-  // （否则一个通知型订阅就能把整条链路卡住 —— 通知的语义是「知情」，不是「否决」）。
+
+  if (override_written) {
+    event.payload = std::move(override_payload);
+  }
+
+  // R1（主题级）：只有**门控类主题**的取消请求有否决效力。
   if (event.kind == ExtensionEventKind::kNotification) {
     event.cancelled = false;
     event.cancel_reason.clear();

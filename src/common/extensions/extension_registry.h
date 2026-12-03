@@ -38,6 +38,10 @@ class ExtensionRegistry : public IExtensionRegistry {
 
   size_t subscribe_extension_event(const std::string& topic,
                                     ExtensionEventHandler handler) override;
+  size_t subscribe_extension_event(const std::string& topic,
+                                    ExtensionHandlerKind handler_kind,
+                                    ExtensionFailurePolicy policy,
+                                    ExtensionEventHandler handler) override;
   void unsubscribe_extension_event(size_t token) override;
   bool dispatch_extension_event(ExtensionEvent& event) override;
 
@@ -57,6 +61,8 @@ class ExtensionRegistry : public IExtensionRegistry {
   struct EventSubscription {
     size_t token = 0;
     std::string topic;
+    ExtensionHandlerKind handler_kind = ExtensionHandlerKind::kNotify;
+    ExtensionFailurePolicy policy = ExtensionFailurePolicy::kFailOpen;
     ExtensionEventHandler handler;
   };
 
