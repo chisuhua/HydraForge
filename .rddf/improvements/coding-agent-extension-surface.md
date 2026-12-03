@@ -191,11 +191,17 @@ schemas）全部不校验的缺陷。已在 ADR-0052 / ADR-0053 修订记录登�
 - [x] **`disable-model-invocation: true` 的技能不进模型可调用面**（此前漏测：四个键只测了两个）。
       > **✅ 达成（2026-12-03）**：`render_skills_section` 跳过该技能 ⇒ 模型看不见
       > （守卫 `test_skill_frontmatter` 的「隐藏技能不注入」用例）。
-- [ ] **（与 V5 的交界，metis 命中）** 3.2a 落地即写下「hook 在**并行**批次下的并发契约」：
+- [x] **（与 V5 的交界，metis 命中）** 3.2a 落地即写下「hook 在**并行**批次下的并发契约」：
       `ToolHookRegistry` 的查找是否只读安全、`budget_agent` 的 hook 读预算状态是否线程安全、
       FailOpen 往 audit meta 写 warning 是否写共享状态。
-      ⚠️ 当前 ADR-0091 §二.7.2 的并发封口清单**只字未提 hook**，ADR-0069 §4 也只说「同步钩子 only」
-      ⇒ 本条在 ADR 补齐前**只能作为实施自查项**，不可当成已定契约。
+      > **✅ 达成（2026-12-03，architect）**：三项已逐条落成 **ADR-0091 §二.7.2 H1–H7**
+      > （作者已裁 + oracle→critic 双审，留痕 `.rddf/reviews/adr-0091-hook-concurrency-amendment.md`）：
+      > **H2** 查找只读（生产路径注册只在插件加载期 ⇒ 并发 `apply_*` 安全；批次在飞时不得注册）、
+      > **H4** `budget_agent` 的 hook 读 `BudgetStore::remaining_usd()` 由内部 mutex 保护 ✓
+      > （⚠️ check-then-act 不原子 ⇒ 并行批次可能双双放行 ⇒ 超支是**已接受限制**，硬上限属
+      > budget_agent / ADR-0031 §8）、**H5** `hook_warnings` 是 per-call 局部 vector ⇒ FailOpen 写
+      > warning **不跨线程共享**。另补 **H3/H6** 卸载前置条件（宿主先停会话 / join 再 `dlclose`；
+      > `PluginLoader::unload_plugin` 不负责 clear ⇒ clear 是**宿主责任**）与 **H1/H7**（可重入 / 顺序非契约）。
 
 ## Capabilities
 

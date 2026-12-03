@@ -367,22 +367,29 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 |------|------|
 | 加权覆盖率 | **≥ 75%**（上限 77.9%：#36/52-58/65-70 共 14 条） |
 | O1 计数 | ✅ 累计 ≥ 53（3 + 16 + 20 + 14） |
-| 验收任务 | print/json/**rpc** 跑通；**插件能阻断一次危险工具调用**（objective §六.1） |
+| 验收任务 | print/json/**rpc** 跑通；**插件能阻断一次危险工具调用**（**objective §6.2 P2 门禁** —— 2026-12-03 已升为正式门禁） |
 | 回归 | 插件 ABI 不变；既有 12 插件可加载（含 1.4 的 exposure 默认 `direct`） |
 
 > **出口硬前置（2026-12-02 加，同日经 metis 校正论证强度）**：**#36 的本体就是 hook 面**
 > （调用前 block/改参 + 结果可改）⇒ **不做 3.2a，#36 不可能转 ✅** —— 这是它排第一的**硬理由**。
 > ⚠️ 但「插件能阻断一次危险工具调用」这条**验收判据**此前标注来源为「（objective §六.1）」——
 > **该引用落空**（已核实）：objective §六.1 的 6 条判据里**没有**这一条，§6.2 的 P2 门禁也只要求
-> 「`--print` 与 `--mode json` 能跑同一任务并产出等价结果」。⇒ 现改为 **roadmap 自持判据**并补齐定义：
-> - **「危险」所指**：本批用 **budget 超限** 作可复现代理（`budget_agent` 的 FailClosed pre-hook 已存在），
->   **不是**「越界写 / 危险命令」（那属 4.3 的 PathPolicy / ShellGuard 面）——两者语义类不同，
->   budget-deny 过了不等于越界写也过了。
-> - **验收形式**：ctest E2E（经 PluginLoader 真实加载 + 宿主注入 + Deny + `tool.audit.denied`
->   且 payload 可归因到 hook 名）；**不新增** acceptance 脚本。
-> - ⚠️ **待办（architect）**：若作者要把这条升级为**正式 Phase 3 门禁**，应写入 objective §6.2 的 P2 行；
->   planner 不代改 objective。
-> ⇒ 3.2 的顺序结论不变（#36 硬依赖），但**不再以那条落空引用为唯一承重**。
+> 「`--print` 与 `--mode json` 能跑同一任务并产出等价结果」。
+> - **2026-12-03 收口（作者裁决 + architect 执行）**：该判据**已写入 objective §6.2 的 P2 行**
+>   （正式门禁）⇒ **权威判据 = objective §6.2 P2**，roadmap 本段只做**指向 + 口径细化**，
+>   **不再自持一套**（避免同一判据两处活体定义）。
+> - **口径细化**（roadmap 侧，供执行时对齐）：
+>   - **两条通路均须有 E2E 证据**（objective §6.2 增补段）：① hook Deny 路径
+>     （`tests/test_hook_wiring_e2e.cpp`：Deny ⇒ 工具**未执行** + `tool.audit.denied` 可归因到 hook 名与理由）
+>     ② 扩展门控拒绝（`tests/test_pdk_chat_session_extension_events.cpp`：`tool.before_call` 拒绝 ⇒
+>     工具**未执行** + 回填一条拒绝结果）。
+>   - **「危险」所指**：本批用 **budget 超限** 作可复现代理（`budget_agent` 的 FailClosed pre-hook 已存在），
+>     **不是**「越界写 / 危险命令」（那属 4.3 的 PathPolicy / ShellGuard 面）——两者语义类不同，
+>     budget-deny 过了不等于越界写也过了。
+>   - **验收形式**：ctest E2E（经 PluginLoader 真实加载 + 宿主注入 + Deny + `tool.audit.denied`
+>     且 payload 可归因到 hook 名）；**不新增** acceptance 脚本。
+>   - **门禁不要求「插件一定拒绝」**：要求的是「**能**拒绝」（通路存在且生效）。
+> ⇒ 3.2 的顺序结论不变（#36 硬依赖）；「待办（architect）」**已闭合**（objective §6.2 已改）。
 > ⚠️ 另据 metis：**3.2b / 3.2c 并不硬依赖 3.2a**（事件目录、组合语义、资源发现都不消费 hook）——
 > 把它们排在 3.2a 之后是**文件冲突规避**（同改 `tool_coordinator.*` / `main.cpp` 装配区），属排期约束而非语义依赖。
 >

@@ -188,3 +188,58 @@ roadmap §六 / §十：**4.1 全局配置 → 4.2 MCP → 4.3 项目信任 → 
 3. 裁决后：更新 as-built §三 + roadmap §十 + improvement Status ⇒ 写 Phase 3 收口记录 ⇒ 进 Phase 4。
 4. **遇到以下情况先停下来问**：改 ADR 决策条款 / on-disk 语义 / 出口门禁阈值 / roadmap Phase 范围 /
    动 `~/.config/opencode/**` / 真实 LLM 验收连续失败 3 轮 / 发现「文档说 ✅ 但代码或测试里没有」的漂移。
+
+---
+
+## 追加（同日第三轮之后 —— 出口裁定 + architect 三项已全部处置）
+
+> **追加时间**：2026-12-03（同日）｜ **追加人**：builder（architect 段落后切回）
+
+### ① #67 裁定（作者）：记 🟡 ⇒ **Phase 3 出口 O1 门未达成，差 1**
+
+作者 2026-12-03 裁决：**#67 记 🟡**（只认命令面 **22/33** 实做，**11 条显式 N/A 不计覆盖**）。
+
+| 判据 | 阈值 | 实际 | 结论 |
+|------|------|------|------|
+| 加权覆盖率 | ≥ 75% | **77.1%**（54.0/70） | ✅ 达成 |
+| O1（✅ 累计） | ≥ 53 | **52** | ❌ **差 1** |
+
+⇒ 后续两条路（**待作者排期，本轮未开工**）：① 从 Phase 4 取 1 条转 ✅（现实候选 **#47 / #48**
+虚拟模型路由，**属范围扩展**）；② 调整出口阈值 ⇒ 改 roadmap 出口门禁 ⇒ **需 architect**。
+已同步：as-built §三（裁决段）、roadmap §五（裁决结果）、improvement `coding-agent-interfaces` 的 Status。
+
+### ② architect 三项已处置（commit `ad8fe58`）
+
+| 项 | 产物 |
+|----|------|
+| **objective §6.2 P2 门禁** | 增加「**且 插件能阻断一次危险工具调用**」⇒ **两条通路均须有 E2E 证据**（hook Deny + 扩展门控） |
+| **ADR-0091 §二.7.2 并发条款** | 新增 **H1–H7**（可重入 / 查找只读 / 卸载前置 / 共享状态自负责 / warnings per-call / 扩展 handler 同理 / 顺序非契约）⇒ 关闭状态行登记的「hook 并发契约无 ADR 归属」边界 |
+| **两处文档漂移** | as-built §六.3 第 3 条（chat 主路径自 **#34** 起走 Coordinator；剩余差异 = 事件/审计族未统一）+ `docs/specs/extension-events.md` §八（并发契约已有 ADR 归属） |
+
+**审稿链**：oracle（判定 **APPROVE**）→ critic（arch 档：**APPROVE_WITH_CONDITIONS｜mergeable: yes｜
+BLOCKER 0**）⇒ 全部 SHOULD_FIX / NITS 处置；留痕 `.rddf/reviews/adr-0091-hook-concurrency-amendment.md`
+（含 4 条高影响必改 + 4 条 SHOULD_FIX + 3 条 NITS 的逐条处置记录）。
+
+**治理副作用**：新建项目级 `.rddf/config/arch-docs.json`（`arch_paths = [docs/adr, docs/architecture,
+docs/specs]`）⇒ architect 写集新增 `docs/specs/**`；**故意不含** `docs/research`（冻结快照）。
+决策记录：`.rddf/state/decisions/2026-12-03-arch-docs-json-scope.md`（含回滚方式 = 删配置即回落 fallback）。
+
+### ③ oracle/critic 的 5 条 follow-up 已全部落地（本轮 builder 批次）
+
+① roadmap §五 Phase 3 出口判据同步（**「objective §六.1」落空引用已修** ⇒ 权威判据 = objective §6.2 P2；
+roadmap 只做指向 + 口径细化，**不再自持一套**）② `include/agenticdsl/tools/tool_call_executor.h:17`
+过期注释（「契约归属待定」⇒ 指向 ADR-0091 §二.7.2 H1–H7）③ `coding-agent-extension-surface.md` 的
+并发契约 checkbox（已由 H1–H7 兑现 ⇒ 勾掉并写明三项答案）④ `.rddf/state/decisions/` 的 arch 面扩面
+决策记录 ⑤ `docs/research/2026-11-27-pi-capability-baseline.md` 文件头加**逐行过期指针**（**不改行**；
+点名 #36「chat 主路径绕过 coordinator」已过期 + 现况以 as-built 为准）。
+
+### ④ 本轮之后仍然开放（**下一会话起点**）
+
+| 项 | 归属 | 备注 |
+|----|------|------|
+| **Phase 3 出口的 O1 差 1** | 作者排期 | 两条路见 §①；**选 ②（调阈值）需 architect** |
+| Phase 4 开工前置 | architect | 「D4（安全默认：Agent 模式 + 危险工具审批）签批后才开工 4.3」 |
+| ADR-0091 是否翻牌 | 作者 | 剩余边界只剩「工具级 USD 预算未覆盖」；本轮已把并发边界关闭 |
+| TSan 实证（并行批次下 hook/handler 真实并发） | builder | critic 标为「推断、未验证」；静态链路已核实 |
+| `test_pdk_chat_session_extension_events.cpp` 的「回填**内容**」断言 | builder | 现仅断言回填计数（oracle 建议） |
+

@@ -14,7 +14,9 @@
 //  - 参数 schema 校验的执行点归 ADR-0073 D3 / ToolCoordinator（本层只负责把执行结果
 //    变成可回给模型的错误）；
 //  - 「一次重试」的决策在 harness：本层只保证失败可诊断、可回填；
-//  - hook 回调的**并发契约**：并行批次里 hook 会被并发调用，契约归属待定（extension-surface）。
+//  - hook 回调的**并发契约**：并行批次里 hook 会被并发调用 ⇒ 契约见
+//    **ADR-0091 §二.7.2 H1–H7**（可重入 / 查找只读 / 卸载前置条件 / 共享状态自负责 /
+//    顺序非契约），**不再**是「待定」。
 #pragma once
 
 #include "agenticdsl/contract/event_builder.h"
