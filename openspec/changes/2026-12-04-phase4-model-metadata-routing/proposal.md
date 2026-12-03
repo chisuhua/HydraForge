@@ -30,16 +30,21 @@ Phase 3 收口后，as-built §四.1 剩 17 条未达成条目，其中 **6 条*
    `std::optional<SamplingOverride>`（请求覆盖）⇒ 优先级 = **模型默认 → 级别覆盖 → 请求覆盖**。
 4. **虚拟模型层**（#47）：目录新增 `VirtualModelDescriptor`（id + 路由策略 + 候选物理模型集）；
    请求的 `model` 命中虚拟模型 ⇒ 调 `IModelRouter::route()` ⇒ **用物理模型派发**
-   （落点 = `OrchestrationILLMProvider`：把「丢弃结果」改成「使用结果」）。
-5. **物理模型可观测**（#48/#50）：`GenerationResult` 增 `physical_model` + `routing`（虚拟名 / reason /
-   state）⇒ harness 取后写入 assistant 消息（`ChatMessage` 增 `model` 字段）与 `model.selected` 事件载荷
-   （**additive 字段**）。
+   （落点 = **新装饰器 `RoutingProvider`**，**装配在 engine 层、整条装饰链之外最外**
+   ⇒ `src/core/engine.cpp:106`；⚠️ **不是** `OrchestrationILLMProvider` —— 它**零生产调用方**
+   ⇒ 接在那里改了不生效）。
+5. **物理模型可观测**（#48/#50）：`GenerationResult` / `TurnResponse` 各增**同一个** `RoutingOutcome`
+   子结构体（`physical_model` / `virtual_model` / `reason` / `state`）⇒ adapter **单行整体拷贝**
+   ⇒ 部分字段漏拷结构上不可能；harness 写入 assistant 消息（`ChatMessage` 增 `model`）与
+   **每轮 `usage` entry**（`model_change` 是**切换事件**，彼时物理模型不可知 ⇒ 不承载路由状态）；
+   `model.response` 事件载荷 additive 增物理模型 / 虚拟名 / reason（`model.selected` 仍是「请求名」）。
 6. **多模态输入**（#13）：`ChatMessage` 增 `content_blocks`（text / image）⇒ cloud adapter 在
    `content_blocks` 非空时发 OpenAI 兼容的 `content: [{type:"text"},{type:"image_url"}]`；
    `content_blocks` 为空 ⇒ **现有字符串路径逐字不变**（零回归）。
-   ⚠️ **上限策略降级为「校验 + 拒绝」**（2000×2000 / 4.5 MiB）—— proposal 原写「自动压缩」，但
-   **仓库无图像解码依赖**（引 libpng/stb = 引入新依赖 + 新攻击面）⇒ 本期只做**校验与可读拒绝**，
-   缩放留后续（**如实记为降级**）。
+   ⚠️ **上限策略降级为「只校验字节 + 拒绝」**（4.5 MiB **解码后原始字节**，`data:` URL 按 base64
+   ×3/4 折算；**像素尺寸不做本地校验** —— 仓库无图像解码依赖 ⇒ 手写 PNG/JPEG 头解析器本身即新攻击面；
+   `http(s)` URL 形态显式豁免本地校验）⇒ **尺寸交 provider 400 透传**，错误信息给出上限值 +
+   「请先本地缩放」；**自动缩放**留**独立后续 change**（**如实记为降级**）。
 
 ## Non-goals
 
@@ -48,6 +53,9 @@ Phase 3 收口后，as-built §四.1 剩 17 条未达成条目，其中 **6 条*
 - **不**做 #49（缓存友好，明确不采用）、**不**做 MCP（4.1）、**不**做信任面（4.3）。
 - **不**改 `ILLMProvider` 的虚函数表（8 个 provider 实现 + 插件 ⇒ 破坏面大且无必要）。
 - **不**做「虚拟模型 = 新 registry」⇒ 复用既有 `IModelRouter` + 目录条目。
+- **不**在装饰器里猜 `reason` 的 `continuation` / `retry`（turn 循环概念，装饰器看不到）⇒ 本期只
+  实现 `user` / `direct`，其余需 harness 传 additive 提示字段 ⇒ **登记为后续项**。
+- **不**做图像自动缩放 / 重编码（无图像解码依赖 ⇒ 新依赖 + 新攻击面）⇒ 独立后续 change。
 
 ## Acceptance
 
@@ -72,9 +80,13 @@ Phase 3 收口后，as-built §四.1 剩 17 条未达成条目，其中 **6 条*
   `src/common/llm/cloud_adapter.cpp`（请求构造）· `src/common/llm/orchestration_illm_provider.cpp`
   （路由生效）· `pdk/chat_session/src/agent_harness.cpp`（物理模型写回消息 + 事件）·
   `pdk/model_router/`（策略适配）。
-- **风险**：① 路由在 provider 层 ⇒ 物理模型只能由 provider 回传（**跨层数据回传**，须谨慎）；
-  ② `model.selected` 事件在 provider 调用**之前**发射 ⇒ 物理模型**那时还不可知** ⇒ 事件载荷的
-  物理模型只能来自**上一轮**或改到轮末发射 ⇒ **必须在 design 里定死**；
-  ③ 图片上限与 provider 侧真实限制可能不一致（以 provider 400 为准，本期只做本地校验）。
+- **风险**：① 路由在 provider 层 ⇒ 物理模型要**五跳**回传（provider → `GenerationResult` →
+  `TurnResponse` → harness → 消息/entry）⇒ 用**一个子结构体** + 单行拷贝消除「部分漏拷」；
+  ② `model.selected` 事件在 provider 调用**之前**发射 ⇒ 物理模型**那时不可知** ⇒ 其语义不变，
+  物理模型走 `model.response` 载荷；
+  ③ **装饰链位置**：必须放在 `wrap_chain` **之外最外**（`engine.cpp:106`）⇒ 否则 CostTracking 按虚拟名
+  记账（钱算错）或撞 `DecoratorChainTooDeep`（4 槽已满）；
+  ④ 未收录模型的 `thinking_levels` 是**空集** ⇒ 显式设级别会被拒（**可读 + 可操作**，
+  不是静默放行）；⑤ 图片上限与 provider 侧真实限制可能不一致（以 provider 400 为准，本期只校验字节）。
 - **估时**：≈4 天（与 roadmap 4.2 一致），分 5 个 TDD 批次。
 - **依赖**：无（不依赖 4.1 / 4.3）。

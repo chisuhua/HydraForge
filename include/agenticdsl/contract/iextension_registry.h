@@ -128,10 +128,13 @@ inline const std::vector<ExtensionEventDescriptor>& extension_event_catalog() {
       {"tool.after_call", ExtensionEventClass::kTool, ExtensionEventKind::kNotification,
        "工具调用之后"},
       // ── model ──
+      // ⚠️ 语义区分（2026-12-04，Phase 4.2 复审）：`model.selected` = 本轮**请求**的模型名
+      // （可能是**虚拟模型**名）；**实际派发到的物理模型**见 `model.response` 的
+      // `physical_model` 载荷（路由发生在 provider 调用内部 ⇒ 选型事件早于事实）。
       {"model.selected", ExtensionEventClass::kModel, ExtensionEventKind::kNotification,
-       "本轮选用的模型"},
+       "本轮请求的模型名（可能是虚拟模型）；实际派发见 model.response 的 physical_model"},
       {"model.response", ExtensionEventClass::kModel, ExtensionEventKind::kNotification,
-       "provider 响应到达"},
+       "provider 响应到达（含实际派发的物理模型 physical_model）"},
       // ── compact ──
       {"compact.before", ExtensionEventClass::kCompact, ExtensionEventKind::kGating,
        "压缩执行之前（可拒绝压缩）"},
