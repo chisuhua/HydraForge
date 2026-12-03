@@ -4,6 +4,7 @@
 #include "request_assembly.h"
 
 #include "agenticdsl/skill/skill_frontmatter.h"
+#include "agenticdsl/pdk/prompt_template.h"   // Pi #58：模板占位符规范的公共单一实现
 
 #include <algorithm>
 #include <cstdlib>
@@ -321,19 +322,20 @@ std::optional<std::string> expand_prompt_template(
   const std::string name = input.substr(1, space == std::string::npos ? std::string::npos
                                                                      : space - 1);
   if (name.empty()) return std::nullopt;
-  const std::string args =
+  const std::string raw_args =
       space == std::string::npos ? std::string{} : input.substr(space + 1);
 
   for (const auto& t : templates) {
     if (t.name != name) continue;
-    std::string out = t.body;
-    const std::string placeholder = "$ARGUMENTS";
-    const std::size_t pos = out.find(placeholder);
-    if (pos != std::string::npos) {
-      out.replace(pos, placeholder.size(), args);
-    } else if (!args.empty()) {
+    // Pi #58：位置参数规范（`$1` / `$@` / `${1:-default}` + shell 风格引号）落在
+    // **公共单一实现** `agenticdsl/pdk/prompt_template.h`（header-only）。
+    // ⚠️ `$ARGUMENTS`（Phase 2.1 的历史语义 = 原始参数串、仅首个替换）由该实现保留。
+    const TemplateArgs args = parse_template_args(raw_args);
+    std::string out = expand_template_placeholders(t.body, args, raw_args);
+    // 历史兼容：正文**无任何占位符** ⇒ 参数追加到末尾（Pi #12 的原语义，保持不变）。
+    if (!raw_args.empty() && !has_template_placeholder(t.body)) {
       if (!out.empty() && out.back() != '\n') out += '\n';
-      out += args;
+      out += raw_args;
     }
     return out;
   }

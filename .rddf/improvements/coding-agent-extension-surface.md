@@ -106,7 +106,17 @@ schemas）全部不校验的缺陷。已在 ADR-0052 / ADR-0053 修订记录登�
 - [ ] .so 插件可订阅 5 类事件（session / turn / message / tool / model / compact / input 中的 5 类）。
 - [ ] `transform_context` 能剔除指定消息（模型不可见）。
 - [ ] 插件抛异常：通知类不中断 agent；门控类拒绝执行（fail-closed）。
-- [ ] 模板命令 `/review src/a.cpp` 正确展开 `$1`（可扩展目录来源）。
+- [x] 模板命令 `/review src/a.cpp` 正确展开 `$1`（可扩展目录来源）。
+      > **✅ 展开部分达成（2026-12-03，baseline #58）**：占位符规范落在**公共单一实现**
+      > `include/agenticdsl/pdk/prompt_template.h`（**header-only**）：`$N`（多位）/ `$@` /
+      > `${N}` / `${N:-default}` / `$$` + shell 风格**引号**切分；未知 `$x` 与未闭合 `${` 原样保留。
+      > 历史语义不变（`$ARGUMENTS` = 原始串、仅首个替换；无占位符 ⇒ 参数追加）⇒ 由**既有**
+      > core 守卫 `tests/test_pdk_chat_session_request_assembly.cpp` 独立锁定。
+      > 守卫 `examples/pdk_chat_demo/tests/test_prompt_template.cpp`（10 例 / 43 断言）
+      > ⇒ core 304/304 + examples 43/43；change
+      > `2026-12-03-prompt-template-placeholder-spec` 已归档。
+      > ⚠️ **残余**：括注里的「**可扩展目录来源**」属 **#56**（`discover_prompt_templates` 的
+      > 目录可扩展）—— 展开入口本就接受外部模板表 ⇒ 换目录不改展开逻辑。
 - [ ] 自定义资源目录被扫描：新增 `prompts/x.md` 后模板命令可用（**不改代码**）。
 - [ ] 扩展自定义状态重启后读回（append entry 路径 + 恢复）。
 - [ ] 既有 12 个 .so 插件加载不回归（ABI 兼容）。
