@@ -252,6 +252,13 @@ function(add_catch_test TEST_NAME)
         target_link_libraries(${TEST_NAME} PRIVATE dl)
     endif()
 
+    # Pi #53 扩展面 E2E：需要测试专用探针插件的 .so 路径（dlopen）
+    if(TEST_NAME STREQUAL "test_extension_registry_e2e")
+        target_compile_definitions(${TEST_NAME} PRIVATE
+            TEST_EXT_PROBE_SO_PATH="${CMAKE_BINARY_DIR}/tests/test_plugins/ext_probe/libExtProbePlugin.so")
+        target_link_libraries(${TEST_NAME} PRIVATE dl)
+    endif()
+
     # session-manager-jsonl-v2 (2026-08-05): session_manager.cpp 已在 agenticdsl_core 生产库,
     # 4 个 test target 通过 link agenticdsl_core 自动获得, 无需单独 target_sources.
     # chat-session-pdk-lift Change 1/2 (2026-09-14): lifted ChatSession +
@@ -268,6 +275,23 @@ endfunction()
 # ================================
 # 方案一：为每个 test_xxx.cpp 创建独立测试（推荐）
 # ================================
+
+# Pi #53：测试专用扩展面探针插件（SHARED ⇒ 可被 PluginLoader 真实 dlopen）。
+# ⚠️ 只服务测试：它导出 canonical ABI `pdk_register_extension`（ADR-0069 §8.3），
+#    订阅 5 类事件 + 注册一个 transform_context 变换器。
+add_library(ExtProbePlugin SHARED
+    test_plugins/ext_probe/ext_probe.cpp
+)
+target_include_directories(ExtProbePlugin PRIVATE
+    ${PROJECT_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+set_target_properties(ExtProbePlugin PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/test_plugins/ext_probe"
+    PREFIX "lib"
+)
 
 file(GLOB SINGLE_TEST_SOURCES "test_*.cpp")
 # 列出所有独立的测试源文件（每个文件一个测试）

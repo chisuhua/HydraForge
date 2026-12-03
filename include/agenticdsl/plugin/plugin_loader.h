@@ -36,6 +36,7 @@ class IToolRegistry;  // contract 层抽象 (ADR-0019 §1.4)
 class ILLMProvider;   // contract 层抽象 (Phase 5: pdk_create_llm_provider 返回类型)
 class IInteractionBus;  // Phase 6a §5: 事件发射总线 (实际定义在 agenticdsl/contract/iinteraction_bus.h)
 class IToolHookRegistry;  // ADR-0069: hook registry (宿主拥有, loader 只转发)
+class IExtensionRegistry;  // ADR-0069 §8.1: 扩展注册对象 (宿主拥有, loader 只转发)
 }
 
 namespace hydraforge {
@@ -125,6 +126,24 @@ class PluginLoader {
   bool any_loaded_plugin_exports_hooks() const;
 
   /**
+   * @brief 注入扩展注册对象（ADR-0069 §8.1 同一归属规则适用于全部扩展面）
+   *
+   * registry 由**宿主**拥有；loader 只在 load_so 时把它转发给插件的
+   * `pdk_register_extension(IExtensionRegistry&)`。未注入 ⇒ 不调用该符号
+   * （零行为变化，只打 WARN 留痕）。
+   *
+   * ⚠️ 必须在 `load_so` / `load_all` **之前**调用 —— 注入发生在加载期，之后设置不会补注册。
+   *
+   * @param registry IExtensionRegistry 指针 (non-owning, 可为 nullptr)
+   */
+  void set_extension_registry(::agenticdsl::IExtensionRegistry* registry);
+
+  /**
+   * @brief 已加载插件中是否有导出 `pdk_register_extension` 的（供宿主装配自检）
+   */
+  bool any_loaded_plugin_exports_extension() const;
+
+  /**
    * @brief 卸载单个插件 (按 name 查找)
    *
    * Phase 5 lifecycle 顺序 (per REQ-PL-IPD-002 Scenario "lifecycle 顺序保证"):
@@ -210,6 +229,9 @@ class PluginLoader {
 
     // ADR-0069 §8.1: 该插件是否导出 pdk_register_hooks（供宿主装配自检）。
     bool exports_hooks = false;
+
+    // Pi #53: 该插件是否导出 pdk_register_extension（供宿主装配自检）。
+    bool exports_extension = false;
 
     // Phase 5 新增: loader 内部持有的 provider 实例 (用于 unload 时先释放)
     // 注: caller 通过 create_llm_provider() 拿到的 shared_ptr 由 caller 自行 RAII 管理,

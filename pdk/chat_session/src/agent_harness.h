@@ -20,6 +20,7 @@
 
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/contract/illm_turn.h"
+#include "agenticdsl/contract/iextension_registry.h"
 #include "agenticdsl/contract/tool_exposure_policy.h"
 #include "agenticdsl/contract/tool_approval.h"
 #include "agenticdsl/tools/tool_execution_backend.h"   // IToolExecutionBackend（#34）
@@ -64,6 +65,15 @@ struct HarnessConfig {
   /// 要消灭的静默退化）；`= true` 会让无能力的 provider 每轮 `InvalidRequest`。
   /// `optional` + fail-fast 把代价留在**装配期**而非转嫁最终用户。
   std::optional<bool> supports_native_tool_calls;
+  /// Pi #53：扩展注册对象（**宿主拥有**，non-owning）。
+  ///
+  /// - `nullptr` ⇒ 零扩展事件、零 `transform_context`（既有行为逐字不变）。
+  /// - 非空 ⇒ harness 在下列点位派发扩展事件：
+  ///   `session.start` / `input.received` / `turn.start` / `message.assembled`（门控）/
+  ///   `model.selected` / `model.response` / `turn.decision`（门控）/
+  ///   `tool.before_call`（门控）/ `tool.after_call` / `session.end`。
+  ///   门控类被拒绝 ⇒ 本次 run 以 `stop_reason=error` 结束（附拒绝理由）。
+  agenticdsl::IExtensionRegistry* extension_registry = nullptr;
 };
 
 /// 一次 run 的结果。
@@ -112,6 +122,12 @@ class AgentHarness {
 
   /// 注入工具执行后端（#34）：校验/审批/审计/事件全交给它（单点发射）。
   void set_tool_backend(agenticdsl::IToolExecutionBackend* backend);
+
+  /// 注入扩展注册对象（Pi #53）：非空时 harness 派发扩展事件 + 应用 `transform_context`。
+  /// 生命周期由宿主保证（harness **不持有**）；空 = 无扩展面。
+  void set_extension_registry(agenticdsl::IExtensionRegistry* registry) {
+    config_.extension_registry = registry;
+  }
 
   /// #5 turn 边界取一条 steering 消息：返回 nullopt = 无排队消息。
   ///

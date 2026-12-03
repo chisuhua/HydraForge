@@ -5,7 +5,7 @@
 **主题**: 扩展事件面（session/turn/tool/model/compact）+ 门控语义 + 命令模板 + Agent Skills 兼容
 **Baseline items**: #36 #52 #53 #54 #55 #56 #57 #58（#59 packages 非目标）
 
-## Status: 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；**3.2c（Skills frontmatter）已于 2026-12-03 部分达成** —— 四键解析（公共解析点 `include/agenticdsl/skill/skill_frontmatter.h`）+ `disable-model-invocation` ⇒ 不注入模型 skills 段 + `allowed-tools` ⇒ **执行期**工具白名单（越权在子进程侧被拒）；守卫 `test_skill_frontmatter` 5 例 / 23 断言 ⇒ core 302/302 + examples 41/41；change `2026-12-03-skills-frontmatter` 已归档。⚠️ **残余**：「`allowed-tools` 与 1.4 暴露度策略对接 ⇒ **未列工具对模型不可见**」（= harness 侧 per-call 工具暴露度）**未做** ⇒ #57 仍记 🟡；**3.2b（command 面 / 事件目录 / 组合语义 / 资源发现 / 自定义状态 / 模板）待做**。 **2026-12-03 3.2b 已落 2 项**：**#58**（模板占位符规范：公共实现 `include/agenticdsl/pdk/prompt_template.h`，`$N`/`$@`/`${N:-default}`/引号；守卫 10 例 / 43 断言，change `2026-12-03-prompt-template-placeholder-spec` 已归档）与 **#56**（资源目录可扩展：公共约定 `include/agenticdsl/pdk/resource_roots.h`，环境变量 `HYDRAFORGE_RESOURCE_DIRS` ⇒ 用户不改代码；守卫 6 例 / 24 断言 + 真实进程 e2e，change `2026-12-03-resource-discovery-extensible-roots` 已归档）⇒ **O1 47 / 加权 50.5/70 = 72.1%**（core 305/305 + examples 44/44）；**3.2b 余 #52 / #53 / #54 / #55****2026-12-03 验收债收口**：verifier 的 2 个守卫缺口已补（GAP-1 = RPC「后台路径异常不逃逸」的回归守卫 `test_pdk_chat_demo_rpc_error_containment` 2 例 / 10 断言；GAP-2 = frontmatter ⇒ capability ⇒ 子进程拒绝的端到端守卫 `test_skill_interpreter` 用例 7.4b + `test_skill_frontmatter.cpp` 头注释订正）⇒ change `2026-12-03-pi-alignment-guard-gaps` 已归档 ⇒ core 303/303 + examples 42/42。⚠️ **带外路径边界**：`handle_out_of_band` 的 8 条命令当前**无可达抛异常点** ⇒ 那侧 try/catch 是防御性代码（**按代码审阅记录，未假装有断言**）⇒ 待 3.2b 的 command 面 ABI 把扩展命令接进 RPC 后补一条带外用例）
+## Status: 🟡 PARTIAL（3.2a / D3-B hook 通路已于 2026-12-02 接通，条件 6 三条腿全绿；**3.2c（Skills frontmatter）已于 2026-12-03 部分达成** —— 四键解析（公共解析点 `include/agenticdsl/skill/skill_frontmatter.h`）+ `disable-model-invocation` ⇒ 不注入模型 skills 段 + `allowed-tools` ⇒ **执行期**工具白名单（越权在子进程侧被拒）；守卫 `test_skill_frontmatter` 5 例 / 23 断言 ⇒ core 302/302 + examples 41/41；change `2026-12-03-skills-frontmatter` 已归档。⚠️ **残余**：「`allowed-tools` 与 1.4 暴露度策略对接 ⇒ **未列工具对模型不可见**」（= harness 侧 per-call 工具暴露度）**未做** ⇒ #57 仍记 🟡；**3.2b（command 面 / 事件目录 / 组合语义 / 资源发现 / 自定义状态 / 模板）待做**。 **2026-12-03 3.2b 已落 2 项**：**#58**（模板占位符规范：公共实现 `include/agenticdsl/pdk/prompt_template.h`，`$N`/`$@`/`${N:-default}`/引号；守卫 10 例 / 43 断言，change `2026-12-03-prompt-template-placeholder-spec` 已归档）与 **#56**（资源目录可扩展：公共约定 `include/agenticdsl/pdk/resource_roots.h`，环境变量 `HYDRAFORGE_RESOURCE_DIRS` ⇒ 用户不改代码；守卫 6 例 / 24 断言 + 真实进程 e2e，change `2026-12-03-resource-discovery-extensible-roots` 已归档）⇒ **O1 47 / 加权 50.5/70 = 72.1%**（core 305/305 + examples 44/44）；**3.2b 余 #52 / #53 / #54 / #55****2026-12-03 验收债收口**：verifier 的 2 个守卫缺口已补（GAP-1 = RPC「后台路径异常不逃逸」的回归守卫 `test_pdk_chat_demo_rpc_error_containment` 2 例 / 10 断言；GAP-2 = frontmatter ⇒ capability ⇒ 子进程拒绝的端到端守卫 `test_skill_interpreter` 用例 7.4b + `test_skill_frontmatter.cpp` 头注释订正）⇒ change `2026-12-03-pi-alignment-guard-gaps` 已归档 ⇒ core 303/303 + examples 42/42。⚠️ **带外路径边界**：`handle_out_of_band` 的 8 条命令当前**无可达抛异常点** ⇒ 那侧 try/catch 是防御性代码（**按代码审阅记录，未假装有断言**）⇒ 待 3.2b 的 command 面 ABI 把扩展命令接进 RPC 后补一条带外用例）。**2026-12-03 3.2b 已落第 3 项 —— #53（扩展事件目录 + 门控面）**：公共 contract 头 `include/agenticdsl/contract/iextension_registry.h`（**目录单一真源** 15 个已接线主题 × 7 类别 × 通知/门控两类，⚠️ 只列已接线主题 ⇒ 插件不会订阅沉默主题）+ `IExtensionRegistry`（订阅/退订/派发/上下文变换）+ canonical ABI `pdk_register_extension`（ADR-0069 §8.3 ⇒ `PDK_CONTRACT_DEPS` 16 → **17** 头）+ 参考实现 `src/common/extensions/extension_registry.{h,cpp}`（通知类异常 fail-open / 门控类异常 **fail-closed**）+ loader 转发（宿主拥有 registry，ADR-0069 §8.1）+ harness 10 个派发点位。两条能力落地：`transform_context`（请求发出前**就地**剔除消息 ⇒ 该消息不出现在 provider 请求里）与 `tool.before_call` 门控（**阻断一次工具调用**，被拒调用仍回填错误结果 ⇒ 协议不断裂）。守卫 3 个文件：`test_extension_registry`（12 例）+ `test_extension_registry_e2e`（2 例，真实 `.so`）+ `test_pdk_chat_session_extension_events`（4 例，harness 接线）⇒ core 308/308 + examples 44/44；change `2026-12-03-extension-event-catalog` 已归档 ⇒ **O1 48 / 加权 51.0/70 = 72.9%**。⚠️ **残余**：**#54**（五类组合语义 + per-subscription 失败策略 + 语义文档）、**#55**（自定义状态持久化）、**#52**（统一注册对象：tool/command/provider/UI）、`session.before_fork`/`_switch` 门控点（未接线 ⇒ 未进目录）
 
 
 > ### metis 结论（2026-12-02，批量 1 轮；覆盖：本文件 + `coding-agent-tool-protocol` + `coding-agent-interfaces` + `chat-session-impl-dtor-race` + roadmap §五/§七/§十）
@@ -103,9 +103,20 @@ schemas）全部不校验的缺陷。已在 ADR-0052 / ADR-0053 修订记录登�
 - [x] `manifest_validator` 在 `entry_tool` 非法时**仍继续**校验后续可选字段（回归用例已加）。
 
 **3.2b（D3-A 余下）**
-- [ ] .so 插件可订阅 5 类事件（session / turn / message / tool / model / compact / input 中的 5 类）。
-- [ ] `transform_context` 能剔除指定消息（模型不可见）。
-- [ ] 插件抛异常：通知类不中断 agent；门控类拒绝执行（fail-closed）。
+- [x] .so 插件可订阅 5 类事件（session / turn / message / tool / model / compact / input 中的 5 类）。
+      > **✅ 达成（2026-12-03，baseline #53）**：真实 `.so` 经 canonical ABI `pdk_register_extension`
+      > 订阅 **session / turn / message / tool / model** 5 类 ⇒ 派发后**插件侧命中计数**各 +1
+      > （守卫 `tests/test_extension_registry_e2e.cpp`；真实加载 + 真实派发，不是「注册成功」）。
+      > 目录 `extension_event_catalog()` 是**单一真源**（15 个已接线主题 × 7 类别 × 通知/门控两类）。
+- [x] `transform_context` 能剔除指定消息（模型不可见）。
+      > **✅ 达成（2026-12-03，baseline #53）**：变换器**就地**改写即将下发的消息列表 ⇒
+      > 被剔除的消息**不出现在 provider 收到的请求里**（守卫
+      > `tests/test_pdk_chat_session_extension_events.cpp`：断言 provider 收到的请求，而非「变换器被调用过」）。
+- [x] 插件抛异常：通知类不中断 agent；门控类拒绝执行（fail-closed）。
+      > **✅ 达成（2026-12-03，baseline #53 段）**：通知类异常 ⇒ fail-open（记 warning、事件仍放行）；
+      > 门控类异常 ⇒ **fail-closed**（事件被拒、reason 记录异常）⇒ 门控点不存在「插件抛异常就放行」的窗口。
+      > ⚠️ **残余（#54）**：**五类组合语义**（通知 / 就地变更 / 链式变换 / 门控 / 最后覆盖）
+      > + **per-subscription 失败策略** + **组合语义文档**尚未落地（本段只做「通知 / 门控」两类）。
 - [x] 模板命令 `/review src/a.cpp` 正确展开 `$1`（可扩展目录来源）。
       > **✅ 展开部分达成（2026-12-03，baseline #58）**：占位符规范落在**公共单一实现**
       > `include/agenticdsl/pdk/prompt_template.h`（**header-only**）：`$N`（多位）/ `$@` /

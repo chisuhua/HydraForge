@@ -35,10 +35,11 @@ SRC_NLOHMANN="${MONOREPO_ROOT}/external/nlohmann_json/single_include/nlohmann/js
 # Monorepo contract 头源路径
 SRC_CONTRACT_DIR="${MONOREPO_ROOT}/include/agenticdsl/contract"
 
-# PDK_CONTRACT_DEPS — 实测 16 头 (2026-09-21 grep 枚举, 2026-11-30 增 4 头, 2026-12-01 增 1 头)
-# chat_session.h 依赖 (9): ilogger / iinput_source / iinteraction_bus / itool_registry / resume_token / timer_service
+# PDK_CONTRACT_DEPS — 实测 17 头 (2026-09-21 grep 枚举, 2026-11-30 增 4 头, 2026-12-01 增 1 头, 2026-12-03 增 1 头)
+# chat_session.h 依赖 (10): ilogger / iinput_source / iinteraction_bus / itool_registry / resume_token / timer_service
 #                          + illm_turn (ADR-0090 harness turn 体) / llm_protocol (illm_turn 的协议类型依赖)
 #                          + tool_exposure_policy (1.4b2 暴露度策略) / tool_approval (1.4b3 审批门签名)
+#                          + iextension_registry (Pi #53 扩展注册对象 —— chat_session 转发扩展面)
 # cross_cutting 依赖 (5): ievaluator / itool_hook_registry / iagent_hook_registry / iagent_registry / i_llm_provider_decorator
 # Phase 2.0 依赖 (1): model_catalog (最小模型目录 —— 2.2 的压缩阈值按物理模型窗口计算)
 # 设计依据: openspec/changes/sync-pdk-contract-header/design.md D1 (硬编码 + drift-guard)
@@ -60,6 +61,7 @@ PDK_CONTRACT_DEPS=(
   "iagent_registry.h"
   "i_llm_provider_decorator.h"
   "model_catalog.h"
+  "iextension_registry.h"
 )
 
 # === 颜色输出 ===

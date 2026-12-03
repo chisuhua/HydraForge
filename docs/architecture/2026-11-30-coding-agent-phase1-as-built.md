@@ -525,6 +525,49 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 
 ---
 
+## 二.19、Pi #53：扩展事件目录与门控面（3.2b 第一段，2026-12-03）
+
+**问题**：`IInteractionBus` 是**单向广播**（回调返回 `void`）⇒ 订阅方**无法影响执行**
+（不能拒绝、不能改写、不能修剪上下文）；且「插件能订阅哪些主题」没有**机器可读目录**
+⇒ 插件作者只能读源码猜主题名。⇒ 插件只能旁观，不能参与。
+
+| 件 | 内容 | 代码落点 | 守卫 |
+|----|------|----------|------|
+| 1 | **contract 头**（新增，⇒ `PDK_CONTRACT_DEPS` 16 → **17** 头）：`extension_event_catalog()`（**目录单一真源**，15 个已接线主题 × 7 类别 × 通知/门控两类）+ `IExtensionRegistry`（订阅 / 退订 / 派发 / 上下文变换）+ canonical ABI `pdk_register_extension` | `include/agenticdsl/contract/iextension_registry.h` | `test_extension_registry`（12 例 / 48 断言） |
+| 2 | **参考实现**：订阅表加锁；handler **锁外**调用（可再订阅不自锁）；**通知类异常 ⇒ fail-open**、**门控类异常 ⇒ fail-closed**（门控点不存在「插件抛异常就放行」的窗口） | `src/common/extensions/extension_registry.{h,cpp}` | 同上 |
+| 3 | **loader 接线**：`set_extension_registry` + `dlsym("pdk_register_extension")` + 转发（**不自建 registry**，ADR-0069 §8.1）+ `any_loaded_plugin_exports_extension()` 自检 | `include/agenticdsl/plugin/plugin_loader.h` + `src/modules/plugin/plugin_loader.cpp` | `test_extension_registry_e2e`（真实 `.so`） |
+| 4 | **harness 接线**：10 个派发点位（`session.start` / `input.received` / `turn.start` / `message.assembled`（门控）/ `model.selected` / `model.response` / `turn.decision`（门控）/ `tool.before_call`（门控，逐调用）/ `tool.after_call` / `session.end`） | `pdk/chat_session/src/agent_harness.{h,cpp}` + `chat_session.{h,cpp}` | `test_pdk_chat_session_extension_events`（4 例） |
+| 5 | 两条能力：`transform_context`（请求发出前**就地**剔除消息 ⇒ 该消息**不出现在 provider 请求里**）；`tool.before_call` 门控（**阻断一次工具调用**，被拒调用仍回填错误结果 ⇒ 协议不断裂） | 同上 | 同上 |
+
+**关键口径**：
+
+- **目录只列已接线的主题** ⇒ 插件不会订阅到一个**永远沉默**的主题（扩展面最常见的假绿来源）；
+  「计划中未接线」（`session.before_fork` / `_switch`）**不进目录**。
+- **通知类的取消请求被丢弃** ⇒ 通知的语义是「知情」，不是「否决」；
+  只有门控类能拒绝事件。
+- **门控被拒时的行为**分两种：`message.assembled` / `turn.decision` 被拒 ⇒ 本次 run 以
+  `stop_reason=error` + `error_code=ExtensionDenied` 结束；`tool.before_call` 被拒 ⇒
+  **该调用**不进执行回路，但**仍占一个回填位**（`role:"tool"` 必须能回溯到请求它的
+  assistant 消息 ⇒ 调用计数仍为 1）。
+- **扩展通道 vs bus 通道是两套命名**（扩展 = **控制面**，同步、可拒绝；bus = **观测面**，
+  异步、只读）⇒ 主题名必须能区分；**单点发射纪律未被违反**（两个通道的发射点是同一处代码）。
+- **归属**：registry 由**宿主**拥有；demo 把**同一个**实例注入 loader（插件订阅）与
+  chat 会话（派发点）⇒ 两侧是同一张表；卸载插件前 `clear()`（handler 是 `.so` 内的可调用体）。
+
+**诚实边界**：
+
+- 五类组合语义（通知/变更/链式/门控/覆盖）+ per-subscription 失败策略 + 语义文档
+  ⇒ **#54**（下一段）；本段只落地「通知 / 门控」两类。
+- 扩展可持久化自定义状态 ⇒ **#55**；统一注册对象（tool/command/provider/UI）⇒ **#52**。
+- **hook / 扩展 handler 的并发契约无 ADR 归属**（与 hook 面同一问题）⇒ architect 待办
+  （已登记在 `coding-agent-extension-surface`）；本段给出的是**可观测行为**（并行批次里
+  handler 可能并发执行），不是契约。
+
+**覆盖计数**：#53 **🟡→✅** ⇒ **O1 48**、加权 **51.0/70 = 72.9%**
+（Phase 3 出口 ≥75% / O1 ≥53 仍未达成）。
+
+---
+
 ## 三、覆盖率复算与 Phase 1 出口判据
 
 **口径不变**（baseline §三）：✅ = 1，🟡 = 0.5，⚠ = 0。
@@ -542,6 +585,7 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-03，+ Phase 3.2a 的 #36）** | **45** | **8** | **14** | **3** | **49.0/70 = 70.0%** |
 | **现状（2026-12-03，+ Phase 3.2b 的 #58）** | **46** | **8** | **13** | **3** | **50.0/70 = 71.4%** |
 | **现状（2026-12-03，+ Phase 3.2b 的 #56）** | **47** | **7** | **13** | **3** | **50.5/70 = 72.1%** |
+| **现状（2026-12-03，+ Phase 3.2b 的 #53）** | **48** | **6** | **13** | **3** | **51.0/70 = 72.9%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -571,6 +615,10 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 > 🟡 = `#47 #48 #52 #53 #57 #63 #67`（7）；
 > ❌ = `#13 #26 #42 #45 #46 #49 #50 #54 #55 #59 #60 #61 #64`（13）；
 > ⚠ = `#29 #31 #41`（3）；✅ = 其余 47 条。
+>
+> **2026-12-03（#53 落地后）**：#53 **🟡→✅** ⇒ **48 ✅ / 6 🟡 / 13 ❌ / 3 ⚠ =
+> 51.0/70 = 72.9%**，O1 **48**。
+> 现状清单更新：🟡 = `#47 #48 #52 #57 #63 #67`（6）；❌ 不变（13）；⚠ 不变（3）。
 > **对出口判据的影响**：加权阈值（≥75%）**两种口径都过**（订正后 70.0% → 3.2 全做完 77.1%）；
 > **O1 门（≥53）的结论不变**：3.2 全做完（#52–#58 共 7 条全 ✅）⇒ O1 **52**；
 > 再加 #67 记 ✅ ⇒ O1 **53** ⇒ 出口达成 ⇒ **裁决请求不变**（见 roadmap §十）。

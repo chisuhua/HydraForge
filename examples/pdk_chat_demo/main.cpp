@@ -52,6 +52,7 @@
 #include <common/tools/coordinator_backend.h>
 #include <common/tools/tool_coordinator.h>
 #include <common/tools/tool_hook_registry.h>   // ADR-0069 §8.1：宿主拥有 hook registry
+#include <common/extensions/extension_registry.h>  // Pi #53：宿主拥有扩展注册对象
 #include <common/tools/hook_wiring.h>         // 装配自检（两种治理倒置）
 #include <common/policy/agent_mode_policy.h>
 #include "commands/command_globals.h"
@@ -389,6 +390,11 @@ int main(int argc, char* argv[]) {
     //    必须在 dlclose 前销毁可调用体）。注入发生在插件加载之前。
     auto host_hook_registry = std::make_unique<agenticdsl::ToolHookRegistry>();
     loader.set_hook_registry(host_hook_registry.get());
+    // Pi #53：扩展注册对象同样由**宿主**拥有（ADR-0069 §8.1 的归属规则对全部扩展面生效）。
+    // 同一个实例注入 loader（转发给插件的 `pdk_register_extension`）+ chat 会话（派发点）。
+    // ⚠️ 声明在 loader **之后** ⇒ 先于 loader 析构（扩展 handler 是插件 .so 内的可调用体）。
+    auto host_extension_registry = agenticdsl::make_extension_registry();
+    loader.set_extension_registry(host_extension_registry.get());
 
     for (const auto& plugin_cfg : config.plugins) {
         if (plugin_cfg.type == "so") {
@@ -719,6 +725,9 @@ int main(int argc, char* argv[]) {
     }
     // #34：把执行后端注入 harness（仅 enable_turn_loop 时生效；关闭时走 legacy loop/run）
     session.set_tool_backend(tool_backend.get());
+    // Pi #53：把**同一个**扩展注册对象注入 chat 会话（派发点）。
+    // ⚠️ 必须与注入 loader 的是同一个实例 ⇒ 否则插件订阅的 handler 与派发点不在同一张表上。
+    session.set_extension_registry(host_extension_registry.get());
 
     // 7.1 harness turn 体 provider 注入 (ADR-0090 §二.4)
     //     同一实例：engine 持有且**已装饰** CostTrackingDecorator ⇒
@@ -947,6 +956,11 @@ int main(int argc, char* argv[]) {
     // ⚠️ 顺序：`guard.reset_engine()` 内部就会 unload 插件（见 StartupCleanupGuard），
     //    所以 clear 必须放在它**之前**，否则是在已卸载代码上销毁 std::function。
     host_hook_registry->clear();
+    // Pi #53：扩展 handler 同样是插件 .so 内的可调用体 ⇒ 同样必须在任何 dlclose 之前清空。
+    if (auto* ext = dynamic_cast<agenticdsl::ExtensionRegistry*>(
+            host_extension_registry.get())) {
+        ext->clear();
+    }
     guard.reset_engine();
     unload_all_plugins(loader);
     std::cout << std::endl << "[main] Goodbye!" << std::endl;

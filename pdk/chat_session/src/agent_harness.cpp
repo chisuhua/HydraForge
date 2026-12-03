@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <utility>
 
 namespace hydraforge::pdk {
@@ -22,6 +23,17 @@ void emit(agenticdsl::IInteractionBus* bus, const std::string& topic,
   if (bus == nullptr) return;
   if (!session_id.empty()) args["session_id"] = session_id;
   bus->emit(agenticdsl::EventBuilder(topic).args(std::move(args)).build());
+}
+
+/// 构造一次扩展事件（Pi #53）。
+///
+/// ⚠️ 未注入扩展注册对象 ⇒ 调用方**不应**构造事件（直接跳过 ⇒ 零行为变化）。
+agenticdsl::ExtensionEvent make_extension_event(const std::string& topic,
+                                                 nlohmann::json payload) {
+  agenticdsl::ExtensionEvent event;
+  event.topic = topic;
+  event.payload = std::move(payload);
+  return event;
 }
 
 /// 组装一次 provider 请求的消息序列（1.4b1）：
@@ -317,6 +329,19 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
   // 历史可被 turn 边界检查点替换（压缩后重投影）。默认 = 传入的历史副本。
   std::vector<ChatMessage> hist = history;
 
+  // Pi #53：扩展事件（session / input 两个通知类点位）。
+  // 未注入扩展注册对象 ⇒ 完全跳过（零行为变化，既有路径逐字不动）。
+  if (config_.extension_registry != nullptr) {
+    auto session_ev = make_extension_event(
+        "session.start", {{"session_id", session_id},
+                          {"user_input", user_input},
+                          {"history_size", hist.size()}});
+    config_.extension_registry->dispatch_extension_event(session_ev);
+    auto input_ev = make_extension_event(
+        "input.received", {{"session_id", session_id}, {"input", user_input}});
+    config_.extension_registry->dispatch_extension_event(input_ev);
+  }
+
   const int max_turns = config_.max_turns > 0 ? config_.max_turns : 1;
 
   while (true) {
@@ -381,6 +406,14 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
           {"tools_model_only", decl.model_only.size()}},
          session_id);
 
+    // Pi #53：turn 通知类扩展事件。
+    if (config_.extension_registry != nullptr) {
+      auto turn_ev = make_extension_event(
+          "turn.start", {{"turn", turn}, {"session_id", session_id},
+                         {"tools_declared", decl.declared.size()}});
+      config_.extension_registry->dispatch_extension_event(turn_ev);
+    }
+
     agenticdsl::TurnRequest req;
     // free_text 路径（能力表判定 provider 不支持原生工具调用）：不下发 `tools` 字段，
     // 改用 system 消息告知工具名 —— 否则模型无从知道能调用什么（fallback 必须**正向可用**）。
@@ -401,10 +434,45 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     }
     req.model = config_.model;
 
+    // Pi #53：请求组装完成（门控）+ `transform_context`（上下文修剪）。
+    //
+    // 顺序：**先变换、后门控** ⇒ 门控看到的 message_count 是变换后的真实值。
+    // 门控被拒 ⇒ 本次 run 以 error 结束（附拒绝理由）⇒ 扩展可以「拒绝一次请求」。
+    if (config_.extension_registry != nullptr) {
+      config_.extension_registry->transform_context(req.messages);
+      nlohmann::json roles = nlohmann::json::array();
+      for (const auto& m : req.messages) roles.push_back(m.role);
+      auto msg_ev = make_extension_event(
+          "message.assembled",
+          {{"turn", turn}, {"session_id", session_id},
+           {"message_count", req.messages.size()}, {"roles", std::move(roles)}});
+      if (!config_.extension_registry->dispatch_extension_event(msg_ev)) {
+        out.ok = false;
+        out.stop_reason = "error";
+        out.error_message = "extension denied the request: " + msg_ev.cancel_reason;
+        snapshot_pending();
+        emit(bus_, "harness.run.error",
+             {{"error_code", "ExtensionDenied"}, {"message", out.error_message}}, session_id);
+        return out;
+      }
+      auto model_ev = make_extension_event(
+          "model.selected", {{"turn", turn}, {"session_id", session_id},
+                             {"model", config_.model}});
+      config_.extension_registry->dispatch_extension_event(model_ev);
+    }
+
     const agenticdsl::TurnResponse resp = provider_->generate(req, token);
     out.turns = turn;  // §2.1：turn 数 = provider 响应次数
     out.tokens_used += resp.usage.prompt_tokens + resp.usage.completion_tokens;
     out.cost_usd += resp.usage.cost_usd;
+
+    // Pi #53：模型响应通知类扩展事件。
+    if (config_.extension_registry != nullptr) {
+      auto model_ev = make_extension_event(
+          "model.response", {{"turn", turn}, {"session_id", session_id},
+                             {"ok", resp.ok}, {"text", resp.text}});
+      config_.extension_registry->dispatch_extension_event(model_ev);
+    }
 
     if (!resp.ok) {
       out.ok = false;
@@ -454,11 +522,40 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       }
     }
 
-    const bool wants_tools = !turn_calls.empty();
+    bool wants_tools = !turn_calls.empty();
     emit(bus_, "harness.turn.decision",
          {{"decision", wants_tools ? "tool_call" : "respond"},
           {"tool", wants_tools ? turn_calls.front().name : std::string()}},
          session_id);
+
+    // Pi #53：决策点（门控）—— 扩展可**拒绝本轮**，也可**改写决策**
+    // （把 `decision` 从 "tool_call" 改成 "respond" ⇒ 本轮不再执行工具调用）。
+    if (config_.extension_registry != nullptr) {
+      auto decision_ev = make_extension_event(
+          "turn.decision",
+          {{"turn", turn}, {"session_id", session_id},
+           {"decision", wants_tools ? "tool_call" : "respond"},
+           {"tool", wants_tools ? turn_calls.front().name : std::string()}});
+      if (!config_.extension_registry->dispatch_extension_event(decision_ev)) {
+        out.ok = false;
+        out.stop_reason = "error";
+        out.error_message = "extension denied the turn: " + decision_ev.cancel_reason;
+        snapshot_pending();
+        emit(bus_, "harness.run.error",
+             {{"error_code", "ExtensionDenied"}, {"message", out.error_message}}, session_id);
+        return out;
+      }
+      if (decision_ev.payload.contains("decision") &&
+          decision_ev.payload["decision"].is_string()) {
+        const std::string rewritten = decision_ev.payload["decision"].get<std::string>();
+        if (rewritten == "respond" && wants_tools) {
+          // 改写为「直接回答」⇒ 丢弃本轮工具调用（assistant 消息也不带 tool_calls，
+          // 否则模型会看到「请求了调用却没有结果」）。
+          wants_tools = false;
+          turn_calls.clear();
+        }
+      }
+    }
 
     // assistant 消息**必须**带 tool_calls（协议必需）：否则随后 push 的 role:"tool" 消息
     // 在 transcript 里无所依附 ⇒ 模型看不到自己请求过哪些调用（真实 LLM 验收发现的「反复重做」）
@@ -516,13 +613,75 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       }
     }
 
+    // Pi #53：`tool.before_call`（门控）—— 逐调用派发。
+    // 被拒的调用**不进**执行回路，但仍**回填一条错误结果**（模型每个 tool_call 都必须有
+    // 对应回填，否则协议断裂 ⇒ 下一轮模型会等一个永远不来的结果）。
+    std::vector<agenticdsl::ToolCall> allowed_calls;
+    std::map<std::string, std::string> denied_reasons;  // tool_call_id → 拒绝理由
+    if (config_.extension_registry != nullptr) {
+      for (const auto& call : exec_calls) {
+        auto call_ev = make_extension_event(
+            "tool.before_call",
+            {{"turn", turn}, {"session_id", session_id}, {"tool", call.name},
+             {"tool_call_id", call.id}, {"arguments", call.arguments}});
+        if (config_.extension_registry->dispatch_extension_event(call_ev)) {
+          allowed_calls.push_back(call);
+        } else {
+          denied_reasons[call.id] = call_ev.cancel_reason;
+        }
+      }
+    } else {
+      allowed_calls = exec_calls;
+    }
+
     auto batch = agenticdsl::execute_tool_calls(
-        registry_, exec_calls, session_id, bus_,
+        registry_, allowed_calls, session_id, bus_,
         [this](const std::string& name) { return is_hidden_tool(name); },
         config_.approval_gate, config_.tool_output_limit, config_.tool_backend,
         // ADR-0091 §二.7.3：协议标注（成功 / 失败 / 本地拒绝全覆盖，由执行回路收尾处打标）。
         native_mode ? agenticdsl::ToolCallProtocol::kNativeToolCall
                     : agenticdsl::ToolCallProtocol::kFreeText);
+
+    // 把被拒的调用按**原始调用顺序**合回结果序列（回填顺序恒等于调用顺序）。
+    if (!denied_reasons.empty()) {
+      std::vector<agenticdsl::ToolExecutionOutcome> merged_outcomes;
+      std::vector<agenticdsl::ChatMessage> merged_messages;
+      merged_outcomes.reserve(exec_calls.size());
+      merged_messages.reserve(exec_calls.size());
+      std::size_t bi = 0;
+      for (const auto& call : exec_calls) {
+        const auto it = denied_reasons.find(call.id);
+        if (it != denied_reasons.end()) {
+          agenticdsl::ToolExecutionOutcome outcome;
+          outcome.call = call;
+          outcome.result = agenticdsl::ToolResult::error(
+              agenticdsl::ErrorCode::PermissionDenied,
+              "tool call denied by extension: " + it->second);
+          outcome.result.meta["error_code"] = "PermissionDenied";
+          outcome.result.meta["error_message"] = it->second;
+          merged_messages.push_back(
+              agenticdsl::detail::make_tool_message(call, outcome.result));
+          merged_outcomes.push_back(std::move(outcome));
+        } else {
+          merged_outcomes.push_back(batch.outcomes[bi]);
+          merged_messages.push_back(batch.tool_messages[bi]);
+          ++bi;
+        }
+      }
+      batch.outcomes = std::move(merged_outcomes);
+      batch.tool_messages = std::move(merged_messages);
+    }
+
+    // Pi #53：`tool.after_call`（通知类）—— 逐调用派发（含被拒的调用）。
+    if (config_.extension_registry != nullptr) {
+      for (const auto& outcome : batch.outcomes) {
+        auto after_ev = make_extension_event(
+            "tool.after_call",
+            {{"turn", turn}, {"session_id", session_id}, {"tool", outcome.call.name},
+             {"tool_call_id", outcome.call.id}, {"ok", outcome.result.ok}});
+        config_.extension_registry->dispatch_extension_event(after_ev);
+      }
+    }
 
     // 检索结果：名字 + 一行描述（**不含 schema**）；模型对返回的名字按名调用即可激活。
     std::vector<agenticdsl::ChatMessage> search_messages;
@@ -589,6 +748,14 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
         out.messages.push_back(m);
       }
     }
+  }
+
+  // Pi #53：session 结束通知类扩展事件。
+  if (config_.extension_registry != nullptr) {
+    auto end_ev = make_extension_event(
+        "session.end", {{"session_id", session_id}, {"turns", out.turns},
+                        {"stop_reason", out.stop_reason}, {"ok", out.ok}});
+    config_.extension_registry->dispatch_extension_event(end_ev);
   }
 
   emit(bus_, "harness.run.done",

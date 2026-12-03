@@ -27,6 +27,7 @@
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/contract/itool_hook_registry.h"
 #include "agenticdsl/contract/itool_registry.h"
+#include "agenticdsl/contract/iextension_registry.h"
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/pdk/manifest_finder.h"
 #include "agenticdsl/pdk/manifest_validator.h"
@@ -132,6 +133,10 @@ struct PluginLoader::Impl {
   // ADR-0069 §8.1: hook registry 由宿主注入 (non-owning)；nullptr ⇒ 不注册 hook
   ::agenticdsl::IToolHookRegistry* hook_registry_ = nullptr;
 
+  // ADR-0069 §8.1（同一归属规则适用于全部扩展面）：扩展注册对象由宿主注入 (non-owning)；
+  // nullptr ⇒ 不调用插件的 pdk_register_extension（零行为变化）。
+  ::agenticdsl::IExtensionRegistry* extension_registry_ = nullptr;
+
   // manifest 缓存 (key = .so 路径, 用于 cross-validation)
   std::map<std::string, ::agenticdsl::pdk::Manifest> manifest_cache_;
 };
@@ -184,6 +189,18 @@ void PluginLoader::set_hook_registry(::agenticdsl::IToolHookRegistry* registry) 
 bool PluginLoader::any_loaded_plugin_exports_hooks() const {
   for (const auto& lp : loaded_) {
     if (lp.exports_hooks) return true;
+  }
+  return false;
+}
+
+void PluginLoader::set_extension_registry(
+    ::agenticdsl::IExtensionRegistry* registry) {
+  impl_->extension_registry_ = registry;
+}
+
+bool PluginLoader::any_loaded_plugin_exports_extension() const {
+  for (const auto& lp : loaded_) {
+    if (lp.exports_extension) return true;
   }
   return false;
 }
@@ -438,6 +455,24 @@ bool PluginLoader::load_so(const std::string& path,
     }
   }
 
+  // 6.6 ADR-0069 §8.1 / §8.3：扩展注册符号（可选）。
+  //     registry 由**宿主**注入并经本 loader 转发；loader 绝不自建 registry
+  //     （与 hook 面同一条归属规则，见 ADR-0069 §8.2「归属规则对 D3-A 全部扩展面生效」）。
+  using RegisterExtensionFn = void (*)(::agenticdsl::IExtensionRegistry&);
+  auto* register_extension_fn = reinterpret_cast<RegisterExtensionFn>(
+      dlsym(handle, "pdk_register_extension"));
+  if (register_extension_fn != nullptr) {
+    if (impl_->extension_registry_ != nullptr) {
+      register_extension_fn(*impl_->extension_registry_);
+      log_info("pdk_register_extension() called for " + path);
+    } else {
+      // 不 fail：未注入 = 零行为变化；但要留痕（否则插件声明的扩展意图静默作废）。
+      log_warn("plugin " + std::string(info.name) +
+               " exports pdk_register_extension but no IExtensionRegistry was injected "
+               "(ADR-0069 §8.1) — extension handlers not registered");
+    }
+  }
+
   // 7. 新增 Phase 5 符号查找 (三者均为可选)
   using CreateLLMProviderFn = std::shared_ptr<::agenticdsl::ILLMProvider>(*)(const void*);
   auto* create_llm_provider_fn =
@@ -475,6 +510,7 @@ bool PluginLoader::load_so(const std::string& path,
 lp.create_llm_provider_fn = reinterpret_cast<void*>(create_llm_provider_fn);  // 可选, 缓存指针
 lp.fini_fn = reinterpret_cast<void*>(fini_fn);  // 可选, 缓存指针
   lp.exports_hooks = (register_hooks_fn != nullptr);
+  lp.exports_extension = (register_extension_fn != nullptr);
   loaded_.push_back(lp);
 
   log_info("loaded plugin: " + std::string(info.name) +
@@ -699,6 +735,9 @@ void PluginLoader::set_interaction_bus(::agenticdsl::IInteractionBus* /*bus*/) {
 void PluginLoader::clear_interaction_bus() {}
 void PluginLoader::set_hook_registry(::agenticdsl::IToolHookRegistry* /*registry*/) {}
 bool PluginLoader::any_loaded_plugin_exports_hooks() const { return false; }
+void PluginLoader::set_extension_registry(
+    ::agenticdsl::IExtensionRegistry* /*registry*/) {}
+bool PluginLoader::any_loaded_plugin_exports_extension() const { return false; }
 
 } // namespace hydraforge
 

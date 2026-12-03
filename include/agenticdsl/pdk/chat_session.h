@@ -102,6 +102,7 @@
 #include <agenticdsl/contract/iinput_source.h>
 #include <agenticdsl/contract/iinteraction_bus.h>
 #include <agenticdsl/contract/itool_registry.h>
+#include <agenticdsl/contract/iextension_registry.h>   // IExtensionRegistry（Pi #53）
 #include <agenticdsl/contract/tool_exposure_policy.h>
 #include <agenticdsl/contract/tool_approval.h>   // ToolApprovalGate（1.4b3）
 #include <agenticdsl/tools/tool_execution_backend.h>   // IToolExecutionBackend（#34）
@@ -332,6 +333,14 @@ public:
     /// （ADR-0091 §二.2.3「校验执行点 = ToolCoordinator pipeline」+ §二.2.4「单点发射」）。
     /// 生命周期由宿主保证（ChatSession 不持有）。空 = 内建执行回路（不校验 schema）。
     void set_tool_backend(agenticdsl::IToolExecutionBackend* backend);
+
+    /// 注入扩展注册对象（Pi #53）：扩展事件订阅 + `transform_context` 的落点。
+    ///
+    /// - 生命周期由宿主保证（ChatSession / harness **不持有**）；空 = 无扩展面
+    ///   （既有行为逐字不变）。
+    /// - 宿主同时把它注入 `PluginLoader`（插件经 `pdk_register_extension` 订阅）——
+    ///   **必须是同一个实例**，否则扩展订阅与派发点不在同一张表上。
+    void set_extension_registry(agenticdsl::IExtensionRegistry* registry);
 
     /// 注入审批门控（1.4b3）：`ToolExposure::kModelOnly` 的工具执行前必须过它。
     /// **不注入 ⇒ 默认拒绝**（安全默认：没有审批人就不该执行「需审批」的工具）。

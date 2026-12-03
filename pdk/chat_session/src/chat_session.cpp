@@ -585,6 +585,12 @@ void ChatSession::set_tool_backend(agenticdsl::IToolExecutionBackend* backend) {
     }
 }
 
+void ChatSession::set_extension_registry(agenticdsl::IExtensionRegistry* registry) {
+    if (impl_->harness_) {
+        impl_->harness_->set_extension_registry(registry);
+    }
+}
+
 void ChatSession::set_approval_gate(agenticdsl::ToolApprovalGate gate) {
     if (impl_->harness_) {
         impl_->harness_->set_approval_gate(std::move(gate));
