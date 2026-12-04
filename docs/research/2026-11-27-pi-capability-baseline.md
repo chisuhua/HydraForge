@@ -150,6 +150,26 @@
 |---|------|----|-------------|
 | 71 | 会话树 UX：`/tree` 在会话内移动（选中 user message ⇒ 文本回填编辑器 ⇒ 编辑提交建新分支）/ `/fork` **创建新会话** / `/clone` 复制 **active branch** 到新会话 | ❌ | **存储层已对齐**（`SessionManager` append-only JSONL 树 + `build_context_entries()` + `branch_summary` entry + `switch_branch_with_summary()`）⇒ 但**命令层三处语义不符**：`/tree` 只渲染 ANSI 树（`examples/pdk_chat_demo/tui/tree_renderer.cpp`）、带 id 时**只打印「switched to leaf」但并未切枝**（`commands/tree_command.cpp` 的 `(void)match;`）⇒ 且 `switch_branch_with_summary()` **无任何调用方** ⇒ 换枝路径**用户不可达**；`/fork` 走 `SessionManager::fork()` = **会话内新开分支**（Pi 是**新会话**）；`/clone` 是**整文件复制**（Pi 只拷 active branch）⇒ **2026-12-04 晚已 ship**（change `2026-12-04-phase4-session-tree-ux` 已归档）⇒ **本行现状 = ✅**：`/tree <id>` 真切枝（接 `switch_branch_with_summary()`）· `/tree <user msg>` 回填 + 下一轮首条 user 消息前 fork · `/fork` = 派生**新会话** · `/branch` = 会话内开分支（旧语义改名保留）· `/clone` = 只拷 **active branch**；**残余**：交互式选择器 + CLI `--fork` ⇒ `session-tree-tui`（Wave 2）（逐条现状与复算的**唯一权威**仍是 as-built §三，本行只作阶段换算注） |
 
+
+### K. 命令与交互面（72–81，2026-12-04 追加）
+
+> ⚠️ **本组为 2026-12-04 追加**（#71 之后的第二次「清单外」补录）：作者裁定重做一次**穷举式**
+> 能力面复核（`docs/research/2026-12-04-pi-capability-resweep.md`）后，把此前**完全没有条目承载**的
+> 命令 / CLI / 配置 / 交互面补为 #72–#81。**编号追加在末尾**（不重排 ⇒ 既有引用保持有效）。
+
+| # | 机制 | HF | 证据 / 差距 |
+|---|------|----|-------------|
+| 72 | 斜杠命令面（Pi **26** 条内置命令，可发现 / 可补全） | ❌ | HF 8 条（`/help` `/compact` `/model` `/tree` `/fork` `/branch` `/clone` `/cancel`）；Pi 的 26 条里只覆盖 5 条（`/model` `/tree` `/fork` `/clone` `/compact`）⇒ **缺 21**：`/settings` `/thinking` `/scoped-models` `/login` `/logout` `/llama` `/new` `/resume` `/name` `/session` `/import` `/copy` `/export` `/share` `/bug` `/trust` `/mcp` `/reload` `/hotkeys` `/changelog` `/quit`；**无命令补全/搜索** |
+| 73 | CLI 参数面（模型 / 思考 / 会话目录 / 资源开关 / 导出 / `@path`） | ❌ | HF 14 项（`--mock` `--session` `--print` `--provider` `--mode` `--fork` `--name` `--system-prompt` `--append-system-prompt` `--tools` `--no-tools` `--no-context-files` `--transcript` `--allow-training-capture`）；缺 `--model` `--thinking` `--models` `--list-models` `--session-id` `--session-dir` `--agent-dir` `--no-session` `-c/--continue` `-r/--resume` `-e/--extension` `-ne/--no-extensions` `--no-mcp` `--skill` `-ns/--no-skills` `--prompt-template` `-np/--no-prompt-templates` `--theme` `--use-theme` `--no-themes` `--tui-mode` `--verbose` `--export` `@path` `--`（选项终止）；**`--fork` 只校验节点存在、不执行 fork** |
+| 74 | 会话管理命令（`/new` `/resume` `/name` `/session` `/import` `/delete`） | ❌ | RPC 有 `new_session` / `switch_session` / `set_session_name`；**缺** `/import`（Pi 保留 id + cwd）、**无删除入口**、**无会话版本迁移**（只有 legacy `.json` → `.jsonl` 的一次性迁移） |
+| 75 | 导出 / 分享 / 复制（`/copy`、`/export` HTML\|JSONL、`/share`、`--export`、RPC `export_html`） | ❌ | **全库零命中**（`export_html` / `exportHtml` / `/share` 在 `src` `include` `pdk` `examples` 均无实现）；`#64` 的前提「先要有导出面」正是此处 |
+| 76 | 用户 `!` bash（输出作为 `BashExecutionMessage` 进上下文 + `abort_bash` + shell aliases） | ❌ | 只有**模型侧** shell 工具；**无 `!` 前缀**、无对应 message 类型 / entry、无 `abort_bash` |
+| 77 | agent 级重试 / 退避（`retry.*` 键 + `set_auto_retry` / `abort_retry` + 与 overflow 恢复的顺序） | ❌ | `cloud_adapter` 有 **provider 层** `retry_after` / 退避；**无 agent 级自动重试**、无 `abort_retry`、无 retry 设置项 |
+| 78 | 设置面（`settings.json` **75** 键 + `/settings` + 作用域「agent dir vs 项目 `.pi`」+ `defaultTools` 的 `+name`/`-name` 语法） | ❌ | `config.json` 覆盖 provider / session / tools / 压缩阈值等少数键；**无设置 UI、无作用域概念、无 `+/-` 语法** |
+| 79 | 键位面（**30** 个 action，含 `app.session.{tree,fork,resume,rename,delete}`、tree filter、double-escape） | ❌ | **无键位系统**（`grep keybind` 零命中）；交互 = 行编辑 + 命令 |
+| 80 | 主题与终端显示面（主题系统 + truecolor / OSC 8 hyperlink / inline image / OSC 9;4 进度 / OSC 52 剪贴板 / fullscreen TUI） | ❌ | 无主题系统；`#56` 只覆盖「themes **路径**可扩展」且注明**未实现** |
+| 81 | 扩展 UI / RPC 扩展 UI（`ctx.ui` 9 请求 + 4 类 renderer + `registerShortcut`/`registerFlag`） | ❌ | 扩展只能注册 tool / command / provider + 订阅事件；**无 UI API**（`ctx.ui` / `registerMessageRenderer` / `registerEntryRenderer` 零命中） |
+
 ---
 
 ## 三、统计
@@ -170,8 +190,13 @@
 **覆盖率（✅ 计 1，🟡 计 0.5，⚠ 不计）= (3 + 31×0.5) / 70 = 18.5 / 70 = 26.4%**。
 
 > ⚠️ **2026-12-04 口径变更（新增 #71 ⇒ 分母 70 → 71）**：上面的统计表**保持 2026-11-27 快照原样**
-> （#71 不属于该快照）⇒ **当前**口径 = **71 条**，加权 = `56.0/71 = 78.9%`、**O1 = 53**
-> （逐条现状与复算见 as-built §三 / §三.2；阶段归属见 §三.1 的 dated 注）。
+> （#71 不属于该快照）⇒ 分母 `70 → 71`（逐条现状与复算见 as-built §三 / §三.2）。
+>
+> ⚠️ **2026-12-04 第二次口径变更（新增 K 组 #72–#81 ⇒ 分母 71 → 81）**：作者裁定对 Pi 的
+> **命令 / CLI / 配置 / 交互面**做穷举式复核（`docs/research/2026-12-04-pi-capability-resweep.md`）
+> 后补录 10 条；同批把 5 条「部分达成却记 ✅」的条目订正为 🟡（#17 #33 #35 #52 #53，证据见 as-built §三）。
+> ⇒ **本节的统计表与「26.4%」只描述 2026-11-27 快照**；**当前口径 = 81 条**，
+> **数值以 as-built §三 为唯一权威**（本文件不复制会漂移的数字）。
 
 > 口径说明：🟡 表示「有同类设施但语义/接线不满足」；这是最危险的一类——容易在汇报里被说成「已有」。路线图要求每个 🟡 在对应 Phase 转成 ✅ 时必须给出**行为测试**，不接受「代码存在」作为证据。
 
@@ -216,6 +241,9 @@
   ⚠️ **2026-12-04 订正**：#31 转 ✅（⚠ 不计 ⇒ 2 条）且**新增 #71** ⇒
   全库可计上限 = **66/71 = 93.0%**（不采用 3 + ⚠ 2）；Phase 4 的 12 条全 ✅ ⇒
   **O1 = 65 / 加权 65.5/71 = 92.3%**（#67 仍按作者裁定记 🟡）。
+  ⚠️ **2026-12-04 二次口径变更**：+K 组（#72–#81）+ 5 条 ✅→🟡 ⇒ 分母 **81**，
+  可计上限 **76/81 = 93.8%**；Phase 4 剩 11 条全 ✅ ⇒ O1 **60** / **65.5/81 = 80.9%**。
+  **现状数值以 as-built §三 为准**。
 
 **实测（阶段执行中，用于校准上表的「如果全部转 ✅」估算）**：
 

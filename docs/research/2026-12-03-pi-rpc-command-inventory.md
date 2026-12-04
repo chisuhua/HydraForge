@@ -87,6 +87,20 @@
 > **破坏性变更登记（2026-12-04，Pi #71）**：`fork` 方法此前 = 「会话内开分支」，现 = 「派生新会话」。
 > **不提供**旧语义别名（需要旧行为的调用方改用 `branch`）。命令面同构：`/fork` = 新会话、`/branch` = 会话内开分支。
 
+### 三.2 N/A 的两种性质（2026-12-04 按作者裁定拆分）
+
+此前 11 条 N/A 混记两类，会让「22/33 + 11 N/A」被读成「33 条里 11 条不算缺口」。现拆分：
+
+| 性质 | 条数 | 命令 |
+|------|------|------|
+| **无对象**（本仓无对应数据模型/机制 ⇒ Pi 的约束在本仓无处落地） | **5** | `set_thinking_level` `cycle_thinking_level` `get_available_thinking_levels` `set_steering_mode` `set_follow_up_mode` |
+| **未实现**（本仓缺能力，不是「不适用」） | **6** | `set_auto_compaction` `set_auto_retry` `abort_retry` `bash` `abort_bash` `export_html` |
+
+> 其中 `bash` / `abort_bash` 与 baseline **#76**（用户 `!` bash）同源，`export_html` 与 **#75**
+> （导出/分享）同源 ⇒ 这三条的实际缺口归入 K 组，不再当作「命令面 N/A」。
+> `set_auto_compaction` 属压缩**配置面**（baseline **#78** 设置面），`set_auto_retry`/`abort_retry`
+> 属 **#77**（agent 级重试）。⇒ #67 的**有效分母 = 27**（33 − 5 无对象），实做 22/27。
+
 ## 四、验收口径
 
 - **命令面覆盖** = 本批实现 11 条 ⇒ 累计 **22/33**（含 11 条显式 N/A）。

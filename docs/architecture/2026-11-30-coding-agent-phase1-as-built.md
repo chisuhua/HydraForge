@@ -34,6 +34,9 @@
 
 图例同 baseline：✅ 具备 · 🟡 部分/骨架 · ❌ 缺失。
 
+> ⚠️ **本表是 2026-12-01 前后的历史快照**，其中 #17 / #33 / #35 / #52 / #53 的 ✅ 已在
+> 2026-12-04 的口径订正中改为 🟡（见 §三.2）——**本表不回写**，以免掩盖当时的判断依据。
+
 | # | 机制 | 基线 | 现状 | 证据 | 差距说明 |
 |---|------|------|------|------|----------|
 | 1 | turn = 一次 assistant 响应 + 其派生的全部 tool call/result | ❌ | **✅** | `agent_harness.cpp:296-297`（turn = provider 响应次数）；`:338-381`（工具执行后派生下一轮） | — |
@@ -734,6 +737,7 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-03，gap 复审后：#31 ⚠→✅、#50 ❌→🟡）** | **53** | **5** | **10** | **2** | **55.5/70 = 79.3%** |
 | **现状（2026-12-04，新增 #71「会话树 UX」⇒ 分母 71）** | **53** | **6** | **10** | **2** | **56.0/71 = 78.9%** |
 | **现状（2026-12-04，+ Phase 4.3 子项 tree UX 的 #71）** | **54** | **5** | **10** | **2** | **56.5/71 = 79.6%** |
+| **现状（2026-12-04 二次口径变更：+K 组 #72–#81，且 5 条 ✅→🟡）** | **49** | **15** | **15** | **2** | **56.5/81 = 69.8%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -825,9 +829,19 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 > ⇒ **现状 = 54 ✅ / 5 🟡 / 10 ❌ / 2 ⚠ = 56.5/71 = 79.6%**，**O1 = 54**。
 > ⚠️ **Phase 3 出口判定仍不变**（出口按当时的 53/53 判；本条只提高现状值）。
 > ⚠️ `/tree` 的**交互式选择器**仍是降级实现（参数式 `当前`），留 `session-tree-tui`。
+>
+> **2026-12-04（二次复核）分母 71 → 81**：作者裁定按穷举底重扫 Pi 的能力面，补入 **K 组
+> #72–#81**（斜杠命令 / CLI 参数 / 会话管理命令 / 导出分享 / 用户 `!` bash / agent 级重试 /
+> 设置面 / 键位面 / 主题与终端显示 / 扩展 UI），并**同批订正 5 条「部分达成却记 ✅」**
+> （#17 无 thinking level entry · #33 暴露度 4/5 档 · #35 无 `tool.execution.update` ·
+> #52 扩展 UI 零实现 · #53 事件面不「完整」）；`#67` 的 11 条 N/A 按作者裁定拆成
+> **5 无对象 + 6 未实现**（未实现者与 #75/#76 同源）。
+> ⇒ **现状 = 49 ✅ / 15 🟡 / 15 ❌ / 2 ⚠ = 56.5/81 = 69.8%**，**O1 = 49**。
+> ⚠️ 这是**口径修正**（此前把「本仓未实现」按「不适用」计入 ✅），不是能力退化。
+> ⚠️ K 组**未排期**（roadmap §六「K 组」段）：K2/K3 部分已由 Phase 3 的 CLI/RPC 面顺带覆盖。
 > ⚠️ **Phase 3 出口结论不变**（加权 78.9% ≥ 75% ✓；O1 53 ≥ 53 ✓）—— 分母变化不改变两个门禁的判定。
-> ⚠️ 全库可计上限 = **66/71 = 93.0%**（不采用 3 + ⚠ 2）；Phase 4 的 12 条全 ✅ ⇒
-> **O1 = 65 / 加权 65.5/71 = 92.3%**。
+> ⚠️ 全库可计上限 = **76/81 = 93.8%**（不采用 3 + ⚠ 2 ⇒ 81−5）；Phase 4 的**剩余 11 条**全 ✅ ⇒
+> **O1 = 60 / 加权 65.5/81 = 80.9%**（K 组 #72–#81 未排期；见 roadmap §一「阈值重裁」）。
 > ⇒ **Phase 3 出口两个门禁同时达成**（加权 79.3% ≥ 75%；O1 53 ≥ 53）⇒ **出口达成**，
 > 且**与 #67 的口径无关**（#67 仍记 🟡，作者 2026-12-03 裁定不变）。
 > ✅ **作者 2026-12-03 确认「Phase 3 出口达成」**（出口四判据：加权 ✓ · O1 ✓ · 验收任务
@@ -895,7 +909,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 14 | append-only JSONL 树，entry 有 id/parentId | ✅ | **✅** | `src/core/session_manager.h` | 基线已 ✅（无工作项） |
 | 15 | 上下文仅由 active branch 重建 | ✅ | **✅** | `build_context_entries()` + `test_session_build_context` | 基线已 ✅（无工作项） |
 | 16 | `context_edit`：改未来上下文 | ❌ | **✅** | §二.5（只改投影，INV-3）+ `edit_context()` | — |
-| 17 | 模型/思考级别变更落 entry | 🟡 | **✅** | §二.5（`set_model()` → `model_change` entry） | 无 thinking level（见 #45） |
+| 17 | 模型/思考级别变更落 entry | 🟡 | **🟡** | §二.5（`set_model()` → `model_change` entry） | **2026-12-04 订正**：只有 `model_change`，全库 **`thinking_level` 零命中** ⇒ 思考级别 entry 缺（与 #45 同一缺口；原按「无对象」记 ✅，现按「未实现」计） |
 | 18 | 「不进上下文但计统计」的 usage entry | ❌ | **✅** | §二.4（`append_usage_entry()` + 2026-12-02 生产写入方）+ `test_usage_entry_persistence` | — |
 | 19 | 阈值：`contextTokens > contextWindow - reserveTokens` | 🟡 | **✅** | `chat_session.cpp:1772`（显式覆盖优先，否则 contextWindow − reserve）+ `model_catalog.h:131` | — |
 | 20 | 三处检查点（工具批次后 / 新 prompt 前 / run 后溢出恢复） | 🟡 | **✅** | §二.4（chat 两处 + turn 边界 + `finish_reason=length` 恢复） | — |
@@ -911,9 +925,9 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 30 | 压缩可被拦截 / 取消 / 替换 | 🟡 | **✅** | `chat_session.cpp:1802/1893/1738`（`context.compact.before` / `.success` / `.failed`） | — |
 | 31 | 压缩不删除原始 entry | ⚠ | **✅**（2026-12-03 复审订正） | `session_manager.cpp:665-678`（重写式 `compact()` **退役抛错**）+ `:707-720`（追加）+ 投影 ⇒ **原始 entry 永不改写**（ADR-0079 v1.3 D15 / INV-1）；守卫 `test_session_manager_preconditions.cpp:135` | — |
 | 32 | 注册集合 ≠ 声明集合；活动集可变 | 🟡 | **✅** | `tool_declarations.h::build_tool_declarations` + 每轮重算 + 激活集（`agent_harness.cpp:269-272`） | — |
-| 33 | 暴露度分层（direct/model-only/codemode/deferred/hidden） | ❌ | **✅** | `execution_policy.h:81`（4 档枚举）+ `tool_declarations.h` 分档记账 | — |
+| 33 | 暴露度分层（direct/model-only/codemode/deferred/hidden） | ❌ | **🟡** | `execution_policy.h:81` = `kDirect`/`kDeferred`/`kHidden`/`kModelOnly` + `tool_declarations.h` 分档记账 | **2026-12-04 订正**：**4/5 档** —— 缺 `codemode` 档（与 #41 codemode ⚠ 同源；Pi 的 `codemode` 暴露 = 「只对 codemode 脚本可见，不向模型声明」） |
 | 34 | 参数 JSON Schema 校验 + 宽松强制转换 | 🟡 | **✅** | `coordinator_backend.{h,cpp}`（chat 主路径执行后端）+ `test_coordinator_backend`（5 例） | — |
-| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **✅** | 执行回路 + `ExecutionEndGuard`（覆盖全部退出路径） | `update` = **不适用**（无长跑流式工具 ⇒ 造主题即死代码） |
+| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **🟡** | 执行回路 + `ExecutionEndGuard`（每条必有 end ✅） | **2026-12-04 订正**：`tool.execution.start` / `.end` 有，**`.update` 零命中**（Pi 用它承载流式部分输出）⇒ 2/3 段；原按「不适用」记 ✅ 现改记未实现 |
 | 36 | 调用前可 block/改参，结果可改 | 🟡 | **✅** | §二.9（3.2a hook 通路）+ ADR-0091 §二.7.2 H1–H7（并发契约） | — |
 | 37 | 结果结构：content blocks + details + isError + usage | 🟡 | **✅** | `tool_result.h`（`usage`/`details` 末尾追加）+ `tool_call_executor.h` 提升 | 不采用 Anthropic content blocks |
 | 38 | 嵌套工具调用（链 ID / usage 累加） | 🟡 | **✅** | `tool_chain.h`（thread-local Scope）+ `test_tool_result_chain` | — |
@@ -930,8 +944,8 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 49 | 缓存友好（continuation 用 previous / retry 用 failed） | ❌ | **❌（不采用）** | 无 prompt cache 协议接线（`cache_control`/`previous_response_id` 零命中） | **明确不采用**（baseline §三.1 / roadmap §9.2） |
 | 50 | 路由状态持久化在会话分支 | ❌ | **🟡**（2026-12-03 复审订正） | `model_change` entry 已持久化 **provider + model** 到会话分支（`session_manager.cpp:733-739` + 生产写入方 `chat_session.cpp:1922-1931`）⇒ 「模型选择随分支保存」已落地（与 #17 同源）；缺「路由 state / 物理派发结果」 | Phase 4.2 |
 | 51 | 按实际物理模型计算窗口 / 压缩阈值 | ❌ | **✅** | `model_catalog.h:54,131`（`context_window` + `compaction_threshold_tokens()`） | — |
-| 52 | 进程内扩展模型（tool / command / provider / UI） | 🟡 | **✅** | §二.22（统一注册对象 `IExtensionRegistry`） | **UI 面 = 显式 N/A**（本仓无 UI 消费面） |
-| 53 | 完整生命周期事件面（目录 + 门控） | 🟡 | **✅** | §二.19（15 主题目录 + `transform_context` + `tool.before_call` 门控） | — |
+| 52 | 进程内扩展模型（tool / command / provider / UI） | 🟡 | **🟡** | §二.22（统一注册对象 `IExtensionRegistry`：tool / command / provider 三面 ✅） | **2026-12-04 订正**：**UI 面零实现**（`ctx.ui` / `registerMessageRenderer` / `registerEntryRenderer` / `registerShortcut` / `registerFlag` 全零命中）⇒ 3/4 面；原按「显式 N/A」记 ✅ 现改记未实现（#81 单独承载该面） |
+| 53 | 完整生命周期事件面（目录 + 门控） | 🟡 | **🟡** | §二.19（**15 主题**目录 + `transform_context` + `tool.before_call` 门控） | **2026-12-04 订正**：目录与门控机制 ✅，但「**完整**」过强 —— 缺 `session_before_tree` / `session_tree` / `session_compact` / `session_compact_failed` / `session_info_changed` / `tool_search` / `user_bash` / `agent_settled` / `models` / `resources_discover` |
 | 54 | handler 组合语义（通知/变更/链式/门控/覆盖） | ❌ | **✅** | §二.20 + `docs/specs/extension-events.md`（R1–R6） | — |
 | 55 | 扩展可持久化自定义状态 | ❌ | **✅** | §二.21（会话 `custom` entry + 重启读回） | 不跨会话 |
 | 56 | 资源发现可扩展（skills/prompts/themes 路径） | 🟡 | **✅** | §二.18（`resource_roots.h` + `HYDRAFORGE_RESOURCE_DIRS`） | themes 类别不存在（显式 N/A） |
@@ -945,23 +959,39 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 64 | 凭证最小化（导出 / 分享警告） | ❌ | **❌** | **无导出面**（RPC 23 个 method 无 export；`export_html` 判 N/A）⇒ 无处可加警告 | Phase 4.3 |
 | 65 | 所有接口共用同一 agent/session 机制 | 🟡 | **✅** | §二.7（print / json / rpc / sdk 共用 `ChatSession`） | — |
 | 66 | JSON 事件流（严格 JSONL，delta-only） | ❌ | **✅** | §二.7（`--mode json`） | — |
-| 67 | RPC 命令面（33 命令，id 关联） | ❌ | **🟡** | **22/33** 实做 + **11** 条显式 N/A（`docs/research/2026-12-03-pi-rpc-command-inventory.md`）；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 9 定向） | **作者 2026-12-03 裁定记 🟡**（N/A 不计覆盖） |
+| 67 | RPC 命令面（33 命令，id 关联） | ❌ | **🟡** | **22 实做 / 5 无对象 / 6 未实现**（`docs/research/2026-12-03-pi-rpc-command-inventory.md`）；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 9 定向） | **作者 2026-12-03 裁定记 🟡**；**2026-12-04 按作者裁定拆分 N/A**：6 条「未实现」= `set_auto_compaction` `set_auto_retry` `abort_retry` `bash` `abort_bash` `export_html`（其中 bash/export 分别由 #76 / #75 承载）；5 条「无对象」= `set_thinking_level` `cycle_thinking_level` `get_available_thinking_levels` `set_steering_mode` `set_follow_up_mode` |
 | 68 | 命令-响应关联（id 回显，异步） | ❌ | **✅** | §二.8（id 回显 + 带外/排队并发模型）+ `test_pdk_chat_demo_rpc_mode` | — |
 | 69 | 有序关闭（EOF/信号，二次信号即退） | 🟡 | **✅** | §二.7 | — |
 | 70 | SDK 边界（session 拥有模型/工具/队列/压缩） | 🟡 | **✅** | §二.7（`ChatSession::dispose()`，`chat_session.h:396-399`） | — |
 | 71 | 会话树 UX：`/tree` 移动（选中 user message ⇒ 回填编辑器 ⇒ 建新分支）/ `/fork` **新会话** / `/clone` 拷 **active branch** | ❌（基线快照） | **✅** | **存储层**：`SessionManager` append-only 树 + `build_context_entries()` + `branch_summary` entry；**命令层（2026-12-04 落地）**：`/tree <branch>` 真切枝（`switch_branch_with_summary()`，此前零调用方）、`/tree <user msg>` 回填 follow-up + 下一轮 `persist_messages` 在首条 user 消息前 fork（被弃路径离开上下文）、`/fork` = **派生新会话**（`export_branch_from`）、`/branch` = 会话内开分支（旧语义改名保留）、`/clone` = **只拷 active branch**（`export_branch_to_session`）。守卫 `test_session_tree_commands`（16 例 / 80 断言；5 次负向探针）| 交互式**选择器**与 CLI `--fork` 仍留 `session-tree-tui`（Wave 2） |
 
-**复算**：✅ = 54（1–12、14–25、27、28、30–40、43、44、51–58、62、65、66、68–**71**）· 🟡 = 5（#47 #48 #50 #63 #67）·
-❌ = 10（#13 #26 #42 #45 #46 #49 #59 #60 #61 #64）· ⚠ = 2（#29 #41）⇒ **加权 = 54 + 5×0.5 = 56.5/71 = 79.6%**，**O1 = 54**。
+| 72 | 斜杠命令面（Pi 26 条内置命令，可发现/可补全） | ❌（2026-12-04 补） | **🟡** | HF 8 条（`/help` `/compact` `/model` `/tree` `/fork` `/branch` `/clone` `/cancel`）；Pi 26 条中覆盖 5 条 ⇒ **缺 21**（`/settings` `/thinking` `/scoped-models` `/login` `/logout` `/llama` `/new` `/resume` `/name` `/session` `/import` `/copy` `/export` `/share` `/bug` `/trust` `/mcp` `/reload` `/hotkeys` `/changelog` `/quit`）；无补全/搜索 | roadmap §六 K 组（未排期） |
+| 73 | CLI 参数面（模型/思考/会话目录/资源开关/导出/`@path`） | ❌（2026-12-04 补） | **🟡** | HF 14 项可用；缺 `--model` `--thinking` `--models` `--list-models` `--session-id` `--session-dir` `--agent-dir` `--no-session` `-c/--continue` `-r/--resume` `-e/--extension` `-ne` `--no-mcp` `--skill` `-ns` `--prompt-template` `-np` `--theme` `--use-theme` `--no-themes` `--tui-mode` `--verbose` `--export` `@path` `--`；**`--fork` 只校验不执行** | roadmap §六 K 组（未排期） |
+| 74 | 会话管理命令（`/new` `/resume` `/name` `/session` `/import` `/delete`） | ❌（2026-12-04 补） | **🟡** | RPC 有 `new_session`/`switch_session`/`set_session_name`；缺 `/import`（保留 id+cwd）、删除入口、会话版本迁移 | roadmap §六 K 组（未排期） |
+| 75 | 导出/分享/复制（`/copy` `/export` `/share` `--export` RPC `export_html`） | ❌（2026-12-04 补） | **❌** | 全库零命中（`export_html`/`exportHtml`/`/share`）；`#64` 的前提「导出面」即此处 | roadmap §六 K 组（未排期） |
+| 76 | 用户 `!` bash（输出进上下文 + `abort_bash` + shell aliases） | ❌（2026-12-04 补） | **❌** | 只有模型侧 shell 工具；无 `!` 前缀、无 `BashExecutionMessage`、无 `abort_bash` | roadmap §六 K 组（未排期） |
+| 77 | agent 级重试/退避（`retry.*` + `set_auto_retry`/`abort_retry`） | ❌（2026-12-04 补） | **🟡** | `cloud_adapter` 有 provider 层 `retry_after`/退避；无 agent 级自动重试、无 `abort_retry`、无 retry 设置 | roadmap §六 K 组（未排期） |
+| 78 | 设置面（75 键 + `/settings` + 作用域 + `+/-` 工具语法） | ❌（2026-12-04 补） | **🟡** | `config.json` 少数键（provider/session/tools/压缩阈值）；无设置 UI、无作用域、无 `+/-` 语法 | roadmap §六 K 组（未排期） |
+| 79 | 键位面（30 action，含 session.tree/fork/rename/delete 与 tree filter） | ❌（2026-12-04 补） | **❌** | 无键位系统（`grep keybind` 零命中） | roadmap §六 K 组（未排期） |
+| 80 | 主题与终端显示面（theme/truecolor/hyperlink/inline image/fullscreen TUI） | ❌（2026-12-04 补） | **❌** | 无主题系统；`#56` 只覆盖 themes **路径**且未实现 | roadmap §六 K 组（未排期） |
+| 81 | 扩展 UI / RPC 扩展 UI（`ctx.ui` 9 请求 + 4 类 renderer + shortcut/flag） | ❌（2026-12-04 补） | **❌** | 扩展只有 tool/command/provider + 事件；UI API 零命中 | roadmap §六 K 组（未排期） |
+
+**复算（2026-12-04 第二次口径变更后，分母 81）**：
+✅ = 49（1–12、14–16、18–25、27–28、30–32、34、36–40、43–44、51、54–58、62、65–66、68–71）·
+🟡 = 15（#17 #33 #35 #47 #48 #50 #52 #53 #63 #67 + **#72 #73 #74 #77 #78**）·
+❌ = 15（#13 #26 #42 #45 #46 #49 #59 #60 #61 #64 + **#75 #76 #79 #80 #81**）· ⚠ = 2（#29 #41）
+⇒ **加权 = 49 + 15×0.5 = 56.5/81 = 69.8%**，**O1 = 49**。
 （#26 / #49 / #59 三条**明确不采用**，按基线口径计 0 ⇒ 与 ❌ 同分，不影响加权与 O1。
-⚠️ **2026-12-04 新增 #71** ⇒ 分母 70 → 71；Phase 3 出口的两个门禁判定**不变**。）
+⚠️ **2026-12-04 分母两次变更**：新增 #71（70→71）→ 新增 K 组 #72–#81（71→**81**）。
+⚠️ **Phase 3 出口的两个门禁判定不变**（出口按当时 53/53 判，已由作者 2026-12-03 确认）。）
 
 ## 四、已知缺口清单（按归属）
 
-### 四.1 当前未达成条目（**17 条**，2026-12-04 更新：#71 会话树 UX 已关闭）
+### 四.1 当前未达成条目（**32 条**，2026-12-04 二次口径变更后）
 
 > **权威状态**：§三.2 逐条矩阵（70 行）｜ **归属**：roadmap §9.1 条目→提案映射。
-> **口径**：🟡 5 条（部分具备）+ ❌ 10 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）。
+> **口径**：🟡 **15** 条（部分具备）+ ❌ **15** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）。
+> **2026-12-04 二次口径变更**：+5 条 ✅→🟡（#17 #33 #35 #52 #53）+ 10 条 K 组（#72–#81）。
 > **已关闭（2026-12-04）**：**#71 会话树 UX** ⇒ ✅（命令语义三处对齐 Pi；交互式选择器与 CLI `--fork` 仍留 `session-tree-tui`）。
 
 | 条目 | 状态 | 缺什么 | 归属（提案 / Phase） |
@@ -984,7 +1014,34 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | **#64** 凭证最小化 | ❌ | 无导出面 ⇒ 无「导出/分享前扫描 `sk-`/token/私钥形态串并警告」落点 | `coding-agent-session-ux-trust` · 4.3 |
 | **#67** RPC 命令面 | 🟡 | 22/33 实做；11 条显式 N/A（无数据模型/机制） | `coding-agent-interfaces`（3.1b 已 ship）；**作者 2026-12-03 裁定记 🟡** |
 
-⚠️ **这 17 条都不阻塞 Phase 3 出口**（出口按 §三.2 的加权与 O1 判定，2026-12-03 已达成；
+#### 四.1a 2026-12-04 二次口径变更新增的 15 条
+
+**A. 口径订正（原记 ✅，实测为部分达成 ⇒ 🟡）**
+
+| 条目 | 状态 | 缺什么 | 证据 |
+|------|------|--------|------|
+| **#17** 模型/思考级别变更落 entry | 🟡 | 只有 `model_change`；**思考级别 entry 缺** | 全库 `thinking_level` 零命中 |
+| **#33** 暴露度分层 | 🟡 | **4/5 档**，缺 `codemode` 档 | `execution_policy.h:81` 只有 direct/deferred/hidden/model-only |
+| **#35** 工具生命周期 start/update/end | 🟡 | 缺 **`update`** | `tool.execution.start`/`.end` 各 4 处；`update` 零命中 |
+| **#52** 扩展模型（含 UI） | 🟡 | **UI 面零实现**（tool/command/provider 三面 ✅） | `ctx.ui` / `registerMessageRenderer` 等零命中 |
+| **#53** 完整生命周期事件面 | 🟡 | 缺 `session_before_tree`/`session_tree`/`session_compact(_failed)`/`session_info_changed`/`tool_search`/`user_bash` 等 | 目录 15 主题 |
+
+**B. 新增 K 组（#72–#81，命令与交互面；未排期）**
+
+| 条目 | 状态 | 缺什么 | 归属 |
+|------|------|--------|------|
+| **#72** 斜杠命令面 | 🟡 | Pi 26 条中覆盖 5 ⇒ 缺 21 条；无补全/搜索 | roadmap §六 K 组 |
+| **#73** CLI 参数面 | 🟡 | 缺 `--model/--thinking/--session-dir/--export/@path` 等 24 项；`--fork` 只校验不执行 | 同上 |
+| **#74** 会话管理命令 | 🟡 | 缺 `/import`（保留 id+cwd）、删除入口、会话版本迁移 | 同上 |
+| **#75** 导出/分享/复制 | ❌ | 导出面**完全缺失**（`#64` 的前提） | 同上 |
+| **#76** 用户 `!` bash | ❌ | 无 `!` 前缀 / 无 `BashExecutionMessage` / 无 `abort_bash` | 同上 |
+| **#77** agent 级重试/退避 | 🟡 | 仅 provider 层；无 agent 级重试、无 `abort_retry`、无 retry 设置 | 同上 |
+| **#78** 设置面 | 🟡 | 只 `config.json` 少数键；无 `/settings`、无作用域、无 `+/-` 语法 | 同上 |
+| **#79** 键位面 | ❌ | 无键位系统（30 个 action 全缺） | 同上 |
+| **#80** 主题与终端显示 | ❌ | 无主题系统 / 无 truecolor·hyperlink·inline image·fullscreen TUI | 同上 |
+| **#81** 扩展 UI / RPC 扩展 UI | ❌ | 扩展只有 tool/command/provider + 事件，**无 UI API** | 同上 |
+
+⚠️ **这 32 条都不阻塞 Phase 3 出口**（出口按 §三.2 的加权与 O1 判定，2026-12-03 已达成；
 2026-12-04 的 #71 口径变更不改变判定）；它们是 **Phase 4** 的工作面
 （4.2 模型元数据与路由 / 4.1+4.4 MCP / 4.3 信任与 UX + **tree UX 子项**）+ 2 条不采用。**#71（tree UX）已于 2026-12-04 关闭**。
 
