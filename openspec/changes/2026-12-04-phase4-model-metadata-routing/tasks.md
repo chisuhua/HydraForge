@@ -240,17 +240,24 @@
 > 已知边界：**像素尺寸不校验**（交 provider 400 透传）、**不做本地缩放**（design D6）。
 ## Phase 6：收口
 
-- [ ] T6.1 门禁：core `ctest -LE must_realllm -j1 -E test_skill_interpreter`（**既有 310 不回归**）
+- [x] T6.1 门禁：core `ctest -LE must_realllm -j1 -E test_skill_interpreter`（**既有 310 不回归**）
       + examples `ctest --test-dir build-test/examples/pdk_chat_demo/tests -LE must_realllm`（44/44）
-- [ ] T6.2 `openspec validate 2026-12-04-phase4-model-metadata-routing --strict` **实跑** ⇒ 归档（`git add -f`）
-- [ ] T6.3 as-built **§三.2 逐条矩阵**更新（#13 #45 #46 #47 #48 #50 的状态与证据）
+- [x] T6.2 `openspec validate 2026-12-04-phase4-model-metadata-routing --strict` **实跑** ⇒ 归档（`git add -f`）
+- [x] T6.3 as-built **§三.2 逐条矩阵**更新（#13 #45 #46 #47 #48 #50 的状态与证据）
       + §三 复算（加权 / O1）+ §四.1 缺口归属
-- [ ] T6.4 improvement `coding-agent-model-metadata` 的 AC 勾选 + Status；
+- [x] T6.4 improvement `coding-agent-model-metadata` 的 AC 勾选 + Status；
       `gen-improvement-index.py` + `docs/active-status.md` + roadmap §六/§十
-- [ ] T6.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
-- [ ] T6.6 `AGENTS.md` **Recent Changes** 登记本 ship（项目约定：每次 ship 一条，含
+- [x] T6.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
+- [x] T6.6 `AGENTS.md` **Recent Changes** 登记本 ship（项目约定：每次 ship 一条，含
       `[Reverse Indicator]` 5 字段）+ `docs/active-status.md` / roadmap 同步（与 T6.4 一起做）
 
+> **批次 6 落地（2026-12-05）**：门禁 core **314/314**（`-E test_skill_interpreter`，该 binary 的
+> 7.8c/7.8d 是 AGENTS.md 早记录的既有时序 flake，load≈19 下必现、单跑通过）+ examples **46/46** +
+> `adr_lint` ✓ + `docs_drift_audit` **0 DRIFT / 0 WARNING** + `gen-improvement-index --check` ✓ +
+> `openspec validate --strict` **exit 0**。
+> as-built 更新：§三.2 六条 → ✅（含证据与**显式边界**）、§三 复算（**O1 49 → 55**、加权
+> **69.8% → 75.3%**）、§四.1（32 → **26 条**）。improvement `coding-agent-model-metadata` 状态
+> 🟡 → **✅ SHIPPED**（AC 全部勾 + 降级项写明）。roadmap §六（Phase 4 剩 5 条）+ `docs/active-status.md`。
 ## 遗留（**不在本 change 范围**）
 
 - **Anthropic 原生 API 的 thinking 映射**（`thinking.budgetTokens`）：本仓 anthropic backend 走

@@ -738,6 +738,7 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-04，新增 #71「会话树 UX」⇒ 分母 71）** | **53** | **6** | **10** | **2** | **56.0/71 = 78.9%** |
 | **现状（2026-12-04，+ Phase 4.3 子项 tree UX 的 #71）** | **54** | **5** | **10** | **2** | **56.5/71 = 79.6%** |
 | **现状（2026-12-04 二次口径变更：+K 组 #72–#81，且 5 条 ✅→🟡）** | **49** | **15** | **15** | **2** | **56.5/81 = 69.8%** |
+| **现状（2026-12-05，+ Phase 4.2 的 #13/#45/#46/#47/#48/#50）** | **55** | **12** | **12** | **2** | **61.0/81 = 75.3%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -905,7 +906,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 10 | `SYSTEM.md` 替换 / `APPEND_SYSTEM.md` 追加 | 🟡 | **✅** | §二.2 | — |
 | 11 | 技能只注入 name/description/path | ❌ | **✅** | §二.5 + §二.14（四键 frontmatter）+ §二.23（作用域） | — |
 | 12 | prompt 模板在 user message 构造前展开 | 🟡 | **✅** | §二.5 + §二.17（`$N`/`$@`/`${N:-default}`/引号） | — |
-| 13 | 多模态：文件 / 图片 / 粘贴 / shell 输出进消息 | ❌ | **❌** | `llm_protocol.h:34-48`（`ChatMessage` 无图片字段）；`ModelCapability::Vision` 仅标签 | Phase 4.2 `coding-agent-model-metadata` |
+| 13 | 多模态：文件 / 图片 / 粘贴 / shell 输出进消息 | ❌ | **✅**（2026-12-05） | `llm_protocol.h`（`ContentBlock{type=text/image}` + `ChatMessage::content_blocks`，additive）+ `src/common/llm/multimodal.h`（4.5 MiB **解码后字节**上限 / base64 `(len*3)/4` 减 `=` 填充 / 远程 URL 豁免本地字节 / OpenAI `content: [...]` 编码）+ `cloud_adapter.cpp`（前置校验 ⇒ 超限**不发请求**；无块 ⇒ 字符串路径**逐字节不变**）+ 本地 `http_adapter` 含块 ⇒ 可读拒绝；守卫 `tests/test_multimodal_input.cpp`（5 例 / 27 断言，2 次负向探针） | **只做图片块**（文件 / 粘贴 / shell 输出以文本块承载）；**不缩放、不校验像素**（交 provider 400 透传，design D6） |
 | 14 | append-only JSONL 树，entry 有 id/parentId | ✅ | **✅** | `src/core/session_manager.h` | 基线已 ✅（无工作项） |
 | 15 | 上下文仅由 active branch 重建 | ✅ | **✅** | `build_context_entries()` + `test_session_build_context` | 基线已 ✅（无工作项） |
 | 16 | `context_edit`：改未来上下文 | ❌ | **✅** | §二.5（只改投影，INV-3）+ `edit_context()` | — |
@@ -937,12 +938,12 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 42 | MCP（stdio / streamable HTTP，`mcp__server__tool`） | ❌ | **❌** | 零协议代码（`grep mcp` 仅注释）；ADR-0076 是 **server** 方向，**不能**当凭证 | Phase 4.1 / 4.4 `coding-agent-mcp-client` |
 | 43 | 工具注解（readOnly/destructive/idempotent/openWorld） | 🟡 | **✅** | `execution_policy.h`（末尾 4 注解）+ pdk fs/shell 7 工具逐个声明 + `test_tool_annotations` | **不下发到模型**（OpenAI/DeepSeek 无该字段） |
 | 44 | provider 抽象 + 认证优先级 | ✅ | **✅** | `llm_types.h` + `LLMProviderFactory` | 基线已 ✅（无工作项） |
-| 45 | 思考级别一等公民（off..max，按模型裁剪） | ❌ | **❌** | `llm_types.h:71-105` 无 thinking 字段；`model_catalog.h:13` 明示不做 | Phase 4.2 `coding-agent-model-metadata` |
-| 46 | 按思考级别配置采样 | ❌ | **❌** | 同上（无 level→sampling profile 映射） | Phase 4.2 |
-| 47 | 虚拟模型路由（选择 → 派发） | 🟡 | **🟡** | `model_router.h:76-77`（`route()` 纯选择，无 state/reason）+ `orchestration_illm_provider.cpp:34-43`（**路由结果被显式丢弃**） | Phase 4.2（缺「虚拟模型 + reason + state」层） |
-| 48 | 选择与派发分离记录（assistant 记实际物理模型） | 🟡 | **🟡** | assistant 行**无模型字段**（`chat_session.cpp:884-890`）；模型只在 `usage` / `model_change` / `model.selected` 三处旁路 | Phase 4.2 |
+| 45 | 思考级别一等公民（off..max，按模型裁剪） | ❌ | **✅**（2026-12-05） | `model_catalog.h`（`ThinkingLevel{off,low,medium,high}` + `ModelDescriptor::thinking_levels` + `thinking_request_fields` **四态**）+ `LLMConfig::thinking_level` + `cloud_adapter` 按映射下发（`kUnsupported` / `kUnknownProvider` ⇒ **不下发 + WARN 三要素**）+ 裁剪 **fail-fast 两态可读错误**（支持集合不含 / 未收录）；守卫 `tests/test_model_catalog.cpp` + `tests/test_model_thinking_level.cpp`（7 例 / 51 断言） | 只 **4 档**（Pi 的 `max` 未纳入；目录只对**可核验**的推理模型声明档位 ⇒ 不编造厂商能力）；Anthropic 原生 `thinking.budgetTokens` 未做（本仓走 OpenAI 兼容 adapter） |
+| 46 | 按思考级别配置采样 | ❌ | **✅**（2026-12-05） | `ModelDescriptor::sampling_by_level`（目录声明）+ `src/common/llm/request_options.h` **四档单点**解析（请求覆盖 > 级别覆盖 > legacy 字段逐字 > 模型默认）+ legacy 非默认且被覆盖 ⇒ **WARN**；守卫 `tests/test_model_thinking_level.cpp` | 第 4 档（模型默认）当前**惰性**（目录未预置 per-model 默认采样 ⇒ 等价 legacy 默认）；`max_output` 是输出上限、**不是**默认采样值 |
+| 47 | 虚拟模型路由（选择 → 派发） | 🟡 | **✅**（2026-12-05） | `src/common/llm/routing_provider.{h,cpp}`（`RoutingProvider` 装饰器：虚拟 id → **可服务候选过滤** → `IModelRouter::route()` → 改写 `params.model` 再派发；`RoutingOutcome{virtual_model, physical_model, reason, state}`）+ `provider_wrapper.h` 两段式 `{validate, wrap}` + `engine.set_provider_wrapper`（**构造函数 / set_llm_provider 两处装配点都覆盖**）+ demo 经 `model_router/*` **工具**适配（`examples/pdk_chat_demo/tools/tool_model_router.*`，**不** include 插件内部头）；守卫 `tests/test_model_virtual_routing.cpp`（20 例 / 89 断言）+ `examples/pdk_chat_demo/tests/test_tool_model_router.cpp`（3 例 / 9 断言） | `reason` 只 `user` / `direct`（`continuation` / `retry` 需 harness 传 additive 提示）；**L1→L3 依赖漂移**（`routing_provider.h` include `agenticdsl/pdk/model_router.h`，需 architect 裁定下沉 contract）；策略等值排序非 stable（tie-break 待独立 change） |
+| 48 | 选择与派发分离记录（assistant 记实际物理模型） | 🟡 | **✅**（2026-12-05） | **五跳**：`GenerationResult.routing` → `TurnResponse.routing`（`TurnProviderAdapter` **一行整体拷贝** ⇒ 漏拷结构上不可能）→ `HarnessRunResult.routing` → assistant `ChatMessage.model`（**含折叠路径重建的那条**）→ `ChatResult.routing` → 会话 jsonl 的 assistant `model` 键 + usage entry 的 `physical_model` / `routing` + `model.response` 载荷 additive；**压缩阈值改用实际物理模型**（`last_physical_model_`）；守卫 `examples/pdk_chat_demo/tests/test_model_physical_observability.cpp`（6 例 / 43 断言：含 real adapter 逐字段拷贝 + legacy 无 model） | legacy `loop/run` 路径不携带 `TurnResponse` ⇒ **不写** model（§四.2）；`req.params.model` 为空 ⇒ 不记录（与「未装配」同口径但成因不同） |
 | 49 | 缓存友好（continuation 用 previous / retry 用 failed） | ❌ | **❌（不采用）** | 无 prompt cache 协议接线（`cache_control`/`previous_response_id` 零命中） | **明确不采用**（baseline §三.1 / roadmap §9.2） |
-| 50 | 路由状态持久化在会话分支 | ❌ | **🟡**（2026-12-03 复审订正） | `model_change` entry 已持久化 **provider + model** 到会话分支（`session_manager.cpp:733-739` + 生产写入方 `chat_session.cpp:1922-1931`）⇒ 「模型选择随分支保存」已落地（与 #17 同源）；缺「路由 state / 物理派发结果」 | Phase 4.2 |
+| 50 | 路由状态持久化在会话分支 | ❌ | **✅**（2026-12-05） | `model_change` entry（provider + model）+ **本轮新增** usage entry 的 `meta.physical_model` / `meta.routing{virtual_model, reason, state}`（生产写入方 = `chat_session.cpp` 的每轮落盘处）⇒ 路由结果与模型选择同属会话**分支链**的 append-only entry；守卫 `test_model_physical_observability` 第 4 例（断言 entry 内容与 `meta` 嵌套形状） | 换枝可见性由 entry 归属保证（本期**未**单独构造换枝场景断言） |
 | 51 | 按实际物理模型计算窗口 / 压缩阈值 | ❌ | **✅** | `model_catalog.h:54,131`（`context_window` + `compaction_threshold_tokens()`） | — |
 | 52 | 进程内扩展模型（tool / command / provider / UI） | 🟡 | **🟡** | §二.22（统一注册对象 `IExtensionRegistry`：tool / command / provider 三面 ✅） | **2026-12-04 订正**：**UI 面零实现**（`ctx.ui` / `registerMessageRenderer` / `registerEntryRenderer` / `registerShortcut` / `registerFlag` 全零命中）⇒ 3/4 面；原按「显式 N/A」记 ✅ 现改记未实现（#81 单独承载该面） |
 | 53 | 完整生命周期事件面（目录 + 门控） | 🟡 | **🟡** | §二.19（**15 主题**目录 + `transform_context` + `tool.before_call` 门控） | **2026-12-04 订正**：目录与门控机制 ✅，但「**完整**」过强 —— 缺 `session_before_tree` / `session_tree` / `session_compact` / `session_compact_failed` / `session_info_changed` / `tool_search` / `user_bash` / `agent_settled` / `models` / `resources_discover` |
@@ -976,37 +977,37 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 80 | 主题与终端显示面（theme/truecolor/hyperlink/inline image/fullscreen TUI） | ❌（2026-12-04 补） | **❌** | 无主题系统；`#56` 只覆盖 themes **路径**且未实现 | roadmap §六 K 组（未排期） |
 | 81 | 扩展 UI / RPC 扩展 UI（`ctx.ui` 9 请求 + 4 类 renderer + shortcut/flag） | ❌（2026-12-04 补） | **❌** | 扩展只有 tool/command/provider + 事件；UI API 零命中 | roadmap §六 K 组（未排期） |
 
-**复算（2026-12-04 第二次口径变更后，分母 81）**：
-✅ = 49（1–12、14–16、18–25、27–28、30–32、34、36–40、43–44、51、54–58、62、65–66、68–71）·
-🟡 = 15（#17 #33 #35 #47 #48 #50 #52 #53 #63 #67 + **#72 #73 #74 #77 #78**）·
-❌ = 15（#13 #26 #42 #45 #46 #49 #59 #60 #61 #64 + **#75 #76 #79 #80 #81**）· ⚠ = 2（#29 #41）
-⇒ **加权 = 49 + 15×0.5 = 56.5/81 = 69.8%**，**O1 = 49**。
+**复算（2026-12-05，Phase 4.2 落地后，分母 81）**：
+✅ = **55**（1–12、**13**、14–16、18–25、27–28、30–32、34、36–40、43–**48**、50–51、54–58、62、65–66、68–71）·
+🟡 = **12**（#17 #33 #35 #52 #53 #63 #67 + **#72 #73 #74 #77 #78**）·
+❌ = **12**（#26 #42 #49 #59 #60 #61 #64 + **#75 #76 #79 #80 #81**）· ⚠ = 2（#29 #41）
+⇒ **加权 = 55 + 12×0.5 = 61.0/81 = 75.3%**，**O1 = 55**。
+（变化 = Phase 4.2 的 #13 #45 #46 #47 #48 #50 六条 ❌/🟡 → ✅：O1 49→55，加权 69.8%→75.3%。
+**Phase 4 出口（≥80% / O1 ≥60）仍未达成** —— 余下 4.1（#42）/ 4.3（#60 #61 #63 #64）/ 4.4。）
 （#26 / #49 / #59 三条**明确不采用**，按基线口径计 0 ⇒ 与 ❌ 同分，不影响加权与 O1。
 ⚠️ **2026-12-04 分母两次变更**：新增 #71（70→71）→ 新增 K 组 #72–#81（71→**81**）。
 ⚠️ **Phase 3 出口的两个门禁判定不变**（出口按当时 53/53 判，已由作者 2026-12-03 确认）。）
 
 ## 四、已知缺口清单（按归属）
 
-### 四.1 当前未达成条目（**32 条**，2026-12-04 二次口径变更后）
+### 四.1 当前未达成条目（**26 条**，2026-12-05 Phase 4.2 落地后）
 
-> **权威状态**：§三.2 逐条矩阵（70 行）｜ **归属**：roadmap §9.1 条目→提案映射。
-> **口径**：🟡 **15** 条（部分具备）+ ❌ **15** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）。
+> **权威状态**：§三.2 逐条矩阵（81 行）｜ **归属**：roadmap §9.1 条目→提案映射。
+> **口径**：🟡 **12** 条（部分具备）+ ❌ **12** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）。
 > **2026-12-04 二次口径变更**：+5 条 ✅→🟡（#17 #33 #35 #52 #53）+ 10 条 K 组（#72–#81）。
 > **已关闭（2026-12-04）**：**#71 会话树 UX** ⇒ ✅（命令语义三处对齐 Pi；交互式选择器与 CLI `--fork` 仍留 `session-tree-tui`）。
+> **已关闭（2026-12-05，Phase 4.2）**：**#13 多模态**（图片 content block + 字节上限 + 请求序列化；
+> 不缩放/不校验像素是**显式边界**）、**#45 思考级别**、**#46 按级别采样**、**#47 虚拟模型路由**
+> （含 demo 经 `model_router/*` **工具**接线）、**#48 物理模型可观测**（五跳 + 折叠路径）、
+> **#50 路由状态持久化**（usage entry 的 `meta.routing`）。
 
 | 条目 | 状态 | 缺什么 | 归属（提案 / Phase） |
 |------|------|--------|-------------------|
-| **#13** 多模态 | ❌ | 图片/文件/粘贴的内容块、请求序列化、provider 适配（`Vision` 仍只是标签） | `coding-agent-model-metadata` · 4.2 |
 | **#26** 超长单条双摘要 | ❌（**不采用**） | —— | **不采用**（baseline §三.1 / roadmap §9.2） |
 | **#29** 摘要关闭 prompt-cache | ⚠ | 无 prompt cache 机制 ⇒ 该约束**无对象** | 无归属（不计分） |
 | **#41** 脚本化调用层 | ⚠ | DSL 图为等价物，非 Pi codemode 同形 | 无归属（范式差异，不计分） |
 | **#42** MCP client | ❌ | stdio/HTTP transport、JSON-RPC、`tools/list`+`tools/call`、`mcp__server__tool` 命名 | `coding-agent-mcp-client` · 4.1（全局配置）+ 4.4（项目级，依赖 #60/#61） |
-| **#45** 思考级别 | ❌ | 思考级别数据模型（off..max + 按模型裁剪）+ 请求参数映射 + 目录暴露 | `coding-agent-model-metadata` · 4.2 |
-| **#46** 按级别配采样 | ❌ | level→sampling profile 映射 | `coding-agent-model-metadata` · 4.2 |
-| **#47** 虚拟模型路由 | 🟡 | 「虚拟模型 + 选择理由 + state」层；当前 `route()` 是纯选择且**结果被丢弃** | `coding-agent-model-metadata` · 4.2 |
-| **#48** 选择/派发分离记录 | 🟡 | assistant 行不记模型；无「物理模型」概念（provider 别名不可见） | `coding-agent-model-metadata` · 4.2 |
 | **#49** 缓存友好 | ❌（**不采用**） | —— | **不采用**（provider 侧 prompt-cache 协议面） |
-| **#50** 路由状态持久化 | 🟡 | 「模型选择随分支保存」已落地；缺「路由 state / 物理派发结果」 | `coding-agent-model-metadata` · 4.2 |
 | **#59** packages | ❌（**不采用**） | —— | **不采用**（objective §七 非目标） |
 | **#60** 项目信任门控 | ❌ | 资源加载前的信任判定 + 拒绝即不加载 | `coding-agent-session-ux-trust` · 4.3 |
 | **#61** 信任决策顺序 + 持久化 | ❌ | 决策顺序（CLI → 已存决策 → ask）+ 落盘位置 | `coding-agent-session-ux-trust` · 4.3 |

@@ -1044,6 +1044,52 @@ git status --short  # 应该干净或只含本次 ship 范围
 - **禁止 `cmake -B build/<subdir>` 嵌套 configure**: 只允许顶层 `cmake -S . -B build` + 子 build 目录 `cmake -S <example> -B build/<example>`。嵌套 configure 会污染 CTestTestfile 致 `ctest` 从 project root 报 `No tests were found!!!`。守卫脚本 `scripts/check-no-nested-configure.sh` (注册为 ctest `housekeeping_no_nested_configure`，per L2 finalization T0.1)。污染时 fix: `rm -rf build/tests build/examples-tests` (CI/CD 应始终从 clean start)。
 ## Recent Changes
 
+- **2026-12-05 (Pi 对齐 Phase 4.2 收口: 模型元数据与路由 / 多模态, 6 条 baseline → ✅, builder role)**: change
+  `2026-12-04-phase4-model-metadata-routing` 全部落地并归档。**#13 #45 #46 #47 #48 #50** 六条 ❌/🟡 →
+  ✅（as-built §三：O1 **49 → 55**、加权 **69.8% → 75.3%**；Phase 4 出口 ≥80%/O1 ≥60 仍差 5 条：4.1 的 #42 + 4.3 的 #60 #61 #63 #64）。
+  **① thinking level**（`model_catalog.h`）：`ThinkingLevel{off,low,medium,high}` + 目录 `thinking_levels` +
+  `thinking_request_fields` **四态**（`kNotRequested`/`kSupported`/`kUnsupported`/`kUnknownProvider`，后两态**可区分**）；
+  `LLMConfig::thinking_level` 下发；不支持/未知 provider ⇒ **不下发 + WARN 三要素**；裁剪 **fail-fast 两态可读错误**
+  （支持集合不含 / 未收录）。**② 按级别采样**：`sampling_by_level` + `request_options.h` **四档单点**
+  （请求覆盖 > 级别覆盖 > legacy 逐字 > 模型默认）；第 4 档是**惰性档**（目录不预置 per-model 默认采样，不编造厂商默认值）。
+  **③ 虚拟模型路由**：`RoutingProvider`（虚拟 id → **可服务候选过滤** → `IModelRouter::route()` → 改写
+  `params.model` 再派发；`RoutingOutcome{virtual_model, physical_model, reason, state}`）+ `ProviderWrapper`
+  两段式 `{validate, wrap}` + `engine.set_provider_wrapper`（**构造函数 / set_llm_provider 两处装配点都覆盖**，
+  由 `decorate_provider` 末尾统一包装）⇒ `engine.h` 仍**零 PDK 依赖**。**④ 物理模型五跳落点**：
+  `GenerationResult.routing` → `TurnResponse.routing`（`TurnProviderAdapter` **一行整体拷贝** ⇒ 漏拷结构上不可能）→
+  `HarnessRunResult.routing` → assistant `ChatMessage.model`（**含折叠路径重建的那条**）→ `ChatResult.routing` →
+  会话 jsonl 的 assistant `model` 键 + usage entry `physical_model`/`routing` + `model.response` 载荷 additive；
+  **压缩阈值改用实际派发的物理模型**（`last_physical_model_`）。**⑤ 多模态**：`ContentBlock{type,text,image_url}` +
+  `ChatMessage::content_blocks`（additive）+ `src/common/llm/multimodal.h`（4.5 MiB **解码后字节**上限 /
+  base64 `(len*3)/4` 减 `=` 填充 / 远程 URL 豁免 / OpenAI `content` 数组）；cloud adapter 前置校验（超限 ⇒
+  `InvalidRequest`，**不发请求**），无块 ⇒ 字符串路径**逐字节不变**；本地 `http_adapter` 含块 ⇒ **可读拒绝**（不静默丢图）。
+  **⑥ demo 接线**：`examples/pdk_chat_demo/tools/tool_model_router.*` 把插件注册的 `model_router/<strategy>`
+  **工具**适配成 `IModelRouter`（**不** include 插件内部头 ⇒ 不违反架构 §2.4 R1；不复制策略逻辑），`main.cpp`
+  在 `set_llm_provider` 前装 wrapper ⇒ 虚拟模型（`auto-chat`/`auto-fast`/`auto-mock`）进入 `available_models()`。
+  **实施期由守卫抓到的 2 个真 bug**：① 折叠模式（`fold_turns=true`，默认）会**重建** assistant 消息 ⇒ 原先只在
+  `conversation` 那条上设 `model` ⇒ 折叠后物理模型丢失；② 未知价候选的 `per_token_cost` 留 0 会被 cost 策略当成
+  「严格最便宜」⇒ 改 **+∞** 排到末尾（与目录口径「0.0 = 未知、不表示免费」一致）。
+  **守卫**：`test_model_catalog`（23 例 / 126 断言）· `test_model_thinking_level`（7 / 51）·
+  `test_model_virtual_routing`（20 / 89）· `test_multimodal_input`（5 / 27）·
+  `test_model_physical_observability`（6 / 43）· `test_tool_model_router`（3 / 9）；**负向探针累计 15 次全红**
+  （摘 id 冲突检查 / 合并 `kUnsupported`+`kUnknownProvider` / 摘字节上限 / 无块也走数组 / 折叠路径不记物理模型 /
+  适配器漏拷 routing …）。**评审**：oracle 预审 REJECT → 复审 APPROVE；critic 第 1 轮 REJECT（3 BLOCKER）→ 全部闭合 →
+  第 2 轮 **APPROVE_WITH_CONDITIONS**（B1/B2/B3 闭合，剩 3 SHOULD_FIX + 3 NITS 非阻塞，已处置未知价排序 / wrap 空返回 /
+  spec 装配期口径）。
+  **遗留（显式，不在本 change）**：① **L1→L3 依赖漂移** —— `src/common/llm/routing_provider.h` include
+  `agenticdsl/pdk/model_router.h`，与 ADR-0021 §4 / ADR-0067 R5 冲突（**存量漂移**第 5 处；本次只把依赖从 `engine.h`
+  挪到 `routing_provider.h`）⇒ 根治需把 `RoutingContext`/`ModelCapability`/`IModelRouter` **下沉 contract**（PDK 公开 API
+  变更 + 双仓同步）⇒ **需 architect 裁定 + 独立 change**；② 策略等值排序非 stable（tie-break 待独立 change）；
+  ③ 图片**不缩放、不校验像素**（design D6，交 provider 400）；④ `reason` 只 `user`/`direct`
+  （`continuation`/`retry` 需 harness 传 additive 提示）；⑤ **PDK 双仓同步**：`llm_protocol.h` / `model_catalog.h` /
+  `illm_turn.h` 属 `PDK_CONTRACT_DEPS` 且本 change 已改 ⇒ 需作者执行 `bash scripts/sync-pdk.sh`（本机无独立仓）。
+  [Reverse Indicator] `+ new_up`: 6 条 baseline 能力转 ✅（thinking 四档 + 采样四档 + 虚拟模型选择/派发两段 + 物理模型五跳可观测
+  + 路由状态进分支 entry + 多模态图片）；O1 49→55、加权 69.8%→75.3%；守卫 6 个 binary / 64 例 / 345 断言；15 次负向探针.
+  `- old_down`: drop_ratio=0%（core 314/314 + examples 46/46；未装配路由 / 未设 thinking / 无内容块三条路径**逐字节或逐字段不变**，
+  且各有守卫锁定）。`failure_traces`: 折叠路径丢物理模型（守卫捕获，已修）；未知价候选被当最便宜（critic S1 + 守卫捕获，已修）；
+  长 Requirement 触发 `openspec validate --strict` 失败（拆成两条 Requirement）。`ablation`: N/A（无 Harness 变化）。
+  `context_ids`: N/A.
+
 - **2026-11-29 (fix-timer-service-lost-wakeup, builder role)**: `~TimerService()` 的 `cv_.notify_all()` 在 `worker_.request_stop()` **之前**执行（`request_stop` 由 `std::jthread` 析构函数做，晚于 dtor body）⇒ worker 被唤醒时 `predicate` 仍为假，睡回去，随后 `join()` 永久阻塞。栈证据：主线程 `~TimerService→std::thread::join`，worker `worker_loop→pthread_cond_wait`。修复 = dtor 内**先** `request_stop()` **再** `notify_all()`；同批更正「`condition_variable_any` 的 `wait(lock,pred)` 会自动感知 stop_token」这一错误注释（只有 `wait(lock, stop_token, pred)` 重载才会）。**复现率**：并发跑 3 个测试二进制时 `test_temporal_agent_signal_callback` **3/15 挂起**（单跑 6/6、满载单跑 5/5 均不复现），修复后并发 **0/20**；全量 ctest 修复前 3 次里 1 次 `Timeout`，修复后 **3/3 全绿（273/273）**。新增 `TimerService survives repeated create/destroy churn`（120 轮建销）作为生命周期覆盖——**不**声称是确定性守卫（单进程 8 轮复现 0 次，已如实标注）。
   [Reverse Indicator] `+ new_up`: TimerService 析构丢失唤醒修复（并发稳定性）+ 错误注释更正 + churn 覆盖; `- old_down`: drop_ratio=0%（273/273×3 全绿；TimerService 语义不变）; `failure_traces`: test_temporal_agent_signal_callback Timeout（并发 3/15）；test_cognitive_worker Timeout（并发偶发，同族 flake）; `ablation`: N/A; `context_ids`: N/A.
 

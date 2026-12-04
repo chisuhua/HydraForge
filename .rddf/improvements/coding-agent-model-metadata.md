@@ -5,7 +5,18 @@
 **主题**: 模型目录（contextWindow/价格/模态）+ thinking level + 虚拟模型路由
 **Baseline items**: #13 #45 #46 #47 #48 #50（#49 不采用；#51 前移到路线图 2.0 最小模型目录）
 
-## Status: 🟡 PARTIAL（第 1 项切片 ✅ 已 ship 2026-12-01；其余归 Phase 4）
+## Status: ✅ SHIPPED (2026-12-05)
+
+**Ship evidence（2026-12-05，Pi 对齐 Phase 4.2）**：change
+`openspec/changes/2026-12-04-phase4-model-metadata-routing/`（归档 `archive/2026-12-05-phase4-model-metadata-routing/`）。
+六条 baseline 条目 **#13 #45 #46 #47 #48 #50** 全部 ❌/🟡 → ✅（as-built §三.2）。
+守卫：`tests/test_model_catalog`（23 例 / 126 断言）+ `tests/test_model_thinking_level`（7 例 / 51 断言）+
+`tests/test_model_virtual_routing`（20 例 / 89 断言）+ `tests/test_multimodal_input`（5 例 / 27 断言）+
+`examples/pdk_chat_demo/tests/test_model_physical_observability`（6 例 / 43 断言）+
+`examples/pdk_chat_demo/tests/test_tool_model_router`（3 例 / 9 断言）。
+**显式降级/边界**：图片**只校验不缩放**（4.5 MiB 解码字节上限 ⇒ 超限可读拒绝，不重编码）；
+thinking 只 4 档（不含 Pi 的 `max`）；`reason` 只 `user`/`direct`；
+L1→L3 依赖漂移（`routing_provider.h`）需 architect 裁定下沉 contract。
 
 **Ship evidence**（2026-12-01，Pi 对齐 Phase 2.0）：
 
@@ -36,18 +47,27 @@
 
 ## Acceptance Criteria
 
-- [ ] 两个模型（不同 contextWindow）下，压缩阈值按各自窗口计算。
-- [ ] 设置 thinking level=high 后，provider 请求体含对应字段（Recording Provider 断言）。
-- [ ] 虚拟模型路由：同一请求的 `model_change` 记录选择，assistant 记录派发；`state` 跨请求保持。
-      > **🟡 部分达成（2026-12-03 gap 复审）**：`model_change` entry **已**把 provider+model
-      > 持久化进**会话分支**（`src/core/session_manager.cpp:733-739` + 生产写入方
-      > `pdk/chat_session/src/chat_session.cpp:1922-1931`）⇒ 「选择随分支保存」这一半已落地
-      > （基线 #50 因此由 ❌ 改记 🟡）；**仍缺**：①「虚拟模型 + 选择理由（reason）+ 路由 state」层
-      > （`model_router.h:76-77` 的 `route()` 仍是纯选择，**结果在
-      > `src/common/llm/orchestration_illm_provider.cpp:34-43` 被显式丢弃**）② assistant 行**不记**模型
-      > （`chat_session.cpp:884-890`）③ 无「物理模型」概念（provider 侧别名不可见，基线 #48 仍 🟡）。
-- [ ] 图片输入：mock provider 收到 image content block；超出上限自动压缩。
-- [ ] 既有 8 个 provider 测试不回归。
+- [x] 两个模型（不同 contextWindow）下，压缩阈值按各自窗口计算。
+      > 2026-12-01 ship（2.0 切片）：`model_catalog.h` + `compaction_threshold_tokens()`；守卫 `test_model_catalog`。
+- [x] 设置 thinking level=high 后，provider 请求体含对应字段（Recording Provider 断言）。
+      > 2026-12-05 ship：`test_model_thinking_level` 的 Recording Provider 用例断言请求体含
+      > `reasoning_effort`；裁剪两态（支持集合不含 / 未收录）走 fail-fast 可读错误。
+- [x] 虚拟模型路由：同一请求的 `model_change` 记录选择，assistant 记录派发；`state` 跨请求保持。
+      > 2026-12-05 ship（原 🟡 三点全部闭合）：① `RoutingProvider` + `RoutingOutcome{virtual_model,
+      > physical_model, reason, state}`（`src/common/llm/routing_provider.{h,cpp}`，接在
+      > `engine.decorate_provider` 末尾 ⇒ 两处装配点都覆盖）；② assistant 消息记**实际物理模型**
+      > （五跳 + 折叠路径重建的那条）；③ 「物理模型」成为一等概念（usage entry `physical_model` +
+      > `model.response` 载荷 additive + 压缩阈值按它计算）。
+      > 「state 跨请求保持」= 路由结果写进 usage entry 的 `meta.routing`，与 `model_change` 同属
+      > 会话**分支链**的 append-only entry。⚠️ **未**单独构造「换枝后可见」场景断言。
+- [x] 图片输入：mock provider 收到 image content block。
+      > 2026-12-05 ship：`test_multimodal_input`（5 例 / 27 断言）—— OpenAI `content: [...]` 形态 +
+      > `data:` URL 解码字节上限 + 远程 URL 豁免 + 本地 adapter 可读拒绝 + 无块逐字节不变。
+      > ⚠️ **「超出上限自动压缩」降级为「可读拒绝」**（design D6：无图像解码依赖 ⇒ 不做重编码；
+      > 建议用户本地缩放后重试）。
+- [x] 既有 8 个 provider 测试不回归。
+      > 2026-12-05 实测：core `ctest -LE must_realllm` **314/314**、examples **46/46**、
+      > `adr_lint` ✓、`docs_drift_audit` **0 DRIFT / 0 WARNING**。
 
 ## Capabilities
 
