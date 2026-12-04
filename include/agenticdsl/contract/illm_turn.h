@@ -51,6 +51,11 @@ struct TurnResponse {
   std::string finish_reason;
   /// `ok == false` 时非空（可读原因，供模型/用户修复）。
   std::string error_message;
+  /// Phase 4.2 / #48：**实际派发的物理模型**等路由结果。
+  /// ⚠️ 与 `GenerationResult::routing` 是**同一个类型** ⇒ L1 适配器只需一行整体拷贝
+  ///    ⇒ 部分字段漏拷在结构上不可能（design D5.1）。
+  /// ⚠️ 未装配路由 ⇒ 全空（`physical_model` 空 ⇒ 调用方不写 model 字段 ⇒ 逐字等价）。
+  RoutingOutcome routing;
 };
 
 /// harness turn 体所需的最小 provider 契约。

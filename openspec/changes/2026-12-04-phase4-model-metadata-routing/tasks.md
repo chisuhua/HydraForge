@@ -165,40 +165,56 @@
 
 ## Phase 4：物理模型可观测（#48 / #50）
 
-- [ ] T4.1 **一个子结构体** `RoutingOutcome{physical_model, virtual_model, reason, state}`：
+- [x] T4.1 **一个子结构体** `RoutingOutcome{physical_model, virtual_model, reason, state}`：
       `GenerationResult` 与 `TurnResponse` 各增**同一个**类型 ⇒ adapter **单行** `out.routing = r.routing;`
       ⇒ 部分字段漏拷**结构上不可能**
-- [ ] T4.2 **五跳落点**：
+- [x] T4.2 **五跳落点**：
       ① `GenerationResult.routing`（装饰器填）
       ② `TurnResponse.routing`（adapter 拷）
       ③ `ChatMessage.model`（新增字段）
       ④ harness 主路径：`agent_harness.cpp:589-591` ⇒ `assistant_msg.model = resp.routing.physical_model;`
       ⑤ 折叠进会话 json：`chat_session.cpp:817-827` ⇒ 非空才写 `{"model", am.model}`
-- [ ] T4.3 **每轮 usage entry 承载路由状态**：`chat_session.cpp:981-986` 的 `{kind,provider,model,usage}`
+- [x] T4.3 **每轮 usage entry 承载路由状态**：`chat_session.cpp:981-986` 的 `{kind,provider,model,usage}`
       ⇒ additive 增 `physical_model` / `routing`；⚠️ **`model_change` 保持「切换事件」语义不动**
       （切换时物理模型尚不可知）
-- [ ] T4.4 `model.response` 扩展事件载荷 additive 增 `physical_model` / `virtual_model` / `reason`
+- [x] T4.4 `model.response` 扩展事件载荷 additive 增 `physical_model` / `virtual_model` / `reason`
       ⇒ **不新增事件主题**（不触发 ADR-0068 登记）
-- [ ] T4.5 扩展目录描述串同步：`include/agenticdsl/contract/iextension_registry.h` 的 `model.selected`
+- [x] T4.5 扩展目录描述串同步：`include/agenticdsl/contract/iextension_registry.h` 的 `model.selected`
       描述补「**请求模型**；实际派发见 `model.response.physical_model`」⇒ 同步其测试断言
-- [ ] T4.6 守卫：`tests/test_model_physical_observability.cpp`（新增）——
+- [x] T4.6 守卫：`tests/test_model_physical_observability.cpp`（新增）——
       ① assistant 消息含物理模型 ② **每轮 usage entry** 含物理模型 + reason
       ③ `model.response` 载荷含物理模型 ④ **未装配路由** ⇒ 消息无 model 字段（逐字等价）
       ⑤ **哨兵值拷贝完整性（HC-4）**：构造**所有字段非默认**的 `GenerationResult` ⇒ 过**真实
       `TurnProviderAdapter`** ⇒ 逐字段断言（防未来加字段漏拷）；⚠️ **禁止 mock `ITurnProvider`**
       ⑥ **legacy 路径**：断言 `chat_session.cpp:884-890` 那条路径产出的 assistant **无** model 字段
          （遗留口径防漂移）
-- [ ] T4.7 遗留登记：legacy `loop/run` 路径（`chat_session.cpp:884-890`）**本期不写 model 字段**
+- [x] T4.7 遗留登记：legacy `loop/run` 路径（`chat_session.cpp:884-890`）**本期不写 model 字段**
       （该路径不携带 `TurnResponse`）⇒ 写入 change 的「遗留」段
-- [ ] T4.6b **压缩阈值用物理模型**（critic 第 1 轮 S4 的根治项）：按模型名查目录算压缩阈值时，
+- [x] T4.6b **压缩阈值用物理模型**（critic 第 1 轮 S4 的根治项）：按模型名查目录算压缩阈值时，
       虚拟模型（未收录 ⇒ 保守默认 16384）会**提前压缩** ⇒ 阈值改用 `routing.physical_model`
-- [ ] T4.8 **demo 接线虚拟模型**（critic 第 1 轮 S6；**#47 记 ✅ 的前置**）：
+- [x] T4.8 **demo 接线虚拟模型**（critic 第 1 轮 S6；**#47 记 ✅ 的前置**）：
       ① demo 侧提供 `IModelRouter` 实现 —— ⚠️ **不得** include PDK 插件内部头
       （`pdk/model_router/*_strategy/*.h` 违反 R1）⇒ 经插件注册的 `model_router/*` **工具**做适配器；
       ② `engine.set_provider_wrapper(make_routing_wrapper(router, builtin_virtual_models()))`；
       ③ demo 的模型目录（`available_models()` ⇒ RPC `get_available_models`）自动含虚拟条目；
       ④ 守卫：examples 树用例（虚拟模型 ⇒ 下游收到物理模型；未装配 ⇒ 行为不变）
 
+> **批次 4 落地（2026-12-05）**：`TurnResponse.routing`（契约）→ `TurnProviderAdapter` **一行整体拷贝** →
+> `HarnessRunResult.routing` → assistant 消息 `model`（**含折叠路径重建的那条**）→ `ChatResult.routing`
+> → 会话 jsonl 的 assistant `model` 键 + usage entry 的 `physical_model` / `routing`；
+> `model.response` 载荷 additive 增 `physical_model` / `virtual_model` / `reason`（**非空才加键**）。
+> T4.6b：压缩阈值改用**实际派发的物理模型**（`last_physical_model_`；空 ⇒ 仍用请求模型名 ⇒ 逐字等价）。
+> T4.8：demo 经 `model_router/*` **工具**适配（`tools/tool_model_router.{h,cpp}`，**不** include 插件内部头）
+> + `main.cpp` 在 `set_llm_provider` 之前装 wrapper ⇒ 虚拟模型在 `available_models()` / RPC 目录可见。
+>
+> 守卫：`test_model_physical_observability`（examples 树，**6 例 / 43 断言**）+
+> `test_tool_model_router`（examples 树，**3 例 / 9 断言**）。
+> **负向探针 2 次全红**（折叠路径不记物理模型 / 适配器漏拷 routing）。
+> ⚠️ 实施期由守卫抓到一个**真 bug**：折叠模式（`fold_turns=true`，默认）会**重建** assistant 消息 ⇒
+> 原先只在 `conversation` 那条上设 `model` ⇒ 折叠后物理模型丢失。已修 + 有对应守卫。
+>
+> **T4.7 遗留**：legacy `loop/run` 路径（`chat_session.cpp` 的 `loop_result` 分支）不携带
+> `TurnResponse` ⇒ **不写** model 字段（守卫 `test_model_physical_observability` 第 6 例锁定）。
 ## Phase 5：多模态输入（#13）
 
 - [ ] T5.1 `ContentBlock{type(text|image), text, image_url, media_type}` + `ChatMessage::content_blocks`
@@ -242,10 +258,13 @@
   按「模型名查目录」算压缩阈值的调用方会把虚拟模型当未收录 ⇒ 用 16384 ⇒ **可能提前压缩**
   （虚拟模型背后的物理模型窗口是 131072）。根治：Phase 4 的阈值改用 `routing.physical_model`
   （虚拟模型实际派发的那个）⇒ 列为 T4.6 的附加项。
-- **路由策略的等值排序不确定**（critic 第 1 轮 B2 附带）：`CostModelRouterPolicy` /
-  `LatencyModelRouterPolicy` 用 `std::sort`（**非 stable**）⇒ 等值候选的选择不保证是目录顺序。
-  本期靠目录真实价格消解（`per_token_cost` 已按 USD 目录价填充；CNY 价目留 0 = 未知）。
-  根治需给三个策略加 `model_id` tie-break（PDK 插件代码 + 双仓同步）⇒ **独立 change**。
+- **路由策略的等值排序不确定**（critic 第 1 轮 B2 附带 + 第 2 轮 SHOULD_FIX #1 订正口径）：
+  `CostModelRouterPolicy` / `LatencyModelRouterPolicy` 用 `std::sort`（**非 stable**）⇒ 等值候选的
+  选择不保证是目录顺序。
+  ⚠️ **未知价的处理已订正**：目录价未知（CNY / 未收录）的候选**不能**留 `per_token_cost = 0`
+  （cost 策略升序取最便宜 ⇒ 0 会被当成「严格最便宜」，与目录口径「0.0 = 未知、**不表示免费**」冲突）
+  ⇒ 现用 **+∞** 把未知价候选**排到末尾**（带预算时会被预算过滤器排除 ⇒ 语义正确）。
+  根治仍需给三个策略加 `model_id` tie-break（PDK 插件代码 + 双仓同步）⇒ **独立 change**。
 - **「候选能力异质 ⇒ 拒绝」的生产可触发性受限**（critic 第 1 轮 S5）：判定只对
   **provider 已宣告能力**的候选生效 ⇒ cloud adapter 只上报 1 个模型 ⇒ 生产环境几乎不触发。
   现有**两道防线**（装配期 `validate` + 请求期 `route_request`），均在「能力已知」时判定、

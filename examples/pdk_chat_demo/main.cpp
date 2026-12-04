@@ -69,6 +69,9 @@
 #include "tools/session_fork.h"
 #include "tools/session_branch.h"
 #include "tools/session_clone.h"
+#include "tools/tool_model_router.h"
+#include "common/llm/routing_provider.h"  // Phase 4.2 / #47: make_routing_wrapper
+#include "agenticdsl/contract/model_catalog.h"  // builtin_virtual_models()
 
 #include <fstream>
 #include <iterator>
@@ -519,6 +522,26 @@ int main(int argc, char* argv[]) {
             std::cerr << "[main] Falling back to MockLLMProvider" << std::endl;
             llm_provider = std::make_unique<agenticdsl::MockLLMProvider>();
         }
+    }
+
+    // === Phase 4.2 / #47：虚拟模型路由接线 ===
+    // 若宿主加载了路由策略插件（`model_router/<strategy>`），把它适配成 IModelRouter 并装到
+    // engine 的**整链最外**（`set_provider_wrapper`）⇒ 构造函数与 `set_llm_provider`
+    // 两个装配点都覆盖（HC-1）；虚拟模型名（`auto-chat` / `auto-fast` / `auto-mock`）
+    // 也会出现在 `available_models()` 里（⇒ RPC `get_available_models` 可选）。
+    // ⚠️ 经**工具**复用策略实现（不 include 插件内部头 ⇒ 不违反架构文档 §2.4 R1），
+    //    见 `tools/tool_model_router.h`。
+    for (const char* router_tool : {"model_router/cost", "model_router/latency",
+                                    "model_router/quality"}) {
+        if (!engine->get_tool_registry().has_tool(router_tool)) {
+            continue;
+        }
+        auto router = std::make_shared<pdk_chat_demo::ToolModelRouter>(
+            engine->get_tool_registry(), router_tool);
+        engine->set_provider_wrapper(agenticdsl::make_routing_wrapper(
+            std::move(router), agenticdsl::builtin_virtual_models()));
+        std::cout << "[main] Virtual model routing enabled via " << router_tool << std::endl;
+        break;
     }
 
     engine->set_llm_provider(std::move(llm_provider));

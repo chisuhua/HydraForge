@@ -65,6 +65,8 @@ TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
     out.tool_calls = r.tool_calls;
     // ADR-0079 v1.3 #27：截断检测需要 provider 的原始 finish_reason（`"length"`）。
     out.finish_reason = r.finish_reason;
+    // Phase 4.2 / #48：路由结果**整体拷贝**（同一类型 ⇒ 漏拷字段在结构上不可能）。
+    out.routing = r.routing;
 
     if (r.prompt_tokens > 0 || r.completion_tokens > 0) {
       out.usage.prompt_tokens = static_cast<std::uint64_t>(r.prompt_tokens > 0 ? r.prompt_tokens : 0);

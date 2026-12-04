@@ -100,6 +100,7 @@
 
 #include <agenticdsl/contract/ilogger.h>
 #include <agenticdsl/contract/iinput_source.h>
+#include <agenticdsl/contract/llm_protocol.h>  // Phase 4.2 / #48: RoutingOutcome
 #include <agenticdsl/contract/iinteraction_bus.h>
 #include <agenticdsl/contract/itool_registry.h>
 #include <agenticdsl/contract/iextension_registry.h>   // IExtensionRegistry（Pi #53）
@@ -264,6 +265,9 @@ struct ChatResult {
     /// #6：未 settled 终止（cancelled / error / max_turns）时仍排在输入队列里的消息**快照**。
     /// 队列本身未被消费 —— 宿主可把它们回吐给输入侧再读一次（不静默丢弃）。
     std::vector<std::string> pending_messages;
+    /// Phase 4.2 / #48：本轮**实际派发的物理模型**等路由结果。
+    /// ⚠️ 未装配路由 ⇒ 全空（宿主据此不写 model 字段 ⇒ 逐字等价）。
+    agenticdsl::RoutingOutcome routing;
 };
 
 // QueueKind 标识 steering vs follow-up 队列

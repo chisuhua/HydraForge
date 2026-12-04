@@ -323,6 +323,8 @@ public:
     std::shared_ptr<agenticdsl::PathPolicy> output_path_policy_;
     std::string current_branch_id_ = "main";
     std::string last_node_id_;   // 分支链尾, 供 append 挂 parent_id
+    // Phase 4.2 / #48：最近一次**实际派发的物理模型**（压缩阈值按它算；空 = 未装配路由）。
+    std::string last_physical_model_;
     std::string active_session_id_;  // SessionManager 侧 session_id (JSONL 文件名)
 
     // transcript（SessionWriter）：enable_transcript 开启时自持；`harness.*` 不经此路径
@@ -810,6 +812,11 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
             result.total_tokens = static_cast<int>(hres.tokens_used);
             result.cost_usd = hres.cost_usd;
             result.pending_messages = hres.pending_messages;  // #6：未发送消息回吐给宿主
+            // Phase 4.2 / #48：路由结果透传（未装配路由 ⇒ 全空 ⇒ 逐字等价）。
+            result.routing = hres.routing;
+            if (!hres.routing.physical_model.empty()) {
+                impl_->last_physical_model_ = hres.routing.physical_model;  // 压缩阈值用物理模型
+            }
             if (!result.success) {
                 result.error_message = hres.error_message;
             } else if (hres.stop_reason == "length") {
@@ -829,6 +836,9 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                         {"tokens", result.total_tokens}};
                     if (!am.tool_call_id.empty()) msg["tool_call_id"] = am.tool_call_id;
                     if (!am.tool_name.empty()) msg["tool_name"] = am.tool_name;
+                    // Phase 4.2 / #48：折叠进会话的 assistant 消息记录**物理模型**
+                    // （空 = 未装配路由 ⇒ **不写该键** ⇒ 逐字等价）。
+                    if (!am.model.empty()) msg["model"] = am.model;
                     impl_->messages.push_back(std::move(msg));
                 }
             }
@@ -991,12 +1001,23 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         //    「可回放、可审计」不成立 ⇒ 本处补上生产者（与 #16 / #17 / #28 同一落点层）。
         // 无用量（tokens=0 且 cost=0 ⇒ 本轮没发生 LLM 调用，如纯 DSL 路径）⇒ 不写，避免噪声。
         if (result.total_tokens > 0 || result.cost_usd > 0.0) {
-            const std::string usage_id = impl_->session_manager_->append_usage_entry(
-                nlohmann::json{{"kind", "turn"},
-                               {"provider", impl_->agent_cfg.provider},
-                               {"model", impl_->agent_cfg.model},
-                               {"usage", nlohmann::json{{"tokens", result.total_tokens},
-                                                        {"cost_usd", result.cost_usd}}}});
+            // Phase 4.2 / #48：usage entry **additive** 增路由结果（非空才加键 ⇒
+            // 未装配路由时逐字等价）。⚠️ `model` 仍是**请求的**模型名（可能是虚拟名）⇒
+            // 实际派发看 `physical_model`。
+            nlohmann::json usage_entry{{"kind", "turn"},
+                                       {"provider", impl_->agent_cfg.provider},
+                                       {"model", impl_->agent_cfg.model},
+                                       {"usage", nlohmann::json{{"tokens", result.total_tokens},
+                                                                {"cost_usd", result.cost_usd}}}};
+            if (!result.routing.physical_model.empty()) {
+                usage_entry["physical_model"] = result.routing.physical_model;
+                usage_entry["routing"] = nlohmann::json{
+                    {"virtual_model", result.routing.virtual_model},
+                    {"reason", result.routing.reason},
+                    {"state", result.routing.state}};
+            }
+            const std::string usage_id =
+                impl_->session_manager_->append_usage_entry(std::move(usage_entry));
             // usage entry 不进上下文 ⇒ **不**进 `last_projection_ids_`（那与 messages 按下标对齐）；
             // 只推进链尾，让下一条消息挂在它之后（与 `set_model` 落 model_change 的做法一致）。
             impl_->last_node_id_ = usage_id;
@@ -1814,7 +1835,11 @@ std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool for
     if (session_cfg.compact_threshold_tokens > 0) {
         threshold = static_cast<std::size_t>(session_cfg.compact_threshold_tokens);
     } else {
-        const auto model = agenticdsl::lookup_model(agent_cfg.model, {}, nullptr);
+        // Phase 4.2 / #48（T4.6b）：阈值按**实际派发的物理模型**算（虚拟模型不在目录里
+        // ⇒ 会退到保守默认 16384 ⇒ 提前压缩）。未装配路由 ⇒ 仍用请求的模型名（逐字等价）。
+        const std::string& threshold_model =
+            last_physical_model_.empty() ? agent_cfg.model : last_physical_model_;
+        const auto model = agenticdsl::lookup_model(threshold_model, {}, nullptr);
         threshold = static_cast<std::size_t>(
             agenticdsl::compaction_threshold_tokens(model, agent_cfg.compaction_reserve_tokens));
     }

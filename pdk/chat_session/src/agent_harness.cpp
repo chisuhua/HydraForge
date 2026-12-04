@@ -489,15 +489,26 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     }
 
     const agenticdsl::TurnResponse resp = provider_->generate(req, token);
+    out.routing = resp.routing;  // Phase 4.2 / #48：最后一次 turn 的路由结果
     out.turns = turn;  // §2.1：turn 数 = provider 响应次数
     out.tokens_used += resp.usage.prompt_tokens + resp.usage.completion_tokens;
     out.cost_usd += resp.usage.cost_usd;
 
     // Pi #53：模型响应通知类扩展事件。
     if (config_.extension_registry != nullptr) {
-      auto model_ev = make_extension_event(
-          "model.response", {{"turn", turn}, {"session_id", session_id},
-                             {"ok", resp.ok}, {"text", resp.text}});
+      // Phase 4.2 / #48：载荷 additive 增路由结果（**非空才加键** ⇒ 未装配路由时逐字等价）。
+      nlohmann::json model_payload{{"turn", turn}, {"session_id", session_id},
+                                   {"ok", resp.ok}, {"text", resp.text}};
+      if (!resp.routing.physical_model.empty()) {
+        model_payload["physical_model"] = resp.routing.physical_model;
+      }
+      if (!resp.routing.virtual_model.empty()) {
+        model_payload["virtual_model"] = resp.routing.virtual_model;
+      }
+      if (!resp.routing.reason.empty()) {
+        model_payload["reason"] = resp.routing.reason;
+      }
+      auto model_ev = make_extension_event("model.response", std::move(model_payload));
       config_.extension_registry->dispatch_extension_event(model_ev);
     }
 
@@ -588,6 +599,10 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     // 在 transcript 里无所依附 ⇒ 模型看不到自己请求过哪些调用（真实 LLM 验收发现的「反复重做」）
     ChatMessage assistant_msg{"assistant", resp.text};
     assistant_msg.tool_calls = turn_calls;
+    // Phase 4.2 / #48：assistant 消息记录**实际派发的物理模型**（空 = 未装配路由 ⇒ 不写）。
+    if (!resp.routing.physical_model.empty()) {
+      assistant_msg.model = resp.routing.physical_model;
+    }
     conversation.push_back(std::move(assistant_msg));
 
     if (!wants_tools) {
@@ -775,7 +790,14 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
   if (config_.fold_turns) {
     out.messages.clear();
     if (!out.response.empty()) {
-      out.messages.push_back(ChatMessage{"assistant", out.response});
+      ChatMessage folded{"assistant", out.response};
+      // Phase 4.2 / #48：折叠消息**同样**记录实际派发的物理模型（空 = 未装配路由 ⇒ 不写）。
+      // ⚠️ NOT redundant: 折叠路径重建消息（不是复用 conversation 里那条）⇒ 漏设会让
+      //    「折叠模式」下物理模型丢失（守卫：test_model_physical_observability 第 1 例）。
+      if (!out.routing.physical_model.empty()) {
+        folded.model = out.routing.physical_model;
+      }
+      out.messages.push_back(std::move(folded));
     }
   } else {
     for (const auto& m : conversation) {

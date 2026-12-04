@@ -22,6 +22,7 @@ set(SOURCES
     tools/session_fork.cpp
     tools/session_branch.cpp
     tools/session_clone.cpp
+    tools/tool_model_router.cpp
     tui/tree_renderer.cpp
 )
 
@@ -44,6 +45,7 @@ set(HEADERS
     tools/session_fork.h
     tools/session_branch.h
     tools/session_clone.h
+    tools/tool_model_router.h
     tui/tree_renderer.h
 )
 

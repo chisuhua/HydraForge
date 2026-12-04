@@ -111,6 +111,9 @@ struct HarnessRunResult {
   /// 未 settled 终止（cancelled / error / max_turns）时宿主输入队列的**只读快照**（#6 回吐）。
   /// 快照**不消费**队列 —— 消息仍留在队列里可被宿主再读一次（ADR-0090 V5「不丢」）。
   std::vector<std::string> pending_messages;
+  /// Phase 4.2 / #48：**最后一次 turn** 的路由结果（实际派发的物理模型等）。
+  /// ⚠️ 未装配路由 ⇒ 全空 ⇒ 宿主据此**不写** model 字段（逐字等价）。
+  agenticdsl::RoutingOutcome routing;
 };
 
 class AgentHarness {

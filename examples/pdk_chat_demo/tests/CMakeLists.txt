@@ -143,6 +143,66 @@ add_test(
 # 60s 在用户环境仍 timeout (60.06s 实证), 提升到 120s 给 system-specific 缓冲
 set_tests_properties(test_chat_session_events PROPERTIES TIMEOUT 120)
 
+# test_tool_model_router - Phase 4.2 / Pi #47: 路由**工具** → IModelRouter 适配 + engine 接线
+add_executable(test_tool_model_router
+    test_tool_model_router.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_tool_model_router PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_tool_model_router PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_tool_model_router PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(
+    NAME test_tool_model_router
+    COMMAND test_tool_model_router
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+# test_model_physical_observability - Phase 4.2 / Pi #48 #50: 实际派发的物理模型可观测
+add_executable(test_model_physical_observability
+    test_model_physical_observability.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_model_physical_observability PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    pdk_chat_session
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_model_physical_observability PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/pdk/chat_session/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_model_physical_observability PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(
+    NAME test_model_physical_observability
+    COMMAND test_model_physical_observability
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
 # test_agent_harness - ADR-0090: harness turn 体 (turn/run 循环) 行为守卫
 add_executable(test_agent_harness
     test_agent_harness.cpp
