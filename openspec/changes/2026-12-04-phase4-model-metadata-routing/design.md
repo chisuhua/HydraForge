@@ -146,15 +146,23 @@ DSL 路径旁路）；② `LLMProviderFactory` 构造期改写（路由是**逐�
 
 ### D4.2 候选与 id 规则
 
-- **候选集来自虚拟模型条目自带列表**（`VirtualModelDescriptor::candidates`）⇒ **不依赖**
-  `available_models()`（`ModelInfo` 只有 name/capabilities/context_window/provider ⇒ 无 id 映射能力）。
+- **候选集来自虚拟模型条目自带列表**（`VirtualModelDescriptor::candidates`）⇒ 目录**自带**候选，
+  但**可服务性**必须问下游：条目里的候选**未必**由当前 provider 服务（cloud adapter 只上报
+  `config_.model` 一个模型）⇒ **请求期**按下游 `available_models()` 过滤出「可服务候选」
+  （下游宣告的 id ∪ 同 provider 家族的候选；下游家族在目录里不存在 ⇒ 只认已宣告 id），
+  可服务候选为空 ⇒ **可读失败**（spec「无可用候选 ⇒ 可读失败」的真实落点）。
+  ⚠️ 2026-12-04 修订（critic 第 1 轮 B2）：原文写「不依赖 `available_models()`」与实现矛盾 ——
+  `ModelInfo.name` **就是**模型 id，且**必须**用它来判断「下游能不能服务这个候选」。
 - **能力同质性校验**（oracle 预审第 10 条）：同一虚拟模型的 candidates 若 **ToolUse 能力异质**
-  ⇒ **拒绝该虚拟条目**并点名（装配期校验，**加载目录时**做）。
+  ⇒ **拒绝该虚拟条目**并点名（**装配期**校验 + **请求期**第二道防线；能力未知时不误杀）。
   ⚠️ 理由：native_mode 是**装配期**由 `available_models()` 一次性判定
   （`main.cpp:755-756` + `llm_types.h:166-173`「任一模型宣告 ToolUse ⇒ true」），而路由使物理模型
   **逐轮可变** ⇒ 异质候选会把**协议用错**（对某些物理模型用 native、对另一些用 free_text）。
   ⇒ **不违反** ADR-0091 §二.4 条款，但与其「能力表是唯一触发源」精神相邻 ⇒ 登记进 D9 观察清单。
-- **id 命名空间冲突**：虚拟 id 与物理 id 同名 ⇒ **虚拟目录优先** + **加载期查重报错**（不静默覆盖）。
+- **id 命名空间冲突**：虚拟 id 与物理 id 同名 ⇒ **加载期查重报错**（不静默覆盖）⇒
+  查重范围 = 内置物理表 **∪** provider 运行时宣告的物理 id（装配期）。
+  ⚠️ 2026-12-04 修订：原文写「虚拟目录优先」——与 spec「MUST NOT 静默以任一方覆盖另一方」冲突，
+  已改为**直接报错**。
 
 ### D4.3 `RoutingContext` 与 `reason` 的来源（oracle 预审第 9 条）
 

@@ -102,6 +102,8 @@ struct GenerationResult {
   // 原生 tool_calls（可能为空）。text 为空而 tool_calls 非空是**正常**情况
   // （模型选择调工具而非回答），调用方不得把空 text 当成错误。
   std::vector<ToolCall> tool_calls;
+  // Phase 4.2 / #48：路由结果（routing provider 填；未装配 ⇒ 全空）。
+  RoutingOutcome routing;
 };
 
 class ILLMProvider {

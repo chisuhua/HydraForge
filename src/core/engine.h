@@ -28,6 +28,7 @@
 //   - include/agenticdsl/types/trace_record.h (data-only struct, ADR-0019 §1.4 退出标准通过)
 
 #include "common/llm/llm_types.h"      // ILLMProvider*, ILLMTool, LLMParams 接口 (types 头文件例外, 保留)
+#include "common/llm/provider_wrapper.h"  // Phase 4.2 / #47: 整链最外 wrapper 的接缝类型 (零 PDK 依赖)
 #include "agenticdsl/types/capture_mode.h"  // Phase 1: CaptureMode 迁移
 #include "agenticdsl/contract/ischeduler.h" // IScheduler 抽象接口 (Stage 4 / Task 16)
 #include "agenticdsl/contract/iparser.h"    // IParser 抽象接口 (Stage 4 / Task 16)
@@ -141,10 +142,25 @@ public:
 
     // loop-agent-dsl-execution: 非拥有借用 setter — 用于子引擎从父引擎借用 provider
     // 调用后 get_llm_provider() 返回 borrowed_provider_（优先于 owned_provider_）
+    // ⚠️ Phase 4.2：`provider_wrapper_` 只作用于 **owned 链**；借用链的路由由
+    //    **父引擎**决定（父引擎已套 wrapper ⇒ 子引擎自动继承；父引擎没套 ⇒ 子引擎也没有）。
     void set_borrowed_provider(ILLMProvider& provider) {
+        provider_wrapper_applied_ = false;  // owned 链被释放 ⇒ 链上不再有 wrapper
         owned_provider_.reset();           // 释放可能持有的 MockLLMProvider
         borrowed_provider_ = &provider;    // 不转移所有权
     }
+
+    // === Phase 4.2 / #47（additive）: 整链最外的 provider wrapper ===
+    // 用于虚拟模型路由（`common/llm/routing_provider.h::make_routing_wrapper`）：
+    // `decorate_provider` 在**两个装配点**（构造函数 / `set_llm_provider`）末尾都会套上它
+    // ⇒ CostTracking 等内层看到的是**物理模型名**（记账正确），且不占 `wrap_chain` 的 4 个槽。
+    // ⚠️ 未注入（`validate` / `wrap` 都为空）⇒ 不包装 ⇒ 行为逐字不变。
+    // ⚠️ **两段式**：先 `validate`（非拥有探针）再 `wrap`（转移所有权）⇒ 校验失败时
+    //    engine 的链**原封不动**（不会因异常丢失 provider）。
+    // ⚠️ 在 provider 已存在之后注入 ⇒ 立即套在最外一层（一次性）；
+    //    已套上后再替换 ⇒ **不会自动生效**，需再次调用 `set_llm_provider()`（并有告警）。
+    // ⚠️ wrapper **不得丢弃 inner**（否则内层的 CostTrackingDecorator 被绕过 ⇒ 用量不计费）。
+    void set_provider_wrapper(ProviderWrapper wrapper);
 
     // === Phase 5 (Section 2 / REQ-IPD-003, REQ-IPD-004): opt-in decorator flags ===
     // 默认 OFF (per spec REQ-IPD-003/004 default disabled), 单租户场景无意义
@@ -219,6 +235,10 @@ private:
     // 顺序(从外到内): CostTracking -> [Compliance opt-in] -> [RateLimit opt-in] -> inner
     // 链深度限制由 ILLMProviderDecorator::wrap_chain 强制 ≤ 4
     std::unique_ptr<ILLMProvider> decorate_provider(std::unique_ptr<ILLMProvider> base);
+
+    // Phase 4.2 / #47: 整链最外的 wrapper（空 = 不包装）+ 是否已套在当前链上
+    ProviderWrapper provider_wrapper_;
+    bool provider_wrapper_applied_ = false;
 
     // Phase 5 (Section 2): opt-in decorator flags
     bool compliance_enabled_ = false;

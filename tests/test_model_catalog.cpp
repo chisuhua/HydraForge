@@ -214,7 +214,6 @@ TEST_CASE("catalog: built-in virtual models are looked up by id", "[model-catalo
   const auto* auto_chat = vc.find("auto-chat");
   REQUIRE(auto_chat != nullptr);
   REQUIRE(auto_chat->candidates.size() >= 2);
-  REQUIRE_FALSE(auto_chat->strategy.empty());
   REQUIRE(vc.find("no-such-virtual") == nullptr);
 }
 
@@ -237,7 +236,6 @@ TEST_CASE("catalog: virtual id colliding with a physical id is rejected",
   VirtualModelCatalog bad;
   VirtualModelDescriptor v;
   v.id = "deepseek-chat";  // 物理 id
-  v.strategy = "cost";
   v.candidates = {"gpt-4o-mini"};
   bad.entries.push_back(v);
 
@@ -252,7 +250,6 @@ TEST_CASE("catalog: virtual model with no candidates is rejected",
   VirtualModelCatalog bad;
   VirtualModelDescriptor v;
   v.id = "auto-empty";
-  v.strategy = "cost";
   bad.entries.push_back(v);
 
   const auto issues = validate_virtual_models(bad);
@@ -265,7 +262,6 @@ TEST_CASE("catalog: heterogeneous tool-use among candidates is rejected",
   VirtualModelCatalog cat;
   VirtualModelDescriptor v;
   v.id = "auto-mixed";
-  v.strategy = "cost";
   v.candidates = {"gpt-4o-mini", "deepseek-chat"};
   cat.entries.push_back(v);
 
@@ -287,7 +283,6 @@ TEST_CASE("catalog: homogeneous or unknown capabilities are accepted",
   VirtualModelCatalog cat;
   VirtualModelDescriptor v;
   v.id = "auto-homogeneous";
-  v.strategy = "cost";
   v.candidates = {"gpt-4o-mini", "deepseek-chat"};
   cat.entries.push_back(v);
 
@@ -320,4 +315,24 @@ TEST_CASE("catalog: thinking mapping is three-state per provider (HC-5)",
   // 不在映射表内的 provider ⇒ kUnknownProvider（两态必须可区分）。
   REQUIRE(thinking_request_fields("some-custom-vendor", ThinkingLevel::high).state ==
           ThinkingFields::State::kUnknownProvider);
+}
+
+TEST_CASE("catalog: virtual id colliding with a runtime physical id is rejected",
+          "[model-catalog][pi-47]") {
+  VirtualModelCatalog cat;
+  VirtualModelDescriptor v;
+  v.id = "auto-runtime-clash";
+  v.candidates = {"gpt-4o-mini"};
+  cat.entries.push_back(v);
+
+  // provider 运行时宣告的物理模型里已有同名 id ⇒ 装配期必须报错。
+  const auto issues =
+      validate_virtual_models(cat, nullptr, std::vector<std::string>{"auto-runtime-clash"});
+  REQUIRE(issues.size() == 1);
+  REQUIRE(issues[0].id == "auto-runtime-clash");
+  REQUIRE(issues[0].message.find("physical") != std::string::npos);
+
+  // 运行时表里没有它 ⇒ 不报（未知不误杀）。
+  REQUIRE(validate_virtual_models(cat, nullptr, std::vector<std::string>{"gpt-4o-mini"})
+              .empty());
 }

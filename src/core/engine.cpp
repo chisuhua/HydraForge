@@ -293,10 +293,53 @@ std::unique_ptr<ILLMProvider> DSLEngine::decorate_provider(std::unique_ptr<ILLMP
     });
   }
 
-  if (factories.empty()) {
-    return base;
+  auto chain = factories.empty() ? std::move(base)
+                                 : ILLMProviderDecorator::wrap_chain(std::move(base),
+                                                                     std::move(factories));
+  // Phase 4.2 / #47（HC-1）：整链**最外**再包一层（虚拟模型路由）。
+  // ⚠️ 位置不可内移：CostTracking 记账要看到**物理模型名**；且 RoutingProvider 不占
+  //    wrap_chain 的 4 个槽（全 opt-in 时 4 槽已满，进去会抛 DecoratorChainTooDeep）。
+  // ⚠️ 未注入 wrapper ⇒ 原样返回（行为逐字不变）。
+  if (provider_wrapper_.wrap && chain) {
+    // 两段式（见 provider_wrapper.h）：**先非拥有校验**，失败则抛可读错误 ——
+    // 此时链**还没被 move** ⇒ engine 的 provider 原封不动（不会因异常丢失）。
+    if (provider_wrapper_.validate) {
+      const std::string err = provider_wrapper_.validate(*chain);
+      if (!err.empty()) {
+        throw std::invalid_argument(err);
+      }
+    }
+    chain = provider_wrapper_.wrap(std::move(chain));
+    provider_wrapper_applied_ = true;
+  } else {
+    provider_wrapper_applied_ = false;
   }
-  return ILLMProviderDecorator::wrap_chain(std::move(base), std::move(factories));
+  return chain;
+}
+
+void DSLEngine::set_provider_wrapper(ProviderWrapper wrapper) {
+  if (provider_wrapper_applied_) {
+    // 已套在当前链上：不嵌套（否则两个 RoutingProvider 叠加，第二个看到的是物理名 ⇒ 静默失效）。
+    provider_wrapper_ = std::move(wrapper);  // 留给下一次 set_llm_provider
+    LOG_WARN("set_provider_wrapper: the current provider chain already carries a wrapper; "
+             "the new wrapper will NOT take effect automatically — "
+             "call set_llm_provider() again to apply it");
+    return;
+  }
+  ProviderWrapper previous = provider_wrapper_;  // 失败时回滚（状态自洽）
+  provider_wrapper_ = std::move(wrapper);
+  if (owned_provider_ && provider_wrapper_.wrap) {
+    // provider 已存在（构造函数已建默认 mock 链）⇒ 立即套最外，覆盖 ctor 装配点。
+    if (provider_wrapper_.validate) {
+      const std::string err = provider_wrapper_.validate(*owned_provider_);
+      if (!err.empty()) {
+        provider_wrapper_ = std::move(previous);  // 回滚：engine 仍持有原来的配置
+        throw std::invalid_argument(err);
+      }
+    }
+    owned_provider_ = provider_wrapper_.wrap(std::move(owned_provider_));
+    provider_wrapper_applied_ = true;
+  }
 }
 
 std::shared_ptr<IInteractionBus> DSLEngine::get_interaction_bus() const {

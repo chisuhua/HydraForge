@@ -383,17 +383,6 @@ CloudLLMAdapter::build_headers(bool stream) const {
 }
 
 std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
-                                                 bool stream) const {
-  // 解析失败时不构造请求体：调用方（generate / generate_stream）会先调
-  // resolve_options 并 fail-fast；这里保持一条不会走到的安全路径（默认选项）。
-  const auto opts = resolve_options(req);
-  if (!opts.has_value()) {
-    return std::string{};
-  }
-  return build_request_body(req, stream, *opts);
-}
-
-std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
                                                  bool stream,
                                                  const RequestOptions& opts) const {
   // OpenAI /v1/chat/completions 请求体格式（兼容 DeepSeek/Qwen/月之暗面）

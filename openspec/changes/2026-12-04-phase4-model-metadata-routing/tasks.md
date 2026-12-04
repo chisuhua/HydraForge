@@ -72,6 +72,9 @@
       ① 目录内且支持集合非空但不含该级别 ⇒ 点名支持集合；
       ② **未收录模型（集合为空）** ⇒ 点名「未收录、级别支持未知」+ 可操作建议
 - [x] T2.4 采样**四档**：`sampling_override ?? level_override ?? legacy 字段逐字 ?? 模型默认`
+      ⚠️ **第 4 档当前不改变行为**：目录**未预置** per-model 默认采样（不编造厂商默认值；
+      目录里的 `max_output` 是**输出上限**、不是默认值）⇒ 该档等价 legacy 字段的默认值。
+      **未启用 thinking 且未给覆盖 ⇒ 保持 legacy 逐字**（spec Req 3 已同步修订，见遗留③）。
 - [x] T2.5 legacy 字段 **≠ 默认值**且级别覆盖生效 ⇒ **WARN**（说明已被覆盖 + 如何保留）
 - [x] T2.6 守卫：`tests/test_model_thinking_level.cpp`（新增）——
       ① 设 high ⇒ 请求体含 `reasoning_effort`（Recording Provider 断言）
@@ -95,12 +98,12 @@
 
 ## Phase 3：虚拟模型路由（#47）
 
-- [ ] T3.1 `RoutingProvider` 装饰器（`src/common/llm/routing_provider.{h,cpp}`）：
+- [x] T3.1 `RoutingProvider` 装饰器（`src/common/llm/routing_provider.{h,cpp}`）：
       命中虚拟模型 ⇒ `IModelRouter::route()` ⇒ 改写 `req.params.model`（**不改原 request**）
-- [ ] T3.2 `reason`：本期只 `user` / `direct`（**不许靠调用计数猜** continuation/retry ⇒ 登记后续项）
-- [ ] T3.3 `RoutingContext` 来源：装配层注入 `std::function<RoutingContext()>` 工厂
+- [x] T3.2 `reason`：本期只 `user` / `direct`（**不许靠调用计数猜** continuation/retry ⇒ 登记后续项）
+- [x] T3.3 `RoutingContext` 来源：装配层注入 `std::function<RoutingContext()>` 工厂
       （本期字段可空 ⇒ 策略退化为纯候选排序）
-- [ ] T3.4 **装配：收敛进 `decorate_provider` 末尾**（`src/core/engine.cpp:298-301`）
+- [x] T3.4 **装配：收敛进 `decorate_provider` 末尾**（`src/core/engine.cpp:298-301`）
       ⇒ `decorate_provider` 返回前再包一层 `RoutingProvider` ⇒
       **两个装配点自动覆盖**（`engine.cpp:106` 构造函数 **和** `engine.h:137-139`
       `set_llm_provider` —— demo 主路径走后者！）⇒ **HC-1**
@@ -109,10 +112,12 @@
       ⚠️ **HC-2**：`RoutingProvider` 持 **`unique_ptr<ILLMProvider>`**（禁引用成员）；
       engine 侧注入走 **additive setter**（`set_model_router(...)` 一类）；
       `get_llm_provider()` 签名与语义**不变**
-- [ ] T3.4b engine 注入 setter（additive）+ 未注入时**不包装**（pass-through ⇒ 行为逐字不变）
+- [x] T3.4b engine 注入 setter（additive）+ 未注入时**不包装**（pass-through ⇒ 行为逐字不变）
 - [ ] T3.5 `state` 随会话保存 ⇒ **落地在 Phase 4 的 T4.3**（每轮 usage entry 承载；`model_change` 不动）
       —— **本批次不独立验收**（路由结果在 provider 返回后才存在）
-- [ ] T3.6 守卫：`tests/test_model_virtual_routing.cpp`（新增）——
+      ⚠️ **批次 3 已把 `state` 填成「当期生效的路由策略名」**（`router_->name()`）⇒ 与 `reason`
+      （谁触发路由）正交；Phase 4 落 usage entry 时沿用该口径
+- [x] T3.6 守卫：`tests/test_model_virtual_routing.cpp`（新增）——
       ① 虚拟模型 ⇒ **实际用物理模型派发**（断言下游收到的 model）
       ② 非虚拟模型 ⇒ 直接透传（`reason=direct`）
       ③ 无候选 ⇒ 可读失败（**不静默回退**）
@@ -124,6 +129,39 @@
          另加一例「**ctor 默认 mock 路径**同样被包装」
       ⑧ **HC-3 内置表查重**：内置虚拟表加载**零错误**（虚拟 id ≠ 物理 id）
       ⇒ `IModelRouter` 既有 4 策略测试不回归
+
+> **批次 3 落地（2026-12-04，critic 第 1 轮修订后）**：`RoutingProvider`
+> （`src/common/llm/routing_provider.{h,cpp}`）+ `make_routing_wrapper()`（装配期校验接缝）+
+> `ProviderWrapper`（`src/common/llm/provider_wrapper.h`，**两段式**）+ `DSLEngine::set_provider_wrapper()`。
+> 守卫：`test_model_virtual_routing` **18 例 / 84 断言**；`test_model_catalog` **23 例 / 126 断言**。
+> **负向探针 9 次全红**（表外模型检查 / wrapper 塞进 `wrap_chain` 撞 4 槽 / 晚到注入路径 /
+> 装配期校验 / `state` 不填 / 虚拟条目不进 `available_models` / 不可服务候选过滤 /
+> 装配失败后 provider 仍在 / 候选同质性请求期判定）。
+>
+> **critic 第 1 轮（REJECT，3 BLOCKER）逐条闭合**：
+> - **B1（spec 自相矛盾）**：采样第 4 档「模型默认」与「未设置级别 ⇒ 逐字节等价」不可同时成立
+>   ⇒ **spec Req 3 已修订**（第 4 档限定为「目录预置后才生效」+「未启用路径保持 legacy 逐字」）
+>   + T2.4 措辞与遗留③ 同步订正。
+> - **B2（跨 provider 候选被派发 / 「无可用候选」无落点）**：新增**请求期「可服务候选」过滤**
+>   （下游 `available_models()` 宣告的 id ∪ 同 provider 家族的候选；家族未知 ⇒ 只认已宣告 id），
+>   **不可服务的候选绝不进入选择集** ⇒ 不会把 `gpt-4o-mini` 发到 deepseek 端点；
+>   可服务候选为空 ⇒ **可读失败**（spec「无可用候选 ⇒ 可读失败」的真实落点）+ 下游零调用；
+>   另补：`per_token_cost` 按目录 USD 价填充（CNY 留 0 = 未知）、请求期**候选同质性**判定
+>   （第二道防线）；design D4.2 的「候选不依赖 `available_models()`」理由**已改写**。
+> - **B3（装配失败 ⇒ engine 丢 provider / 校验可被调用顺序绕过）**：wrapper 改为**两段式**
+>   （`validate` 非拥有探针 → `wrap` 转移所有权）⇒ 失败时 **engine 的链原封不动**
+>   （不再出现「catch 后空指针解引用」）；`provider_wrapper_applied_` 改为**如实**设置；
+>   守卫新增「装配失败后 `get_llm_provider()` 仍非空且旧链可用」。
+> - **S1/S2/S3/S4/S5 + N1/N2/N3**：见「遗留」段与各处注释（PDK 依赖口径**订正为真实漂移**）。
+>
+> **本批相对 design 的偏离**：
+> 1. **engine 侧 setter 名为 `set_provider_wrapper(ProviderWrapper)`**（design 写 `set_model_router(...)`
+>    「一类 setter」）⇒ **engine.h 零 PDK 依赖**；代价：PDK 依赖**挪到了 routing_provider.h**
+>    （**漂移未消除**，见遗留）。
+> 2. **`VirtualModelDescriptor::strategy` 字段删除**（design/spec 均未要求）⇒ 该字段无任何生产代码读取，
+>    且「目录声明的策略」可能与实际注入的 router 矛盾 ⇒ **静默违背用户声明**的风险。删除后
+>    「当期生效的策略」改由 `RoutingOutcome.state = router_->name()` 承载。
+> 3. **装配期校验改为两段式 + 增加请求期「可服务候选」过滤**（spec 的两条 MUST 需要 provider 侧事实）。
 
 ## Phase 4：物理模型可观测（#48 / #50）
 
@@ -152,6 +190,14 @@
          （遗留口径防漂移）
 - [ ] T4.7 遗留登记：legacy `loop/run` 路径（`chat_session.cpp:884-890`）**本期不写 model 字段**
       （该路径不携带 `TurnResponse`）⇒ 写入 change 的「遗留」段
+- [ ] T4.6b **压缩阈值用物理模型**（critic 第 1 轮 S4 的根治项）：按模型名查目录算压缩阈值时，
+      虚拟模型（未收录 ⇒ 保守默认 16384）会**提前压缩** ⇒ 阈值改用 `routing.physical_model`
+- [ ] T4.8 **demo 接线虚拟模型**（critic 第 1 轮 S6；**#47 记 ✅ 的前置**）：
+      ① demo 侧提供 `IModelRouter` 实现 —— ⚠️ **不得** include PDK 插件内部头
+      （`pdk/model_router/*_strategy/*.h` 违反 R1）⇒ 经插件注册的 `model_router/*` **工具**做适配器；
+      ② `engine.set_provider_wrapper(make_routing_wrapper(router, builtin_virtual_models()))`；
+      ③ demo 的模型目录（`available_models()` ⇒ RPC `get_available_models`）自动含虚拟条目；
+      ④ 守卫：examples 树用例（虚拟模型 ⇒ 下游收到物理模型；未装配 ⇒ 行为不变）
 
 ## Phase 5：多模态输入（#13）
 
@@ -177,6 +223,8 @@
 - [ ] T6.4 improvement `coding-agent-model-metadata` 的 AC 勾选 + Status；
       `gen-improvement-index.py` + `docs/active-status.md` + roadmap §六/§十
 - [ ] T6.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
+- [ ] T6.6 `AGENTS.md` **Recent Changes** 登记本 ship（项目约定：每次 ship 一条，含
+      `[Reverse Indicator]` 5 字段）+ `docs/active-status.md` / roadmap 同步（与 T6.4 一起做）
 
 ## 遗留（**不在本 change 范围**）
 
@@ -190,4 +238,46 @@
   ⇒ 本 change **不改它**；若将来复活该路径，需把路由接线同步过去。
 - **legacy `loop/run` 路径的物理模型记录**：该路径不携带 `TurnResponse` ⇒ 本期不写（Phase 4 T4.7）。
 - **#49 缓存友好**：明确不采用。
+- **虚拟条目的 `context_window = 0` ⇒ 压缩阈值退到保守默认**（critic 第 1 轮 S4）：
+  按「模型名查目录」算压缩阈值的调用方会把虚拟模型当未收录 ⇒ 用 16384 ⇒ **可能提前压缩**
+  （虚拟模型背后的物理模型窗口是 131072）。根治：Phase 4 的阈值改用 `routing.physical_model`
+  （虚拟模型实际派发的那个）⇒ 列为 T4.6 的附加项。
+- **路由策略的等值排序不确定**（critic 第 1 轮 B2 附带）：`CostModelRouterPolicy` /
+  `LatencyModelRouterPolicy` 用 `std::sort`（**非 stable**）⇒ 等值候选的选择不保证是目录顺序。
+  本期靠目录真实价格消解（`per_token_cost` 已按 USD 目录价填充；CNY 价目留 0 = 未知）。
+  根治需给三个策略加 `model_id` tie-break（PDK 插件代码 + 双仓同步）⇒ **独立 change**。
+- **「候选能力异质 ⇒ 拒绝」的生产可触发性受限**（critic 第 1 轮 S5）：判定只对
+  **provider 已宣告能力**的候选生效 ⇒ cloud adapter 只上报 1 个模型 ⇒ 生产环境几乎不触发。
+  现有**两道防线**（装配期 `validate` + 请求期 `route_request`），均在「能力已知」时判定、
+  「未知」时不误杀。
+- **demo 未接线虚拟模型**（critic 第 1 轮 S6，**影响覆盖率判定**）：`make_routing_wrapper` /
+  `set_provider_wrapper` 目前**零生产调用方** ⇒ #47 的「选择」半边在产品 UI 不可用 ⇒
+  **as-built 矩阵里 #47 在 demo 接线前必须保持 🟡**（Phase 4 出口 O1 ≥60 需要它变 ✅ ⇒ 必须接线，
+  见 T4.8）。
+- **L1 → L3（common → PDK）依赖漂移**（critic 第 1 轮 S1 订正口径）：`src/common/llm/routing_provider.h`
+  include `agenticdsl/pdk/model_router.h` ⇒ 与 **ADR-0021 §4「运行时零 PDK 头文件 / 零 PDK 符号」**
+  及 **ADR-0067 R5「L1 不引用 L3」**冲突（**真实漂移**，不是「不违规」）。
+  既有同型先例 4 处（`orchestration_illm_provider.cpp`、`common/governance/cross_cutting/*`、
+  `modules/plugin/plugin_loader.cpp`）⇒ 属**存量漂移**。根治需把 `RoutingContext` /
+  `ModelCapability` / `IModelRouter` **下沉到 `agenticdsl/contract/`**（PDK 公开 API 变更 +
+  双仓同步）⇒ **需 architect 裁定 + 独立 change**，本 change 不做。
+  ⚠️ 本次改动**只把依赖从 engine.h 挪到 routing_provider.h**（engine.h 仍零 PDK 依赖），
+  **不等于消除了漂移** —— 原先「⇒ 不引入 common→PDK 反向依赖」的措辞已作废。
+- **PDK 双仓同步义务**（批次 3 自查）：`llm_protocol.h` / `model_catalog.h` 属
+  `scripts/sync-pdk.sh` 的 `PDK_CONTRACT_DEPS` 且本 change 已改 ⇒ ADR-0021 §7 要求同步
+  `hydraforge-pdk` 独立仓；**本机无该仓** ⇒ 需作者执行同步（`bash scripts/sync-pdk.sh`）。
+- **采样第 4 档「模型默认」当前不改变行为**（critic 第 1 轮 B1）：目录**未预置** per-model 默认采样
+  ⇒ 第 4 档等价「legacy 默认值」。⚠️ 目录里的 `max_output` 是**输出上限**、**不是**默认采样值
+  （把它当默认值会把 2048 的默认抬到 100000 ⇒ 错）。
+  **spec Req 3 已同步修订**（第 4 档限定为「目录预置后才生效」+「未启用路径保持 legacy 逐字」）
+  ⇒ 保留「未设置级别 ⇒ 逐字节等价」这条更强的 MUST，代价是第 4 档当前是**惰性档**。
+  若要真落地：目录新增**可选** per-model 默认采样字段（内置表仍留空 ⇒ 行为等价）。
+- **demo 未接线虚拟模型**（批次 3 自查）：路由策略实现（`CostModelRouterPolicy`）在 PDK 插件源码里，
+  宿主侧没有可直接实例化的策略 ⇒ demo 需经 `model_router/*` 工具做一层适配器才能启用
+  ⇒ **产品 UI 暂不可选虚拟模型**（引擎 API 层已可用且有守卫）。
+- **静态目录 ⇒ 自定义模型无法启用 thinking**（批次 3 自查）：目录是静态快照 ⇒ provider 私有模型名
+  不在目录 ⇒ 启用 thinking 会按 spec 口径被「未收录 / 支持情况未知」拒绝（opt-in 才触发）。
+- **`req.params.model` 为空时 `physical_model` 为空**（批次 3 自查）：Phase 4 用
+  「`physical_model` 非空 ⇒ 记录 model 字段」作判据 ⇒ 空模型名 ⇒ 不记录（与「未装配 ⇒ 不含 model 字段」
+  口径一致，但成因不同，需在 Phase 4 显式区分）。
 - **MCP / 信任面**：属 4.1 / 4.3，不在本 change。

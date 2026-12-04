@@ -105,6 +105,7 @@ add_library(agenticdsl_common STATIC
     src/common/llm/turn_provider_adapter.cpp      # B1.1: ILLMProvider → ITurnProvider 适配 (ADR-0090 §二.4)
     src/common/llm/model_catalog_adapter.cpp      # Phase 2.0 / Pi #51: ModelInfo(L1) → ModelDescriptor(L3)
     src/common/llm/serializing_decorator.cpp    # Wave 1 #2: SerializingDecorator 修复 CloudLLMAdapter 多线程 SIGSEGV
+    src/common/llm/routing_provider.cpp          # Phase 4.2 / Pi #47 #48: 虚拟模型路由装饰器
     src/common/llm/orchestration_illm_provider.cpp  # Phase 5: Dual Consumer Model (REQ-ICC-001)
     src/common/prompts/v1.cpp                  # ADR-0074 D-3: V1 schema constraint builder
     src/common/prompts/v2.cpp                  # ADR-0074 D-3: V2 few-shot 注入 builder

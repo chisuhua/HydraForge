@@ -8,6 +8,11 @@
 //  - `src/common/llm/llm_types.h` 反向 include 本头 ⇒ 既有 includer（92 个 TU）零改动。
 //
 // 定义逐字搬迁（不改字段、不改默认值、不改构造函数），以保证零行为变化。
+//
+// ⚠️ **Phase 4.2 追加（additive）**：本头除工具协议数据形状外，另承载
+//   ① `RoutingOutcome`（虚拟模型路由结果；`GenerationResult` 与 `TurnResponse` 共用同一类型）
+//   ② `ChatMessage::model`（该消息由哪个**物理模型**产出）
+//   —— 两者都是**新增字段/新结构体**，不改既有字段与默认值。
 #pragma once
 
 #include <nlohmann/json.hpp>
@@ -31,12 +36,30 @@ struct ToolCall {
 // 2026-11-30 真实 LLM 验收发现：此前 assistant 消息只带文本、丢掉 `tool_calls` ⇒ 发出去的
 // transcript 里出现「回答了不存在的调用」的 tool 消息（DashScope 容忍、但模型看不到自己请求过什么，
 // 于是反复重做同一件事直到 max_turns）。OpenAI 兼容协议要求：tool_calls 消息的 `content` 可为 null。
+/// 一次请求的路由结果（Phase 4.2 / #48 #50）。
+///
+/// ⚠️ **一个子结构体**承载全部路由字段：`GenerationResult` 与 `TurnResponse` 用**同一个类型**
+/// ⇒ adapter 里一行整体拷贝 ⇒ 部分字段漏拷在结构上不可能（design D5.1）。
+/// ⚠️ 未装配路由时：`physical_model = 请求模型`、`reason = "direct"`（D5.4 的口径：
+/// direct 调用也记录）；**未经过 `TurnResponse` 的 legacy 路径不写 model 字段**。
+struct RoutingOutcome {
+  std::string physical_model;  ///< 实际派发的物理模型 id
+  std::string virtual_model;   ///< 虚拟模型 id（空 = 直接调用物理模型）
+  std::string reason;          ///< "direct" / "user"（continuation/retry 未实现，见 design D4.3）
+  /// **当期生效的路由策略名**（`IModelRouter::name()`，如 "cost"）；未装配路由 ⇒ 空。
+  /// ⚠️ 与 `reason` 正交：`reason` = **谁**触发路由（用户显式选虚拟模型 / 直连物理模型）；
+  ///    `state` = **哪个策略**在当期生效。#50 的载体在 usage entry（Phase 4 的 T4.3）。
+  std::string state;
+};
+
 struct ChatMessage {
   std::string role;
   std::string content;
   std::string tool_call_id;  // role == "tool" 时必填（回填对应调用）
   std::string tool_name;     // role == "tool" 时可选（部分 provider 需要）
   std::vector<ToolCall> tool_calls;  // role == "assistant" 时：本响应请求的调用（可空）
+  /// 该消息由哪个**物理模型**产出（空 = 未知 / 未记录）。Phase 4.2 / #48。
+  std::string model;
 
   ChatMessage() = default;
   ChatMessage(std::string r, std::string c)

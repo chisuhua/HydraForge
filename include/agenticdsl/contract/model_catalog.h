@@ -282,6 +282,11 @@ struct ThinkingFields {
 
 /// provider × 级别 → 请求字段（纯函数，可单测）。
 ///
+/// ⚠️ `provider` 取的是 **factory 的 backend 名**（`llm_provider_factory.cpp` 的
+///    "openai" / "anthropic" / "deepseek" / "minimax" / "qwen" / "moonshot" / "mock" /
+///    "custom" / "local"），**不是**目录条目的 `provider` 字段（目录把 qwen-plus 记成
+///    "dashscope"）⇒ 用错来源会落到 `kUnknownProvider`。
+///
 /// **本仓只实现 OpenAI 系的 `reasoning_effort`**（design D1：所有云端 backend 共用同一个
 /// OpenAI 兼容 adapter ⇒ 一套映射即可）。其余已知 provider 记 `kUnsupported`
 /// —— 含义是「**本仓未实现该 provider 的映射**」，不是断言厂商不支持。
@@ -322,9 +327,7 @@ inline ThinkingFields thinking_request_fields(const std::string& provider,
 /// 且加载期查重会把内置表自己拒掉。
 struct VirtualModelDescriptor {
   std::string id;
-  std::string strategy;                 ///< `IModelRouter::name()`：cost / quality / latency
   std::vector<std::string> candidates;  ///< 物理模型 id（非空）
-  ThinkingLevel default_thinking_level = ThinkingLevel::off;
 };
 
 struct VirtualModelCatalog {
@@ -345,11 +348,9 @@ struct VirtualModelCatalog {
 inline const VirtualModelCatalog& builtin_virtual_models() {
   static const VirtualModelCatalog kVirtual = [] {
     VirtualModelCatalog c;
-    c.entries.push_back({"auto-mock", "cost", {"mock-llm-v1"}, ThinkingLevel::off});
-    c.entries.push_back(
-        {"auto-chat", "cost", {"deepseek-chat", "gpt-4o-mini"}, ThinkingLevel::off});
-    c.entries.push_back(
-        {"auto-fast", "latency", {"gpt-4o-mini", "qwen-plus"}, ThinkingLevel::off});
+    c.entries.push_back({"auto-mock", {"mock-llm-v1"}});
+    c.entries.push_back({"auto-chat", {"deepseek-chat", "gpt-4o-mini"}});
+    c.entries.push_back({"auto-fast", {"gpt-4o-mini", "qwen-plus"}});
     return c;
   }();
   return kVirtual;
@@ -381,7 +382,8 @@ inline bool is_builtin_physical_id(const std::string& id) {
 ///        ⚠️ 装配期传 `available_models()` 的派生查询；内置表自检时可省略。
 inline std::vector<VirtualModelIssue> validate_virtual_models(
     const VirtualModelCatalog& catalog,
-    const std::function<std::optional<bool>(const std::string&)>& tool_use_of = nullptr) {
+    const std::function<std::optional<bool>(const std::string&)>& tool_use_of = nullptr,
+    const std::vector<std::string>& known_physical_ids = {}) {
   std::vector<VirtualModelIssue> issues;
   for (std::size_t i = 0; i < catalog.entries.size(); ++i) {
     const auto& v = catalog.entries[i];
@@ -395,7 +397,15 @@ inline std::vector<VirtualModelIssue> validate_virtual_models(
         break;
       }
     }
-    if (is_builtin_physical_id(v.id)) {
+    // 撞名检查：内置物理表 **或** provider 运行时宣告的物理模型（后者才是真实存在的那些）。
+    bool collides = is_builtin_physical_id(v.id);
+    for (const auto& pid : known_physical_ids) {
+      if (pid == v.id) {
+        collides = true;
+        break;
+      }
+    }
+    if (collides) {
       issues.push_back(
           {v.id, "virtual id '" + v.id +
                      "' collides with a physical model id; use a distinct virtual name"});

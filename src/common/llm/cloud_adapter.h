@@ -117,9 +117,6 @@ private:
   /**
    * @brief 构造 OpenAI 兼容请求体 JSON
    */
-  std::string build_request_body(const GenerationRequest& req,
-                                 bool stream) const;
-
   /// Phase 4.2（#45/#46）：解析 thinking / 采样选项。
   /// 失败 = 可读错误（模型不支持所请求级别 / 未声明支持）⇒ 调用方 fail-fast。
   /// ⚠️ provider 取 **adapter 自己的 config_**（`req.params.provider` 默认 "openai"，
@@ -127,7 +124,7 @@ private:
   std::expected<RequestOptions, LLMError> resolve_options(
       const GenerationRequest& req) const;
 
-  /// 带选项的请求体构造（`build_request_body(req, stream)` 内部调它，保持单一实现）。
+  /// 请求体构造（**唯一**实现；选项由 `resolve_options()` 预先解析 ⇒ 解析失败不构造请求体）。
   std::string build_request_body(const GenerationRequest& req, bool stream,
                                  const RequestOptions& opts) const;
 
