@@ -52,6 +52,19 @@ struct RoutingOutcome {
   std::string state;
 };
 
+/// 一条消息的内容块（Phase 4.2 / Pi #13）。
+///
+/// ⚠️ `ChatMessage::content_blocks` **非空**时以 provider 的多模态形态下发（OpenAI 兼容
+///    `content: [...]`）；为空时走既有**字符串**路径 ⇒ 请求体**逐字节不变**。
+/// ⚠️ 图片只表达「URL」：`data:` URL（本地内联）或 `http(s)` URL（远程）。字节上限只对
+///    `data:` URL 生效（远程 URL 本地无可计字节 ⇒ 豁免）。
+struct ContentBlock {
+  enum class Type { kText, kImage };
+  Type type = Type::kText;
+  std::string text;       ///< `kText` 的文本
+  std::string image_url;  ///< `kImage`：`data:` URL 或 `http(s)` URL
+};
+
 struct ChatMessage {
   std::string role;
   std::string content;
@@ -60,6 +73,8 @@ struct ChatMessage {
   std::vector<ToolCall> tool_calls;  // role == "assistant" 时：本响应请求的调用（可空）
   /// 该消息由哪个**物理模型**产出（空 = 未知 / 未记录）。Phase 4.2 / #48。
   std::string model;
+  /// 内容块（文本 / 图片）。**非空 ⇒ 以多模态形态下发**；空 ⇒ 既有字符串路径（逐字节不变）。
+  std::vector<ContentBlock> content_blocks;
 
   ChatMessage() = default;
   ChatMessage(std::string r, std::string c)

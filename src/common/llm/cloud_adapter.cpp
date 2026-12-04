@@ -338,6 +338,17 @@ bool CloudLLMAdapter::is_available() const {
 // 请求构造
 // =====================================================================
 
+std::optional<LLMError> CloudLLMAdapter::validate_multimodal(
+    const GenerationRequest& req) const {
+  for (const auto& m : req.messages) {
+    if (m.content_blocks.empty()) continue;
+    if (auto err = validate_content_blocks(m.content_blocks); err.has_value()) {
+      return LLMError{LLMError::Code::InvalidRequest, *err};
+    }
+  }
+  return std::nullopt;
+}
+
 std::expected<RequestOptions, LLMError> CloudLLMAdapter::resolve_options(
     const GenerationRequest& req) const {
   const std::string model_id =
@@ -393,7 +404,12 @@ std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
   if (!req.messages.empty()) {
     nlohmann::json msgs = nlohmann::json::array();
     for (const auto& m : req.messages) {
-      nlohmann::json msg = {{"role", m.role}, {"content", m.content}};
+      // Phase 4.2 / #13：内容块**非空** ⇒ 多模态形态（`content: [...]`）；
+      // 为空 ⇒ 既有字符串路径（逐字节不变）。
+      nlohmann::json msg = {{"role", m.role},
+                            {"content", m.content_blocks.empty()
+                                            ? nlohmann::json(m.content)
+                                            : encode_content_blocks(m.content_blocks)}};
       if (!m.tool_call_id.empty()) msg["tool_call_id"] = m.tool_call_id;
       if (!m.tool_name.empty()) msg["name"] = m.tool_name;
       // assistant 消息必须带 tool_calls：否则后续 role:"tool" 消息无所依附
@@ -407,7 +423,9 @@ std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
               {"function", nlohmann::json{{"name", tc.name}, {"arguments", tc.arguments}}}});
         }
         msg["tool_calls"] = std::move(tcs);
-        if (m.content.empty()) msg["content"] = nullptr;  // OpenAI 兼容：tool_calls 消息 content 可为 null
+        // OpenAI 兼容：tool_calls 消息 content 可为 null。
+        // ⚠️ 有内容块时**不得**覆盖成 null（内容块优先，见上）。
+        if (m.content.empty() && m.content_blocks.empty()) msg["content"] = nullptr;
       }
       msgs.push_back(std::move(msg));
     }
@@ -576,6 +594,9 @@ CloudLLMAdapter::generate(const GenerationRequest& req, std::stop_token token) {
         LLMError{LLMError::Code::InvalidRequest, "API key not configured"}));
   }
 
+  if (auto multi_err = validate_multimodal(req); multi_err.has_value()) {
+    return std::unexpected(std::move(*multi_err));
+  }
   const auto opts = resolve_options(req);
   if (!opts.has_value()) {
     return std::unexpected(std::move(opts.error()));
@@ -678,6 +699,9 @@ CloudLLMAdapter::generate_stream(const GenerationRequest& req,
     return std::make_unique<CloudGenerationStream>("", /*parse_sse=*/false);
   }
 
+  if (auto multi_err = validate_multimodal(req); multi_err.has_value()) {
+    return std::make_unique<ErrorStream>(std::move(*multi_err));
+  }
   const auto opts = resolve_options(req);
   if (!opts.has_value()) {
     // 流式接口无法返回 expected ⇒ 用一个**带 error() 的空流**表达（调用方读 error()）。

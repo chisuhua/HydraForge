@@ -239,6 +239,16 @@ HttpLLMAdapter::generate(const GenerationRequest& req, std::stop_token token) {
             LLMError{LLMError::Code::InvalidRequest, "api_url not configured"}));
     }
 
+    // Phase 4.2 / #13：本地 HTTP adapter **没有**多模态形态 ⇒ 含内容块时**可读拒绝**
+    //（不静默丢图 —— 静默丢图会让用户以为图片已发给模型）。
+    for (const auto& m : req.messages) {
+        if (!m.content_blocks.empty()) {
+            return std::unexpected(std::move(LLMError{
+                LLMError::Code::InvalidRequest,
+                "this adapter does not support image content blocks "
+                "(local / OpenAI-compatible HTTP endpoint); use a cloud provider"}));
+        }
+    }
     std::string body = build_request_body(req);
     std::string endpoint = config_.api_endpoint.empty()
                                ? "/v1/chat/completions"
@@ -313,6 +323,14 @@ HttpLLMAdapter::generate_stream(const GenerationRequest& req,
     if (!is_available()) {
         LLMError err{LLMError::Code::InvalidRequest, "api_url not configured"};
         return std::make_unique<HttpGenerationStream>(std::move(err));
+    }
+    for (const auto& m : req.messages) {
+        if (!m.content_blocks.empty()) {
+            LLMError err{LLMError::Code::InvalidRequest,
+                         "this adapter does not support image content blocks "
+                         "(local / OpenAI-compatible HTTP endpoint); use a cloud provider"};
+            return std::make_unique<HttpGenerationStream>(std::move(err));
+        }
     }
 
     std::string body = build_request_body(req);

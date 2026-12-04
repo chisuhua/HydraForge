@@ -217,18 +217,27 @@
 > `TurnResponse` ⇒ **不写** model 字段（守卫 `test_model_physical_observability` 第 6 例锁定）。
 ## Phase 5：多模态输入（#13）
 
-- [ ] T5.1 `ContentBlock{type(text|image), text, image_url, media_type}` + `ChatMessage::content_blocks`
-- [ ] T5.2 **字节上限** 4.5 MiB（**解码后原始字节**）；`data:` URL 按 base64 **×3/4** 折算；
+- [x] T5.1 `ContentBlock{type(text|image), text, image_url}` + `ChatMessage::content_blocks`
+      ⚠️ **as-built 偏差**：没有独立 `media_type` 字段 —— MIME 已由 `data:` URL 的头（`data:image/png;base64,`）
+      承载，再加一个字段会出现「两处声明可矛盾」；远程 `http(s)` URL 由响应头决定。
+- [x] T5.2 **字节上限** 4.5 MiB（**解码后原始字节**）；`data:` URL 按 base64 **×3/4** 折算；
       `http(s)` URL **显式豁免**本地字节校验；超限 ⇒ **可读拒绝**（含上限值 + 「请先本地缩放」）
       ⚠️ base64 折算细节：`(len*3)/4` **向下取整**、容忍 `=` 填充（否则 4.5 MiB 原始数据会以
       6 MiB 的 base64 形态通过）
       ⚠️ **像素尺寸不做本地校验**（交 provider 400 透传）⇒ **本期不做自动缩放**
-- [ ] T5.3 cloud adapter 请求构造：`content_blocks` 非空 ⇒ OpenAI 兼容 `content: [...]` 数组；
+- [x] T5.3 cloud adapter 请求构造：`content_blocks` 非空 ⇒ OpenAI 兼容 `content: [...]` 数组；
       为空 ⇒ **现有字符串路径逐字不变**
-- [ ] T5.4 守卫：`tests/test_multimodal_input.cpp`（新增）——
+- [x] T5.4 守卫：`tests/test_multimodal_input.cpp`（新增）——
       ① mock provider 收到 image content block ② data URL 超字节被拒（可读 + 含上限值）
       ③ 远程 URL **不因本地字节校验**失败 ④ 无图片时请求体逐字节不变（**HC-5** 逐字节守卫）
 
+> **批次 5 落地（2026-12-05）**：`ContentBlock{type,text,image_url}` + `ChatMessage::content_blocks`
+> （契约，additive）；`src/common/llm/multimodal.h` 纯函数（4.5 MiB 解码后字节上限 / base64
+> `(len*3)/4` 减 `=` 填充 / 远程 URL 豁免 / 编码成 OpenAI `content` 数组）；cloud adapter 前置校验
+> （失败 ⇒ `InvalidRequest`，**不发请求**）+ `content` 数组构造（无块 ⇒ 字符串路径逐字节不变）。
+> **额外**：本地 HTTP adapter 含内容块时**可读拒绝**（它没有多模态形态 ⇒ 不静默丢图）。
+> 守卫：`test_multimodal_input` **5 例 / 27 断言**；负向探针 2 次全红（摘掉字节上限 / 无块也走数组）。
+> 已知边界：**像素尺寸不校验**（交 provider 400 透传）、**不做本地缩放**（design D6）。
 ## Phase 6：收口
 
 - [ ] T6.1 门禁：core `ctest -LE must_realllm -j1 -E test_skill_interpreter`（**既有 310 不回归**）

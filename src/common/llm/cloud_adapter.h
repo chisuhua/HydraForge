@@ -10,6 +10,7 @@
 
 #include "llm_config.h"
 #include "llm_types.h"
+#include "multimodal.h"
 #include "request_options.h"
 
 #include <memory>
@@ -123,6 +124,10 @@ private:
   /// 用它会把 deepseek 误判成 openai ⇒ 下发对方不认识的字段）。
   std::expected<RequestOptions, LLMError> resolve_options(
       const GenerationRequest& req) const;
+
+  /// Phase 4.2 / #13：多模态内容块的前置校验（字节上限 / URL 形态）。
+  /// 失败 = 可读错误（含上限值 + 处理建议）⇒ 调用方 fail-fast（不把请求发出去）。
+  std::optional<LLMError> validate_multimodal(const GenerationRequest& req) const;
 
   /// 请求体构造（**唯一**实现；选项由 `resolve_options()` 预先解析 ⇒ 解析失败不构造请求体）。
   std::string build_request_body(const GenerationRequest& req, bool stream,
