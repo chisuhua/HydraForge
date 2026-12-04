@@ -61,6 +61,7 @@ struct TreeFixture {
   std::shared_ptr<SummaryProvider> provider;
   std::string fork_branch_id;
   std::string fork_node_id;
+  std::string assistant_node_id;   // assistant 角色节点（非 user ⇒ 走「切枝」路径）
 
   explicit TreeFixture(const std::string& tag) {
     dir = fs::temp_directory_path() / ("session_tree_switch_" + tag);
@@ -72,6 +73,17 @@ struct TreeFixture {
     const std::string main_node = sm->append_to_branch("hello from the main branch");
     fork_branch_id = sm->fork(main_node, "explore");
     fork_node_id = sm->append_to_branch("hello from the explore branch");
+    // 一条 **assistant** 角色节点（生产形态 `{"role":"assistant",…}`）⇒ 走「切枝」路径。
+    {
+      agenticdsl::SessionNode node;
+      node.id = sm->next_node_id();
+      node.parent_id = fork_node_id;
+      node.branch_id = fork_branch_id;
+      node.content = nlohmann::json{{"role", "assistant"},
+                                    {"content", "assistant reply on the explore branch"}};
+      sm->flush_append(node);
+      assistant_node_id = node.id;
+    }
     sm->switch_branch("main");
 
     engine = std::make_unique<agenticdsl::DSLEngine>(
@@ -92,6 +104,8 @@ struct TreeFixture {
         sm.get());  // session manager（观察者指针）
     provider = std::make_shared<SummaryProvider>();
     session->set_provider(provider);
+    // ADR-0091 §二.7.4：能力位（否则 harness run 启动即 fail-fast）。
+    session->set_model_capabilities(true);
 
     pdk_chat_demo::g_session_manager = sm.get();
     pdk_chat_demo::g_command_session = session.get();
@@ -173,14 +187,14 @@ TEST_CASE("/tree <node> really switches the current branch",
   REQUIRE(fx.provider->calls >= 1);
 }
 
-TEST_CASE("/tree <node> switches to the branch continuing after that node",
+TEST_CASE("/tree <non-user node> switches to the branch continuing after that node",
           "[session-tree][pi71]") {
   TreeFixture fx("switch-by-node");
   auto spec = pdk_chat_demo::make_tree_command_spec();
   agenticdsl::ToolCallContext tctx;
 
-  // fork 分支上的那条消息 ⇒ 只有它所属的分支以它为祖先 ⇒ 解析**无歧义**。
-  pdk_chat_demo::g_current_command_input = "/tree " + fx.fork_node_id.substr(0, 8);
+  // assistant 节点 ⇒ 只有它所属的分支以它为祖先 ⇒ 解析**无歧义** ⇒ 切枝。
+  pdk_chat_demo::g_current_command_input = "/tree " + fx.assistant_node_id.substr(0, 8);
   const auto out = spec.handler(tctx);
 
   REQUIRE(out.find("switched to branch") != std::string::npos);
@@ -216,6 +230,84 @@ TEST_CASE("/tree <unknown> fails readably and leaves the branch unchanged",
   REQUIRE(out.find("error") != std::string::npos);
   REQUIRE(out.find("switched") == std::string::npos);   // 不得声称已切
   REQUIRE(fx.sm->current_branch() == "main");            // 分支未变
+}
+
+// ── Pi #71 批次 2：选中 user message ⇒ 文本回填输入侧 + 提交后落新分支 ──
+
+TEST_CASE("/tree <user message> places its text back into the input side",
+          "[session-tree][pi71]") {
+  TreeFixture fx("backfill");
+  auto spec = pdk_chat_demo::make_tree_command_spec();
+  agenticdsl::ToolCallContext tctx;
+
+  pdk_chat_demo::g_current_command_input = "/tree " + fx.fork_node_id.substr(0, 8);
+  const auto out = spec.handler(tctx);
+
+  REQUIRE(out.find("text placed in the input") != std::string::npos);
+  REQUIRE(out.find("error") == std::string::npos);
+  // 文本进了**输入侧**（follow-up 队列）。
+  REQUIRE(fx.session->queue_size(hydraforge::pdk::QueueKind::FollowUp) == 1);
+  // 并且「从该节点开新分支」的预备已生效。
+  REQUIRE(fx.session->pending_branch_from() == fx.fork_node_id);
+  // ⚠️ **未提交** ⇒ 分支未变（还没建新分支）。
+  REQUIRE(fx.sm->current_branch() == "main");
+}
+
+TEST_CASE("/tree <assistant message> does not backfill (only user messages do)",
+          "[session-tree][pi71]") {
+  TreeFixture fx("backfill-assistant");
+  auto spec = pdk_chat_demo::make_tree_command_spec();
+  agenticdsl::ToolCallContext tctx;
+
+  pdk_chat_demo::g_current_command_input = "/tree " + fx.assistant_node_id.substr(0, 8);
+  const auto out = spec.handler(tctx);
+
+  // assistant 节点 ⇒ **切枝**路径（不是回填）⇒ 输入侧保持为空、无预备态。
+  REQUIRE(out.find("text placed in the input") == std::string::npos);
+  REQUIRE(fx.session->queue_size(hydraforge::pdk::QueueKind::FollowUp) == 0);
+  REQUIRE(fx.session->pending_branch_from().empty());
+}
+
+TEST_CASE("submitting after /tree backfill creates a new branch and leaves the old one intact",
+          "[session-tree][pi71]") {
+  TreeFixture fx("fork-on-submit");
+  auto spec = pdk_chat_demo::make_tree_command_spec();
+  agenticdsl::ToolCallContext tctx;
+
+  // 记录原分支的 entry 链（提交前）。
+  std::vector<std::string> main_chain_before;
+  {
+    std::string cur = fx.sm->get_branch_leaf("main");
+    while (!cur.empty()) {
+      main_chain_before.push_back(cur);
+      const auto* n = fx.sm->find_node(cur);
+      if (n == nullptr) break;
+      cur = n->parent_id;
+    }
+  }
+  const size_t branches_before = fx.sm->list_branches().size();
+
+  pdk_chat_demo::g_current_command_input = "/tree " + fx.fork_node_id.substr(0, 8);
+  REQUIRE(spec.handler(tctx).find("text placed in the input") != std::string::npos);
+
+  // 用户编辑后提交 ⇒ 走 chat 路径（harness + provider）。
+  REQUIRE(fx.session->chat("edited and submitted").success);
+
+  // **新分支**出现；原分支的 entry 链**不变**。
+  REQUIRE(fx.sm->list_branches().size() == branches_before + 1);
+  std::vector<std::string> main_chain_after;
+  {
+    std::string cur = fx.sm->get_branch_leaf("main");
+    while (!cur.empty()) {
+      main_chain_after.push_back(cur);
+      const auto* n = fx.sm->find_node(cur);
+      if (n == nullptr) break;
+      cur = n->parent_id;
+    }
+  }
+  REQUIRE(main_chain_after == main_chain_before);
+  // 提交的消息落在**新分支**上。
+  REQUIRE(fx.sm->current_branch() != "main");
 }
 
 TEST_CASE("/tree <node> on the current branch says so instead of pretending",

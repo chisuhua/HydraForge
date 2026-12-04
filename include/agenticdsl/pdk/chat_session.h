@@ -445,6 +445,24 @@ public:
     bool push_steering(const std::string& msg);
     bool push_follow_up(const std::string& msg);
 
+    // === Pi #71（批次 2）：从某条 user message 开新分支 ===
+
+    /// 预备「从 `node_id` 开一条新分支」（Pi 的 `/tree` 选中 user message 的语义）。
+    ///
+    /// 校验：`node_id` 必须是**本会话树里的一条 user 消息** ⇒ 否则返回 false 并给出可读原因
+    /// （**零状态改动**）。成功 ⇒ 记住该起点；**下一条 user 消息落盘时**先 fork 出新分支
+    /// （⇒ 该消息落在新分支，**原分支不变**），随后暂存态被清除。
+    ///
+    /// ⚠️ 与 `switch_branch_with_summary()` 的区别：那是**换到已有分支**（并写分支摘要）；
+    /// 本方法是**从某个历史点派生新分支**（Pi 的「编辑并提交 ⇒ 创建另一条分支」）。
+    bool prepare_branch_from(const std::string& node_id, std::string* error = nullptr);
+
+    /// 暂存态查询（可观测 / 测试用）。
+    std::string pending_branch_from() const;
+
+    /// 清除暂存态（放弃「从某点开新分支」的预备）。
+    void clear_pending_branch_from();
+
     // === chat-async-io-consumer-loop §1.x consumer API ===
     // try_pop_input: non-blocking priority pop (steering > follow-up); returns nullopt if both empty
     std::optional<InputMessage> try_pop_input();

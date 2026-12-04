@@ -26,16 +26,28 @@
 > ⚠️ 该行为**比 Pi 的交互式选择器窄**（Pi 可在树里选具体分支）⇒ **如实记为降级**（批次 2 的回填
 > 交互会再收窄）。
 
-## Phase 2：回填编辑器 + 建新分支（Pi 核心交互）
+## Phase 2：回填编辑器 + 建新分支（Pi 核心交互）—— ✅ **2026-12-04 已实施**
 
-- [ ] T2.1 `/tree <user_message_id>` ⇒ 把该 user message 的文本放进**输入侧**
-      （复用既有 **follow-up 队列**，`chat_session.cpp` 的 `follow_up_queue_` ⇒ **不新造通道**）
-- [ ] T2.2 记录 `pending_branch_from = <选中的 node_id>`（暂存态）
-- [ ] T2.3 下一条 user 消息提交时 ⇒ 先 `SessionManager::fork(pending_branch_from, "<新分支名>")`
-      ⇒ 该消息挂到**新分支** ⇒ **原分支不变**
-- [ ] T2.4 选中的条目**不是** user message ⇒ 拒绝 + 可读错误 + **零状态改动**
-- [ ] T2.5 守卫：① 文本出现在输入侧 ② 提交后**新分支出现**且**原分支 entry 链不变**
-      ③ 选中 assistant 消息 ⇒ 拒绝
+- [x] T2.1 `/tree <user_message_id>` ⇒ 把该 user message 的文本放进**输入侧**
+      （复用既有 **follow-up 队列** ⇒ `ChatSession::push_follow_up()` ⇒ **不新造通道**）
+- [x] T2.2 记录 `pending_branch_from = <选中的 node_id>`（暂存态 ⇒ `ChatSession::prepare_branch_from()`）
+- [x] T2.3 下一条 user 消息落盘时 ⇒ `persist_messages()` 先 `SessionManager::fork(起点)` ⇒
+      该消息挂到**新分支**（`last_node_id_` 回到**分支点**）⇒ **原分支 entry 链不变**；
+      轮末按投影重建上下文（被弃路径不再在上下文里）
+- [x] T2.4 选中的条目**不是** user message ⇒ 不走回填（改为「切到以它为祖先的分支」）；
+      `prepare_branch_from()` 对非 user 节点返回可读错误 ⇒ **零状态改动**
+- [x] T2.5 守卫：① 文本出现在输入侧（follow-up 队列 = 1）+ 预备态生效 + **未提交 ⇒ 分支未变**
+      ② assistant 节点**不**回填（输入侧为空、无预备态）③ 提交后**新分支出现**且
+      **原分支 entry 链逐条不变** ⇒ 既有 7 例不回归（**10 例 / 37 断言全绿**）
+- [x] T2.6 **负向探针**（临时让 `persist_messages` 不真的 fork）⇒ 「新分支出现」断言**必红**
+      ⇒ 守卫承重（已还原）
+
+> **实施中确定的两处语义（已回写 design D2）**：
+> ① **两种动作按节点内容判定**：user 消息 ⇒ **回填 + 预备建分支**；其它 entry ⇒ **切到以它为祖先的分支**
+>    （批次 1 的「按节点切」语义相应收窄为「非 user 节点」）。
+> ② 树里有**两种**消息内容形态：生产路径（`persist_messages`）写 `{"role":"user","content":…}`；
+>    `SessionManager::append_to_branch` 写 `{"message":…}`（**无 role**）⇒ 判定与取文本**两种都认**
+>    （无 role ⇒ 视为用户输入）。
 
 ## Phase 3：`/fork` = 新会话 / `/branch` = 会话内开分支
 

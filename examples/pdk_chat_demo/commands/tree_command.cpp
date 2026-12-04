@@ -72,6 +72,37 @@ hydraforge::pdk::CommandSpec make_tree_command_spec() {
         return "error: ambiguous or unknown branch or node id";
       }
       const std::string short_id = match->id.substr(0, 8);
+
+      // Pi #71（批次 2）：选中一条 **user 消息** ⇒ 把它的文本**放回输入侧**（用户可编辑），
+      // 并**预备**「从该节点开新分支」⇒ 用户提交后落在新分支（原分支不变）。
+      // ⚠️ 这与「切到已有分支」是**两种**动作 ⇒ 按节点内容判定：
+      // user 消息 ⇒ 回填 + 预备建分支；其它 entry ⇒ 切到以它为祖先的分支。
+      {
+        bool is_user = false;
+        std::string text;
+        if (match->content.is_object()) {
+          if (match->content.contains("role")) {
+            is_user = match->content.value("role", std::string()) == "user";
+            text = match->content.value("content", std::string());
+          } else if (match->content.contains("message")) {
+            is_user = true;  // append_to_branch 的简化形态（无 role）⇒ 用户输入
+            text = match->content.value("message", std::string());
+          }
+        }
+        if (is_user && g_command_session != nullptr) {
+          std::string err;
+          if (!g_command_session->prepare_branch_from(match->id, &err)) {
+            return "error: " + err;
+          }
+          if (!g_command_session->push_follow_up(text)) {
+            g_command_session->clear_pending_branch_from();
+            return "error: could not place the text into the input queue (queue full)";
+          }
+          return "node " + short_id +
+                 ": text placed in the input; edit and submit to create a new branch";
+        }
+      }
+
       std::vector<std::string> containing;
       for (const auto& bm : branches) {
         if (branch_chain_contains(*g_session_manager, bm.branch_id, match->id)) {

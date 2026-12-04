@@ -246,6 +246,12 @@ public:
     // === Pi #57 残余：技能作用域（allowed-tools ⇒ 未列工具对模型不可见）===
     // 技能列表（懒发现一次）；作用域 = 当前生效技能的 `allowed-tools`（粘性：技能被读入后
     // 持续生效，直到读到另一个技能）。
+    // Pi #71（批次 2）：「从某条 user message 开新分支」的暂存态。
+    std::string pending_branch_from_;
+    mutable std::mutex pending_branch_mutex_;
+    // 本轮是否因 pending 暂存态而 fork 出了新分支（⇒ 轮末要重建投影）。
+    bool branch_forked_this_turn_ = false;
+
     std::vector<SkillEntry> skills_;
     bool skills_discovered_ = false;
     std::optional<std::vector<std::string>> skill_scope_;
@@ -972,6 +978,13 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         impl_->persist_messages(impl_->messages, messages_before, session_id_);
         // 落盘后本轮尾巴结束 ⇒ 下一次压缩重建 messages 时不应再保留任何 in-flight 尾巴
         impl_->in_flight_from_index_ = impl_->messages.size();
+        // Pi #71（批次 2）：本轮为 pending 暂存态新建了分支 ⇒ 上下文回到**分支点**
+        // （被弃路径不再在上下文里，与 Pi「从该 entry 派生另一条分支」同义）。
+        if (impl_->branch_forked_this_turn_) {
+            impl_->branch_forked_this_turn_ = false;
+            impl_->rebuild_messages_from_projection();
+            impl_->in_flight_from_index_ = impl_->messages.size();
+        }
         // Pi #18：用量落成 `usage` entry（**不进上下文但计统计**，ADR-0079 v1.3 D18 / INV-4）。
         // 形状按 D18：`{kind, provider?, model?, usage}`；`usage` 内是本轮的用量数字。
         // ⚠️ 此前该 entry 类型只有写侧 API、**零生产调用方** ⇒ 会话文件里从来没有 usage entry，
@@ -1557,6 +1570,33 @@ void ChatSession::Impl::persist_messages(const std::vector<nlohmann::json>& msgs
     //    恢复路径（restore_from_jsonl）不需要任何字段猜测。
     // 旧的「user + assistant 合成对」写法会丢掉 harness 路径的 tool 结果消息。
     (void)sid;
+
+    // Pi #71（批次 2）：若「预备从某节点开新分支」且本轮首条是 **user 消息** ⇒ 先 fork。
+    // ⇒ 该消息（及其后的 assistant）落在**新分支**上；**原分支的 entry 链不变**。
+    // ⚠️ fork 失败 ⇒ 留在当前分支（**不半切**：不 fork、不改叶）。
+    {
+        std::string origin;
+        {
+            std::lock_guard<std::mutex> lock(pending_branch_mutex_);
+            if (!pending_branch_from_.empty() && from_index < msgs.size() &&
+                msgs[from_index].value("role", std::string()) == "user") {
+                origin = pending_branch_from_;
+                pending_branch_from_.clear();
+            }
+        }
+        if (!origin.empty()) {
+            try {
+                const std::string branch_id =
+                    session_manager_->fork(origin, "branch-" + origin.substr(0, 8));
+                current_branch_id_ = branch_id;  // ChatSession 侧与 SessionManager 侧同步
+                last_node_id_ = origin;         // 新分支从该节点继续（父 = 分支点）
+                branch_forked_this_turn_ = true;
+            } catch (const std::exception&) {
+                // 分支建不出来 ⇒ 维持当前分支（消息照常落当前分支）。
+            }
+        }
+    }
+
     for (size_t i = from_index; i < msgs.size(); ++i) {
         const std::string node_id = session_manager_->next_node_id();
         agenticdsl::SessionNode node;
@@ -1998,6 +2038,60 @@ std::size_t ChatSession::switch_branch_with_summary(const std::string& branch_id
     impl_->last_node_id_ = entry_id;
     impl_->rebuild_messages_from_projection();
     return summary.size();
+}
+
+// === Pi #71（批次 2）：从某条 user message 开新分支 ===
+
+namespace {
+
+/// 节点内容 ⇒ (是否 user 消息, 文本)。
+/// - `{"role":"user","content":…}` ⇒ 生产路径（`persist_messages` 写的形态）；
+/// - `{"message":…}`（无 role）⇒ `SessionManager::append_to_branch` 的简化形态 ⇒ 视为用户输入。
+std::pair<bool, std::string> user_node_text(const nlohmann::json& content) {
+    if (!content.is_object()) return {false, {}};
+    if (content.contains("role")) {
+        const auto role = content.value("role", std::string());
+        if (role != "user") return {false, {}};
+        return {true, content.value("content", std::string())};
+    }
+    if (content.contains("message")) {
+        return {true, content.value("message", std::string())};
+    }
+    return {false, {}};
+}
+
+}  // namespace
+
+bool ChatSession::prepare_branch_from(const std::string& node_id, std::string* error) {
+    auto fail = [&](const std::string& why) {
+        if (error != nullptr) *error = why;
+        return false;
+    };
+    if (impl_->session_manager_ == nullptr) return fail("no session manager");
+    if (node_id.empty()) return fail("empty node id");
+    const auto* node = impl_->session_manager_->find_node(node_id);
+    if (node == nullptr) return fail("node not found: " + node_id);
+    // 必须是 **user 消息**（Pi：选中 user message 才能「把它的文本放回编辑器」）。
+    // ⚠️ 树里有**两种**消息内容形态：生产路径（`persist_messages`）写
+    // `{"role":"user","content":…}`；`SessionManager::append_to_branch` 的简化形态写
+    // `{"message":…}`（无 role ⇒ 视为用户输入，见 `user_node_text`）。
+    const auto [is_user, text] = user_node_text(node->content);
+    if (!is_user) return fail("node is not a user message: " + node_id.substr(0, 8));
+    {
+        std::lock_guard<std::mutex> lock(impl_->pending_branch_mutex_);
+        impl_->pending_branch_from_ = node_id;
+    }
+    return true;
+}
+
+std::string ChatSession::pending_branch_from() const {
+    std::lock_guard<std::mutex> lock(impl_->pending_branch_mutex_);
+    return impl_->pending_branch_from_;
+}
+
+void ChatSession::clear_pending_branch_from() {
+    std::lock_guard<std::mutex> lock(impl_->pending_branch_mutex_);
+    impl_->pending_branch_from_.clear();
 }
 
 // === chat-session-static-logger-injection: 进程级 default logger (Meyers singleton) ===
