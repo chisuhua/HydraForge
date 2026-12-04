@@ -11,6 +11,9 @@
 #include <string>
 #include <vector>
 #include <optional>
+
+// Phase 4.2（#45/#46）：thinking 级别与采样覆盖的类型来自 L3 契约层（header-only）。
+#include "agenticdsl/contract/model_catalog.h"
 #include <cstdlib>
 #include <fstream>
 #include <stdexcept>
@@ -57,6 +60,12 @@ struct LLMConfig {
   float top_p = 0.95f;
   /// 停止 token 列表
   std::vector<std::string> stop_tokens;
+
+  // === Phase 4.2（#45/#46）additive ===
+  /// 思考级别（**不设 = 不改行为**；off 与「不设」都是不下发）。
+  std::optional<ThinkingLevel> thinking_level;
+  /// 请求级采样覆盖（优先级最高；用于「设了级别但想保留自己的温度」）。
+  std::optional<SamplingOverride> sampling_override;
 
   // === 性能配置（本地 llama.cpp）===
   /// 推理线程数

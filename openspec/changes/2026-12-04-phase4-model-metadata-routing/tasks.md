@@ -64,16 +64,16 @@
 
 ## Phase 2：请求层（thinking level + 采样 + 裁剪）
 
-- [ ] T2.1 `LLMConfig` 增 `std::optional<ThinkingLevel> thinking_level` +
+- [x] T2.1 `LLMConfig` 增 `std::optional<ThinkingLevel> thinking_level` +
       `std::optional<SamplingOverride> sampling_override`（**additive**）
-- [ ] T2.2 provider 侧：按 `thinking_request_fields` 三态下发；`kUnsupported` / `kUnknownProvider`
+- [x] T2.2 provider 侧：按 `thinking_request_fields` 三态下发；`kUnsupported` / `kUnknownProvider`
       ⇒ **不下发 + WARN**（点名模型 + 级别 + provider）
-- [ ] T2.3 **裁剪 fail-fast（两种错误信息）**：
+- [x] T2.3 **裁剪 fail-fast（两种错误信息）**：
       ① 目录内且支持集合非空但不含该级别 ⇒ 点名支持集合；
       ② **未收录模型（集合为空）** ⇒ 点名「未收录、级别支持未知」+ 可操作建议
-- [ ] T2.4 采样**四档**：`sampling_override ?? level_override ?? legacy 字段逐字 ?? 模型默认`
-- [ ] T2.5 legacy 字段 **≠ 默认值**且级别覆盖生效 ⇒ **WARN**（说明已被覆盖 + 如何保留）
-- [ ] T2.6 守卫：`tests/test_model_thinking_level.cpp`（新增）——
+- [x] T2.4 采样**四档**：`sampling_override ?? level_override ?? legacy 字段逐字 ?? 模型默认`
+- [x] T2.5 legacy 字段 **≠ 默认值**且级别覆盖生效 ⇒ **WARN**（说明已被覆盖 + 如何保留）
+- [x] T2.6 守卫：`tests/test_model_thinking_level.cpp`（新增）——
       ① 设 high ⇒ 请求体含 `reasoning_effort`（Recording Provider 断言）
       ② 不设 ⇒ 请求体**逐字节不变**（零回归守卫）
       ③ 已知不支持 ⇒ 可读失败且**点名支持集合**
@@ -83,6 +83,15 @@
          先例；断言文本含**模型 + 级别 + provider** 三要素）⇒ **HC-5**
       ⑥ 级别覆盖生效 + 请求覆盖优先 + legacy 覆盖时**有告警**
       ⇒ **既有 8 个 provider 测试不回归**
+> **Phase 2 落地（2026-12-04）**：新增 `src/common/llm/request_options.h`（纯函数，单点定义
+> 三态映射 + 裁剪 + 四档采样）；`LLMConfig` additive 增 `thinking_level` / `sampling_override`；
+> `CloudLLMAdapter` 在 `generate` / `generate_stream` **前置解析**（失败 ⇒ `InvalidRequest` /
+> 带 `error()` 的空流），请求体由 `apply_request_options` 统一写入。
+> **provider 取 `config_.provider`**（`req.params.provider` 默认 `"openai"` ⇒ 会把 deepseek 误判成
+> openai 而下发对方不认识的字段）。
+> 守卫：`test_model_thinking_level`（新增）**7 例 / 51 断言**；**3 次负向探针全红**
+> （摘裁剪检查 / 采样优先级反向 / `top_p` 恒下发破坏逐字节不变）。
+> 覆盖的既有行为：**未启用 ⇒ 请求体逐字节不变**（含 `top_p==1.0` 时不写该键这一 legacy 形态）。
 
 ## Phase 3：虚拟模型路由（#47）
 

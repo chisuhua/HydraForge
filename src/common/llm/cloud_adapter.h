@@ -10,6 +10,7 @@
 
 #include "llm_config.h"
 #include "llm_types.h"
+#include "request_options.h"
 
 #include <memory>
 #include <stop_token>
@@ -118,6 +119,17 @@ private:
    */
   std::string build_request_body(const GenerationRequest& req,
                                  bool stream) const;
+
+  /// Phase 4.2（#45/#46）：解析 thinking / 采样选项。
+  /// 失败 = 可读错误（模型不支持所请求级别 / 未声明支持）⇒ 调用方 fail-fast。
+  /// ⚠️ provider 取 **adapter 自己的 config_**（`req.params.provider` 默认 "openai"，
+  /// 用它会把 deepseek 误判成 openai ⇒ 下发对方不认识的字段）。
+  std::expected<RequestOptions, LLMError> resolve_options(
+      const GenerationRequest& req) const;
+
+  /// 带选项的请求体构造（`build_request_body(req, stream)` 内部调它，保持单一实现）。
+  std::string build_request_body(const GenerationRequest& req, bool stream,
+                                 const RequestOptions& opts) const;
 
   /**
    * @brief 映射 HTTP 状态码到 LLMError

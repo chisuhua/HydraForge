@@ -8,7 +8,8 @@
 #include "cloud_adapter.h"
 #include "sse_stream.h"
 
-#include "agenticdsl/contract/model_catalog.h"  // Phase 2.0 / Pi #51：窗口按目录查真实值
+#include "agenticdsl/contract/model_catalog.h"
+#include "common/log/log.h"  // Phase 2.0 / Pi #51：窗口按目录查真实值
 
 // HTTPS 支持由**全局编译定义** CPPHTTPLIB_OPENSSL_SUPPORT 提供（见根 CMakeLists）。
 // ⚠️ 不要在本 TU 里 #define：httplib 是 header-only，宏只在一个 TU 生效会造成
@@ -53,6 +54,21 @@ static int compute_backoff(int attempt, int base_ms, int max_ms, std::mt19937& r
 //（httplib::Client::Post(headers, body, content_type, content_provider)），
 // 实现真正的流式增量传输。
 // =====================================================================
+// Phase 4.2：流式路径的「立即失败」载体 —— 选项解析失败时返回它，
+// 调用方 next() 得到 nullopt，再读 error() 拿到可读原因（不静默吞掉）。
+namespace {
+class ErrorStream : public IGenerationStream {
+ public:
+  explicit ErrorStream(LLMError err) : err_(std::move(err)) {}
+  std::optional<std::string> next(std::stop_token) override { return std::nullopt; }
+  bool is_active() const override { return false; }
+  std::optional<LLMError> error() const override { return err_; }
+
+ private:
+  LLMError err_;
+};
+}  // namespace
+
 class CloudLLMAdapter::CloudGenerationStream : public IGenerationStream {
 public:
   CloudGenerationStream(std::string response_body, bool parse_sse)
@@ -322,6 +338,27 @@ bool CloudLLMAdapter::is_available() const {
 // 请求构造
 // =====================================================================
 
+std::expected<RequestOptions, LLMError> CloudLLMAdapter::resolve_options(
+    const GenerationRequest& req) const {
+  const std::string model_id =
+      req.params.model.empty() ? config_.model : req.params.model;
+  // provider 以 adapter 的 config_ 为准（见头文件注记）。
+  LLMConfig effective = req.params;
+  if (!config_.provider.empty()) {
+    effective.provider = config_.provider;
+  }
+  RequestOptionsInput in{effective, agenticdsl::lookup_model(model_id),
+                         config_.top_p};
+  auto resolved = agenticdsl::resolve_request_options(in, [](const std::string& msg) {
+    LOG_WARN("[llm] " + msg);
+  });
+  if (!resolved.has_value()) {
+    return std::unexpected(
+        LLMError{LLMError::Code::InvalidRequest, resolved.error()});
+  }
+  return *resolved;
+}
+
 std::vector<std::pair<std::string, std::string>>
 CloudLLMAdapter::build_headers(bool stream) const {
   std::vector<std::pair<std::string, std::string>> headers;
@@ -347,6 +384,18 @@ CloudLLMAdapter::build_headers(bool stream) const {
 
 std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
                                                  bool stream) const {
+  // 解析失败时不构造请求体：调用方（generate / generate_stream）会先调
+  // resolve_options 并 fail-fast；这里保持一条不会走到的安全路径（默认选项）。
+  const auto opts = resolve_options(req);
+  if (!opts.has_value()) {
+    return std::string{};
+  }
+  return build_request_body(req, stream, *opts);
+}
+
+std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
+                                                 bool stream,
+                                                 const RequestOptions& opts) const {
   // OpenAI /v1/chat/completions 请求体格式（兼容 DeepSeek/Qwen/月之暗面）
   nlohmann::json j;
   j["model"] = req.params.model.empty() ? config_.model : req.params.model;
@@ -392,12 +441,9 @@ std::string CloudLLMAdapter::build_request_body(const GenerationRequest& req,
     }
     j["tools"] = std::move(tools);
   }
-  j["temperature"] = req.params.temperature;
-  j["max_tokens"] = req.params.max_tokens;
+  // Phase 4.2：采样四档 + thinking 字段（未启用 ⇒ 与既有实现逐字相同）。
+  apply_request_options(j, opts);
   j["stream"] = stream;
-  if (config_.top_p > 0.0f && config_.top_p < 1.0f) {
-    j["top_p"] = config_.top_p;
-  }
   if (!config_.stop_tokens.empty()) {
     j["stop"] = config_.stop_tokens;
   }
@@ -541,7 +587,11 @@ CloudLLMAdapter::generate(const GenerationRequest& req, std::stop_token token) {
         LLMError{LLMError::Code::InvalidRequest, "API key not configured"}));
   }
 
-  std::string body = build_request_body(req, /*stream=*/false);
+  const auto opts = resolve_options(req);
+  if (!opts.has_value()) {
+    return std::unexpected(std::move(opts.error()));
+  }
+  std::string body = build_request_body(req, /*stream=*/false, *opts);
   auto http_resp = do_post(config_.api_endpoint, body, false, token);
 
   if (http_resp.network_error) {
@@ -639,7 +689,12 @@ CloudLLMAdapter::generate_stream(const GenerationRequest& req,
     return std::make_unique<CloudGenerationStream>("", /*parse_sse=*/false);
   }
 
-  std::string body = build_request_body(req, /*stream=*/true);
+  const auto opts = resolve_options(req);
+  if (!opts.has_value()) {
+    // 流式接口无法返回 expected ⇒ 用一个**带 error() 的空流**表达（调用方读 error()）。
+    return std::make_unique<ErrorStream>(opts.error());
+  }
+  std::string body = build_request_body(req, /*stream=*/true, *opts);
   // Phase 2.3：真增量传输（边到边解析 SSE）——
   // 不再走 `do_post` 下全文再切片；首 token 在第一个网络分片到达时就能吐出。
   auto headers_vec = build_headers(/*stream=*/true);
