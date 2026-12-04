@@ -962,6 +962,12 @@ std::string SessionManager::make_exported_session_id(const std::string& branch_i
          std::to_string(counter.fetch_add(1));
 }
 
+std::size_t SessionManager::export_branch_to_session(const std::string& branch_id,
+                                                     const std::string& new_session_id) {
+  // 整分支导出 = `from_node_id` 为空（导出该分支**自己的全部** entry）。
+  return export_branch_from(branch_id, std::string{}, new_session_id);
+}
+
 std::size_t SessionManager::export_branch_from(const std::string& branch_id,
                                                const std::string& from_node_id,
                                                const std::string& new_session_id) {

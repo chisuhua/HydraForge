@@ -51,7 +51,9 @@ hydraforge::pdk::CommandSpec make_branch_command_spec() {
                                               {{"node_id", node_id},
                                                {"branch_name", ss.str()}});
     if (!r.ok) return "error: " + r.meta.dump();
-    auto branch_id = r.data.value("branch_id", "");
+    // `r.data` 是整个返回体 ⇒ 载荷在 `data` 子对象（见 fork_command.cpp 同名注记）。
+    const auto payload = r.data.contains("data") ? r.data["data"] : r.data;
+    const auto branch_id = payload.value("branch_id", std::string{});
     return "Created branch " + branch_id + " (auto-switched)";
   };
   return spec;

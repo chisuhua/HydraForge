@@ -36,7 +36,10 @@ hydraforge::pdk::CommandSpec make_fork_command_spec() {
     tctx.caller_layer = "workflow";
     const auto r = g_command_coordinator->execute(meta, tctx, {{"node_id", node_id}});
     if (!r.ok) return "error: " + r.meta.dump();
-    auto session_id = r.data.value("session_id", "");
+    // ⚠️ `ToolCoordinator::execute` 的 `r.data` 是**整个**工具返回体
+    // （`{"ok":true,"data":{…}}`）⇒ 载荷在 `data` 子对象里（顶层读会永远拿到空串）。
+    const auto payload = r.data.contains("data") ? r.data["data"] : r.data;
+    const auto session_id = payload.value("session_id", std::string{});
     return "Forked to new session " + session_id +
            " (the current session is unchanged; use /branch to branch inside it)";
   };

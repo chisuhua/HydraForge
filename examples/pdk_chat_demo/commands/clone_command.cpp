@@ -9,7 +9,8 @@ namespace pdk_chat_demo {
 hydraforge::pdk::CommandSpec make_clone_command_spec() {
   hydraforge::pdk::CommandSpec spec;
   spec.name = "/clone";
-  spec.description = "clone the current session to a new session id";
+  spec.description =
+      "clone the ACTIVE BRANCH into a new session file (other branches are NOT copied)";
   spec.usage = "/clone [branch_id]";
   spec.plugin_origin = "pdk_chat_demo";
   spec.handler = [](agenticdsl::ToolCallContext& tctx) -> std::string {
@@ -28,15 +29,18 @@ hydraforge::pdk::CommandSpec make_clone_command_spec() {
     }
     agenticdsl::ToolMetadata meta;
     meta.name = "session/clone";
-    meta.description = "clone current session";
+    meta.description = "clone the active branch into a new session file";
     meta.domain = "plugin";
     tctx.session_id = tctx.session_id.empty() ? "main" : tctx.session_id;
     tctx.caller_layer = "workflow";
-    auto r = g_command_coordinator->execute(meta, tctx,
-                                              {{"branch_id", branch_id}});
+    const auto r = g_command_coordinator->execute(meta, tctx, {{"branch_id", branch_id}});
     if (!r.ok) return "error: " + r.meta.dump();
-    auto new_session = r.data.value("session_id", "");
-    return "Cloned to session " + new_session + " (use --session " + new_session +
+    // `r.data` 是整个返回体 ⇒ 载荷在 `data` 子对象（见 fork_command.cpp 同名注记）。
+    const auto payload = r.data.contains("data") ? r.data["data"] : r.data;
+    const auto new_session = payload.value("session_id", std::string{});
+    const auto entries = payload.value("entries", 0);
+    return "Cloned branch " + branch_id + " (" + std::to_string(entries) +
+           " entries) to session " + new_session + " (use --session " + new_session +
            " to switch)";
   };
   return spec;

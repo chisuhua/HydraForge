@@ -8,6 +8,9 @@
 #include <core/session_manager.h>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <set>
+#include <vector>
 #include "agenticdsl/contract/illm_turn.h"
 #include "agenticdsl/contract/inmemory_bus.h"
 #include "agenticdsl/pdk/chat_session.h"
@@ -36,6 +39,29 @@ using agenticdsl::ToolCoordinator;
 using agenticdsl::ToolRegistry;
 
 namespace {
+
+/// 读一个会话文件的所有 entry（每行一个 JSON）。
+std::vector<nlohmann::json> read_session_entries(const fs::path& file) {
+  std::vector<nlohmann::json> entries;
+  std::ifstream in(file);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty()) continue;
+    auto j = nlohmann::json::parse(line, nullptr, /*allow_exceptions=*/false);
+    if (!j.is_discarded()) entries.push_back(j);
+  }
+  return entries;
+}
+
+/// 从命令输出里取「`session <id>`」的 id（`/fork` 与 `/clone` 的输出都是这个形态）。
+std::string extract_session_id(const std::string& out) {
+  const std::string marker = "session ";
+  auto pos = out.find(marker);
+  if (pos == std::string::npos) return "";
+  pos += marker.size();
+  auto end = out.find(' ', pos);
+  return out.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+}
 
 /// 摘要 provider：`switch_branch_with_summary()` 会用它生成**分支摘要**。
 /// 返回固定文本 ⇒ 摘要路径可测且**不依赖真实 LLM**。
@@ -358,8 +384,15 @@ TEST_CASE("/fork creates a NEW session and leaves the current session unchanged"
   REQUIRE(out.find("error") == std::string::npos);
   // **原会话文件未被改动**。
   REQUIRE(fs::file_size(main_file) == main_before);
-  // 新会话文件存在且**只含该分支的 entry**。
-  REQUIRE(fx.sm->list_branches().size() >= 2);  // main + fork 分支仍在原会话里
+  // 新会话文件存在且**只含该分支的 entry**（main 分支只有 1 条 ⇒ 导出 1 条）。
+  const std::string exported_id = extract_session_id(out);
+  REQUIRE_FALSE(exported_id.empty());
+  const auto exported = read_session_entries(
+      fx.dir / (exported_id + std::string(agenticdsl::kSessionFileExt)));
+  REQUIRE(exported.size() == 1);
+  REQUIRE(exported[0].value("branch_id", std::string{}) == "main");
+  // 根节点 parent 置空 ⇒ 新会话自洽（不引用原会话里的 entry）。
+  REQUIRE(exported[0].value("parent_id", std::string{}).empty());
   pdk_chat_demo::g_command_coordinator = nullptr;
 }
 
@@ -388,7 +421,7 @@ TEST_CASE("/branch creates a branch inside the CURRENT session",
   pdk_chat_demo::g_current_command_input = "/branch";
   const auto out = pdk_chat_demo::make_branch_command_spec().handler(tctx);
 
-  REQUIRE(out.find("Created branch") != std::string::npos);
+  REQUIRE(out.find("Created branch branch_") == 0);  // 真实分支 id（不是空串）
   REQUIRE(out.find("error") == std::string::npos);
   // **同一会话内**多了一条分支。
   REQUIRE(fx.sm->list_branches().size() == branches_before + 1);
@@ -445,4 +478,78 @@ TEST_CASE("branch tool name does not collide with the legacy infra.session plugi
   REQUIRE(std::find(names.begin(), names.end(), "session/new_branch") != names.end());
   // 插件那个仍在（我们没覆盖它）。
   REQUIRE(std::find(names.begin(), names.end(), "session/branch") != names.end());
+}
+
+// ── Pi #71 批次 4：`/clone` 只拷 **active branch**（旧实现是整文件复制）──
+
+TEST_CASE("/clone exports ONLY the active branch into the new session file",
+          "[session-tree][pi71]") {
+  TreeFixture fx("clone-active-branch");
+  ToolRegistry registry;
+  pdk_chat_demo::register_session_clone_tool(registry);
+
+  auto policy = std::make_shared<AgentModePolicy>();
+  ApprovalCallback cb = make_test_auto_callback(true);
+  ToolCoordinator coord(registry, policy, cb);
+  pdk_chat_demo::g_command_coordinator = &coord;
+  CommandRegistry reg(&coord);
+  REQUIRE(reg.register_command(pdk_chat_demo::make_clone_command_spec()));
+
+  // active branch = explore（2 条 entry：一条 user + 一条 assistant）。
+  fx.sm->switch_branch(fx.fork_branch_id);
+  REQUIRE(fx.sm->current_branch() == fx.fork_branch_id);
+
+  agenticdsl::ToolCallContext tctx;
+  pdk_chat_demo::g_current_command_input = "/clone";
+  const auto out = pdk_chat_demo::make_clone_command_spec().handler(tctx);
+  pdk_chat_demo::g_command_coordinator = nullptr;
+
+  REQUIRE(out.find("error") == std::string::npos);
+  REQUIRE(out.find("Cloned branch " + fx.fork_branch_id) != std::string::npos);
+  REQUIRE(out.find("(2 entries)") != std::string::npos);  // 载荷读取口径正确（非空串/0）
+
+  const std::string cloned_id = extract_session_id(out);
+  REQUIRE_FALSE(cloned_id.empty());
+  const auto cloned = read_session_entries(
+      fx.dir / (cloned_id + std::string(agenticdsl::kSessionFileExt)));
+
+  // ① **只含** active branch 的 entry（main 分支那条 user message 不在）。
+  REQUIRE(cloned.size() == 2);
+  std::set<std::string> ids;
+  for (const auto& e : cloned) {
+    REQUIRE(e.value("branch_id", std::string{}) == fx.fork_branch_id);
+    ids.insert(e.value("id", std::string{}));
+    const auto content = e.value("content", nlohmann::json::object()).dump();
+    REQUIRE(content.find("hello from the main branch") == std::string::npos);
+  }
+  REQUIRE(ids.count(fx.fork_node_id) == 1);
+  REQUIRE(ids.count(fx.assistant_node_id) == 1);
+
+  // ② 父子关系保持：每条 entry 的 parent 要么为空、要么在本文件内；
+  //    且**链真的存在**（防「把 parent 全清空」也能过）。
+  bool has_link = false;
+  for (const auto& e : cloned) {
+    const auto parent = e.value("parent_id", std::string{});
+    if (parent.empty()) continue;
+    has_link = true;
+    REQUIRE(ids.count(parent) == 1);
+    if (e.value("id", std::string{}) == fx.assistant_node_id) {
+      REQUIRE(parent == fx.fork_node_id);
+    }
+  }
+  REQUIRE(has_link);
+}
+
+TEST_CASE("/clone refuses to overwrite an existing session file",
+          "[session-tree][pi71]") {
+  TreeFixture fx("clone-no-overwrite");
+  const fs::path main_file =
+      fx.dir / ("test" + std::string(agenticdsl::kSessionFileExt));
+  const auto before = fs::file_size(main_file);
+
+  // ③ 目标已存在 ⇒ 抛可读错误 + **不覆盖**（`O_EXCL`）。
+  REQUIRE_THROWS(fx.sm->export_branch_to_session(fx.fork_branch_id, "test"));
+  REQUIRE(fs::file_size(main_file) == before);
+  // 原会话文件内容仍可解析（没被截断/半写）。
+  REQUIRE(read_session_entries(main_file).size() >= 3);
 }

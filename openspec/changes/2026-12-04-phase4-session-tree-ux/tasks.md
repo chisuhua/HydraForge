@@ -77,13 +77,23 @@
 
 ## Phase 4：`/clone` 只拷 active branch
 
-- [ ] T4.1 `SessionManager::export_branch_to_session(branch_id, new_session_id)`
+- [x] T4.1 `SessionManager::export_branch_to_session(branch_id, new_session_id)`
       ⇒ 按**链重写**（叶→根，保留 parentId）⇒ **只含该分支**的 entry
-      ⇒ **不用**整文件复制
-- [ ] T4.2 `/clone` ⇒ 导出**当前 active branch**；`/fork`（新会话）复用同一能力
-- [ ] T4.3 导出失败（目标已存在 / 写失败）⇒ **不覆盖**既有会话 + 可读错误（本期**不做** force）
-- [ ] T4.4 守卫：① 克隆后新会话**只含** active branch 的 entry（另一分支的 entry 不在）
+      ⇒ **不用**整文件复制（= `export_branch_from(branch_id, "" /*from*/, id)` 的薄封装）
+- [x] T4.2 `/clone` ⇒ 导出**当前 active branch**（`branch_id` 参数可覆盖）；`/fork`（新会话）复用同一能力
+- [x] T4.3 导出失败（目标已存在 / 写失败）⇒ **不覆盖**既有会话 + 可读错误（本期**不做** force）
+- [x] T4.4 守卫：① 克隆后新会话**只含** active branch 的 entry（另一分支的 entry 不在）
       ② 父子关系保持 ③ 目标已存在 ⇒ 不覆盖 + 可读错误
+      - ② 的口径：**不能靠「parent 全清空」蒙混** ⇒ 显式断言「链存在」+
+        assistant entry 的 parent == fork 节点 id
+- [x] T4.5 **负向探针**（2 次，全部必红）：① `/clone` 退回整文件复制 ⇒ 「只含 active branch」红
+      ② 导出改 `O_TRUNC`（覆盖写）⇒ 「目标已存在不覆盖」红
+
+> **实施记录（2026-12-04）**：`test_session_tree_commands` 14 → **16 例 / 80 断言**。
+> **顺带修的真缺陷**：`ToolCoordinator::execute` 返回的 `r.data` 是**整个工具返回体**
+> （`{"ok":true,"data":{…}}`）⇒ `/fork`/`/branch`/`/clone` 此前从**顶层**读
+> `session_id`/`branch_id`/`entries`，**永远拿到空串/0**（`/fork` 早就打印过空 id，
+> 只是没有断言）。三处命令统一改为先取 `data` 子对象 ⇒ 守卫断言真实 id（`Cloned branch branch_1 (2 entries)`）。
 
 ## Phase 5：收口
 

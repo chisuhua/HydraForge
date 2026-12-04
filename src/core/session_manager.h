@@ -283,6 +283,13 @@ class SessionManager {
                                  const std::string& from_node_id,
                                  const std::string& new_session_id);
 
+  /// 把**一个分支的全部 entry**导出为一个新会话文件（`/clone` 的语义：
+  /// 「只拷 active branch」，**不是**整文件复制 ⇒ 其它分支的 entry 不随之过去）。
+  /// @return 写入的 entry 条数
+  /// @throw std::runtime_error 分支不存在 / 目标文件已存在
+  std::size_t export_branch_to_session(const std::string& branch_id,
+                                       const std::string& new_session_id);
+
   /// 生成分支导出用的新会话标识（`fork-<ms>-<counter>`；仅标识，不落盘）。
   static std::string make_exported_session_id(const std::string& branch_id);
 
