@@ -41,7 +41,7 @@
 | 23 | `get_session_stats` | token / 成本 / 上下文占用统计 | 排队 → 从 `usage` entries 汇总 | 🎯 **本批实现** |
 | 24 | `export_html` | 导出会话为 HTML | —— | ⛔ **N/A**（§二 N6） |
 | 25 | `switch_session` | 切换到另一个会话文件 | 排队 → `SessionManager::open(id)` + `session.load_from_disk(id)` | 🎯 **本批实现** |
-| 26 | `fork` | 从某条用户消息分叉 | 排队 → `session/fork` 工具 | ✅ 已落地 |
+| 26 | `fork` | 从某条用户消息**派生新会话**（Pi 语义） | 排队 → `session/fork` 工具 | ✅ 已落地（**2026-12-04 语义变更**：旧「会话内开分支」⇒ 见 §三.1） |
 | 27 | `clone` | 复制当前分支 | 排队 → `session/clone` 工具 | ✅ 已落地 |
 | 28 | `get_fork_messages` | 列出**可分叉**的用户消息 | 排队 → 当前分支链上的 user 消息 | 🎯 **本批实现** |
 | 29 | `get_entries` | 全部 entries（append 顺序，支持 `since` 游标） | 排队 → `SessionManager::list_all_nodes()` | 🎯 **本批实现** |
@@ -76,7 +76,16 @@
 | `compact` | Pi 返回 `summary` / `firstKeptEntryId` / `tokensBefore` / `estimatedTokensAfter` / `usage`；本仓返回 `compacted`（条数） | 保持本仓形状；差异登记在此，不假装等价 |
 | `get_tree` | Pi 返回**结构化**树（`{entry, children}` 数组）；本仓返回 TUI **文本**渲染 | 保持文本；结构化需求由 `get_entries` 覆盖 |
 | `switch_session` / `new_session` | Pi 用 `sessionPath` / `parentSession`（文件路径）；本仓会话以 **id** 索引（`SessionManager::open(id)`） | 本仓用 `session_id` 参数（路径 ⇔ id 的差异登记） |
-| `fork` | Pi 用 `entryId`；本仓用 `node_id` | 保持本仓参数名（既有实现） |
+| `fork` | Pi 用 `entryId`；本仓用 `node_id` | 保持本仓参数名；**语义已对齐 Pi**（派生新会话）⇒ 旧「会话内开分支」移到本仓**额外**提供的 `branch` 方法（非 Pi 命令，见 §三.1） |
+
+### 三.1 本仓额外方法（非 Pi 33 条）
+
+| 方法 | 语义 | 实现 | 备注 |
+|------|------|------|------|
+| `branch` | 在**当前会话内**从某节点新开一条分支 | 排队 → `session/new_branch` 工具 | **Pi 无同名命令**；承载 `/fork` 语义变更前的旧能力。工具名不用 `session/branch`（已被 legacy `infra.session` 插件占用，同名注册会抛 `already registered`） |
+
+> **破坏性变更登记（2026-12-04，Pi #71）**：`fork` 方法此前 = 「会话内开分支」，现 = 「派生新会话」。
+> **不提供**旧语义别名（需要旧行为的调用方改用 `branch`）。命令面同构：`/fork` = 新会话、`/branch` = 会话内开分支。
 
 ## 四、验收口径
 

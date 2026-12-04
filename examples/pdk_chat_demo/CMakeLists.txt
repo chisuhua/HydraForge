@@ -16,9 +16,11 @@ set(SOURCES
     commands/model_command.cpp
     commands/tree_command.cpp
     commands/fork_command.cpp
+    commands/branch_command.cpp
     commands/clone_command.cpp
     commands/cancel_command.cpp
     tools/session_fork.cpp
+    tools/session_branch.cpp
     tools/session_clone.cpp
     tui/tree_renderer.cpp
 )
@@ -36,9 +38,11 @@ set(HEADERS
     commands/model_command.h
     commands/tree_command.h
     commands/fork_command.h
+    commands/branch_command.h
     commands/clone_command.h
     commands/cancel_command.h
     tools/session_fork.h
+    tools/session_branch.h
     tools/session_clone.h
     tui/tree_renderer.h
 )

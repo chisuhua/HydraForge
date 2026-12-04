@@ -51,12 +51,29 @@
 
 ## Phase 3：`/fork` = 新会话 / `/branch` = 会话内开分支
 
-- [ ] T3.1 新增 `session/branch` 工具（= 现有 `SessionManager::fork()` 语义）
-      ⇒ **`/branch` 命令**注册（`commands/`）
-- [ ] T3.2 `session/fork` 工具语义**改为「新会话」**（**破坏性语义变更** ⇒ 命令帮助 + RPC 文档显式标注）
-- [ ] T3.3 RPC `fork` 方法（`examples/pdk_chat_demo/rpc_handler.cpp:323`）同步为新会话语义
-- [ ] T3.4 守卫：① `/fork` ⇒ **新会话 id** + 原会话文件不变 ② `/branch` ⇒ 同会话新分支 + **无新会话文件**
+- [x] T3.1 新增 `session/new_branch` 工具（= 现有 `SessionManager::fork()` 语义）
+      ⇒ **`/branch` 命令**注册（`commands/branch_command.cpp`）
+      - ⚠️ 工具名**不能**用 `session/branch`：该名已被 legacy `infra.session` 插件
+        （`pdk/session_agent/src/pdk_entry.cpp:103`，操作它自己的 `SessionStore`）占用
+        ⇒ `ToolRegistry::register_tool_function` 抛 `already registered` ⇒ demo 启动即 terminate
+        （2026-12-04 实测：`test_pdk_chat_demo_modes` / `test_pdk_chat_demo_cli_args` 红）
+- [x] T3.2 `session/fork` 工具语义**改为「新会话」**（**破坏性语义变更** ⇒ 命令帮助 + RPC 文档显式标注）
+      - 新增 `SessionManager::export_branch_from(branch_id, from_node_id, new_session_id)`
+        （`O_EXCL` 不覆盖；导出集根节点 parent 置空 ⇒ 新会话自洽）+ `make_exported_session_id()`
+- [x] T3.3 RPC `fork` 方法同步为新会话语义 + 新增 `branch` 方法（`rpc_handler.cpp`，`is_queued_method` 同步）
+- [x] T3.4 守卫：① `/fork` ⇒ **新会话 id** + 原会话文件不变 ② `/branch` ⇒ 同会话新分支 + **无新会话文件**
       ③ 两个命令**名字不同**（`/fork` 与 `/branch` 并存）
+      ④ 工具名与 legacy 插件**不冲突**（先注册 `session/branch` 再注册我们的工具 ⇒ `REQUIRE_NOTHROW`）
+      ⑤ RPC 面 `fork` / `branch` **都被路由**（未装配 coordinator ⇒ `not_initialized`，
+         而 `no_such_method` ⇒ `unknown_method` 反证）
+- [x] T3.5 **负向探针**（3 次，全部必红）：① `/fork` 退回会话内 `fork()` ⇒ 原会话文件被改（红）
+      ② `/branch` 换成 `export_branch_from` ⇒ 多出新会话文件（红）③ 摘掉 RPC `branch` 路由 ⇒ `unknown_method`（红）
+
+> **实施记录（2026-12-04）**：`test_session_tree_commands` 10 → **14 例 / 58 断言**；
+> `test_pdk_chat_demo_rpc_commands` +1 例。命令/工具/RPC 三层语义落地。
+> **显式超出本阶段**：CLI flag `--fork`（`cli_args_parser.cpp:32` 的描述仍是旧语义
+> 「fork a new branch」，且**该 flag 当前只校验节点存在、并不真的 fork**）⇒ 归
+> `session-tree-tui` Wave 2（仍 OPEN，见下方「不做」段）；本阶段不修，避免 CLI 行为变更混入。
 
 ## Phase 4：`/clone` 只拷 active branch
 

@@ -266,6 +266,26 @@ class SessionManager {
   /// @brief 获取当前分支
   std::string current_branch() const;
 
+  // ==================== Pi #71（批次 3）：导出一个分支为新会话 ====================
+
+  /// 把**某个分支自己的 entry**（按文件序）导出为一个**新会话文件**。
+  ///
+  /// - `branch_id`：要导出的分支；
+  /// - `from_node_id`：非空 ⇒ 只导出该节点**及其之后**的 entry（Pi 的 `/fork`：
+  ///   「从较早的 user message 派生新会话」）；空 ⇒ 导出整个分支；
+  /// - `new_session_id`：新会话标识（文件 `<dir>/<id>.jsonl`）。
+  ///
+  /// **自洽性**：导出集的**根节点 parent 置空** ⇒ 新会话不引用外部 entry（可独立打开）。
+  /// **不覆盖**：目标文件已存在 ⇒ 抛异常（调用方给可读错误）。
+  /// @return 写入的 entry 条数
+  /// @throw std::runtime_error 分支/节点不存在、或目标文件已存在
+  std::size_t export_branch_from(const std::string& branch_id,
+                                 const std::string& from_node_id,
+                                 const std::string& new_session_id);
+
+  /// 生成分支导出用的新会话标识（`fork-<ms>-<counter>`；仅标识，不落盘）。
+  static std::string make_exported_session_id(const std::string& branch_id);
+
   // ==================== ADR-0079 v1.3 D11/D12/D13: entry 类型 + 投影 ====================
   /**
    * @brief 追加一条**非消息** entry（ADR-0079 v1.3 D11）

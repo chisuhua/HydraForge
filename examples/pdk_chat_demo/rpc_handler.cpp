@@ -29,6 +29,7 @@ bool is_queued_method(const std::string& method) {
     // ⇒ 带外（读线程立即处理，长跑中的 prompt 期间也要能生效）。
     return method == "prompt" || method == "get_messages" || method == "compact" ||
            method == "set_model" || method == "get_tree" || method == "fork" ||
+           method == "branch" ||  // Pi #71：会话内开分支（改分支树）⇒ 与 fork/clone 同类
            method == "clone" || method == "new_session" || method == "switch_session" ||
            method == "cycle_model" || method == "set_session_name" ||
            method == "get_session_stats" || method == "get_entries" ||
@@ -311,30 +312,38 @@ public:
             write_ok(id, nlohmann::json{{"tree", render_session_tree(*g_session_manager, leaf)}});
             return;
         }
-        if (method == "fork" || method == "clone") {
+        // Pi #71：`fork` = 派生**新会话**（Pi 语义）；会话内开分支 ⇒ `branch` 方法。
+        // 旧语义（`fork` 建分支）已移除 —— 不提供别名（见 openspec tasks.md T3.3）。
+        if (method == "fork" || method == "branch" || method == "clone") {
             if (g_command_coordinator == nullptr || g_session_manager == nullptr) {
-                write_err(id, "not_initialized", "fork/clone require coordinator + session manager");
+                write_err(id, "not_initialized", "fork/branch/clone require coordinator + session manager");
                 return;
             }
             agenticdsl::ToolCallContext tctx;
             tctx.session_id = tctx.session_id.empty() ? "main" : tctx.session_id;
             tctx.caller_layer = "workflow";
             agenticdsl::ToolMetadata meta;
-            meta.name = (method == "fork") ? "session/fork" : "session/clone";
+            meta.name = (method == "fork")     ? "session/fork"
+                        : (method == "branch") ? "session/new_branch"
+                                               : "session/clone";
             meta.description = meta.name;
             meta.domain = "plugin";
+            // 参数口径（Pi #71）：`fork` 只认 `node_id`（派生新会话，不再建分支）；
+            // `branch` = 会话内开分支（`node_id` + 可选 `branch_name`）；`clone` 认 `branch_id`。
             std::unordered_map<std::string, std::string> args;
-            if (method == "fork") {
+            if (method == "clone") {
+                std::string branch_id = params.value("branch_id", std::string{});
+                if (branch_id.empty()) branch_id = g_session_manager->current_branch();
+                args["branch_id"] = branch_id;
+            } else {
                 std::string node_id = params.value("node_id", std::string{});
                 if (node_id.empty()) {
                     node_id = g_session_manager->get_branch_leaf(g_session_manager->current_branch());
                 }
                 args["node_id"] = node_id;
-                args["branch_name"] = params.value("branch_name", std::string{"rpc-fork"});
-            } else {
-                std::string branch_id = params.value("branch_id", std::string{});
-                if (branch_id.empty()) branch_id = g_session_manager->current_branch();
-                args["branch_id"] = branch_id;
+                if (method == "branch") {
+                    args["branch_name"] = params.value("branch_name", std::string{"rpc-branch"});
+                }
             }
             const auto r = g_command_coordinator->execute(meta, tctx, args);
             if (!r.ok) {

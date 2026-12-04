@@ -455,3 +455,34 @@ TEST_CASE("rpc: get_commands lists the registered slash commands", "[rpc][pi-67]
   REQUIRE(commands[0]["name"] == "/rpc-demo");
   REQUIRE(commands[0]["source"] == "extension");
 }
+
+// Pi #71（2026-12-04 语义变更）：RPC 面 `fork` = 派生新会话、`branch` = 会话内开分支。
+// 本用例只验**路由存在**（未装配 coordinator 时应报 `not_initialized`，而不是 `unknown_method`）；
+// 语义差异由 `test_session_tree_commands` 的命令/工具级守卫覆盖。
+TEST_CASE("rpc: fork and branch are both routed (semantic split is visible on the wire)",
+          "[rpc][pi71]") {
+  Fixture fx;
+  pdk_chat_demo::RpcHandler rpc(*fx.session, fx.bus, &fx.out, {}, {}, "");
+
+  // 排队方法 ⇒ 必须 drain 后才有响应（`response_for` 对空对象返回默认 ok=true，不做断言会假绿）。
+  rpc.submit_line(R"({"id":"f1","method":"fork","params":{}})");
+  rpc.drain();
+  auto f1 = fx.response_for("f1");
+  REQUIRE(f1.contains("error"));
+  REQUIRE(f1.value("ok", true) == false);
+  REQUIRE(f1["error"].value("code", std::string{}) == "not_initialized");
+
+  rpc.submit_line(R"({"id":"b1","method":"branch","params":{}})");
+  rpc.drain();
+  auto b1 = fx.response_for("b1");
+  REQUIRE(b1.contains("error"));
+  REQUIRE(b1.value("ok", true) == false);
+  REQUIRE(b1["error"].value("code", std::string{}) == "not_initialized");
+
+  // 反证：未注册的方法仍是 `unknown_method`（避免上面两条因「什么都返回 not_initialized」而假绿）。
+  rpc.submit_line(R"({"id":"u1","method":"no_such_method","params":{}})");
+  rpc.drain();
+  auto u1 = fx.response_for("u1");
+  REQUIRE(u1.contains("error"));
+  REQUIRE(u1["error"].value("code", std::string{}) == "unknown_method");
+}

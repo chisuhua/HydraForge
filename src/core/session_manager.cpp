@@ -17,6 +17,7 @@
 #include <system_error> // std::system_error
 #include <unistd.h>     // ::write, ::fsync, ::close, ::getpid
 
+#include <algorithm>    // std::find_if
 #include <cerrno>       // errno
 #include <chrono>       // std::chrono
 #include <cstring>      // std::strerror
@@ -950,6 +951,100 @@ void SessionManager::rename_session(const std::string& name) {
 }
 
 // flush_append 内部版本 (用于 branch meta 写入, 不触发事件)
+// ==================== Pi #71（批次 3）：导出一个分支为新会话 ====================
+
+std::string SessionManager::make_exported_session_id(const std::string& branch_id) {
+  const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                       std::chrono::system_clock::now().time_since_epoch())
+                       .count();
+  static std::atomic<int> counter{0};
+  return "fork-" + branch_id + "-" + std::to_string(now) + "-" +
+         std::to_string(counter.fetch_add(1));
+}
+
+std::size_t SessionManager::export_branch_from(const std::string& branch_id,
+                                               const std::string& from_node_id,
+                                               const std::string& new_session_id) {
+  if (branch_id.empty()) {
+    throw std::runtime_error("SessionManager::export_branch_from: branch_id is empty");
+  }
+  if (new_session_id.empty()) {
+    throw std::runtime_error(
+        "SessionManager::export_branch_from: new_session_id is empty");
+  }
+  // 1) 取该分支自己的 entry（**文件序** ⇒ append-only ⇒ 时间序）。
+  std::vector<SessionNode> kept;
+  {
+    std::unique_lock<std::mutex> idx_lock(index_mutex_);
+    if (nodes_.empty()) {
+      idx_lock.unlock();
+      load_jsonl();
+      idx_lock.lock();
+    }
+    if (branches_.find(branch_id) == branches_.end()) {
+      throw std::runtime_error(
+          "SessionManager::export_branch_from: branch not found: " + branch_id);
+    }
+    for (const auto& id : node_order_) {
+      auto nit = nodes_.find(id);
+      if (nit == nodes_.end()) continue;
+      if (nit->second.branch_id != branch_id) continue;
+      kept.push_back(nit->second);
+    }
+  }
+  // 2) `from_node_id` ⇒ 只取它**及其之后**（文件序）。
+  if (!from_node_id.empty()) {
+    auto it = std::find_if(kept.begin(), kept.end(),
+                           [&](const SessionNode& n) { return n.id == from_node_id; });
+    if (it == kept.end()) {
+      throw std::runtime_error(
+          "SessionManager::export_branch_from: node not on branch: " + from_node_id);
+    }
+    kept = std::vector<SessionNode>(it, kept.end());  // 该节点及其之后
+  }
+  if (kept.empty()) {
+    throw std::runtime_error(
+        "SessionManager::export_branch_from: nothing to export on branch " + branch_id);
+  }
+  // 3) 根节点 parent 置空 ⇒ 新会话自洽（不引用外部 entry）。
+  std::unordered_set<std::string> kept_ids;
+  kept_ids.reserve(kept.size());
+  for (const auto& n : kept) kept_ids.insert(n.id);
+  for (auto& n : kept) {
+    if (!n.parent_id.empty() && kept_ids.count(n.parent_id) == 0) {
+      n.parent_id.clear();
+    }
+  }
+  // 4) 落盘（**不覆盖**：O_EXCL）。
+  const std::filesystem::path target = dir_ / (new_session_id + kSessionFileExt);
+  {
+    std::lock_guard<std::mutex> lock(write_mutex_);
+    if (std::filesystem::exists(target)) {
+      throw std::runtime_error(
+          "SessionManager::export_branch_from: target session already exists: " +
+          new_session_id);
+    }
+    int fd = ::open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (fd < 0) {
+      throw std::system_error(errno, std::generic_category(),
+                              "SessionManager::export_branch_from: cannot create target");
+    }
+    for (const auto& n : kept) {
+      const std::string payload = n.to_json().dump() + "\n";
+      const ssize_t w = ::write(fd, payload.data(), payload.size());
+      if (w < 0 || static_cast<size_t>(w) != payload.size()) {
+        const int saved = errno;
+        ::close(fd);
+        throw std::system_error(saved, std::generic_category(),
+                                "SessionManager::export_branch_from: write failed");
+      }
+    }
+    ::fsync(fd);
+    ::close(fd);
+  }
+  return kept.size();
+}
+
 void SessionManager::flush_append_internal(const BranchMeta& bm) {
   std::lock_guard<std::mutex> lock(write_mutex_);
   if (current_path_.empty()) {

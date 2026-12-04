@@ -62,10 +62,12 @@
 #include "commands/model_command.h"
 #include "commands/tree_command.h"
 #include "commands/fork_command.h"
+#include "commands/branch_command.h"
 #include "commands/clone_command.h"
 #include "commands/cancel_command.h"
 #include <agenticdsl/pdk/cancellation_globals.h>
 #include "tools/session_fork.h"
+#include "tools/session_branch.h"
 #include "tools/session_clone.h"
 
 #include <fstream>
@@ -804,6 +806,8 @@ int main(int argc, char* argv[]) {
     pdk_chat_demo::g_command_registry = &command_registry;
 
     pdk_chat_demo::register_session_fork_tool(engine->get_tool_registry());
+    // Pi #71：`/fork` = 新会话（Pi 语义）⇒ 会话内开分支另起 `session/branch`（名字不重叠）。
+    pdk_chat_demo::register_session_branch_tool(engine->get_tool_registry());
     pdk_chat_demo::register_session_clone_tool(engine->get_tool_registry());
 
     command_registry.register_command(pdk_chat_demo::make_help_command_spec());
@@ -811,6 +815,8 @@ int main(int argc, char* argv[]) {
     command_registry.register_command(pdk_chat_demo::make_model_command_spec());
     command_registry.register_command(pdk_chat_demo::make_tree_command_spec());
     command_registry.register_command(pdk_chat_demo::make_fork_command_spec());
+    // Pi #71：会话内开分支 = `/branch`（`/fork` 已是 Pi 语义「创建新会话」）。
+    command_registry.register_command(pdk_chat_demo::make_branch_command_spec());
     command_registry.register_command(pdk_chat_demo::make_clone_command_spec());
     command_registry.register_command(pdk_chat_demo::make_cancel_command_spec());  // §7.7
 

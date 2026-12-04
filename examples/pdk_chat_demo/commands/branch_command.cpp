@@ -1,0 +1,60 @@
+// examples/pdk_chat_demo/commands/branch_command.cpp
+// 功能描述：`/branch` 命令 —— 在**当前会话内**新开一条分支（HF 既有能力，Pi 语义拆分后改名）。
+//
+// 设计依据：Pi #71（会话树 UX）—— Pi 的 `/fork` 是「创建新会话」（见 `fork_command.cpp`），
+// 会话内开分支在 Pi 里没有同名命令 ⇒ HF 用 `/branch` 承载，避免同名不同义。
+//
+// 作者：HydraForge / pi-alignment Phase 4.3
+// 最后修改日期：2026-12-04
+
+#include "commands/branch_command.h"
+#include "commands/command_globals.h"
+
+#include <common/tools/tool_coordinator.h>
+
+#include <chrono>
+#include <sstream>
+#include <string>
+
+namespace pdk_chat_demo {
+
+hydraforge::pdk::CommandSpec make_branch_command_spec() {
+  hydraforge::pdk::CommandSpec spec;
+  spec.name = "/branch";
+  spec.description = "create a new branch inside the current session";
+  spec.usage = "/branch [node_id]";
+  spec.plugin_origin = "pdk_chat_demo";
+  spec.handler = [](agenticdsl::ToolCallContext& tctx) -> std::string {
+    if (g_command_coordinator == nullptr || g_session_manager == nullptr) {
+      return "error: not initialized";
+    }
+    std::string node_id;
+    {
+      auto pos = g_current_command_input.find(' ');
+      if (pos != std::string::npos) {
+        node_id = g_current_command_input.substr(pos + 1);
+      }
+    }
+    if (node_id.empty()) {
+      node_id = g_session_manager->get_branch_leaf(g_session_manager->current_branch());
+    }
+    const auto now = std::chrono::system_clock::now().time_since_epoch().count();
+    std::ostringstream ss;
+    ss << "branch-" << now;
+    agenticdsl::ToolMetadata meta;
+    meta.name = "session/new_branch";
+    meta.description = "create a new branch inside the current session";
+    meta.domain = "plugin";
+    tctx.session_id = tctx.session_id.empty() ? "main" : tctx.session_id;
+    tctx.caller_layer = "workflow";
+    auto r = g_command_coordinator->execute(meta, tctx,
+                                              {{"node_id", node_id},
+                                               {"branch_name", ss.str()}});
+    if (!r.ok) return "error: " + r.meta.dump();
+    auto branch_id = r.data.value("branch_id", "");
+    return "Created branch " + branch_id + " (auto-switched)";
+  };
+  return spec;
+}
+
+}  // namespace pdk_chat_demo

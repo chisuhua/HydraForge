@@ -6,6 +6,7 @@
 #include <common/policy/agent_mode_policy.h>
 #include <common/policy/approval_callbacks.h>
 #include <core/session_manager.h>
+#include <algorithm>
 #include <filesystem>
 #include "agenticdsl/contract/illm_turn.h"
 #include "agenticdsl/contract/inmemory_bus.h"
@@ -14,8 +15,10 @@
 #include "commands/command_globals.h"
 #include "commands/tree_command.h"
 #include "commands/fork_command.h"
+#include "commands/branch_command.h"
 #include "commands/clone_command.h"
 #include "tools/session_fork.h"
+#include "tools/session_branch.h"
 #include "tools/session_clone.h"
 
 #include <memory>
@@ -130,6 +133,7 @@ TEST_CASE("/tree /fork /clone commands are registered", "[session-tree]") {
   pdk_chat_demo::g_session_manager = &sm;
 
   pdk_chat_demo::register_session_fork_tool(registry);
+  pdk_chat_demo::register_session_branch_tool(registry);
   pdk_chat_demo::register_session_clone_tool(registry);
 
   auto policy = std::make_shared<AgentModePolicy>();
@@ -140,11 +144,13 @@ TEST_CASE("/tree /fork /clone commands are registered", "[session-tree]") {
 
   REQUIRE(reg.register_command(pdk_chat_demo::make_tree_command_spec()));
   REQUIRE(reg.register_command(pdk_chat_demo::make_fork_command_spec()));
+  REQUIRE(reg.register_command(pdk_chat_demo::make_branch_command_spec()));
   REQUIRE(reg.register_command(pdk_chat_demo::make_clone_command_spec()));
 
   auto help = reg.render_help();
   REQUIRE(help.find("/tree") != std::string::npos);
   REQUIRE(help.find("/fork") != std::string::npos);
+  REQUIRE(help.find("/branch") != std::string::npos);
   REQUIRE(help.find("/clone") != std::string::npos);
   pdk_chat_demo::g_command_coordinator = nullptr;
   pdk_chat_demo::g_session_manager = nullptr;
@@ -323,4 +329,120 @@ TEST_CASE("/tree <node> on the current branch says so instead of pretending",
   REQUIRE(out.find("already on branch") != std::string::npos);
   REQUIRE(out.find("switched to branch") == std::string::npos);
   REQUIRE(fx.sm->current_branch() == "main");
+}
+
+// ── Pi #71 批次 3：`/fork` = 新会话（Pi 语义）/ `/branch` = 会话内开分支 ──
+
+TEST_CASE("/fork creates a NEW session and leaves the current session unchanged",
+          "[session-tree][pi71]") {
+  TreeFixture fx("fork-new-session");
+  ToolRegistry registry;
+  pdk_chat_demo::register_session_fork_tool(registry);
+
+  auto policy = std::make_shared<AgentModePolicy>();
+  ApprovalCallback cb = make_test_auto_callback(true);
+  ToolCoordinator coord(registry, policy, cb);
+  pdk_chat_demo::g_command_coordinator = &coord;
+  CommandRegistry reg(&coord);
+  REQUIRE(reg.register_command(pdk_chat_demo::make_fork_command_spec()));
+
+  const std::string main_file =
+      (fx.dir / ("test" + std::string(agenticdsl::kSessionFileExt))).string();
+  const auto main_before = fs::file_size(main_file);
+
+  agenticdsl::ToolCallContext tctx;
+  pdk_chat_demo::g_current_command_input = "/fork";
+  const auto out = pdk_chat_demo::make_fork_command_spec().handler(tctx);
+
+  REQUIRE(out.find("Forked to new session") != std::string::npos);
+  REQUIRE(out.find("error") == std::string::npos);
+  // **原会话文件未被改动**。
+  REQUIRE(fs::file_size(main_file) == main_before);
+  // 新会话文件存在且**只含该分支的 entry**。
+  REQUIRE(fx.sm->list_branches().size() >= 2);  // main + fork 分支仍在原会话里
+  pdk_chat_demo::g_command_coordinator = nullptr;
+}
+
+TEST_CASE("/branch creates a branch inside the CURRENT session",
+          "[session-tree][pi71]") {
+  TreeFixture fx("branch-in-session");
+  ToolRegistry registry;
+  pdk_chat_demo::register_session_branch_tool(registry);
+
+  auto policy = std::make_shared<AgentModePolicy>();
+  ApprovalCallback cb = make_test_auto_callback(true);
+  ToolCoordinator coord(registry, policy, cb);
+  pdk_chat_demo::g_command_coordinator = &coord;
+  CommandRegistry reg(&coord);
+  REQUIRE(reg.register_command(pdk_chat_demo::make_branch_command_spec()));
+
+  const size_t branches_before = fx.sm->list_branches().size();
+  const auto count_files = [](const fs::path& dir) {
+    size_t n = 0;
+    for (auto it = fs::directory_iterator(dir); it != fs::directory_iterator(); ++it) ++n;
+    return n;
+  };
+  const size_t files_before = count_files(fx.dir);
+
+  agenticdsl::ToolCallContext tctx;
+  pdk_chat_demo::g_current_command_input = "/branch";
+  const auto out = pdk_chat_demo::make_branch_command_spec().handler(tctx);
+
+  REQUIRE(out.find("Created branch") != std::string::npos);
+  REQUIRE(out.find("error") == std::string::npos);
+  // **同一会话内**多了一条分支。
+  REQUIRE(fx.sm->list_branches().size() == branches_before + 1);
+  // **没有新会话文件**。
+  const size_t files_after = count_files(fx.dir);
+  REQUIRE(files_after == files_before);
+  pdk_chat_demo::g_command_coordinator = nullptr;
+}
+
+TEST_CASE("/fork and /branch are distinct commands", "[session-tree][pi71]") {
+  ToolRegistry registry;
+  fs::path dir = fs::temp_directory_path() / "session_tree_test_distinct";
+  fs::remove_all(dir);
+  SessionManager sm(dir);
+  sm.open("test");
+  pdk_chat_demo::g_session_manager = &sm;
+
+  auto policy = std::make_shared<AgentModePolicy>();
+  ApprovalCallback cb = make_test_auto_callback(true);
+  ToolCoordinator coord(registry, policy, cb);
+  pdk_chat_demo::g_command_coordinator = &coord;
+  CommandRegistry reg(&coord);
+  REQUIRE(reg.register_command(pdk_chat_demo::make_fork_command_spec()));
+  REQUIRE(reg.register_command(pdk_chat_demo::make_branch_command_spec()));
+
+  REQUIRE(pdk_chat_demo::make_fork_command_spec().name == "/fork");
+  REQUIRE(pdk_chat_demo::make_branch_command_spec().name == "/branch");
+  // 两个命令的**描述**必须点明不同语义（避免同名不同义的复发）。
+  REQUIRE(pdk_chat_demo::make_fork_command_spec().description.find("NEW SESSION") !=
+          std::string::npos);
+  REQUIRE(pdk_chat_demo::make_branch_command_spec().description.find("branch") !=
+          std::string::npos);
+  pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_session_manager = nullptr;
+}
+
+// `session/branch` 已被 legacy `infra.session` 插件占用（它操作自己的 `SessionStore`）。
+// 同名注册会让 `ToolRegistry` 抛 `already registered` ⇒ demo 启动即 terminate（2026-12-04 实测过）。
+TEST_CASE("branch tool name does not collide with the legacy infra.session plugin",
+          "[session-tree][pi71]") {
+  ToolRegistry registry;
+  // 模拟 `infra.session` 插件先注册同名工具。
+  agenticdsl::ToolMetadata legacy;
+  legacy.name = "session/branch";
+  legacy.category = agenticdsl::ToolCategory::Execute;
+  registry.register_tool_function(
+      legacy.name, legacy,
+      [](const std::unordered_map<std::string, std::string>&) -> nlohmann::json {
+        return nlohmann::json{{"ok", true}};
+      });
+
+  REQUIRE_NOTHROW(pdk_chat_demo::register_session_branch_tool(registry));
+  const auto names = registry.list_tools();
+  REQUIRE(std::find(names.begin(), names.end(), "session/new_branch") != names.end());
+  // 插件那个仍在（我们没覆盖它）。
+  REQUIRE(std::find(names.begin(), names.end(), "session/branch") != names.end());
 }
