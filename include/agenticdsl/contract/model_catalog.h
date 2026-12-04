@@ -9,14 +9,19 @@
 // 实现：header-only（数据表 + 纯函数）—— 不引入链接期依赖，
 //       PDK 同步（scripts/sync-pdk.sh）只需拷这一个头文件。
 //
-// 刻意不做（Phase 4，提案 coding-agent-model-metadata 的第 2/4/6 项）：
-//   - thinking level（#45/#46）
-//   - 虚拟模型路由（#47/#48/#50）
-//   - 多模态请求构造（本头只**声明**输入模态，不构造 image content block）
+// Phase 4.2（提案 coding-agent-model-metadata）在本头追加：
+//   - thinking level 数据面（#45/#46）：`ThinkingLevel` + `ModelDescriptor::thinking_levels`
+//     + `sampling_by_level` + 三态映射自由函数 `thinking_request_fields`
+//   - 虚拟模型目录（#47）：`VirtualModelCatalog` + 内置静态表 + 加载期校验（id 冲突 / 候选同质性）
+// 仍然不做：
+//   - 虚拟模型的**派发**（装饰器在 `src/common/llm/routing_provider.*`，不在这层）
+//   - 多模态**请求构造**（本头只声明输入模态）
 #pragma once
 
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,6 +32,33 @@ enum class ModelModality {
   Text,
   Image,
   Audio,
+};
+
+/// 思考级别（Phase 4.2 / #45；Pi 的 7 档收窄为 4 档 —— 见 design D1）。
+///
+/// ⚠️ 只收窄**档位**，不收窄语义：`off` = 明确不下发；未设置（nullopt）同样不下发。
+enum class ThinkingLevel { off, low, medium, high };
+
+/// 可读名（日志 / 错误信息 / 配置解析共用；**不要**在各处另写 switch）。
+inline const char* thinking_level_name(ThinkingLevel level) {
+  switch (level) {
+    case ThinkingLevel::off:
+      return "off";
+    case ThinkingLevel::low:
+      return "low";
+    case ThinkingLevel::medium:
+      return "medium";
+    case ThinkingLevel::high:
+      return "high";
+  }
+  return "off";
+}
+
+/// 级别 → 采样覆盖（#46；**逐键**覆盖，未设的键保持下一档的值）。
+struct SamplingOverride {
+  std::optional<double> temperature;
+  std::optional<double> top_p;
+  std::optional<std::int64_t> max_tokens;
 };
 
 /// 价格（每百万 token）。
@@ -55,6 +87,13 @@ struct ModelDescriptor {
   std::int64_t max_output = 0;      ///< tokens（0 = 未知）
   std::vector<ModelModality> input_modalities;
   ModelPrice price;
+  // ── Phase 4.2（#45/#46）additive ──
+  /// 该模型**声明支持**的思考级别；**空集 = 未声明（未知）**，不是「都不支持」。
+  /// ⚠️ 内置表只给**可核验的推理模型**预置；其余留空（不编造厂商能力）。
+  std::vector<ThinkingLevel> thinking_levels;
+  /// 级别 → 采样覆盖；空 = 该模型不预置（厂商默认值未知 ⇒ 不编造）。
+  std::map<ThinkingLevel, SamplingOverride> sampling_by_level;
+  /// 取值来源（由 `lookup_model` 覆写；表内条目留默认即可）。
   ModelCatalogSource source = ModelCatalogSource::Default;
 };
 
@@ -110,6 +149,11 @@ inline const std::vector<ModelDescriptor>& builtin_model_catalog() {
        {ModelModality::Text, ModelModality::Image}, {15.00, 75.00, "USD"}},
       {"deepseek-reasoner", "deepseek", 131072, 65536, {ModelModality::Text},
        {0.55, 2.19, "USD"}},
+      // 推理模型（`reasoning_effort` 是它的文档化参数）⇒ 声明 4 档。
+      // ⚠️ 价格留 0 = **未知**（不编造）；窗口/输出上限按公开模型卡。
+      {"o3-mini", "openai", 200000, 100000, {ModelModality::Text}, {0.0, 0.0, "USD"},
+       {ThinkingLevel::off, ThinkingLevel::low, ThinkingLevel::medium,
+        ThinkingLevel::high}},
       // 本地 mock：窗口与既有测试断言一致（tests/test_model_router_policy.cpp:82），
       // 无计费 ⇒ 价格留 0（= 未知 / 不适用）。
       {"mock-llm-v1", "mock", 4096, 4096, {ModelModality::Text}, {0.0, 0.0, "USD"}},
@@ -213,6 +257,181 @@ inline ModelDescriptor lookup_model(
          std::to_string(kDefaultMaxOutput));
   }
   return out;
+}
+
+// ============================================================================
+// Phase 4.2 / #45：thinking 级别 → provider 请求字段（**三态 + 未请求**，见 design D1）
+// ============================================================================
+
+/// 一次 thinking 映射的结果。
+///
+/// ⚠️ 四个状态**必须可区分**：`kUnsupported`（本仓对已知 provider 无映射）与
+/// `kUnknownProvider`（provider 名不在表内）**都是「不下发」，但告警文案不同**
+/// ⇒ 合并成一个「失败」会丢掉可操作性（oracle 预审第 7 条）。
+struct ThinkingFields {
+  enum class State {
+    kNotRequested,    ///< 级别 = off（或未设置）⇒ 不下发，**既不告警也不失败**
+    kSupported,       ///< 有映射 ⇒ 下发 `key = value`
+    kUnsupported,     ///< 已知 provider，但本仓无该 provider 的映射 ⇒ 不下发 + 告警
+    kUnknownProvider, ///< provider 名不在映射表内 ⇒ 不下发 + 告警（点名 provider）
+  };
+  State state = State::kNotRequested;
+  std::string key;    ///< 仅 `kSupported` 时非空（当前恒为 `reasoning_effort`）
+  std::string value;  ///< 仅 `kSupported` 时非空（`low` / `medium` / `high`）
+};
+
+/// provider × 级别 → 请求字段（纯函数，可单测）。
+///
+/// **本仓只实现 OpenAI 系的 `reasoning_effort`**（design D1：所有云端 backend 共用同一个
+/// OpenAI 兼容 adapter ⇒ 一套映射即可）。其余已知 provider 记 `kUnsupported`
+/// —— 含义是「**本仓未实现该 provider 的映射**」，不是断言厂商不支持。
+inline ThinkingFields thinking_request_fields(const std::string& provider,
+                                              ThinkingLevel level) {
+  if (level == ThinkingLevel::off) {
+    return ThinkingFields{};  // kNotRequested：既有行为逐字不变
+  }
+  if (provider == "openai") {
+    ThinkingFields f;
+    f.state = ThinkingFields::State::kSupported;
+    f.key = "reasoning_effort";
+    f.value = thinking_level_name(level);
+    return f;
+  }
+  static const char* kKnownProviders[] = {"anthropic", "deepseek", "minimax",
+                                          "qwen",      "moonshot", "local",
+                                          "mock",      "custom"};
+  for (const char* known : kKnownProviders) {
+    if (provider == known) {
+      ThinkingFields f;
+      f.state = ThinkingFields::State::kUnsupported;
+      return f;
+    }
+  }
+  ThinkingFields f;
+  f.state = ThinkingFields::State::kUnknownProvider;
+  return f;
+}
+
+// ============================================================================
+// Phase 4.2 / #47：虚拟模型目录（**纯查表**；派发在 `RoutingProvider` 装饰器）
+// ============================================================================
+
+/// 一个虚拟模型（用户可见的名字）→ 候选物理模型（真正派发的 id）。
+///
+/// ⚠️ `id` 必须**不等于任何物理 id**（HC-3）：否则「虚拟优先」会让物理模型不可达，
+/// 且加载期查重会把内置表自己拒掉。
+struct VirtualModelDescriptor {
+  std::string id;
+  std::string strategy;                 ///< `IModelRouter::name()`：cost / quality / latency
+  std::vector<std::string> candidates;  ///< 物理模型 id（非空）
+  ThinkingLevel default_thinking_level = ThinkingLevel::off;
+};
+
+struct VirtualModelCatalog {
+  std::vector<VirtualModelDescriptor> entries;
+
+  const VirtualModelDescriptor* find(const std::string& id) const {
+    for (const auto& e : entries) {
+      if (e.id == id) return &e;
+    }
+    return nullptr;
+  }
+};
+
+/// 内置虚拟模型表（**人手快照**，与物理表同纪律：不联网刷新）。
+///
+/// ⚠️ HC-3：虚拟 id 一律**另起命名**（`auto-*`）—— `deepseek-chat` / `gpt-4o-mini`
+/// 只作 `candidates`，绝不作虚拟 id。
+inline const VirtualModelCatalog& builtin_virtual_models() {
+  static const VirtualModelCatalog kVirtual = [] {
+    VirtualModelCatalog c;
+    c.entries.push_back({"auto-mock", "cost", {"mock-llm-v1"}, ThinkingLevel::off});
+    c.entries.push_back(
+        {"auto-chat", "cost", {"deepseek-chat", "gpt-4o-mini"}, ThinkingLevel::off});
+    c.entries.push_back(
+        {"auto-fast", "latency", {"gpt-4o-mini", "qwen-plus"}, ThinkingLevel::off});
+    return c;
+  }();
+  return kVirtual;
+}
+
+/// 加载期校验的一条问题（id = 出问题的虚拟条目）。
+struct VirtualModelIssue {
+  std::string id;
+  std::string message;
+};
+
+/// 物理表里是否有该 id（虚拟 id 不得与之同名）。
+inline bool is_builtin_physical_id(const std::string& id) {
+  for (const auto& m : builtin_model_catalog()) {
+    if (m.id == id) return true;
+  }
+  return false;
+}
+
+/// 目录加载期校验：**返回空 = 合法**。
+///
+/// 规则（design D4.2）：
+///  1. 虚拟 id 重复 ⇒ 拒；
+///  2. 候选为空 / 含空 id ⇒ 拒；
+///  3. 虚拟 id 与**物理** id 同名 ⇒ 拒（HC-3，不静默覆盖）；
+///  4. 候选的工具调用能力**异质** ⇒ 拒（能力已知时才判定；未知不误杀）。
+///
+/// @param tool_use_of 候选模型是否支持工具调用（`nullopt` = 未知）。
+///        ⚠️ 装配期传 `available_models()` 的派生查询；内置表自检时可省略。
+inline std::vector<VirtualModelIssue> validate_virtual_models(
+    const VirtualModelCatalog& catalog,
+    const std::function<std::optional<bool>(const std::string&)>& tool_use_of = nullptr) {
+  std::vector<VirtualModelIssue> issues;
+  for (std::size_t i = 0; i < catalog.entries.size(); ++i) {
+    const auto& v = catalog.entries[i];
+    if (v.id.empty()) {
+      issues.push_back({v.id, "virtual model has an empty id"});
+      continue;
+    }
+    for (std::size_t j = 0; j < i; ++j) {
+      if (catalog.entries[j].id == v.id) {
+        issues.push_back({v.id, "duplicate virtual model id: " + v.id});
+        break;
+      }
+    }
+    if (is_builtin_physical_id(v.id)) {
+      issues.push_back(
+          {v.id, "virtual id '" + v.id +
+                     "' collides with a physical model id; use a distinct virtual name"});
+    }
+    if (v.candidates.empty()) {
+      issues.push_back({v.id, "virtual model '" + v.id + "' has no candidates"});
+      continue;
+    }
+    for (const auto& cand : v.candidates) {
+      if (cand.empty()) {
+        issues.push_back({v.id, "virtual model '" + v.id + "' has an empty candidate id"});
+      }
+    }
+    if (!tool_use_of) continue;
+    std::vector<std::string> tools;
+    std::vector<std::string> no_tools;
+    for (const auto& cand : v.candidates) {
+      const auto cap = tool_use_of(cand);
+      if (!cap.has_value()) continue;  // 未知 ⇒ 不判定
+      (*cap ? tools : no_tools).push_back(cand);
+    }
+    if (!tools.empty() && !no_tools.empty()) {
+      std::string msg = "virtual model '" + v.id +
+                        "' has heterogeneous candidates (tool use): supports={";
+      for (std::size_t k = 0; k < tools.size(); ++k) {
+        msg += (k ? "," : "") + tools[k];
+      }
+      msg += "} not_supports={";
+      for (std::size_t k = 0; k < no_tools.size(); ++k) {
+        msg += (k ? "," : "") + no_tools[k];
+      }
+      msg += "}; the wire protocol would differ per turn";
+      issues.push_back({v.id, msg});
+    }
+  }
+  return issues;
 }
 
 }  // namespace agenticdsl

@@ -182,3 +182,142 @@ TEST_CASE("compactor: explicit threshold path is unchanged", "[model-catalog][pi
   REQUIRE(compactor.should_compact(4096) == false);
   REQUIRE(compactor.should_compact(4097) == true);
 }
+
+// ── Phase 4.2 / T1：thinking level + 虚拟模型目录（contract，header-only）──
+
+TEST_CASE("catalog: thinking level names are stable and readable",
+          "[model-catalog][pi-45]") {
+  REQUIRE(std::string(thinking_level_name(ThinkingLevel::off)) == "off");
+  REQUIRE(std::string(thinking_level_name(ThinkingLevel::low)) == "low");
+  REQUIRE(std::string(thinking_level_name(ThinkingLevel::medium)) == "medium");
+  REQUIRE(std::string(thinking_level_name(ThinkingLevel::high)) == "high");
+}
+
+TEST_CASE("catalog: reasoning model declares thinking levels, chat models do not",
+          "[model-catalog][pi-45]") {
+  const auto reasoning = lookup_model("o3-mini");
+  REQUIRE(reasoning.source == ModelCatalogSource::Static);
+  REQUIRE(reasoning.thinking_levels.size() == 4);  // off/low/medium/high
+
+  // 非推理模型：**不声明**（空集 = 未知），不编造厂商能力。
+  const auto chat = lookup_model("deepseek-chat");
+  REQUIRE(chat.source == ModelCatalogSource::Static);
+  REQUIRE(chat.thinking_levels.empty());
+
+  // 未收录模型同样为空集。
+  REQUIRE(lookup_model("no-such-model").thinking_levels.empty());
+}
+
+TEST_CASE("catalog: built-in virtual models are looked up by id", "[model-catalog][pi-47]") {
+  const auto& vc = builtin_virtual_models();
+  REQUIRE(vc.entries.size() == 3);
+  const auto* auto_chat = vc.find("auto-chat");
+  REQUIRE(auto_chat != nullptr);
+  REQUIRE(auto_chat->candidates.size() >= 2);
+  REQUIRE_FALSE(auto_chat->strategy.empty());
+  REQUIRE(vc.find("no-such-virtual") == nullptr);
+}
+
+TEST_CASE("catalog: built-in virtual catalog passes its own validation (HC-3)",
+          "[model-catalog][pi-47]") {
+  // HC-3：内置虚拟 id 必须**不等于**任何物理 id ⇒ 否则内置表会把自己拒掉。
+  const auto& vc = builtin_virtual_models();
+  for (const auto& v : vc.entries) {
+    for (const auto& m : builtin_model_catalog()) {
+      INFO("virtual=" << v.id << " physical=" << m.id);
+      REQUIRE(v.id != m.id);
+    }
+  }
+  // 内置表加载**零错误**（不注入能力查询 ⇒ 只做 id / 候选 / 重名校验）。
+  REQUIRE(validate_virtual_models(vc).empty());
+}
+
+TEST_CASE("catalog: virtual id colliding with a physical id is rejected",
+          "[model-catalog][pi-47]") {
+  VirtualModelCatalog bad;
+  VirtualModelDescriptor v;
+  v.id = "deepseek-chat";  // 物理 id
+  v.strategy = "cost";
+  v.candidates = {"gpt-4o-mini"};
+  bad.entries.push_back(v);
+
+  const auto issues = validate_virtual_models(bad);
+  REQUIRE(issues.size() == 1);
+  REQUIRE(issues[0].id == "deepseek-chat");
+  REQUIRE(issues[0].message.find("physical") != std::string::npos);
+}
+
+TEST_CASE("catalog: virtual model with no candidates is rejected",
+          "[model-catalog][pi-47]") {
+  VirtualModelCatalog bad;
+  VirtualModelDescriptor v;
+  v.id = "auto-empty";
+  v.strategy = "cost";
+  bad.entries.push_back(v);
+
+  const auto issues = validate_virtual_models(bad);
+  REQUIRE(issues.size() == 1);
+  REQUIRE(issues[0].message.find("candidate") != std::string::npos);
+}
+
+TEST_CASE("catalog: heterogeneous tool-use among candidates is rejected",
+          "[model-catalog][pi-47]") {
+  VirtualModelCatalog cat;
+  VirtualModelDescriptor v;
+  v.id = "auto-mixed";
+  v.strategy = "cost";
+  v.candidates = {"gpt-4o-mini", "deepseek-chat"};
+  cat.entries.push_back(v);
+
+  const auto tool_use = [](const std::string& id) -> std::optional<bool> {
+    if (id == "gpt-4o-mini") return true;   // 支持工具
+    if (id == "deepseek-chat") return false;
+    return std::nullopt;
+  };
+  const auto issues = validate_virtual_models(cat, tool_use);
+  REQUIRE(issues.size() == 1);
+  REQUIRE(issues[0].id == "auto-mixed");
+  // 点名两个候选（可操作）。
+  REQUIRE(issues[0].message.find("gpt-4o-mini") != std::string::npos);
+  REQUIRE(issues[0].message.find("deepseek-chat") != std::string::npos);
+}
+
+TEST_CASE("catalog: homogeneous or unknown capabilities are accepted",
+          "[model-catalog][pi-47]") {
+  VirtualModelCatalog cat;
+  VirtualModelDescriptor v;
+  v.id = "auto-homogeneous";
+  v.strategy = "cost";
+  v.candidates = {"gpt-4o-mini", "deepseek-chat"};
+  cat.entries.push_back(v);
+
+  const auto all_tools = [](const std::string&) -> std::optional<bool> { return true; };
+  REQUIRE(validate_virtual_models(cat, all_tools).empty());
+
+  // 能力未知 ⇒ 无法判定 ⇒ 不误杀（装配期由调用方决定是否补能力表）。
+  const auto unknown = [](const std::string&) -> std::optional<bool> { return std::nullopt; };
+  REQUIRE(validate_virtual_models(cat, unknown).empty());
+}
+
+TEST_CASE("catalog: thinking mapping is three-state per provider (HC-5)",
+          "[model-catalog][pi-45]") {
+  // off / 未设置 ⇒ 不下发（既有行为逐字不变）。
+  REQUIRE(thinking_request_fields("openai", ThinkingLevel::off).state ==
+          ThinkingFields::State::kNotRequested);
+
+  const auto high = thinking_request_fields("openai", ThinkingLevel::high);
+  REQUIRE(high.state == ThinkingFields::State::kSupported);
+  REQUIRE(high.key == "reasoning_effort");
+  REQUIRE(high.value == "high");
+
+  const auto medium = thinking_request_fields("openai", ThinkingLevel::medium);
+  REQUIRE(medium.state == ThinkingFields::State::kSupported);
+  REQUIRE(medium.value == "medium");
+
+  // 已知 provider 但本仓无该映射 ⇒ kUnsupported（≠ 未请求）。
+  REQUIRE(thinking_request_fields("deepseek", ThinkingLevel::high).state ==
+          ThinkingFields::State::kUnsupported);
+  // 不在映射表内的 provider ⇒ kUnknownProvider（两态必须可区分）。
+  REQUIRE(thinking_request_fields("some-custom-vendor", ThinkingLevel::high).state ==
+          ThinkingFields::State::kUnknownProvider);
+}

@@ -36,22 +36,31 @@
 
 ## Phase 1：目录层（contract，header-only）
 
-- [ ] T1.1 `ThinkingLevel{off,low,medium,high}` 枚举 + `ThinkingLevelName()`（可读名）
-- [ ] T1.2 `ModelDescriptor` 增 `thinking_levels`（支持的级别集合；**未收录模型为空集**）
-- [ ] T1.3 `ModelDescriptor` 增 `sampling_by_level`（级别 → 采样覆盖）
-- [ ] T1.4 `VirtualModelDescriptor{id, strategy, candidates, default_thinking_level}` +
+- [x] T1.1 `ThinkingLevel{off,low,medium,high}` 枚举 + `ThinkingLevelName()`（可读名）
+- [x] T1.2 `ModelDescriptor` 增 `thinking_levels`（支持的级别集合；**未收录模型为空集**）
+- [x] T1.3 `ModelDescriptor` 增 `sampling_by_level`（级别 → 采样覆盖）
+- [x] T1.4 `VirtualModelDescriptor{id, strategy, candidates, default_thinking_level}` +
       `VirtualModelCatalog`（纯查表）+ 内置静态表（**三条虚拟模型，id 另起**：`auto-mock` /
       `auto-chat` / `auto-fast`；⚠️ **`deepseek-chat` / `gpt-4o-mini` 只作 `candidates`** ——
       它们同时是**物理 id** ⇒ 若虚拟 id 撞名会被 HC-3 的加载期查重**拒掉自己的内置表** ⇒ HC-3）
-- [ ] T1.5 **映射三态**：`thinking_request_fields(provider, level) -> ThinkingFields`
+- [x] T1.5 **映射三态**：`thinking_request_fields(provider, level) -> ThinkingFields`
       （`kNotRequested` / `kSupported` / `kUnsupported` / `kUnknownProvider`；后两态**必须可区分**）
-- [ ] T1.6 **候选能力同质性校验**：同一虚拟模型的 candidates 若工具调用能力不一致 ⇒ 拒绝该条目并点名
-- [ ] T1.7 **id 冲突规则**：虚拟 id 与物理 id 同名 ⇒ 加载期**报错**（不静默覆盖）；
+- [x] T1.6 **候选能力同质性校验**：同一虚拟模型的 candidates 若工具调用能力不一致 ⇒ 拒绝该条目并点名
+- [x] T1.7 **id 冲突规则**：虚拟 id 与物理 id 同名 ⇒ 加载期**报错**（不静默覆盖）；
       ⚠️ **HC-3**：查重守卫必须**对内置表自身跑一遍** ⇒ 断言内置表加载**零错误**
-- [ ] T1.8 守卫：`tests/test_model_catalog.cpp` 增用例（级别集合 / 采样表 / 虚拟模型查表 /
+- [x] T1.8 守卫：`tests/test_model_catalog.cpp` 增用例（级别集合 / 采样表 / 虚拟模型查表 /
       映射三态 / 同质性拒绝 / id 冲突报错）⇒ **既有 13 例不回归**
-- [ ] T1.9 ⚠️ 若 `model_catalog.h` 引入 `nlohmann/json` 依赖 ⇒ 确认 `scripts/sync-pdk.sh`
+- [x] T1.9 ⚠️ 若 `model_catalog.h` 引入 `nlohmann/json` 依赖 ⇒ 确认 `scripts/sync-pdk.sh`
       的 **drift-guard 覆盖新头**（先例 `llm_protocol.h:13`）
+> **Phase 1 落地（2026-12-04）**：`model_catalog.h` 追加 `ThinkingLevel` / `SamplingOverride` /
+> `ModelDescriptor::{thinking_levels,sampling_by_level}` / `thinking_request_fields`（四态）/
+> `VirtualModelDescriptor` + `VirtualModelCatalog` + 内置 `auto-mock`/`auto-chat`/`auto-fast` /
+> `validate_virtual_models`（id 冲突 / 空候选 / 候选工具能力异质）。
+> 守卫：`test_model_catalog` **13 → 22 例 / 123 断言**；**3 次负向探针全红**
+> （摘掉 id 冲突检查 / 摘掉同质性检查 / 把 `kUnsupported` 与 `kUnknownProvider` 合并）。
+> 内置表**只**给可核验的推理模型（`o3-mini`）声明 4 档；其余留空 = 未声明（**不编造厂商能力**），
+> `sampling_by_level` 内置表一律不预置（厂商默认值未知）。
+> T1.9：`model_catalog.h` 早已在 `scripts/sync-pdk.sh` 的 `PDK_CONTRACT_DEPS` 内，且未引入 `nlohmann/json`。
 
 ## Phase 2：请求层（thinking level + 采样 + 裁剪）
 
