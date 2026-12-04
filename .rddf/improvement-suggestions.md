@@ -83,6 +83,7 @@
 | [provider-dynamic-discovery](provider-dynamic-discovery.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | wave-3 | PDK开发者指南；AgentForge第二领域agent |
 | [react-loop-final-decision-tooling](react-loop-final-decision-tooling.md) | ✅ SHIPPED via `2026-09-30-react-loop-final-decision-tooling` (2026-09-30) |  |  |  |
 | [session-manager-jsonl](session-manager-jsonl.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-2 | PDK开发者指南 |
+| [session-tree-commands](session-tree-commands.md) | ✅ SHIPPED（2026-12-04，change `2026-12-04-phase4-session-tree-ux` 归档） | P2 | wave-1 | PlanExecute循环 |
 | [tf-integration-coverage](tf-integration-coverage.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | default | canonical topic registry |
 | [wave-3-phase-2-d4-lora-pipeline](wave-3-phase-2-d4-lora-pipeline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 |  |  |
 | [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 6/6 项完成 + E2E 12 cases 全绿；仅剩长链性能的定量记录与第二阶段） | 🟠 P1（D1/D2 缺陷修复）/ 🟢 P2（协议与产品化） | post-pi-alignment（不进 13 周主计划；D1/D2 可提前） | 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点 |
@@ -102,7 +103,6 @@
 | [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [session-tree-commands](session-tree-commands.md) | 🟡 PARTIAL（2026-12-04 事实订正：命令**已 ship**，但**语义**未对齐 Pi） | P2 | wave-1 | PlanExecute循环 |
 | [coding-agent-mcp-client](coding-agent-mcp-client.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.1 + 4.4） | MCP client（stdio + Streamable HTTP），工具进入统一工具管道 |
 | [coding-agent-session-ux-trust](coding-agent-session-ux-trust.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.3） | 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明 |
 | [coding-agent-tool-discovery-tiering](coding-agent-tool-discovery-tiering.md) | 🔴 OPEN | 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | pi-alignment P1（1.4） | 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现 |
@@ -139,7 +139,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 99 份** — SHIPPED 46 · PARTIAL-SHIPPED 2 · PARTIAL 16 · OPEN 7 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 99 份** — SHIPPED 47 · PARTIAL-SHIPPED 2 · PARTIAL 15 · OPEN 7 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

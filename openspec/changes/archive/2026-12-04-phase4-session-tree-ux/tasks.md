@@ -97,14 +97,14 @@
 
 ## Phase 5：收口
 
-- [ ] T5.1 门禁：core `ctest -LE must_realllm -j1 -E test_skill_interpreter`（**既有 310 不回归**）
+- [x] T5.1 门禁：core `ctest -LE must_realllm -j1 -E test_skill_interpreter`（**既有 310 不回归**）
       + examples `ctest --test-dir build-test/examples/pdk_chat_demo/tests -LE must_realllm`（44/44）
-- [ ] T5.2 `openspec validate 2026-12-04-phase4-session-tree-ux --strict` **实跑** ⇒ 归档（`git add -f`）
-- [ ] T5.3 as-built **§三.2 逐条矩阵**更新（#71 🟡→✅ + 证据）+ §三 复算（分母 71）+ §四.1 缺口归属
-- [ ] T5.4 improvement `session-tree-commands` 的 Status 订正（Pattern #10：🔴 OPEN → 🟡 PARTIAL
+- [x] T5.2 `openspec validate 2026-12-04-phase4-session-tree-ux --strict` **实跑** ⇒ 归档（`git add -f`）
+- [x] T5.3 as-built **§三.2 逐条矩阵**更新（#71 🟡→✅ + 证据）+ §三 复算（分母 71）+ §四.1 缺口归属
+- [x] T5.4 improvement `session-tree-commands` 的 Status 订正（Pattern #10：🔴 OPEN → 🟡 PARTIAL
       「命令已 ship，语义未对齐」+ 指向本 change）⇒ `gen-improvement-index.py` + `docs/active-status.md`
       + roadmap §六/§十
-- [ ] T5.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
+- [x] T5.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
 
 ## 遗留（**不在本 change 范围**）
 
@@ -115,3 +115,11 @@
 - **存储层**：append-only 树 / entry 形态 / `context_edit` / `branch_summary` **不改**（已对齐）。
 - **`/fork` 的破坏性语义变更**对既有调用方（RPC `fork`）的影响 ⇒ **不提供**旧语义别名
   （旧语义由 `/branch` 承担）⇒ 变更说明写进命令帮助与 RPC 文档。
+
+> **收口记录（2026-12-04）**：4 个批次全部 ship（`84c52c2` 批次 1 / `1be6a14` 批次 2 /
+> `547a867` 批次 3 / `77d3182` 批次 4）。守卫 `test_session_tree_commands` 2 → **16 例 / 80 断言**，
+> 负向探针 **5 次**全部验证（`/tree` 不切枝 · `persist_messages` 不 fork · `/fork` 退回会话内 ·
+> `/clone` 整文件复制 · 导出覆盖写）。基线：core **310/310**、examples **44/44**、`adr_lint` ✓、
+> `docs_drift_audit` **0 DRIFT**、`gen-improvement-index --check` ✓。
+> **现状影响**：baseline #71 🟡 → **✅** ⇒ as-built §三 复算 **54 ✅ / 5 🟡 / 10 ❌ / 2 ⚠ = 56.5/71 = 79.6%**、
+> **O1 = 54**（Phase 3 出口判定不变）。

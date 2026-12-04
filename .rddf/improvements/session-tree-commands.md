@@ -9,7 +9,17 @@
 > 原提案拆分为：(Wave 1) 本提案 slash 命令主体 + (Wave 2) `session-tree-cli-flags` CLI flag 子集。
 > 拆分理由：session-manager-jsonl ✅ ship（2026-08-04 + v2 2026-08-05）+ adr-0070 ✅ ship（2026-08-04）已解锁 slash 命令主体；CLI flag 子集仍依赖 cli-args-cxxopts（延迟中）。
 
-## Status: 🟡 PARTIAL（2026-12-04 事实订正：命令**已 ship**，但**语义**未对齐 Pi）
+## Status: ✅ SHIPPED（2026-12-04，change `2026-12-04-phase4-session-tree-ux` 归档）
+
+> **2026-12-04 收口**：Wave 1 主体（`/tree` / `/fork` / `/clone`）的**语义已对齐 Pi** ⇒ 本提案关闭。
+> - `/tree <id>` **真切枝**（接 `ChatSession::switch_branch_with_summary()`；此前 `(void)match;` ⇒ 该方法零调用方）；
+>   `/tree <user msg>` **回填 follow-up**，并由下一轮首条 user 消息触发建分支
+> - `/fork` = **派生新会话**（Pi 语义，`SessionManager::export_branch_from`）；
+>   会话内开分支改名 **`/branch`**（`session/new_branch` 工具，旧能力保留）
+> - `/clone` = **只拷 active branch**（`SessionManager::export_branch_to_session`，此前整文件复制）
+> - RPC 面同步：`fork` = 新会话 + 新增 `branch` 方法
+> - 守卫：`test_session_tree_commands`（16 例 / 80 断言，含 5 次负向探针）
+> **残余（不属本提案）**：交互式**选择器** 与 CLI `--fork` ⇒ `session-tree-tui`（Wave 2，仍 OPEN）。
 
 > **2026-12-04 订正（Pattern #10 hygiene）**：本 Status 原写「🔴 OPEN（2026-10-15 audit，真待 ship）」，
 > 但**代码已落地**（commit `251a2b1`「feat(session-tree): /tree /fork /clone DECLARE_COMMAND +

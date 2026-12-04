@@ -148,7 +148,7 @@
 
 | # | 机制 | HF | 证据 / 差距 |
 |---|------|----|-------------|
-| 71 | 会话树 UX：`/tree` 在会话内移动（选中 user message ⇒ 文本回填编辑器 ⇒ 编辑提交建新分支）/ `/fork` **创建新会话** / `/clone` 复制 **active branch** 到新会话 | ❌ | **存储层已对齐**（`SessionManager` append-only JSONL 树 + `build_context_entries()` + `branch_summary` entry + `switch_branch_with_summary()`）⇒ 但**命令层三处语义不符**：`/tree` 只渲染 ANSI 树（`examples/pdk_chat_demo/tui/tree_renderer.cpp`）、带 id 时**只打印「switched to leaf」但并未切枝**（`commands/tree_command.cpp` 的 `(void)match;`）⇒ 且 `switch_branch_with_summary()` **无任何调用方** ⇒ 换枝路径**用户不可达**；`/fork` 走 `SessionManager::fork()` = **会话内新开分支**（Pi 是**新会话**）；`/clone` 是**整文件复制**（Pi 只拷 active branch）⇒ 计划见 change `2026-12-04-phase4-session-tree-ux` |
+| 71 | 会话树 UX：`/tree` 在会话内移动（选中 user message ⇒ 文本回填编辑器 ⇒ 编辑提交建新分支）/ `/fork` **创建新会话** / `/clone` 复制 **active branch** 到新会话 | ❌ | **存储层已对齐**（`SessionManager` append-only JSONL 树 + `build_context_entries()` + `branch_summary` entry + `switch_branch_with_summary()`）⇒ 但**命令层三处语义不符**：`/tree` 只渲染 ANSI 树（`examples/pdk_chat_demo/tui/tree_renderer.cpp`）、带 id 时**只打印「switched to leaf」但并未切枝**（`commands/tree_command.cpp` 的 `(void)match;`）⇒ 且 `switch_branch_with_summary()` **无任何调用方** ⇒ 换枝路径**用户不可达**；`/fork` 走 `SessionManager::fork()` = **会话内新开分支**（Pi 是**新会话**）；`/clone` 是**整文件复制**（Pi 只拷 active branch）⇒ **2026-12-04 晚已 ship**（change `2026-12-04-phase4-session-tree-ux` 已归档）⇒ **本行现状 = ✅**：`/tree <id>` 真切枝（接 `switch_branch_with_summary()`）· `/tree <user msg>` 回填 + 下一轮首条 user 消息前 fork · `/fork` = 派生**新会话** · `/branch` = 会话内开分支（旧语义改名保留）· `/clone` = 只拷 **active branch**；**残余**：交互式选择器 + CLI `--fork` ⇒ `session-tree-tui`（Wave 2）（逐条现状与复算的**唯一权威**仍是 as-built §三，本行只作阶段换算注） |
 
 ---
 
