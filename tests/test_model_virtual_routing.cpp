@@ -12,6 +12,7 @@
 #include "agenticdsl/contract/inmemory_bus.h"
 #include "agenticdsl/contract/model_catalog.h"
 #include "agenticdsl/pdk/model_router.h"
+#include "pdk/model_router/cost_strategy/cost_router.h"  // 真实 cost 策略（header-only）
 #include "common/llm/routing_provider.h"
 #include "core/engine.h"
 
@@ -505,4 +506,42 @@ TEST_CASE("routing: a failed assembly leaves the engine with a working provider"
   // 旧链仍然可用（默认 mock 链 + 已套的 wrapper）。
   const auto result = engine.get_llm_provider()->generate(request_for("mock-llm-v1"), {});
   REQUIRE(result.has_value());
+}
+
+TEST_CASE("routing: an immediate assembly failure rolls back and keeps the provider",
+          "[model-routing][pi-47][hc-1]") {
+  // 让**当前 owned 链**（默认 mock 链）validate 失败：mock 只宣告 mock-llm-v1 ⇒
+  // 撞名检查命中（provider 宣告的物理 id 与虚拟 id 同名）。
+  DSLEngine engine;
+  bool threw = false;
+  std::string message;
+  try {
+    engine.set_provider_wrapper(make_routing_wrapper(
+        std::make_shared<FirstCandidateRouter>(), one_entry("mock-llm-v1", {"mock-llm-v1"})));
+  } catch (const std::exception& e) {
+    threw = true;
+    message = e.what();
+  }
+  REQUIRE(threw);
+  INFO(message);
+  REQUIRE(message.find("mock-llm-v1") != std::string::npos);
+  // 失败后 engine **不得**变成「无 provider」。
+  REQUIRE(engine.get_llm_provider() != nullptr);
+}
+
+TEST_CASE("routing: the cost policy picks the cheapest known-price candidate",
+          "[model-routing][pi-47]") {
+  // 内置 auto-chat = {deepseek-chat (USD 0.27/Mtok), gpt-4o-mini (USD 0.15/Mtok)}
+  // ⇒ cost 策略必须选 **USD 价最低**的那个。
+  // ⚠️ 未知价（CNY，如 qwen-plus）**不能**因 `per_token_cost = 0` 被当成「最便宜」。
+  agenticdsl::pdk::CostModelRouterPolicy policy;
+  auto downstream = std::make_unique<RecordingProvider>();
+  RecordingProvider* observed = downstream.get();
+
+  RoutingProvider provider(std::move(downstream),
+                           std::make_shared<agenticdsl::pdk::CostModelRouterPolicy>(),
+                           one_entry("auto-chat", {"deepseek-chat", "gpt-4o-mini"}));
+  const auto result = provider.generate(request_for("auto-chat"), {});
+  REQUIRE(result.has_value());
+  REQUIRE(observed->last_model == "gpt-4o-mini");
 }

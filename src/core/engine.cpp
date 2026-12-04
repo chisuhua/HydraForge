@@ -309,7 +309,13 @@ std::unique_ptr<ILLMProvider> DSLEngine::decorate_provider(std::unique_ptr<ILLMP
         throw std::invalid_argument(err);
       }
     }
-    chain = provider_wrapper_.wrap(std::move(chain));
+    auto wrapped = provider_wrapper_.wrap(std::move(chain));
+    if (!wrapped) {
+      // 契约规定 wrap 不得抛异常/返回 null（`provider_wrapper.h`）⇒ 这里显式失败，
+      // 不让 engine 持有空 provider（调用方随后 get_llm_provider() 会拿到 nullptr）。
+      throw std::runtime_error("provider wrapper returned a null provider");
+    }
+    chain = std::move(wrapped);
     provider_wrapper_applied_ = true;
   } else {
     provider_wrapper_applied_ = false;
@@ -337,7 +343,12 @@ void DSLEngine::set_provider_wrapper(ProviderWrapper wrapper) {
         throw std::invalid_argument(err);
       }
     }
-    owned_provider_ = provider_wrapper_.wrap(std::move(owned_provider_));
+    auto wrapped = provider_wrapper_.wrap(std::move(owned_provider_));
+    if (!wrapped) {
+      provider_wrapper_ = std::move(previous);  // 回滚配置
+      throw std::runtime_error("provider wrapper returned a null provider");
+    }
+    owned_provider_ = std::move(wrapped);
     provider_wrapper_applied_ = true;
   }
 }

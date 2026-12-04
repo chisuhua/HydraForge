@@ -153,8 +153,11 @@ DSL 路径旁路）；② `LLMProviderFactory` 构造期改写（路由是**逐�
   可服务候选为空 ⇒ **可读失败**（spec「无可用候选 ⇒ 可读失败」的真实落点）。
   ⚠️ 2026-12-04 修订（critic 第 1 轮 B2）：原文写「不依赖 `available_models()`」与实现矛盾 ——
   `ModelInfo.name` **就是**模型 id，且**必须**用它来判断「下游能不能服务这个候选」。
+  ⚠️ 例外（critic 第 2 轮 NIT 1）：下游 `available_models()` **为空** ⇒ 能力未知 ⇒ **不过滤**
+  （不误杀）；仓内全部 `ILLMProvider` 实现都返回非空 ⇒ 该例外只对自定义/测试 provider 可达。
 - **能力同质性校验**（oracle 预审第 10 条）：同一虚拟模型的 candidates 若 **ToolUse 能力异质**
   ⇒ **拒绝该虚拟条目**并点名（**装配期**校验 + **请求期**第二道防线；能力未知时不误杀）。
+  ⚠️ 装配期语义 = **整份目录 fail-fast**（**不部分装配**，critic 第 2 轮 SHOULD_FIX #3）。
   ⚠️ 理由：native_mode 是**装配期**由 `available_models()` 一次性判定
   （`main.cpp:755-756` + `llm_types.h:166-173`「任一模型宣告 ToolUse ⇒ true」），而路由使物理模型
   **逐轮可变** ⇒ 异质候选会把**协议用错**（对某些物理模型用 native、对另一些用 free_text）。

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <limits>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -64,9 +65,15 @@ std::vector<pdk::ModelCapability> RoutingProvider::candidates_of(
     cap.model_name = id;
     cap.n_ctx = static_cast<int>(desc.context_window);
     cap.max_tokens = static_cast<int>(desc.max_output);
-    // 价格（**仅 USD**：目录里 qwen-plus 是 CNY ⇒ 混币种比较会得出错误排序 ⇒ 留 0 = 未知）。
+    // 价格（**仅 USD**：目录里 qwen-plus 是 CNY ⇒ 混币种比较会得出错误排序）。
+    // ⚠️ 未知价（CNY / 未收录）**不能**留 0：cost 策略按 `per_token_cost` **升序**取最便宜
+    //    ⇒ 0 会被当成「严格最便宜」，而目录口径明写「0.0 = 未知（**不表示免费**）」⇒
+    //    用 +∞ 把未知价候选**排到末尾**（带预算时会被预算过滤器排除 ⇒ 语义正确：
+    //    「不知道价格 ⇒ 不能承诺它在预算内」）。
     if (desc.price.currency == "USD" && desc.price.input_per_mtok > 0.0) {
       cap.per_token_cost = desc.price.input_per_mtok / 1'000'000.0;
+    } else {
+      cap.per_token_cost = std::numeric_limits<double>::infinity();
     }
     // 目录不携带「是否支持工具调用」⇒ 不臆造：保守标 false（策略若按此过滤会退化到
     // 「按成本/延迟排序」；这也是 design D4.2 让装配层另做同质性校验的原因）。
