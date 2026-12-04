@@ -33,7 +33,7 @@ bash tests/test_sync_pdk_contract.sh                                            
 
 | 项 | 状态 |
 |----|------|
-| 出口判据 | 加权 **79.3%**（≥75 ✓）· O1 **53**（≥53 ✓）· 验收任务（print/json/rpc + 插件阻断）✓ · 回归（ABI 不变 + 12 个 `.so` 可加载）✓ |
+| 出口判据 | 加权 **78.9%**（≥75 ✓；2026-12-04 新增 #71 后 = 56.0/71）· O1 **53**（≥53 ✓）· 验收任务（print/json/rpc + 插件阻断）✓ · 回归（ABI 不变 + 12 个 `.so` 可加载）✓ |
 | 交付物 | **9 个已归档 OpenSpec change**（interfaces-json / interfaces-rpc / interfaces-rpc-commands / extension-hook-wiring / extension-event-catalog / extension-handler-composition-semantics / extension-persistent-state / extension-unified-registration / skills-per-turn-exposure） |
 | 架构动作 | ADR-0091 §二.7.2 **H1–H7**（hook / 扩展 handler 并发契约）· objective §6.2 **P2 门禁**增补 · 缺陷 B（链接层双析构）修复 |
 | 逐条状态 | **as-built §三.2 逐条矩阵（70 行）** = 唯一逐条权威；缺口归属 = as-built §四.1（17 条） |
@@ -67,6 +67,7 @@ bash tests/test_sync_pdk_contract.sh                                            
 
 | 项 | 归属 | 备注 |
 |----|------|------|
+| **#71** 会话树 UX（**作者已裁定 `/fork` 对齐 Pi = 新会话**）：`/tree` 选中 user message 回填编辑器 + 编辑提交建分支；`/tree <id>` **真切枝**并接上 `switch_branch_with_summary()`（当前零调用方 ⇒ 换枝不可达）；`/clone` 只拷 **active branch**（当前整文件复制） | 4.3 子项 | change `2026-12-04-phase4-session-tree-ux`；⚠️ 口径：2026-12-04 新增 baseline 条目 #71 ⇒ **分母 70 → 71**、加权 79.3% → **78.9%**、O1 53 不变（Phase 3 出口判定不变） |
 | **#63** 补「扩展与主进程同权限」+「如何获得真正隔离（容器/microVM）」两句 | 4.3 | 第一句已有（`docs/security.md:9-11`）；**先补后复评** |
 | **#26 / #49 / #59** 三条「不采用」的显式化 | 作者拍板 | 当前在 §三.2 标「❌（不采用）」，**记分不变**；若要正式移出计分池 ⇒ 改可计上限 ⇒ 需作者拍板 |
 | **TSan 实证**：并行批次下 hook / 扩展 handler 真实并发 | builder | critic 标为「推断、未验证」；静态链路已核实 |

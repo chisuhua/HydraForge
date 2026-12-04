@@ -1,0 +1,71 @@
+# 任务 — Phase 4.3 子项：会话树 UX 对齐（#71）
+
+> **TDD 5 步**：每批次 = ① 写失败用例（RED）② 最小实现（GREEN）③ 回归 ④ 守卫补齐 ⑤ commit。
+> **裁定**：`/fork` = 新会话（Pi 语义）；HF 的「会话内开分支」= `/branch`（**改名保留**）。
+> **批次顺序不可换**：1 ⇒ 2 ⇒ 3 ⇒ 4（3/4 依赖 D4 的导出能力；2 依赖 1 的切枝语义）。
+
+## Phase 1：切枝可达（**先修「说谎的输出」**）
+
+- [ ] T1.1 `/tree <id>` 调 `ChatSession::switch_branch_with_summary(branch_id)`
+      （`pdk/chat_session/src/chat_session.cpp:1948`）⇒ **真切**（含分支摘要）
+- [ ] T1.2 输出与事实一致：成功 ⇒ 「已切到分支 X（含摘要）」；失败 ⇒ 可读错误
+      ⇒ **不再出现**「声称已切但未切」
+- [ ] T1.3 失败原子性：分支不存在 / 摘要失败 ⇒ **不切**（不留下半切状态）
+- [ ] T1.4 无参 `/tree` 行为**不变**（只渲染）
+- [ ] T1.5 守卫：`examples/pdk_chat_demo/tests/test_session_tree_commands.cpp` 增例 ——
+      ① `/tree <branch>` 后**当前分支确实改变**（再渲染树可见）
+      ② 切换后**出现** `branch_summary` entry
+      ③ 不存在的分支 ⇒ 可读失败且**分支未变**
+      ④ 输出文案与事实一致（成功/失败两态）
+      ⇒ 既有 2 例不回归
+
+## Phase 2：回填编辑器 + 建新分支（Pi 核心交互）
+
+- [ ] T2.1 `/tree <user_message_id>` ⇒ 把该 user message 的文本放进**输入侧**
+      （复用既有 **follow-up 队列**，`chat_session.cpp` 的 `follow_up_queue_` ⇒ **不新造通道**）
+- [ ] T2.2 记录 `pending_branch_from = <选中的 node_id>`（暂存态）
+- [ ] T2.3 下一条 user 消息提交时 ⇒ 先 `SessionManager::fork(pending_branch_from, "<新分支名>")`
+      ⇒ 该消息挂到**新分支** ⇒ **原分支不变**
+- [ ] T2.4 选中的条目**不是** user message ⇒ 拒绝 + 可读错误 + **零状态改动**
+- [ ] T2.5 守卫：① 文本出现在输入侧 ② 提交后**新分支出现**且**原分支 entry 链不变**
+      ③ 选中 assistant 消息 ⇒ 拒绝
+
+## Phase 3：`/fork` = 新会话 / `/branch` = 会话内开分支
+
+- [ ] T3.1 新增 `session/branch` 工具（= 现有 `SessionManager::fork()` 语义）
+      ⇒ **`/branch` 命令**注册（`commands/`）
+- [ ] T3.2 `session/fork` 工具语义**改为「新会话」**（**破坏性语义变更** ⇒ 命令帮助 + RPC 文档显式标注）
+- [ ] T3.3 RPC `fork` 方法（`examples/pdk_chat_demo/rpc_handler.cpp:323`）同步为新会话语义
+- [ ] T3.4 守卫：① `/fork` ⇒ **新会话 id** + 原会话文件不变 ② `/branch` ⇒ 同会话新分支 + **无新会话文件**
+      ③ 两个命令**名字不同**（`/fork` 与 `/branch` 并存）
+
+## Phase 4：`/clone` 只拷 active branch
+
+- [ ] T4.1 `SessionManager::export_branch_to_session(branch_id, new_session_id)`
+      ⇒ 按**链重写**（叶→根，保留 parentId）⇒ **只含该分支**的 entry
+      ⇒ **不用**整文件复制
+- [ ] T4.2 `/clone` ⇒ 导出**当前 active branch**；`/fork`（新会话）复用同一能力
+- [ ] T4.3 导出失败（目标已存在 / 写失败）⇒ **不覆盖**既有会话 + 可读错误（本期**不做** force）
+- [ ] T4.4 守卫：① 克隆后新会话**只含** active branch 的 entry（另一分支的 entry 不在）
+      ② 父子关系保持 ③ 目标已存在 ⇒ 不覆盖 + 可读错误
+
+## Phase 5：收口
+
+- [ ] T5.1 门禁：core `ctest -LE must_realllm -j1 -E test_skill_interpreter`（**既有 310 不回归**）
+      + examples `ctest --test-dir build-test/examples/pdk_chat_demo/tests -LE must_realllm`（44/44）
+- [ ] T5.2 `openspec validate 2026-12-04-phase4-session-tree-ux --strict` **实跑** ⇒ 归档（`git add -f`）
+- [ ] T5.3 as-built **§三.2 逐条矩阵**更新（#71 🟡→✅ + 证据）+ §三 复算（分母 71）+ §四.1 缺口归属
+- [ ] T5.4 improvement `session-tree-commands` 的 Status 订正（Pattern #10：🔴 OPEN → 🟡 PARTIAL
+      「命令已 ship，语义未对齐」+ 指向本 change）⇒ `gen-improvement-index.py` + `docs/active-status.md`
+      + roadmap §六/§十
+- [ ] T5.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
+
+## 遗留（**不在本 change 范围**）
+
+- **交互式 TUI 选择器**（Pi 的 `/tree` 是选择器）⇒ 本期用**参数式**（`/tree <id>` + 文本渲染）
+  ⇒ **降级**，选择器留后续（ANSI 渲染器已有 ⇒ 未来可接）。
+- **CLI flag**（Pi 的 `--fork` / `--session`）⇒ 属 `session-tree-tui` Wave 2（CLI flag 子集），仍 OPEN。
+- **`session-tree-tui` 的错误阻塞**：其 blocked-by 已订正为单依赖（`cli-args-cxxopts`）⇒ 属 Wave 2。
+- **存储层**：append-only 树 / entry 形态 / `context_edit` / `branch_summary` **不改**（已对齐）。
+- **`/fork` 的破坏性语义变更**对既有调用方（RPC `fork`）的影响 ⇒ **不提供**旧语义别名
+  （旧语义由 `/branch` 承担）⇒ 变更说明写进命令帮助与 RPC 文档。

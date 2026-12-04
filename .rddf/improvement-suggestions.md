@@ -102,13 +102,13 @@
 | [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [session-tree-commands](session-tree-commands.md) | 🟡 PARTIAL（2026-12-04 事实订正：命令**已 ship**，但**语义**未对齐 Pi） | P2 | wave-1 | PlanExecute循环 |
 | [coding-agent-mcp-client](coding-agent-mcp-client.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.1 + 4.4） | MCP client（stdio + Streamable HTTP），工具进入统一工具管道 |
 | [coding-agent-session-ux-trust](coding-agent-session-ux-trust.md) | 🔴 OPEN | 🟢 P2 | pi-alignment P4（4.3） | 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明 |
 | [coding-agent-tool-discovery-tiering](coding-agent-tool-discovery-tiering.md) | 🔴 OPEN | 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | pi-alignment P1（1.4） | 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现 |
 | [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [h-d-m-transition-guard](h-d-m-transition-guard.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
 | [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
-| [session-tree-commands](session-tree-commands.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P2 | wave-1 | PlanExecute循环 |
 | [wave-3-finetune-base-model](wave-3-finetune-base-model.md) | 🔴 OPEN (2026-10-15 audit verification, Wave 3 cooling-off 中) |  |  |  |
 | [session-tree-tui](session-tree-tui.md) | ⛔ BLOCKED by session-tree-commands (2026-10-15 audit verification) | P2 | wave-2 | PlanExecute循环 |
 | [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
@@ -139,7 +139,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 99 份** — SHIPPED 46 · PARTIAL-SHIPPED 2 · PARTIAL 15 · OPEN 8 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 99 份** — SHIPPED 46 · PARTIAL-SHIPPED 2 · PARTIAL 16 · OPEN 7 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

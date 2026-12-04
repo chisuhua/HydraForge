@@ -9,7 +9,21 @@
 > 原提案拆分为：(Wave 1) 本提案 slash 命令主体 + (Wave 2) `session-tree-cli-flags` CLI flag 子集。
 > 拆分理由：session-manager-jsonl ✅ ship（2026-08-04 + v2 2026-08-05）+ adr-0070 ✅ ship（2026-08-04）已解锁 slash 命令主体；CLI flag 子集仍依赖 cli-args-cxxopts（延迟中）。
 
-## Status: 🔴 OPEN (2026-10-15 audit verification, 真待 ship)
+## Status: 🟡 PARTIAL（2026-12-04 事实订正：命令**已 ship**，但**语义**未对齐 Pi）
+
+> **2026-12-04 订正（Pattern #10 hygiene）**：本 Status 原写「🔴 OPEN（2026-10-15 audit，真待 ship）」，
+> 但**代码已落地**（commit `251a2b1`「feat(session-tree): /tree /fork /clone DECLARE_COMMAND +
+> SessionManager read-only APIs + ANSI tree renderer」）：三个命令已注册
+> （`examples/pdk_chat_demo/main.cpp:812-814`）+ 两个工具（`tools/session_fork.cpp` /
+> `tools/session_clone.cpp`）+ ANSI 渲染器（`examples/pdk_chat_demo/tui/tree_renderer.cpp`）
+> + 守卫（`examples/pdk_chat_demo/tests/test_session_tree_commands.cpp`）。
+> **但语义与 Pi 不对齐** ⇒ 状态由 🔴 OPEN 改记 **🟡 PARTIAL**：
+> `/tree <id>` 只打印「switched to leaf」**但未切枝**（`commands/tree_command.cpp` 的 `(void)match;`）
+> ⇒ `switch_branch_with_summary()` **零调用方** ⇒ 换枝**用户不可达**；
+> `/fork` = 会话内新开分支（Pi = **新会话**）；`/clone` = 整文件复制（Pi = 只拷 **active branch**）。
+> ⇒ 差距与计划见新 change **`2026-12-04-phase4-session-tree-ux`**（Phase 4.3 子项，
+> **作者 2026-12-04 裁定**：`/fork` 对齐 Pi = 新会话，HF 的会话内开分支改名 `/branch` 保留）；
+> 该差距同时登记为 **baseline #71「会话树 UX」**（口径分母 70 → 71）。
 
 **Status 段补全** (per Pattern #10 hygiene):
 
