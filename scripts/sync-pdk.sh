@@ -38,6 +38,19 @@ SRC_NLOHMANN="${MONOREPO_ROOT}/external/nlohmann_json/single_include/nlohmann/js
 # Monorepo contract 头源路径
 SRC_CONTRACT_DIR="${MONOREPO_ROOT}/include/agenticdsl/contract"
 
+# Standalone 测试源（**在 monorepo 里**，不再依赖 /tmp 引导目录 —— 历史上它只存在于
+# /tmp/opencode/hydraforge-pdk-extract/，该目录消失后每次 sync 都会「rm -rf tests/ 但不补回」
+# ⇒ 已发布仓库静默丢掉测试覆盖，见 099ef7c 删掉了 2f9fa2c 建的 tests/test_pdk_macros_standalone.cpp）
+SRC_STANDALONE_TEST="${MONOREPO_ROOT}/tests/pdk/test_pdk_macros_standalone.cpp"
+
+# PDK 头的**传递依赖**（header-only，但 `#include` 的是 monorepo 内部路径）⇒ 必须一起发布，
+# 否则独立仓库编译失败：tool_macros.h → common/policy/execution_policy.h + agenticdsl/tools/schema_generation.h。
+# 格式: "<monorepo 相对路径>|<standalone include 下的目标路径>"
+PDK_HEADER_DEPS=(
+  "src/common/policy/execution_policy.h|include/common/policy/execution_policy.h"
+  "include/agenticdsl/tools/schema_generation.h|include/agenticdsl/tools/schema_generation.h"
+)
+
 # PDK_CONTRACT_DEPS — 实测 17 头 (2026-09-21 grep 枚举, 2026-11-30 增 4 头, 2026-12-01 增 1 头, 2026-12-03 增 1 头)
 # chat_session.h 依赖 (10): ilogger / iinput_source / iinteraction_bus / itool_registry / resume_token / timer_service
 #                          + illm_turn (ADR-0090 harness turn 体) / llm_protocol (illm_turn 的协议类型依赖)
@@ -331,15 +344,31 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 CMAKE_EOF
   log_ok "Generated standalone CMakeLists.txt"
 
-  # 7. 复制 standalone test (从 extract repo)
-  if [[ -f "/tmp/opencode/hydraforge-pdk-extract/tests/test_pdk_macros_standalone.cpp" ]]; then
-    cp "/tmp/opencode/hydraforge-pdk-extract/tests/test_pdk_macros_standalone.cpp" \
-       "${WORK_DIR}/tests/"
-    log_ok "Copied standalone test"
-  else
-    log_warn "Standalone test source not found at /tmp/opencode/hydraforge-pdk-extract/tests/, skipping"
-    log_warn "(If this is the first sync, run the bootstrap commands in this script's header first)"
+  # 6b. 复制 PDK 头的**传递依赖**（monorepo 内部路径的 header-only 头）
+  #     ⚠️ 缺一个就会让独立仓库编译失败（历史现象：`common/policy/execution_policy.h: No such file`）
+  local dep src dst
+  for dep in "${PDK_HEADER_DEPS[@]}"; do
+    src="${MONOREPO_ROOT}/${dep%%|*}"
+    dst="${WORK_DIR}/${dep##*|}"
+    if [[ ! -f "${src}" ]]; then
+      log_error "PDK header dependency missing: ${src}"
+      exit 1
+    fi
+    mkdir -p "$(dirname "${dst}")"
+    cp "${src}" "${dst}"
+    log_ok "Copied header dep: ${dep##*|}"
+  done
+
+  # 7. 复制 standalone test（源 = monorepo tests/pdk/ ⇒ 不再依赖 /tmp 引导目录）
+  #    ⚠️ 缺失即 fail-fast：`rm -rf tests/` 已经清掉仓库里的旧测试，静默跳过会让
+  #      已发布仓库**丢掉测试覆盖**（历史事故：099ef7c）。
+  if [[ ! -f "${SRC_STANDALONE_TEST}" ]]; then
+    log_error "Standalone test source missing: ${SRC_STANDALONE_TEST}"
+    log_error "(它是 PDK 双仓契约的一部分 —— 缺失会导致已发布仓库没有测试)"
+    exit 1
   fi
+  cp "${SRC_STANDALONE_TEST}" "${WORK_DIR}/tests/"
+  log_ok "Copied standalone test (from monorepo tests/pdk/)"
 }
 
 # === 同步 contract 头 (PDK_CONTRACT_DEPS 清单) ===
@@ -576,6 +605,15 @@ verify_standalone_build() {
     cmake "${WORK_DIR}" -DCMAKE_CXX_COMPILER=g++-13 >/dev/null 2>&1 && \
     cmake --build . -j2 >/dev/null 2>&1) || \
     { log_error "Standalone build failed"; return 1; }
+
+  # ⚠️ 显式判 binary：CMakeLists 以 `tests/test_pdk_macros_standalone.cpp` 存在为注册条件，
+  #    未注册时 `cmake --build .` 依然成功（只构建 INTERFACE 库）⇒ 不判 binary 就会
+  #    以「tests failed」这种看不出原因的形态收场（历史事故：测试源缺失若干次 sync 未被发现）。
+  if [[ ! -x "${build_dir}/test_pdk_macros" ]]; then
+    log_error "Standalone test binary not built: ${build_dir}/test_pdk_macros"
+    log_error "(检查 sync_files 第 7 步：${SRC_STANDALONE_TEST} 是否被拷进 tests/)"
+    return 1
+  fi
 
   (cd "${build_dir}" && \
     ./test_pdk_macros 2>&1 | tail -3) || \
