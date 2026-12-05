@@ -53,6 +53,8 @@
 #include <common/tools/tool_coordinator.h>
 #include <common/tools/tool_hook_registry.h>   // ADR-0069 §8.1：宿主拥有 hook registry
 #include <common/extensions/extension_registry.h>  // Pi #53：宿主拥有扩展注册对象
+#include <common/mcp/mcp_config.h>  // Phase 4.1 T6.1：宿主拥有 MCP 客户端（~/.hydraforge/mcp.json）
+#include <common/mcp/mcp_manager.h>
 #include <core/extension_state_store.h>  // Pi #55：扩展自定义状态（会话 entry 层）
 #include <common/tools/hook_wiring.h>         // 装配自检（两种治理倒置）
 #include <common/policy/agent_mode_policy.h>
@@ -718,6 +720,42 @@ int main(int argc, char* argv[]) {
 
     // --transcript：显式 opt-in（默认关，与库默认一致）
     config.session.enable_transcript = cli_options.transcript;
+
+    // ===== Phase 4.1 T6.1：MCP 客户端装配（ADR-0069 §8.1 的「宿主拥有」模式）=====
+    // 生命周期：必须**早于** session / tool_backend 声明 ⇒ 晚于它们析构
+    // （工具 handler 捕获的是 manager 持有的 McpClient ⇒ manager 先亡就是悬空指针）。
+    // registry 由 engine 持有、声明在更前面 ⇒ 满足 manager 析构时注销工具的所有权契约。
+    //
+    // 未配置 / 无 server ⇒ 零影响：不 spawn、不注册、不报错（硬约束 13）。
+    agenticdsl::mcp::McpManager host_mcp;
+    {
+      auto mcp_load = agenticdsl::mcp::load_mcp_config_file(
+          agenticdsl::mcp::default_mcp_config_path());
+      if (!mcp_load.ok) {
+        // 配置损坏**不**阻断启动，但必须响亮：静默忽略会让用户以为自己的 server 生效了。
+        std::cerr << "[main] MCP config ignored: " << mcp_load.error << std::endl;
+      } else if (!mcp_load.config.servers.empty()) {
+        auto report = host_mcp.start(engine->get_tool_registry(), mcp_load.config, 8000);
+        for (const auto& name : report.ready) {
+          std::cout << "[main] MCP server ready: " << name << std::endl;
+        }
+        for (const auto& site : report.failed) {
+          std::cerr << "[main] MCP server unavailable: " << site.first << " (" << site.second
+                    << ")" << std::endl;
+        }
+        if (report.tools_registered > 0) {
+          std::cout << "[main] MCP tools registered: " << report.tools_registered << std::endl;
+          // ⚠️ 本 demo 给 CoordinatorBackend 注入的是**空审批门**（`ToolApprovalGate{}`），
+          // 而 MCP 工具一律 `kModelOnly`（硬约束 8b：那是审批门 fail-closed 的唯一凭证）
+          // ⇒ 这些工具今天在这条路径上**会被默认拒绝**。这里说清楚，
+          //   而不是让用户撞上一个查不到的「工具不存在」。
+          //   接交互式审批门属 D4（安全默认 + 危险工具审批）**未签批**范围 ⇒ 本 change 不动它。
+          std::cerr << "[main] NOTE: MCP tools require approval; this build wires no interactive "
+                       "approval gate, so their calls will be denied by design."
+                    << std::endl;
+        }
+      }
+    }
 
     hydraforge::pdk::ChatSession session(
         engine.get(), bus, &engine->get_tool_registry(),

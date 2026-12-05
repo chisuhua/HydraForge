@@ -1560,3 +1560,45 @@ set_tests_properties(test_loop_agent_plan_execute_realllm PROPERTIES
     LABELS "must_realllm"
     TIMEOUT 120
 )
+
+# test_mcp_host_e2e - Phase 4.1 T6.5: improvement AC-2 / AC-5 的**宿主级**证据
+# harness turn 体 + 真 MCP server（stdio 子进程）+ 自建审批门（放行/拒绝两种）。
+# ⚠️ 该树**没有**自动链接逻辑 ⇒ 三件事必须显式写：add_executable / target_link_libraries / add_test。
+# ⚠️ fixture 在 core 树（build_root()/tests/mcp_fake_server）⇒ 必须 add_dependencies，
+#    否则并行构建时测试可能先于 fixture 链接完成而跑红。
+add_executable(test_mcp_host_e2e
+    test_mcp_host_e2e.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_mcp_host_e2e PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    pdk_chat_session
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_mcp_host_e2e PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../tests
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/pdk/chat_session/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_mcp_host_e2e PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+    # test_helpers/repo_paths.h 靠这两个宏定位构建产物；**不注入就回退成
+    # repo_root()/build**（另一个构建树）⇒ 表现是「fixture 不存在」+「start 注册 0 个」，
+    # 很容易被误读成 MCP 装配坏了。
+    HYDRAFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+    HYDRAFORGE_BUILD_DIR="${CMAKE_BINARY_DIR}"
+)
+add_dependencies(test_mcp_host_e2e mcp_fake_server)
+add_test(
+    NAME test_mcp_host_e2e
+    COMMAND test_mcp_host_e2e
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)

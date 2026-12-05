@@ -264,13 +264,59 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
 
 ## Phase 6：装配与启动期并发
 
-- [ ] T6.1 **宿主装配**（demo `main.cpp` 的「宿主拥有」区，同 ADR-0069 §8.1 的 hook / extension registry 模式）：
+- [x] T6.1 **宿主装配**（demo `main.cpp` 的「宿主拥有」区，同 ADR-0069 §8.1 的 hook / extension registry 模式）：
       读配置 → 起 server → 注册工具 ⇒ 宿主**拥有** MCP client 生命周期
-- [ ] T6.2 **启动期并发**拉取（多 server 并发）⇒ **慢 server 不阻塞主流程**；
+      ⇒ `src/common/mcp/mcp_manager.{h,cpp}` + `examples/pdk_chat_demo/main.cpp`
+      （声明在 `session` / `tool_backend` **之前** ⇒ 晚于它们析构：
+      工具 handler 捕获的是 manager 持有的 `McpClient*`，manager 先亡 = 悬空指针）。
+      ⚠️ 配置损坏 ⇒ 打**响亮但不阻断**的提示（静默忽略 = 用户以为 server 生效了）。
+      ⚠️ demo 注入的是**空审批门** + MCP 工具一律 `kModelOnly` ⇒ 这些工具在 demo 这条路径上
+      **今天会被默认拒绝**。本 change **不**改审批门策略/默认档位（§七.1 D4 未签批）⇒
+      改为在启动输出里把这件事说清楚，不让用户撞上「工具不存在」的假象。
+- [x] T6.2 **启动期并发**拉取（多 server 并发）⇒ **慢 server 不阻塞主流程**；
       未就绪的 server 其工具**不出现**在声明集（不做「先返回再补注册」）
-- [ ] T6.3 未配置 / 无 server ⇒ **零影响**（不 spawn、不注册、不报错）
-- [ ] T6.4 守卫：`tests/test_mcp_startup_concurrency.cpp`（新增）——
-      ① 慢 server 不阻塞正常 server 就绪 ② 未就绪 server 的工具不在声明集 ③ 无配置 ⇒ 零注册
+      ⇒ 形态：**worker 只做 I/O，注册在主线程串行完成**。两个理由：
+      ① `ToolRegistry::list_tools()` **读路径无锁**（`registry.cpp:86-97`，写路径才有
+         `mutation_mutex_`）⇒ worker 边就绪边注册会与 harness 构声明集的读竞争（data race）；
+      ② 硬约束 12 明确不做「先返回再补注册」⇒ `start()` 返回时 ready 的必须已在表里。
+      「全局 deadline」的**有界性**靠把剩余额度下传给每个操作
+      （`set_op_timeout` + `request(..., remaining)`）⇒ worker 必然在预算附近收工
+      ⇒ `join` 有界，**不需要 detach**（detach + 栈引用 = AGENTS.md Wave 4.7 的悬垂 UB 面）。
+      线程用 `std::jthread`。
+- [x] T6.3 未配置 / 无 server ⇒ **零影响**（不 spawn、不注册、不报错）
+      ⇒ 空配置与「全是 `enabled:false`」两条路径都在**起线程之前**返回。
+- [x] T6.4 守卫：`tests/test_mcp_startup_concurrency.cpp`（新增，14 cases / 65 断言）——
+      ① 慢 server 不阻塞正常 server 就绪 ② 未就绪 server 的工具不在**声明集**
+      ③ 无配置 ⇒ 零注册
+      ④ 另补：混合 stdio+http、`--silent` 全挂住时的全局预算上界、
+         tools 能力未声明 ⇒ 就绪但零工具（不是失败）、协议版本不被支持 ⇒ 该 server 失败但
+         别人照旧、`shutdown` 只摘自己的工具、`resync` 撤销失效名、析构不挂死
+      ② 断言对象是 `build_tool_declarations`（`declared` **和** `deferred` 都不许出现），
+      不是 registry（§三 治理链：拿 registry 断言会让覆盖变弱）。
+- [x] T6.5 **改进提案 AC-2 的宿主级 e2e**（交接明确要求，`tasks.md` 原本没有这条任务）：
+      `examples/pdk_chat_demo/tests/test_mcp_host_e2e.cpp`（3 cases / 34 断言）——
+      AgentHarness turn 体 + 真 stdio 假 server + 放行/拒绝两种**自建**审批门：
+      - AC-2：模型调用 `mcp__local__echo_tool` ⇒ 第 2 次 provider 请求的上下文里
+        出现 `role:"tool"` 回填，且**按结构剥两层信封**后 `value` 仍是 JSON 整数
+        （宿主级的硬约束 9 证据，不只是客户端级）
+      - AC-5：拒绝型门 ⇒ server 侧原始字节日志里**没有** `tools/call`（有 `initialize`
+        ⇒ 证明这条证据不是空的）
+      - AC-3/AC-4：MCP 工具带 `input_schema` 进声明集 + 记在 `model_only` 账上
+      ⚠️ T5.4 是**客户端级**（handler 直接 `registry.call_tool`），没过 turn 循环 /
+      声明集 / 审批门 / 上下文回填 ⇒ **不能**拿它勾 AC-2（交接点名的混淆，已按 T6.5 补齐）。
+
+### Phase 6 探针的两条诚实说明
+
+- **P69（把 fetch 改串行）最初假绿**：原判据只断言「总耗时 < deadline」，
+  而「串行 + 夹到剩余额度」也能满足 ⇒ 判据本身不对。已改成**能区分**的判据：
+  两个各需 ~2s 的 server 在 3500ms 全局预算下必须**都**就绪（串行时第二个只剩 ~1.5s
+  预算 ⇒ 必被截断）。改后 P69 转红（5 条断言失败）。
+- **P78（把注册挪到 worker 线程）不可探**，且**没有**算作已拦。
+  理由：现有测试与 TSan 都不会在 `start()` 期间读注册表（`ToolRegistry` 的写-写
+  由 `mutation_mutex_` 挡住，竞争面是**写-读**，而读发生在 start 返回之后）。
+  ⇒ 「worker 只拉取、主线程注册」目前是**防御性 + 受硬约束 12 措辞驱动**的选择，
+  不是被测试强制的不变量。真要钉住它，需要一个「启动期间并发构声明集」的用例
+  ——那属后续项（已登记，不在本 change 顺手扩）。
 
 ## Phase 7：收口
 
