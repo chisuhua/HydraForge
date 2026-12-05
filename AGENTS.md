@@ -1030,6 +1030,8 @@ git status --short  # 应该干净或只含本次 ship 范围
 ## NOTES
 - **跨模块 include**: ADR-0019 §1.4 ✅ Approved 2026-06-18, `engine.h` 跨模块 include 收敛至 1 (`common/llm/llm_types.h` types 例外). 演进史见 archive `2026-06-15-residual-engine-h-decoupling` + `2026-06-30-decompose-execution-session-h` + Sprint 15 ToolCoordinator opt-in 修正 (audit 修正后增补 3 policy 头文件, ADR-0031 §决策 5 保持).
 - **PDK Dual-Repo 同步操作** (ADR-0021 §7): monorepo `pdk/` ↔ standalone `hydraforge-pdk` GitHub repo. 触发时机: 每 Sprint ship 后 / PDK 头文件 API 变更 / 紧急 patch. 路径: `scripts/sync-pdk.sh` (preflight + copy + README + commit/push + standalone build). 外部消费者 `find_package(hydraforge_pdk 0.1 REQUIRED)`.
+  - **工作目录**: 默认 `/tmp/hydraforge-pdk-sync`（临时；`/tmp` 被清理后下次重 clone，需重拉 bundled Catch2 + nlohmann）；**要持久化就显式给** `PDK_SYNC_WORK_DIR=/workspace/main/hydraforge-pdk`（目录已存在时脚本走 `git pull` 增量，且拷贝前 `rm -rf include/ tests/ external/ CMakeLists.txt` ⇒ 删除也能传播）。
+  - ⚠️ **持久目录必须当只读**（只经脚本改）：`commit_and_push` 用 `git add -A` ⇒ 目录里的任何本地改动都会被**发布**到独立仓；且 `prepare_workdir` 只 `git pull` 不 reset ⇒ 脏树会让同步以「Failed to update existing workdir」收场。
 - **`lib/`** 目录存放 `.md` DSL 文件，非 C++ 库
 - **`src/modules/exports/`** 存放导出类型定义
 - **`src/common/contract/`** ADR-0019 契约层 (IInteractionBus, InMemoryBus) — 与 `include/agenticdsl/contract/` 头文件配套

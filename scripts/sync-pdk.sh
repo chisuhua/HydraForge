@@ -5,7 +5,10 @@
 #          (Option C: vendored + 单独发布 repo, ADR-0021 §7 Dual-Repo Policy)
 #
 #          工作流:
-#          1. 临时 clone hydraforge-pdk 到 /tmp
+#          1. 准备待发布工作目录（默认临时 clone 到 /tmp/hydraforge-pdk-sync；
+#             可用 PDK_SYNC_WORK_DIR 指向持久目录，如 /workspace/main/hydraforge-pdk —— 
+#             已存在则 git pull 增量而非重 clone。⚠️ 持久目录里请勿手工改动：
+#             commit_and_push 是 git add -A，任何本地改动都会被发布）
 #          2. 从 monorepo pdk/ + include/agenticdsl/pdk/ 拷贝源文件
 #          3. 同步 nlohmann_json + Catch2 bundled headers
 #          4. 在临时目录 git commit + push 到 chisuhua/hydraforge-pdk
