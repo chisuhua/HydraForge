@@ -957,7 +957,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 60 | 项目信任门控资源加载 | ❌ | **❌** | 零信任判定（`docs/security.md:45` 自述「当前实现根本不存在 trust 概念」） | Phase 4.3 `coding-agent-session-ux-trust` |
 | 61 | 信任决策顺序 + 持久化 | ❌ | **❌** | 无 CLI 询问点、无决策落盘（`~/.hydraforge/` 下无信任记录） | Phase 4.3 |
 | 62 | 上下文文件不受 trust 门控 | ⚠ | **✅** | `docs/security.md:32-61`（§二 专章） | — |
-| 63 | 明确声明「无内置沙箱」 | 🟡 | **🟡** | 声明**已存在**：`docs/security.md:9-23`（2026-12-01 随 #62 新建）⇒ 基线理由「README 无此声明」**已过期**；⚠️ 原文「无 seccomp」与实现相反（**2026-12-03 已订正**：BPF 白名单确实存在，无 namespace/cgroup）；仍缺「扩展同进程同权限」第三句 + 仓库无根 README | Phase 4.3（补第三句后复评） |
+| 63 | 明确声明「无内置沙箱」 | 🟡 | **🟡**（2026-12-05 补第三句） | 声明**已存在且现已完整**：`docs/security.md` §一 = ①无内置沙箱 ②`SkillInterpreter` 是进程隔离非沙箱（seccomp 白名单**确有**，无 namespace/cgroup；2026-12-03 已订正原文反向表述） **③扩展与插件同进程同权限**（2026-12-05 补：`dlopen(RTLD_NOW\|RTLD_LOCAL)` 无 fork/namespace/seccomp/cgroup 包裹 ⇒ 一个恶意扩展 = 宿主全权；manifest 校验是**准入**不是**隔离**；`dlclose` 双析构前科引 `2026-12-03-fix-cancellation-registry-double-destruction`；并写明 **MCP server 在宿主外、但其内容进上下文属不可信输入**，注解只收紧） | **仍差**：基线原文期望该声明出现在**根 README**，而本仓从未有过根 README（仅 `docs/README.md`）⇒ 属**位置性决策**，交作者定；不自行新建仓库级文件。 | Phase 4.3（第三句已补 ⇒ 待作者裁 README 后即可复评 ✅） |
 | 64 | 凭证最小化（导出 / 分享警告） | ❌ | **❌** | **无导出面**（RPC 23 个 method 无 export；`export_html` 判 N/A）⇒ 无处可加警告 | Phase 4.3 |
 | 65 | 所有接口共用同一 agent/session 机制 | 🟡 | **✅** | §二.7（print / json / rpc / sdk 共用 `ChatSession`） | — |
 | 66 | JSON 事件流（严格 JSONL，delta-only） | ❌ | **✅** | §二.7（`--mode json`） | — |

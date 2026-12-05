@@ -27,6 +27,42 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 ⚠️ **2026-12-03 事实订正**：本句此前写「它没有 seccomp / namespace / cgroup 限制」——
 **seccomp 部分与实现相反**（BPF 白名单确实存在），已改为上文的准确表述。
 
+### 扩展与插件：**同进程、同权限**（无隔离）
+
+`.so` 插件经 `dlopen(RTLD_NOW | RTLD_LOCAL)` 直接加载进宿主进程
+（`src/modules/plugin/`），其注册的工具 handler、hook、扩展回调
+（`IExtensionRegistry` / `IToolHookRegistry`）**全部在宿主进程内执行**
+⇒ 与宿主**同一进程、同一 UID、同一套文件/网络/环境变量权限**。
+加载路径上**没有** `fork` / `posix_spawn` / namespace / seccomp / cgroup 任何一项包裹
+（实测 `src/modules/plugin/` 里这些调用**零命中**）。
+
+**因此必须知道**：
+
+- **一个恶意或有缺陷的扩展 = 宿主全权**。它能读写宿主可访问的任何文件、发起任意网络请求、
+  读取进程内所有敏感环境变量与内存（含 API key）。
+- **manifest 校验不是隔离**。加载前的 `ManifestValidator` 只做**准入检查**
+  （`src/modules/plugin/` 的 "Reject before dlopen"），能挡住**声明不合规**的插件，
+  挡不住**声明合规但行为恶意**的插件。不要把「过了校验」读成「被沙箱约束」。
+- **`dlclose` 有既有风险面**：扩展 handler 是 `.so` 内的可调用体 ⇒ 宿主在 `dlclose` 后仍持有
+  并调用它们即 use-after-free。本仓在 `g_cancellation_registry` 上真踩过一次
+  **链接层双析构**（STATIC 库的同一份 `.o` 被链进可执行文件与 `.so` ⇒ 两个静态析构器；
+  宿主 `--export-dynamic` 触发 ELF 符号插入 ⇒ `dlclose` 与 atexit 各析构一次 ⇒ heap-use-after-free。
+  修复 = 全局改非拥有裸指针 ⇒ 平凡可析构 ⇒ 该类双析构**结构上不可能**；
+  见 `openspec/changes/archive/2026-12-03-fix-cancellation-registry-double-destruction/`
+  与 `pdk/chat_session/include/agenticdsl/pdk/cancellation_globals.h:21-24`）。
+  因此 hook / extension registry MUST 由**宿主**拥有并先于 loader 析构（ADR-0069 §8.1）。
+
+**MCP server 的位置**（Phase 4.1 新增，别与上面混淆）：MCP server 本体是**独立进程或远端服务**，
+不在宿主进程内 ⇒ 它的代码越权不影响宿主。**但**它的客户端 handler 仍在宿主进程里，
+且 **server 返回的内容会作为工具结果进入模型上下文** ⇒ 属于**不可信外部输入**，
+信任级别等同 `AGENTS.md`（见 §二）：MUST NOT 因为 server「说了可以」就放行审批或放宽暴露度。
+工具注解按此原则**只用于收紧、不用于放松**（`src/common/mcp/mcp_registry.cpp` 的 D4.4 落地：
+缺失 `destructiveHint` / `openWorldHint` 一律按 `true`，注解类型不符也按「没给」处理）。
+
+**想要真正的隔离**：当前实现**不提供**。可选路径是把高危扩展改造成
+`SkillInterpreter` 式的子进程（有 seccomp 白名单，仍无 namespace/cgroup），
+或部署级用容器 / VM 包住整个宿主（见 ADR-0075 的执行环境后端）。
+
 ---
 
 ## 二、上下文文件**不受**项目信任门控（Pi #62）
