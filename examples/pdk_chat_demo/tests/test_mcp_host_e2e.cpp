@@ -187,8 +187,13 @@ TEST_CASE("AC-5 host e2e: a DENYING approval gate means the MCP server is never 
   agenticdsl::mcp::McpServerConfig mcp;
   mcp.name = "local";
   mcp.command = server;
-  const std::string raw_log =
-      "/tmp/opencode/mcp-ac5-" + std::to_string(::getpid()) + ".log";
+  // RAII 清理：原先在末尾 remove() ⇒ **中途 REQUIRE 失败就跳过**，
+  // 实测留下过 /tmp/opencode/mcp-ac5-*.log 残留。失败路径更要留干净。
+  struct LogGuard {
+    std::string path;
+    ~LogGuard() { std::filesystem::remove(path); }
+  } log_guard{"/tmp/opencode/mcp-ac5-" + std::to_string(::getpid()) + ".log"};
+  const std::string& raw_log = log_guard.path;
   // args[0]=--echo args[1]=--log args[2]=**路径**（别拿错下标：删掉 "--log" 是空操作）
   mcp.args = {"--echo", "--log", raw_log};
   mcp.timeout_ms = 5000;
@@ -233,8 +238,7 @@ TEST_CASE("AC-5 host e2e: a DENYING approval gate means the MCP server is never 
   }
   CHECK(saw_denied);
 
-  std::filesystem::remove(raw_log);
-  manager.shutdown(registry);
+  manager.shutdown(registry);  // raw_log 由 log_guard 析构清理
 }
 
 TEST_CASE("AC-3/AC-4: MCP tools are declared with schema so host validation applies",
