@@ -5,7 +5,7 @@
 **主题**: 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现
 **Baseline items**: #32（活动集可变部分）、#33（暴露度分层）、#40（工具搜索）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-05 验真订正：原 `🔴 OPEN` 是状态漂移，非未实施）
 
 ## Why
 
@@ -44,14 +44,75 @@ Pi 分五档：`direct`（直接进模型）、`model-only`（只在模型可见
 
 ## Acceptance Criteria
 
-- [ ] 注册 55 个工具（mock）时，首轮 `tools` 声明 ≤ 20；`deferred` 只出现在索引中（名字 + 描述，无 schema）。
-- [ ] 模型请求激活一个 `deferred` 工具 → 下一轮声明包含其完整 schema → 调用成功。
-- [ ] `hidden` 工具不出现在任何声明/索引中；按名调用返回 `isError=true` 且 `tool_execution_end` 仍发出。
-- [ ] `model_only` 工具在 `direct` 策略下可调用，执行前触发审批门控（mock 计 1 次）。
-- [ ] `tools` 白名单生效：未列出的 `direct` 工具不进声明。
-- [ ] `tools.declared` 事件含 `direct/deferred/activated` 三个计数。
-- [ ] 既有 12 插件不回归（默认 `direct`，行为等同今天）。
-- [ ] 与 1.2 的协议测试共用同一 mock provider 断言（同一 case 里先裁剪再调用）。
+> **2026-12-05 验真**（AGENTS.md 模式 #10 第 8 例）：本提案的 8 条 AC 已由
+> 1.4a / 1.4b1 / 1.4b2 / 1.4b3 四批（2026-11-29 / 11-30）**全部落地**，但头部 Status 一直停在
+> `🔴 OPEN` 且 AC 全未勾 ⇒ 属「已 ship 但状态未回写」漂移。
+> 下列每条勾选**都对代码与测试取过证**（不是照抄本文件自己的实施记录）。
+
+- [x] **AC-1** 注册 55 个工具（mock）时首轮声明集被裁剪；`deferred` 只进索引（名 + 描述，**无 schema**）。
+      ⇒ 证据 `tests/test_tool_exposure_tiering.cpp:58`（55 工具 / 35 deferred ⇒ 声明集显著小于全量）
+      + `:131`（白名单点名一个 deferred 工具**仍不下发 schema**）。
+      ⚠️ 「≤ 20」这个具体阈值在立项双审时被**改为分层场景断言**（与原 AC-7 零回归基线冲突），
+      见下方「实施记录」的修正表。
+- [x] **AC-2** 模型按名激活 deferred → 下一轮声明含完整 schema → 调用成功。
+      ⇒ 证据 `examples/pdk_chat_demo/tests/test_agent_harness.cpp`
+      的 `harness activates a deferred tool on first use and exposes its schema next turn`
+      + `keeps deferred activation for the whole session` + `does not activate an unknown tool`。
+- [x] **AC-3** `hidden` 不进任何声明/索引；按名调用被拒且**生命周期事件仍闭合**。
+      ⇒ 证据 `test_tool_exposure_tiering.cpp:86`（不进声明也不进索引）+ `:102`
+      （按名调用 `ok=false` + `ErrorCode::ToolNotRegistered`，与「未注册」同码防枚举，
+      且断言 `tool.execution.end` **仍发出**：`topics.size() == 1`）。
+      ⚠️ 本条在双审时把 MCP 词汇（`isError` / `tool_execution_end`）改成了本仓词汇
+      （`ok=false` / `ErrorCode::ToolNotRegistered` / `tool.execution.end`）。
+- [x] **AC-4** `model_only` 工具模型可见且执行前必过审批门（门被问到恰好 1 次）。
+      ⇒ 证据 `test_tool_exposure_tiering.cpp:199`（未注入门 ⇒ `PermissionDenied` 默认拒绝）
+      + `:222`（门放行 ⇒ 执行且门计 1 次）+ `:242`（**direct 不问门**）+ `:259`
+      （**hidden 仍按未注册且不问门**）；harness 侧另有 3 例。
+      ⚠️ **范围订正（2026-12-05，Phase 4.1 critic S1 实测）**：这条保证**只在
+      `CoordinatorBackend` / `execute_tool_calls` 这条执行路径上成立**。
+      裸 `ToolCoordinator`（`tool_coordinator.h:75-77`）只收**一个** `ApprovalCallback`、
+      **没有 exposure 分支** ⇒ 同一份 `kModelOnly` 工具接「裸 Coordinator + 放行回调」下
+      **实测确实执行**。已由 `tests/test_mcp_tool_registry.cpp` 的
+      `MCP governance boundary`（两 SECTION 对照）钉住 ⇒ **不要**把「设了 kModelOnly」
+      当成跨实现的审批保证。
+- [x] **AC-5** `tools` 白名单生效：未列出的 `direct` 工具不进声明。
+      ⇒ 证据 `build_tool_declarations(registry, wanted, ...)` 的 `wanted` 语义
+      （`include/agenticdsl/tools/tool_declarations.h:131-142`）
+      + `test_tool_exposure_tiering.cpp:58-72`（显式 wanted 列表 ⇒ 未列出的不进 declared）
+      + `:157`（默认空 wanted = 全部，逐项等于 1.4 之前基线）。
+- [x] **AC-6（偏离达成，残留已补）** 可见性审计计数。
+      ⚠️ **原 AC 写的 `tools.declared` 事件不存在，且是**有意不做****：两段式主题违反
+      ADR-0068 §决策 5，双审时改为**复用 `harness.turn.start` payload**。
+      ⇒ 证据 `pdk/chat_session/src/agent_harness.cpp:429-433`：
+      `tools_declared` / `tools_deferred` / `tools_hidden` / `tools_model_only` 四个计数。
+      ⇒ 原 AC 要的 `direct/deferred/activated` 三口径**现已齐备**
+      （`declared`/`deferred`/`hidden`/`model_only`/`activated` 五个），见下方残留 1 的收口说明。
+- [x] **AC-7** 默认策略零回归（既有插件行为等同 1.4 之前）。
+      ⇒ 证据 `test_tool_exposure_tiering.cpp:157`（`REQUIRE(names_of(decl.declared) == baseline)`
+      逐项相等 + deferred/hidden/missing 皆空）+ `:178`（legacy `strict=false` 仍走 WARN 语义）；
+      枚举与字段均**末尾追加** ⇒ 全仓 114 处聚合初始化零改动。
+- [x] **AC-8（偏离达成）** 同一 case 内「先裁剪再调用」。
+      ⇒ 证据 `test_tool_exposure_tiering.cpp:199-217`（同一 case 里 `build_tool_declarations`
+      裁剪后紧接 `execute_tool_calls` 真实调用并断言结果码）。
+      ⚠️ 原 AC 的「**与 1.2 共用同一 mock provider**」**未照做**：1.2 的
+      `TurnRecordingProvider` 实现的是 `ILLMProvider`，而本提案的 harness 侧用
+      `ScriptedTurnProvider`（`ITurnProvider`）、纯函数侧**不经 provider**。
+      ⇒ 判据实质（裁剪与调用在同一条用例里闭合）已达成；provider 类未共用**不是缺陷**，
+      是两条测试面本来就不同层。此处如实记偏离，不冒充逐字达成。
+
+### 未达成残留（本提案关闭时一并登记，别当成已完成）
+
+1. ~~**`activated` 计数缺失**~~ ⇒ **已于 2026-12-05 补齐**（验真当批顺手做掉，不留尾巴）：
+   `agent_harness.cpp` 的 `harness.turn.start` payload 增 `tools_activated = activated_.size()`，
+   并在 `test_agent_harness` 的激活用例里锁定语义
+   （第 1 轮 0 / 第 2 轮 1 —— 与 `declared` 1→2 是同一次激活的两个侧面；断言值是**实测**得到的，
+   我先按直觉写成 0/0 被测试打回，已改成与实现一致并加注释说明「将来变红 = 语义变更」）。
+   ⇒ AC-6 的三个口径（声明 / 索引 / 激活）现已在同一事件里闭合，**无残留**。
+2. **`model_only` 的审批保证不是跨实现的**（见 AC-4 的范围订正）。
+   完整接线（校验 + 审计 + 层检查）仍按 **ADR-0091 §七.2** 的独立 change 处理。
+3. **本批未修改任何既有工具的 `exposure`**（实施记录已写）⇒ `kDeferred` 目前只在
+   显式策略/白名单场景下被用到，真实插件仍是 `kDirect` ⇒ 「token 不爆」的收益
+   **要等有人真的标 deferred 才兑现**，别把它当已获得的成本节省。
 
 ## Capabilities
 

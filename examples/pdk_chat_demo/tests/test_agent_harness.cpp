@@ -837,18 +837,30 @@ TEST_CASE("harness activates a deferred tool on first use and exposes its schema
   }
 
   // 计数：第 1 轮 deferred=1，第 2 轮 deferred=0 / declared=2
+  // + 1.4 收尾的 `tools_activated`（提案 AC-6 原本要的三个口径之一）
   std::vector<int> declared_counts;
   std::vector<int> deferred_counts;
+  std::vector<int> activated_counts;
   for (const auto& p : cap.payloads) {
     if (!p.contains("tools_declared")) continue;
     declared_counts.push_back(p["tools_declared"].get<int>());
     deferred_counts.push_back(p["tools_deferred"].get<int>());
+    // 缺键直接失败而不是静默 0：否则「payload 里根本没这个字段」会伪装成「计数是 0」
+    REQUIRE(p.contains("tools_activated"));
+    activated_counts.push_back(p["tools_activated"].get<int>());
   }
   REQUIRE(declared_counts.size() == 2);
   REQUIRE(declared_counts[0] == 1);
   REQUIRE(declared_counts[1] == 2);
   REQUIRE(deferred_counts[0] == 1);
   REQUIRE(deferred_counts[1] == 0);
+  // 语义（**实测锁定**，不是推断）：第 1 轮请求时尚未激活 ⇒ 0；
+  // 模型在第 1 轮按名调用该 deferred 工具 ⇒ 当场进 `activated_` ⇒ 第 2 轮 turn.start 时 = 1。
+  // 它与上面 declared 1→2 是同一次激活的两个侧面（正因为已激活，第 2 轮才带完整 schema）。
+  // ⚠️ 将来若把激活时机挪到「下一轮请求前」，这条会红 ⇒ 那是语义变更，不是测试坏了。
+  REQUIRE(activated_counts.size() == 2);
+  REQUIRE(activated_counts[0] == 0);
+  REQUIRE(activated_counts[1] == 1);
 }
 
 TEST_CASE("harness keeps deferred activation for the whole session",

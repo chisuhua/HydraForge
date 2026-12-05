@@ -430,7 +430,11 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
           {"tools_deferred", decl.deferred.size()},
           {"tools_hidden", decl.hidden.size()},
           // 1.4b3：声明集里但执行前需审批的工具数
-          {"tools_model_only", decl.model_only.size()}},
+          {"tools_model_only", decl.model_only.size()},
+          // 1.4 收尾：会话级已激活的 deferred 工具数（提案 AC-6 原本要的就是这一项，
+          // 1.4a 只落了前三项 ⇒ 补上后「声明/索引/激活」三个口径在同一事件里闭合，
+          // 成本核算与回归排查都能只看一条 turn.start）。
+          {"tools_activated", activated_.size()}},
          session_id);
 
     // Pi #53：turn 通知类扩展事件。
