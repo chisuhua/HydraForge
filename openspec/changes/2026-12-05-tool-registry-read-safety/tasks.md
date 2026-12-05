@@ -54,16 +54,51 @@ evolution = 10 个中 **1 个既有失败**（`test_l2_real_llm_e2e` Case 1，�
 
 ---
 
-## Phase 1：并发守卫先行（RED —— 证明问题真实存在）
+## Phase 1：并发守卫先行（**已完成 2026-12-05，T1.3 判定达成**）
 
-- [ ] T1.1 新增 `tests/test_tool_registry_concurrency.cpp`：
-      ≥4 写线程（register/unregister 交替，固定种子）× ≥4 读线程
-      （`list_metadata` / `list_tools` / `has_tool` / `call_tool` 混合），固定迭代数
-- [ ] T1.2 断言 ①无崩溃 ②终态工具集合与操作序列可复算一致 ③TSan 0 warning
-- [ ] T1.3 **当前实现下必须先失败**（race 报出）⇒ 这是「问题真实存在」的唯一证据；
-      若当前实现就 0 warning，说明用例没造出并发 ⇒ 先修用例再往下走，不要开工实现
-- [ ] T1.4 建 sanitizer 树并**校验开关真的生效**（`nm | grep -c _tsan` > 0）再取结论
-      （⚠️ 本仓**没有** `AGENTICDSL_ENABLE_ASAN` 选项，ASan 走 `-DCMAKE_CXX_FLAGS=-fsanitize=address`）
+### 实测证据（立项期取证，**未改任何生产代码**）
+
+`tests/test_tool_registry_concurrency.cpp` 已落地：4 写线程 × 4 读线程 × 200 轮，
+读侧覆盖 `list_metadata` / `list_tools` / `has_tool` / `call_tool` 四条**当前无锁**的路径。
+
+| 判据层 | 结果 | 说明 |
+|---|---|---|
+| **TSan**（`_tsan` 符号 84 已验） | **112 条 data race**，进程 rc=66 | ⇒ **T1.3 达成：当前实现确实有问题** |
+| race 对向分布 | `register_tool_function` 225 · `list_metadata` **81** · `unregister` 29 · `list_tools` 18 · `call_tool` 8 · `has_tool` 2 | 四条无锁读路径**全部命中**，`list_metadata` 居首 ⇒ 与 proposal「读是每轮热路径」的论断一致（不是事后编的理由） |
+| **ASan**（`__asan` 符号 35 已验），AC-3 用例 | **`heap-use-after-free`**，读点位于 handler `operator()` 内（`test_tool_registry_concurrency.cpp:171`） | ⇒ 并发 `unregister` 会析构**正在执行中的 `std::function`**，实证 design D2 选 COW 而非 shared_mutex 的理由 |
+| 普通构建（无 sanitizer，强制开关） | 24 次采样 **7 次非零退出（≈29%）**，均为 SIGSEGV | 数字来自 24 次复算；早先 8/12 是小样本高估，已订正 |
+| 普通构建（默认，CI 路径） | **6/6 稳定通过**（压测被门控跳过） | 见下方运行条件 |
+
+### ⚠️ 两条从这次取证里得到的、必须记下来的教训
+
+1. **「ASan 绿」≠「无并发问题」**：同一份 AC-1 压测在 **ASan 下 3/3 全绿无报告**，
+   而 TSan 报 109–112 条 race。ASan 只查**被毒化的内存访问**，数据竞争本身它抓不到
+   （rehash 引发的越界读可能落在仍合法映射的堆内）。
+   ⇒ AC-1/AC-2 的判定权**只能在 TSan**；ASan 只用于 AC-3 的 UAF。已在 design D7 对齐。
+2. **不能把随机崩溃的用例交进 `tests/`**：普构 29% SIGSEGV ⇒ 无条件跑等于把不稳定红灯
+   交给每一次提交与 CI。⇒ 已按**构建期 sanitizer 宏**门控：
+   - 定义了 `__SANITIZE_THREAD__` / `__SANITIZE_ADDRESS__`（gcc 自动）⇒ 真跑
+   - 或显式 `HYDRAFORGE_TOOLREG_STRESS=1` ⇒ 本地想复现时真跑
+   - 否则 ⇒ `WARN` + `SUCCEED` + `return` 跳过
+     （**不用 Catch2 `SKIP()` 宏** —— 本仓 `tests/AGENTS.md` 模式 #3 记录它会打乱 RAII 析构、
+     并行下挂死）
+   ⇒ 这也意味着本文件在普通 CI 里**不是** AC-1 的证据；证据只在 TSan 门禁层。
+
+### 为什么没用 Phase 0.7 的 `[!shouldfail]` 已知缺陷机制
+
+该机制要求「缺陷存在时**稳定**失败」，否则修好后 unexpected pass 反而随机红。
+并发 race 在普构下 29%、TSan 下稳定 ⇒ 不满足"普构稳定失败"。
+**判据本就该在 sanitizer 层**，不在标签层。
+
+### 剩余项
+
+- [x] T1.1 新增 `tests/test_tool_registry_concurrency.cpp`（4 写 × 4 读 × 200 轮，四条无锁读路径全覆盖）
+- [x] T1.2 断言三层：①无崩溃 ②终态逐项可复算（该留的在、该注销的不复活）③读线程确实跑过
+      （`readers_observing == 4`，防"读线程一秒没跑"造成假过）
+- [x] T1.3 当前实现下**必须失败** ⇒ TSan 112 条 race（已达成，见上表）
+- [x] T1.4 sanitizer 开关前置校验固化：`nm | grep -c _tsan` = 84、`grep -c __asan` = 35 均 > 0
+      （⚠️ 第一次跑 ASan 时该 target **没被重建**，GLOB 缓存过期 ⇒ `__asan`=0 + rc=127，
+      若没做这条校验就会误判"ASan 无报错"。这是本仓第二次踩同一个坑，已在 ⓪ 写明）
 
 ## Phase 2：COW 快照实现（GREEN）
 
