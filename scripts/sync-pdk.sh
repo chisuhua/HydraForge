@@ -859,8 +859,10 @@ commit_and_push() {
 
   # .gitignore
   cat > .gitignore << 'GITIGNORE_EOF'
-# Build artifacts
+# Build artifacts（_verify_build 是 verify_standalone_build 的临时构建树；
+#   ⚠️ 历史事故：它曾被 `git add -A` 扫进已发布仓库（16 个 CMake 产物文件））
 build/
+_verify_build/
 Testing/
 
 # Sync script temp files
