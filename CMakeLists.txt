@@ -128,6 +128,9 @@ add_library(agenticdsl_common STATIC
     src/common/utils/timer_service.cpp  # Sprint 28 kernel-timer-service: ITimerService 默认实现 (cv + jthread)
     src/common/io/stderr_logger.cpp     # chat-session-pdk-lift C1: ILogger 生产实现 (桥接 agenticdsl::log)
     src/common/io/stdin_input_source.cpp # chat-session-pdk-lift C1: IInputSource 生产实现 (self-pipe + poll2)
+    src/common/mcp/mcp_types.cpp          # Phase 4.1 T1.1: MCP server 配置值类型 + exposure 允许集合
+    src/common/mcp/mcp_config.cpp         # Phase 4.1 T1.2: ~/.hydraforge/mcp.json 加载
+    src/common/mcp/mcp_client.cpp         # Phase 4.1 T1.3/T1.4: MCP 协议层（握手/版本/id 匹配）
     src/core/types/tool_result.cpp
 )
 # Sprint 28 microkernel migration: agenticdsl_common now linked into
