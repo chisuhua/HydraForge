@@ -335,7 +335,33 @@ if(HYDRAFORGE_PDK_BUILD_TESTS)
     add_test(NAME test_pdk_macros COMMAND test_pdk_macros)
     message(STATUS "[hydraforge_pdk] test_pdk_macros registered")
   endif()
+
+  # --- 独立仓**自有**的额外测试（extra_tests/，自带 TEST_CASE，只存在于独立仓）---
+  # ⚠️ 这两个目录（extra_tests/ examples/）**不在** sync 的清理列表里 ⇒ 同步不会覆盖它们。
+  #    改动请直接在独立仓里做（不要放回 monorepo）。
+  file(GLOB HYDRAFORGE_PDK_EXTRA_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/extra_tests/test_*.cpp")
+  foreach(_pdk_extra ${HYDRAFORGE_PDK_EXTRA_TESTS})
+    get_filename_component(_pdk_name ${_pdk_extra} NAME_WE)
+    add_executable(${_pdk_name} ${_pdk_extra} tests/catch_amalgamated.cpp)
+    target_link_libraries(${_pdk_name} PRIVATE hydraforge_pdk)
+    target_include_directories(${_pdk_name} PRIVATE tests extra_tests)
+    target_compile_definitions(${_pdk_name} PRIVATE
+      CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+      HYDRAFORGE_PDK_STANDALONE=1
+    )
+    add_test(NAME ${_pdk_name} COMMAND ${_pdk_name})
+    message(STATUS "[hydraforge_pdk] extra test registered: ${_pdk_name}")
+  endforeach()
 endif()
+
+# --- 独立仓**自有**的示例程序（examples/，自带 main，只编译不运行）---
+file(GLOB HYDRAFORGE_PDK_EXAMPLES "${CMAKE_CURRENT_SOURCE_DIR}/examples/*.cpp")
+foreach(_pdk_example ${HYDRAFORGE_PDK_EXAMPLES})
+  get_filename_component(_pdk_name ${_pdk_example} NAME_WE)
+  add_executable(${_pdk_name} ${_pdk_example})
+  target_link_libraries(${_pdk_name} PRIVATE hydraforge_pdk)
+  message(STATUS "[hydraforge_pdk] example registered: ${_pdk_name}")
+endforeach()
 
 # --- 安装规则 (Phase 2 后续) ---
 include(GNUInstallDirs)
@@ -369,6 +395,287 @@ CMAKE_EOF
   fi
   cp "${SRC_STANDALONE_TEST}" "${WORK_DIR}/tests/"
   log_ok "Copied standalone test (from monorepo tests/pdk/)"
+
+  # 8. 独立仓**自有**内容的引导（只在目录不存在时创建 ⇒ 之后的改动不会被覆盖）
+  #    ⚠️ `extra_tests/` 与 `examples/` **不在**清理列表里 ⇒ sync 只补水，不覆盖。
+  seed_standalone_only_content
+}
+
+# === 独立仓自有内容（extra_tests/ + examples/）===
+# 这两类内容**只存在于 hydraforge-pdk**（不在 monorepo），因此：
+#   - sync 不删除它们（清理列表只有 include/ tests/ external/ CMakeLists.txt）；
+#   - 生成的 CMakeLists 会自动 glob 并构建/注册它们 ⇒ 不会 bit-rot；
+#   - 这里只在**目录缺失**时放一份起步内容，已有内容一律不动。
+seed_standalone_only_content() {
+  local extra_dir="${WORK_DIR}/extra_tests"
+  local example_dir="${WORK_DIR}/examples"
+
+  if [[ ! -d "${extra_dir}" ]]; then
+    mkdir -p "${extra_dir}"
+    cat > "${extra_dir}/README.md" << 'EXTRA_README_EOF'
+# extra_tests/ — 本仓自有的测试
+
+- 只属于 **hydraforge-pdk**（不在 HydraForge monorepo 里），**同步不会覆盖**。
+- `test_*.cpp` 会被根 `CMakeLists.txt` 自动发现：各自链接 `tests/catch_amalgamated.cpp`
+  （它已提供 `main`）、注册进 CTest，并在 `scripts/sync-pdk.sh` 的验证步骤里被执行。
+- 依赖：只能 include `include/hydraforge/pdk/**` + `include/agenticdsl/contract/**`
+  + `external/nlohmann_json/**`（不得引用 monorepo 的 `core/`、`src/`）。
+
+```bash
+cmake -S . -B build && cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+EXTRA_README_EOF
+
+    cat > "${extra_dir}/test_tool_metadata_standalone.cpp" << 'EXTRA_TEST_EOF'
+// extra_tests/test_tool_metadata_standalone.cpp
+// 功能描述：本仓自有测试 —— DECLARE_TOOL 的**元数据**形态（category / approval / domain）
+//          与 SafeExec 的链式配置。属于 hydraforge-pdk，sync 不会覆盖。
+// 最后修改日期：2026-12-05
+
+#include "catch_amalgamated.hpp"
+
+#include "hydraforge/pdk/pdk.h"  // 版本宏定义在这里；tool_macros/safe_exec 由它一并引入
+
+#include <chrono>
+#include <stdexcept>
+#include <string>
+
+using namespace hydraforge::pdk;
+
+DECLARE_TOOL(meta_write_tool, "写入示例", WriteFile, "always",
+  return __pdk_args;
+)
+
+DECLARE_TOOL(meta_yolo_tool, "无需审批示例", Execute, "yolo",
+  throw std::runtime_error("boom");
+)
+
+TEST_CASE("DECLARE_TOOL carries security metadata (standalone)",
+          "[pdk][standalone][metadata]") {
+  REQUIRE(tool_spec_meta_write_tool.name == "meta_write_tool");
+  // 宏把 name/description 一起写进 ToolMetadata（domain 固定 "plugin"）。
+  REQUIRE(tool_spec_meta_write_tool.metadata.name == "meta_write_tool");
+  REQUIRE(tool_spec_meta_write_tool.metadata.description == "写入示例");
+  REQUIRE(tool_spec_meta_write_tool.metadata.domain == "plugin");
+  REQUIRE(tool_spec_meta_write_tool.metadata.category ==
+          ::agenticdsl::ToolCategory::WriteFile);
+
+  // approval 策略字符串是**有语义**的（make_approval 映射到真实结构）：
+  //   always ⇒ plan/agent/yolo 全审且 force_approval_always；yolo ⇒ 仅 yolo 审、不 force。
+  REQUIRE(tool_spec_meta_write_tool.metadata.approval.requires_approval_in_plan);
+  REQUIRE(tool_spec_meta_write_tool.metadata.approval.requires_approval_in_agent);
+  REQUIRE(tool_spec_meta_write_tool.metadata.approval.force_approval_always);
+  REQUIRE_FALSE(tool_spec_meta_yolo_tool.metadata.approval.requires_approval_in_plan);
+  REQUIRE_FALSE(tool_spec_meta_yolo_tool.metadata.approval.requires_approval_in_agent);
+  REQUIRE(tool_spec_meta_yolo_tool.metadata.approval.requires_approval_in_yolo);
+  REQUIRE_FALSE(tool_spec_meta_yolo_tool.metadata.approval.force_approval_always);
+}
+
+TEST_CASE("DECLARE_TOOL handler errors become JSON, not exceptions (standalone)",
+          "[pdk][standalone][metadata]") {
+  const auto out = tool_handler_meta_yolo_tool(nlohmann::json::object());
+  REQUIRE(out.contains("error"));
+  REQUIRE(out["error"] == "boom");
+  // 成功路径把入参原样返回（handler body 是 `return __pdk_args;`）。
+  const auto ok = tool_handler_meta_write_tool(nlohmann::json{{"path", "/tmp/x"}});
+  REQUIRE(ok["path"] == "/tmp/x");
+  REQUIRE_FALSE(ok.contains("error"));
+}
+
+TEST_CASE("SafeExec chains configuration without allocating per call (standalone)",
+          "[pdk][standalone][safe_exec]") {
+  SafeExec exec;
+  REQUIRE(&exec.with_layer_profile(1) == &exec);
+  REQUIRE(exec.with_timeout(std::chrono::milliseconds(250)).timeout() ==
+          std::chrono::milliseconds(250));
+  REQUIRE(exec.grace_period() == std::chrono::milliseconds(50));  // 默认 grace
+
+  const int value = exec.run([] { return 7; });
+  REQUIRE(value == 7);
+}
+EXTRA_TEST_EOF
+    cat > "${extra_dir}/test_model_catalog_standalone.cpp" << 'EXTRA_TEST2_EOF'
+// extra_tests/test_model_catalog_standalone.cpp
+// 功能描述：本仓自有测试 —— 守卫**已发布**的 contract 头 `agenticdsl/contract/model_catalog.h`：
+//          内置虚拟模型表合法（无 id 冲突 / 无空候选）、thinking level 映射的四态可区分。
+//          属 hydraforge-pdk，sync 不会覆盖。
+// 最后修改日期：2026-12-05
+
+#include "catch_amalgamated.hpp"
+
+#include "agenticdsl/contract/model_catalog.h"
+
+using namespace agenticdsl;
+
+TEST_CASE("builtin virtual models are valid (no id clash, no empty candidates)",
+          "[pdk][standalone][model_catalog]") {
+  const auto& catalog = builtin_virtual_models();
+  REQUIRE_FALSE(catalog.entries.empty());
+
+  // 查重守卫必须对内置表**自身**跑一遍（虚拟 id 不得撞物理 id，也不得互相撞）。
+  const auto issues = validate_virtual_models(catalog);
+  std::string joined;
+  for (const auto& i : issues) joined += i.id + ": " + i.message + "; ";
+  INFO(joined);
+  REQUIRE(issues.empty());
+
+  for (const auto& m : catalog.entries) {
+    REQUIRE_FALSE(m.id.empty());
+    REQUIRE_FALSE(m.candidates.empty());
+    // 虚拟 id 不得与物理目录里的 id 同名，也不得撞另一个虚拟条目的候选。
+    REQUIRE_FALSE(is_builtin_physical_id(m.id));
+    REQUIRE(catalog.find(m.id) != nullptr);
+  }
+}
+
+TEST_CASE("thinking level mapping keeps the four states distinguishable",
+          "[pdk][standalone][model_catalog]") {
+  const auto supported = thinking_request_fields("openai", ThinkingLevel::high);
+  REQUIRE(supported.state == ThinkingFields::State::kSupported);
+  REQUIRE(supported.key == "reasoning_effort");
+  REQUIRE(supported.value == "high");
+
+  // off ⇒ 不下发（kNotRequested），既不告警也不失败
+  const auto not_requested = thinking_request_fields("openai", ThinkingLevel::off);
+  REQUIRE(not_requested.state == ThinkingFields::State::kNotRequested);
+
+  // 已知 provider 但本仓无映射 ⇒ kUnsupported（≠ unknown）
+  const auto unsupported = thinking_request_fields("anthropic", ThinkingLevel::high);
+  REQUIRE(unsupported.state == ThinkingFields::State::kUnsupported);
+
+  // provider 名不在映射表内 ⇒ kUnknownProvider（告警要点名 provider）
+  const auto unknown = thinking_request_fields("no-such-provider", ThinkingLevel::high);
+  REQUIRE(unknown.state == ThinkingFields::State::kUnknownProvider);
+}
+EXTRA_TEST2_EOF
+
+    log_ok "Seeded ${extra_dir}/ (README + 2 tests) — sync 不会覆盖它"
+  else
+    log_info "extra_tests/ exists ⇒ 保留仓库自有内容（不覆盖）"
+  fi
+
+  if [[ ! -d "${example_dir}" ]]; then
+    mkdir -p "${example_dir}"
+    cat > "${example_dir}/README.md" << 'EXAMPLE_README_EOF'
+# examples/ — 本仓自有的示例程序
+
+- 只属于 **hydraforge-pdk**（不在 HydraForge monorepo 里），**同步不会覆盖**。
+- `*.cpp` 会被根 `CMakeLists.txt` 自动发现并**构建**（各自带 `main`，不参与 CTest）。
+- ⚠️ 它们还会被 `scripts/sync-pdk.sh` 的验证步骤**执行**（每个带 60s 超时）⇒
+  必须**非交互、退出码 0**（打印点东西没问题，输出会进 sync 日志）。
+- 依赖：只能 include `include/hydraforge/pdk/**` + `include/agenticdsl/contract/**`
+  + `external/nlohmann_json/**`。
+
+```bash
+cmake -S . -B build && cmake --build build -j
+./build/pdk_tool_demo      # 或你新加的示例
+```
+EXAMPLE_README_EOF
+
+    cat > "${example_dir}/pdk_tool_demo.cpp" << 'EXAMPLE_EOF'
+// examples/pdk_tool_demo.cpp
+// 功能描述：最小可运行的 PDK 使用示例（**只要 PDK 头 + nlohmann/json**，不需要 Runtime）：
+//          1) DECLARE_TOOL 声明一个工具；2) 直接调用其 handler；
+//          3) 用 SafeExec 跑一段带超时的逻辑。
+//           属于 hydraforge-pdk，sync 不会覆盖。
+// 最后修改日期：2026-12-05
+
+#include "hydraforge/pdk/pdk.h"  // 版本宏 + tool_macros/safe_exec 都在这里统一入口
+
+#include <chrono>
+#include <iostream>
+#include <string>
+
+using namespace hydraforge::pdk;
+
+DECLARE_TOOL(demo_echo, "回显示例", ReadOnly, "yolo",
+  return __pdk_args;
+)
+
+int main() {
+  std::cout << "hydraforge-pdk " << HYDRAFORGE_PDK_VERSION << "\n";
+
+  // 1) 工具元数据（注册时由宿主读取）
+  std::cout << "tool: " << tool_spec_demo_echo.name
+            << " | category=" << static_cast<int>(tool_spec_demo_echo.metadata.category)
+            << " | desc=" << tool_spec_demo_echo.metadata.description << "\n";
+
+  // 2) 直接调用 handler（宿主在 workflow 里做的就是这一步）
+  const auto echoed = tool_handler_demo_echo(nlohmann::json{{"msg", "hello"}});
+  std::cout << "handler -> " << echoed.dump() << "\n";
+
+  // 3) SafeExec：超时保护（默认 30s，这里收到 1s）
+  SafeExec exec;
+  const auto n = exec.with_timeout(std::chrono::milliseconds(1000)).run([] {
+    return 42;
+  });
+  std::cout << "safe_exec -> " << n << "\n";
+  return 0;
+}
+EXAMPLE_EOF
+    cat > "${example_dir}/model_catalog_demo.cpp" << 'EXAMPLE2_EOF'
+// examples/model_catalog_demo.cpp
+// 功能描述：展示已发布的模型目录契约（`agenticdsl/contract/model_catalog.h`）：
+//          1) 内置虚拟模型（id → 候选物理模型）；2) thinking level → 请求字段的四态映射。
+//           属 hydraforge-pdk，sync 不会覆盖；非交互、退出码 0。
+// 最后修改日期：2026-12-05
+
+#include "agenticdsl/contract/model_catalog.h"
+
+#include <iostream>
+#include <string>
+
+namespace {
+
+const char* state_name(agenticdsl::ThinkingFields::State s) {
+  using S = agenticdsl::ThinkingFields::State;
+  switch (s) {
+    case S::kNotRequested:    return "not-requested";
+    case S::kSupported:       return "supported";
+    case S::kUnsupported:     return "unsupported";
+    case S::kUnknownProvider: return "unknown-provider";
+  }
+  return "?";
+}
+
+}  // namespace
+
+int main() {
+  using namespace agenticdsl;
+
+  std::cout << "== virtual models ==\n";
+  for (const auto& m : builtin_virtual_models().entries) {
+    std::cout << "  " << m.id << " -> ";
+    for (std::size_t i = 0; i < m.candidates.size(); ++i) {
+      if (i) std::cout << ", ";
+      std::cout << m.candidates[i];
+    }
+    std::cout << "\n";
+  }
+
+  const auto issues = validate_virtual_models(builtin_virtual_models());
+  std::cout << "== catalog issues: " << issues.size() << " ==\n";
+  for (const auto& i : issues) std::cout << "  " << i.id << ": " << i.message << "\n";
+
+  std::cout << "== thinking level -> request fields ==\n";
+  const ThinkingLevel levels[] = {ThinkingLevel::off, ThinkingLevel::low,
+                                  ThinkingLevel::medium, ThinkingLevel::high};
+  for (const char* provider : {"openai", "deepseek", "no-such-provider"}) {
+    for (auto lv : levels) {
+      const auto f = thinking_request_fields(provider, lv);
+      std::cout << "  " << provider << " / " << thinking_level_name(lv) << ": "
+                << state_name(f.state) << "\n";
+    }
+  }
+  return 0;
+}
+EXAMPLE2_EOF
+
+    log_ok "Seeded ${example_dir}/ (README + 2 examples) — sync 不会覆盖它"
+  else
+    log_info "examples/ exists ⇒ 保留仓库自有内容（不覆盖）"
+  fi
 }
 
 # === 同步 contract 头 (PDK_CONTRACT_DEPS 清单) ===
@@ -412,6 +719,17 @@ periodically synced to this standalone repo for external consumers.
 - **Published standalone** for downstream consumers via `find_package(hydraforge_pdk)`
 
 See ADR-0021 §7 in HydraForge monorepo for full rationale.
+
+### 本仓自有内容（同步不覆盖）
+
+| 目录 | 内容 | 由谁维护 |
+|------|------|----------|
+| `tests/` | `test_pdk_macros_standalone.cpp` | **monorepo**（`tests/pdk/`，每次同步覆盖） |
+| `extra_tests/` | 本仓额外的 catch 测试（`test_*.cpp` 自动发现 + 注册 CTest） | **本仓**（同步不覆盖） |
+| `examples/` | 本仓示例程序（自带 `main`，编译后**会被执行**，须非交互、退出码 0） | **本仓**（同步不覆盖） |
+
+`scripts/sync-pdk.sh` 的验证步骤会：构建全部目标 → 跑 `ctest`（含 `extra_tests/`）→ 逐个执行 `examples/`。
+所以「本仓自有内容」也是**每次同步都被验证**的，不会 bit-rot。
 
 ## Overview
 
@@ -619,7 +937,42 @@ verify_standalone_build() {
     ./test_pdk_macros 2>&1 | tail -3) || \
     { log_error "Standalone tests failed"; return 1; }
 
-  log_ok "Standalone build + tests passed"
+  # 独立仓自有的额外测试（extra_tests/）：由生成的 CMakeLists 注册 ⇒ 一起跑，防止 bit-rot。
+  # 示例（examples/）只编译（自带 main，不参与 ctest）—— 编译失败在上面 build 步骤已暴露。
+  (cd "${build_dir}" && ctest --output-on-failure 2>&1 | tail -5) || \
+    { log_error "Standalone ctest failed (见上方输出)"; return 1; }
+
+  # 独立仓自有的示例（examples/）：**必须能跑通**（非交互、退出码 0）。
+  # 只编译不运行会让示例 bit-rot（API 变了、示例还在打印旧东西却没人发现）。
+  local src name out rc
+  out="$(mktemp)"
+  for src in "${WORK_DIR}"/examples/*.cpp; do
+    [[ -e "${src}" ]] || continue
+    name="$(basename "${src}" .cpp)"
+    if [[ ! -x "${build_dir}/${name}" ]]; then
+      log_error "Example binary not built: ${build_dir}/${name}"
+      rm -f "${out}"
+      return 1
+    fi
+    log_info "Running example: ${name}"
+    if command -v timeout >/dev/null 2>&1; then
+      (cd "${build_dir}" && timeout 60 "./${name}") > "${out}" 2>&1
+      rc=$?
+    else
+      (cd "${build_dir}" && "./${name}") > "${out}" 2>&1
+      rc=$?
+    fi
+    if [[ ${rc} -ne 0 ]]; then
+      log_error "Example failed (exit ${rc}): ${name}"
+      tail -15 "${out}" >&2
+      rm -f "${out}"
+      return 1
+    fi
+    sed 's/^/    /' "${out}" | tail -5
+  done
+  rm -f "${out}"
+
+  log_ok "Standalone build + tests + examples passed"
   rm -rf "${build_dir}"
 }
 
