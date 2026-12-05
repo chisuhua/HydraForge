@@ -1,7 +1,20 @@
 # 新会话交接提示词：Pi 对齐 **Phase 4.1 —— MCP 客户端**
 
+> ⛔ **SUPERSEDED（2026-12-06）—— 不要以本文件为入口启动会话。**
+> 本文件描述的「本轮任务：4.1 MCP 客户端」**已全部完成并归档**：
+> `openspec/changes/archive/2026-12-05-phase4-mcp-client/`（7 个 Phase / 8 个 commit /
+> critic 第 1 轮 APPROVE_WITH_CONDITIONS / #42 ❌→🟡）。
+> 沿用本文件会踩三类错（均为本仓已登记的 Pattern #10 状态漂移）：
+> ① §一 的复核命令会拿**旧基线 315/316** 去核对——现状是根 **323/323**、examples **47/47**、
+>    根 total **338**；② §一 会让你找 active change `2026-12-04-phase4-mcp-client`——**已不存在**；
+> ③ §五 收口清单（归档 / 覆盖率复算 / AGENTS 登记 / improvement 状态）**已全部做完**。
+> ⇒ **入口改为** `.rddf/handoffs/2026-12-06-pi-alignment-next-units.md`。
+> 本文件保留作历史（其 §三 的 18 条硬约束与 §六 的踩坑记录仍是 MCP 模块的有效参考，
+> 但权威落点已是归档 change 的 `tasks.md` ⓪ 节）。
+
 > **日期**：2026-12-05｜ **来源会话**：builder
 > **取代** `2026-12-04-pi-alignment-phase4-start.md`（上一轮交接：Phase 4 开工；其 4.2 已在本轮完成）。
+> **被取代** `2026-12-06-pi-alignment-next-units.md`（2026-12-06：本轮任务已 ship 归档）。
 > **审查**：metis（材料分析 22 条）→ critic（`plan` 档；**3 BLOCKER / 4 SHOULD_FIX / 2 NITS**，均已并入本版）。
 > **先读**：`AGENTS.md` → `prompts/build.md`「角色矩阵」段 → 本文件 → change 文档
 > `openspec/changes/2026-12-04-phase4-mcp-client/{proposal,design,tasks}.md`（design 的 D2/D3/D4 **逐条有规范出处**）。
