@@ -232,15 +232,35 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
 
 ## Phase 5：调用往返与错误分层
 
-- [ ] T5.1 **参数还原**：宿主给的是字符串形态 ⇒ 逐值 `json::parse` 还原（失败按原字符串）
+> ⚠️ **对 TDD 顺序的诚实说明**：T5.1–T5.3 的实现落在 Phase 4 的
+> `src/common/mcp/mcp_registry.cpp` 里（handler 与转换函数在同一个文件，
+> 分两次改要重复动同一段代码）。因此**本 Phase 的 RED 是在实现之后补的**，
+> 不是先红后绿。补救措施：11 条负向探针（P58–P68）逐条破坏实现 ⇒ 断言全红，
+> 证明这些断言是**承重**的、不是事后追认的装饰。
+
+- [x] T5.1 **参数还原**：宿主给的是字符串形态 ⇒ 逐值 `json::parse` 还原（失败按原字符串）
       ⇒ 结构化参数不被破坏（先例：`itool_registry.h:98-106` 的 type-loss 警告）
-- [ ] T5.2 **结果转换**：`content[]` 取 **text 块**拼接；非文本块 ⇒ 忽略 + **WARN**；
+      ⚠️ **已知边界（已登记，不自行扩大范围）**：`map<string,string>` 已经把类型信息丢了，
+      `"42"` 到底是整数还是两位字符串，**在这一层无法判定** ⇒ 按 D6 原文照做（逐值 parse），
+      不加「重新序列化必须等价」的收紧（那只会把 `007` 修对、`42` 依旧歧义，等于半个规则）。
+      要判对必须拿 `inputSchema.properties[key].type` 定档 ⇒ 属后续项。
+- [x] T5.2 **结果转换**：`content[]` 取 **text 块**拼接；非文本块 ⇒ 忽略 + **WARN**；
       `structuredContent` ⇒ 以 JSON 字符串附在结果尾部
-- [ ] T5.3 **错误分层**：工具执行错误（`isError`）⇒ 工具失败 + **原文**（模型可自纠）；
+      ⇒ `extract_call_content()` 纯函数，且 `warnings` / `ignored_blocks` 是**返回值**
+      —— 只落日志的话 CI 上没人看得见覆盖损失（T5.4③ 要断言的就是「确实告警了」）
+- [x] T5.3 **错误分层**：工具执行错误（`isError`）⇒ 工具失败 + **原文**（模型可自纠）；
       协议级错误（JSON-RPC error）⇒ 工具失败 + 可读原因；两者都**不崩宿主**
-- [ ] T5.4 守卫：`tests/test_mcp_tool_call.cpp`（新增）——
+      ⇒ 失败信封用本仓约定 `{"error": "<可读原因>"}`
+      （`tool_coordinator.cpp:745-749` 会翻成 `ToolResult::error`）。
+      「不崩宿主」的收敛点是 `ToolRegistry::call_tool` 的 try/catch（`registry.cpp:79-83`）；
+      守卫显式断言异常**没有**逃到调用方，防止将来有人换 registry 实现或删掉那层 catch。
+- [x] T5.4 守卫：`tests/test_mcp_tool_call.cpp`（新增，16 cases / 74 断言）——
       ① 整数参数到达服务端仍是整数 ② text 块拼接正确 ③ 非文本块被忽略且**有告警**
       ④ `isError` ⇒ 失败 + 含原文 ⑤ 协议错误 ⇒ 可读失败
+      ⚠️ ① 另有一条**真子进程 e2e**（`--echo` 模式把 server **实际收到的字节**回显）：
+      只看注入 lambda 捕获的 `params` 会漏掉序列化环节，不足以证明「整数没变成字符串」。
+      另补两条易漏断言：`params["name"]` 必须是 **server 原始工具名**（注册名是清洗/hash 过的，
+      接错就调不到工具）、server 级 `timeout` 必须**下传**（P67/P68 最初假绿的根因）。
 
 ## Phase 6：装配与启动期并发
 
