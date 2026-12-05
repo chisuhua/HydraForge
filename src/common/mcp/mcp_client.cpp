@@ -5,6 +5,8 @@
 // 最后修改日期：2026-12-05
 #include "common/mcp/mcp_client.h"
 
+#include <algorithm>
+
 #include "common/log/log.h"
 
 namespace agenticdsl {
@@ -275,30 +277,63 @@ std::expected<std::vector<McpToolDef>, std::string> McpClient::list_tools(std::i
     // 握手没完成就拉工具 = 违规序列（规范：initialize 之后才可正常操作）。
     return std::unexpected(prefix("client") + "tools/list before handshake completed");
   }
-  auto result = request("tools/list", nlohmann::json::object(), timeout_ms);
-  if (!result.has_value()) return std::unexpected(result.error());
 
+  // 硬约束 6：必须跟完 `nextCursor`（漏跟 = 工具照常注册但少几个，**静默**能力缺失），
+  // 同时**必须有界**：坏 server 反复回同一个游标、或每页都给新游标，都能把这里拖死。
   std::vector<McpToolDef> tools;
-  const nlohmann::json& list = *result;
-  if (!list.is_object()) {
-    return std::unexpected(prefix("tools/list") + "result is not an object");
+  std::string cursor;
+  std::vector<std::string> seen_cursors;
+  int pages = 0;
+
+  for (;;) {
+    nlohmann::json params = nlohmann::json::object();
+    if (!cursor.empty()) params["cursor"] = cursor;
+
+    auto result = request("tools/list", params, timeout_ms);
+    if (!result.has_value()) return std::unexpected(result.error());
+
+    const nlohmann::json& list = *result;
+    if (!list.is_object()) {
+      return std::unexpected(prefix("tools/list") + "result is not an object");
+    }
+    if (!list.contains("tools") || !list["tools"].is_array()) {
+      return std::unexpected(prefix("tools/list") + "result has no 'tools' array");
+    }
+    for (const auto& item : list["tools"]) {
+      if (!item.is_object()) continue;  // 非对象条目不是工具，跳过（不猜）
+      McpToolDef def;
+      def.name = item.value("name", std::string{});
+      if (def.name.empty()) continue;  // 无名工具无法注册/调用，跳过
+      def.title = item.value("title", std::string{});
+      def.description = item.value("description", std::string{});
+      def.input_schema = item.contains("inputSchema") ? item["inputSchema"] : nlohmann::json();
+      def.output_schema = item.contains("outputSchema") ? item["outputSchema"] : nlohmann::json();
+      def.annotations = item.contains("annotations") ? item["annotations"] : nlohmann::json();
+      tools.push_back(std::move(def));
+    }
+
+    if (!list.contains("nextCursor") || !list["nextCursor"].is_string() ||
+        list["nextCursor"].get<std::string>().empty()) {
+      return tools;  // 正常收敛：没有后续游标
+    }
+    cursor = list["nextCursor"].get<std::string>();
+
+    // **游标去重**：同一个 cursor 出现过还继续给 ⇒ 这个 server 在原地打转。
+    // 不等页数上限就断掉，是因为「同一游标」本身就是协议错误，提前停更准。
+    if (std::find(seen_cursors.begin(), seen_cursors.end(), cursor) != seen_cursors.end()) {
+      return std::unexpected(prefix("tools/list") +
+                             "server repeated cursor \"" + cursor + "\"; aborting pagination");
+    }
+    seen_cursors.push_back(cursor);
+
+    if (++pages >= kMaxToolListPages) {
+      // 上限：**报错**而不是返回已取到的部分。静默截断就是「以为拿全了」，
+      // 症状是某个工具莫名不存在，比一次启动失败难查得多。
+      return std::unexpected(prefix("tools/list") + "exceeded " +
+                             std::to_string(kMaxToolListPages) +
+                             " pages; refusing to return a partial tool list");
+    }
   }
-  if (!list.contains("tools") || !list["tools"].is_array()) {
-    return std::unexpected(prefix("tools/list") + "result has no 'tools' array");
-  }
-  for (const auto& item : list["tools"]) {
-    if (!item.is_object()) continue;  // 非对象条目不是工具，跳过（不猜）
-    McpToolDef def;
-    def.name = item.value("name", std::string{});
-    if (def.name.empty()) continue;  // 无名工具无法注册/调用，跳过
-    def.title = item.value("title", std::string{});
-    def.description = item.value("description", std::string{});
-    def.input_schema = item.contains("inputSchema") ? item["inputSchema"] : nlohmann::json();
-    def.output_schema = item.contains("outputSchema") ? item["outputSchema"] : nlohmann::json();
-    def.annotations = item.contains("annotations") ? item["annotations"] : nlohmann::json();
-    tools.push_back(std::move(def));
-  }
-  return tools;
 }
 
 }  // namespace mcp

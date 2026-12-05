@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
 #include <deque>
 #include <functional>
 #include <string>
@@ -135,8 +136,37 @@ class FakeMcpTransport : public mcp::McpTransport {
   }
 
   json tools_list_result(const json& message) const {
+    ++tools_list_calls;
     json result;
     result["tools"] = json::array();
+
+    // 分页脚本优先：按**游标**定位页码 ⇒ 能测出实现是否真的跟了游标
+    // （只发一次 tools/list 的话，第二页的工具就静默丢了）。
+    if (!pages_.empty()) {
+      std::size_t page = 0;
+      if (message.contains("params") && message["params"].is_object() &&
+          message["params"].contains("cursor")) {
+        const std::string cursor = message["params"].at("cursor").get<std::string>();
+        if (cursor.rfind("page-", 0) == 0) {
+          // 游标 `page-N` 指的是**第 N 页**（1-based）⇒ 数组下标是 N-1。
+          const unsigned long one_based = std::strtoul(cursor.c_str() + 5, nullptr, 10);
+          page = one_based == 0 ? 0 : static_cast<std::size_t>(one_based - 1);
+        }
+      }
+      if (page < pages_.size()) result["tools"] = pages_[page];
+      if (page + 1 < pages_.size()) result["nextCursor"] = "page-" + std::to_string(page + 2);
+      return result;
+    }
+    if (endless_pages_) {
+      // 每页都给一个**没见过的**新游标 ⇒ 只有页数上限能停住。
+      result["nextCursor"] = "page-" + std::to_string(++endless_counter_);
+      return result;
+    }
+    if (!sticky_cursor_.empty()) {
+      // 反复回同一个游标 ⇒ 只有**游标去重**能停住。
+      result["nextCursor"] = sticky_cursor_;
+      return result;
+    }
     for (const auto& tool : scripted_tools_) {
       result["tools"].push_back(tool);
     }
@@ -153,10 +183,23 @@ class FakeMcpTransport : public mcp::McpTransport {
   void set_tools(std::vector<json> tools) { scripted_tools_ = std::move(tools); }
   void set_next_cursor(std::string cursor) { next_cursor_ = std::move(cursor); }
 
+  /// 分页脚本：`pages[i]` 是第 i+1 页的工具；游标自动生成为 `page-<i+2>`。
+  /// 用**页码**而不是「第一页带游标」的写法，才能测出「实现有没有真的跟着游标走」。
+  void set_pages(std::vector<std::vector<json>> pages) { pages_ = std::move(pages); }
+  /// server 反复回同一个游标（死循环守卫）：非空 ⇒ tools/list 永远回这个游标。
+  void set_sticky_cursor(std::string cursor) { sticky_cursor_ = std::move(cursor); }
+  /// server 回一个**没见过的**游标（页数上限守卫）。
+  void set_endless_pages(bool on) { endless_pages_ = on; }
+  mutable int tools_list_calls = 0;
+
  private:
   std::deque<json> queue_;
   std::vector<json> scripted_tools_;
   std::string next_cursor_;
+  std::vector<std::vector<json>> pages_;
+  std::string sticky_cursor_;
+  bool endless_pages_ = false;
+  mutable std::size_t endless_counter_ = 0;
   mcp::McpReceive no_response_ = mcp::McpReceive::kEmpty;
 };
 

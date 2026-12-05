@@ -179,20 +179,56 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
 
 ## Phase 4：工具拉取、命名与注册
 
-- [ ] T4.1 `tools/list` + **分页游标循环**（`nextCursor` ⇒ 必须跟完，否则静默漏工具）
-- [ ] T4.2 **命名**：`mcp__<server>__<tool>`；非法字符 → `_`；超长/冲突 ⇒ **稳定可复现**的 hash 后缀
+- [x] T4.1 `tools/list` + **分页游标循环**（`nextCursor` ⇒ 必须跟完，否则静默漏工具）
+      ⇒ 跟完 + **游标去重**（同一 cursor 回两次 ⇒ 判协议错误，不等页数上限）
+      + **页数上限** `kMaxToolListPages = 64`（超限 ⇒ **报错**而不是返回部分列表：
+      静默截断的症状是「某个工具莫名不存在」）。P45 探针证实去掉上限就是**真死循环**。
+- [x] T4.2 **命名**：`mcp__<server>__<tool>`；非法字符 → `_`；超长/冲突 ⇒ **稳定可复现**的 hash 后缀
       （取 `server + "\0" + tool` 的短 hash）⇒ 清洗与 hash 均为**纯函数**
-- [ ] T4.3 元数据映射：`description`/`title` → description；`inputSchema` → `input_schema`（**必需**）；
+      ⇒ `src/common/mcp/mcp_tool_naming.{h,cpp}`。交接要求「必须同时定死」的 5 点：
+      | 点 | 取值 | 理由 |
+      |---|---|---|
+      | hash 算法与位宽 | FNV-1a **64 位**，短名取**高 32 位 = 8 个十六进制字符**；冲突时按 8→12→16 加长 | FNV-1a 雪崩集中在高位 ⇒ 取高位而非低位；加长仍取同一 64 值的前缀 ⇒ 纯函数、可复现 |
+      | 长度阈值 | `kMaxRegisteredToolNameLength = 64`（**provider 上限**），另设 `kSpecRecommendedNameLength = 128` | 两个名不是同一个东西：规范的 SHOULD 1–128 管 server 自报名；我们的**注册名要下发给 provider**（OpenAI/DeepSeek function name ≤ 64） |
+      | hash 输入 | **清洗前**的原始 `server + '\0' + tool` | 清洗有损 ⇒ 用清洗后的串会把不同工具塌成同一 hash；`\0` 分隔避免 `("a_b","c")` 与 `("a","b_c")` 撞同一输入 |
+      | 不同 `(server,tool)` 同短 hash | **不静默覆盖**：先加长 hash；16 位仍相同 ⇒ 返回**可读错误**拒绝注册 | 64 位全等已无法用名字本身区分，猜一个后缀等于让一个工具消失 |
+      | 与宿主既有工具重名 | **可读错误**，不覆盖 | ⚠️ 不按「前缀像不像自己的」豁免 —— 宿主里完全可以有插件就叫 `mcp__fs__x`（命名空间不是访问控制）。「是我上一轮注册的」由调用方通过**不把它放进 `taken`** 表达 |
+      批内冲突 ⇒ **一组同名全部加 hash**（不是只给后者加）⇒ 结果与 server 返回顺序无关（探针 P47）。
+- [x] T4.3 元数据映射：`description`/`title` → description；`inputSchema` → `input_schema`（**必需**）；
       `outputSchema` → `output_schema`；server 级 `exposure` → `exposure`；`timeout` → `timeout_ms`
-- [ ] T4.4 **注解按不可信提示处理**（design D4.4）：缺失 `destructiveHint` ⇒ `destructive = true`；
+      ⇒ `build_mcp_tool_metadata()`。**照 D4.2 实现「title 优先，缺失才用 description」**，
+      并用测试把它钉住（`MCP metadata: title/description mapping follows design D4.2`）。
+      ⚠️ **待作者裁决的可疑点**：title 是给人看的短名，「有 title 的 server」因此不会把
+      长 description 下发给模型（模型选型依据变弱）。本会话**不自行改设计**，
+      仅登记；建议改为 description 优先或 `title + " — " + description`。
+      `inputSchema` 缺失/非对象 ⇒ **降级注册**（`input_schema` 留空 → 走 tool_specs 的
+      degraded 路径）+ WARN，不静默成功也不整轮失败。
+- [x] T4.4 **注解按不可信提示处理**（design D4.4）：缺失 `destructiveHint` ⇒ `destructive = true`；
       缺失 `openWorldHint` ⇒ `open_world = true`；`readOnlyHint` 缺失 ⇒ false；
       ⇒ 外部 MCP 工具**默认走审批门**
-- [ ] T4.5 注册进**宿主** `IToolRegistry`（`register_tool_function(name, meta, fn)`，`itool_registry.h:134`）
+      ⇒ `annotations_from_json()` 纯函数。另加两条设计没写但方向一致的收紧：
+      ① 注解**类型不符**（`"destructiveHint": "false"`）⇒ 当「没给」处理（按 false 就等于
+         让一个坏字段放松默认）；② `readOnlyHint=true` **不**把 `category` 降成 `ReadOnly`
+         —— 那会**放松** layer 门禁（`src/common/policy/layer_profile.cpp:44`：
+         Thinking 层只允许 ReadOnly）。MCP 工具 `category` 恒 `Network`。
+- [x] T4.5 注册进**宿主** `IToolRegistry`（`register_tool_function(name, meta, fn)`，`itool_registry.h:134`）
       ⇒ 声明集 / schema 校验 / 审批 / hook / 审计 / 截断**自动生效**（不新造通道）
-- [ ] T4.6 守卫：`tests/test_mcp_tool_registry.cpp`（新增）——
+      ⇒ `src/common/mcp/mcp_registry.{h,cpp}`。
+      **硬约束 8b 的落地**：`exposure` 只从 config 取且只允许 `kModelOnly` / `kHidden`；
+      绕过加载器直接构造的 config ⇒ 注册层再兜一次强制成 `kModelOnly`（P50/P51 探针）。
+      **§三 5 的确定行为**：重握手后工具集可能变 ⇒ 本轮没出现的旧名**注销**、
+      仍存在的同名**先注销再更新**（`ToolRegistry` 对重名是抛异常，不做这步第二次刷新必炸，P54）；
+      注销前一律过 `name_belongs_to_server` ⇒ 宿主工具永不误删。
+      `hidden` 档**照样注册**（registry 是事实源，撤销/审计都要看得见它），由声明集负责不外泄。
+- [x] T4.6 守卫：`tests/test_mcp_tool_registry.cpp`（新增，20 cases / 125 断言）——
       ① 工具出现在宿主工具表 + schema 一致 ② 注解缺失 ⇒ destructive=true（**收紧**）
       ③ 名字超长 ⇒ hash 后缀**可复现**（同输入两次注册同结果）
       ④ 分页两页 ⇒ 工具全注册 ⑤ 工具受审批门约束（拒 ⇒ 未执行）
+      ⚠️ ⑤ 用**自建的拒绝型 `CoordinatorBackend`**（`gate = []{return false;}` +
+      「无 gate」两种），断言 MCP handler **一次都没被调用**；
+      **没有**改 demo 的 auto-approve（那是未授权的行为变更）。
+      ⚠️ 声明集断言必须**按 `mcp__` 前缀筛**：`ToolRegistry` 构造时自带内置工具
+      （`web_search` 等），不筛就是在断言内置工具的行为（实测踩过）。
 
 ## Phase 5：调用往返与错误分层
 

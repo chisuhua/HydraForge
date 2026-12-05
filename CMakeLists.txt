@@ -133,6 +133,8 @@ add_library(agenticdsl_common STATIC
     src/common/mcp/mcp_client.cpp         # Phase 4.1 T1.3/T1.4: MCP 协议层（握手/版本/id 匹配）
     src/common/mcp/mcp_stdio_transport.cpp # Phase 4.1 T2: stdio transport (posix_spawn + 换行分帧)
     src/common/mcp/mcp_http_transport.cpp # Phase 4.1 T3: Streamable HTTP transport (单端点 POST + 会话头)
+    src/common/mcp/mcp_tool_naming.cpp    # Phase 4.1 T4.2: 注册名纯函数（清洗 + 稳定 hash）
+    src/common/mcp/mcp_registry.cpp      # Phase 4.1 T4.3-T4.5: 进宿主 IToolRegistry（治理单点）
     src/core/types/tool_result.cpp
 )
 # Sprint 28 microkernel migration: agenticdsl_common now linked into
