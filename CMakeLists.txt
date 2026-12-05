@@ -131,6 +131,7 @@ add_library(agenticdsl_common STATIC
     src/common/mcp/mcp_types.cpp          # Phase 4.1 T1.1: MCP server 配置值类型 + exposure 允许集合
     src/common/mcp/mcp_config.cpp         # Phase 4.1 T1.2: ~/.hydraforge/mcp.json 加载
     src/common/mcp/mcp_client.cpp         # Phase 4.1 T1.3/T1.4: MCP 协议层（握手/版本/id 匹配）
+    src/common/mcp/mcp_stdio_transport.cpp # Phase 4.1 T2: stdio transport (posix_spawn + 换行分帧)
     src/core/types/tool_result.cpp
 )
 # Sprint 28 microkernel migration: agenticdsl_common now linked into

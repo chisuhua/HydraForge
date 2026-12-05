@@ -112,12 +112,32 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
 
 ## Phase 2：stdio transport
 
-- [ ] T2.1 子进程拉起（`posix_spawn` + 管道 ⇒ 先例 `src/modules/skill_interpreter/`）
-- [ ] T2.2 **帧格式 = 换行分隔**（每条消息一行、**不得**用长度头分帧；⚠️ 不套 skill_interpreter 的头分帧）
-- [ ] T2.3 stderr ⇒ 只当日志（可转发/忽略，**不得**当错误信号）；stdout ⇒ 只允许 MCP 消息
-- [ ] T2.4 超时（server 级 `timeout`）与读失败 ⇒ 可读错误（不崩宿主）
-- [ ] T2.5 守卫：`tests/test_mcp_stdio_transport.cpp`（新增）——
-      ① 发出/收到的消息逐行（断言换行帧）
+- [x] T2.1 子进程拉起（`posix_spawn` + 管道 ⇒ 先例 `src/modules/skill_interpreter/`）
+      ⇒ `src/common/mcp/mcp_stdio_transport.{h,cpp}`。**照抄了先例的顺序纪律**（先 dup2 再 closefrom），
+      但**没有**照抄它的长度头分帧（T2.2）。
+      ⚠️ 先例里没踩、这里踩了的新坑：`pipe2(O_CLOEXEC | O_NONBLOCK)` 会让**子进程**的 fd 0/1
+      也变成非阻塞（dup2 共享同一个 open file description）⇒ 假 server 的 `std::getline`
+      撞 EAGAIN 立刻判 EOF ⇒ 症状是「spawn 成功但第一次 write 就 Broken pipe」。
+      修法：只给父端 `fcntl(F_SETFL, O_NONBLOCK)`。（`/bin/sh` 会自己打印
+      "turning off NDELAY mode" —— 该 bug 的指纹。）
+- [x] T2.2 **帧格式 = 换行分隔**（每条消息一行、**不得**用长度头分帧；⚠️ 不套 skill_interpreter 的头分帧）
+      ⇒ 发送端 `message.dump()`（紧凑序列化 ⇒ 字符串里的换行被转义，帧边界唯一）+ 单个 `\n`
+- [x] T2.3 stderr ⇒ 只当日志（可转发/忽略，**不得**当错误信号）；stdout ⇒ 只允许 MCP 消息
+      ⇒ **转发方式 = 子进程继承宿主 stderr**（不建第三条管道：管道必须有人排空，
+      否则 server 写满 64KB 把自己堵死，而排空需要一个读线程 —— 正是 AGENTS.md 模式 #6 /
+      Wave 4.5–4.7 烧过三轮的那一类）。stdout 出现非 JSON ⇒ 判帧错误并**置死**通道
+      （不做「跳过这行」：跳过会让后续每条消息错位一格，症状退化成莫名超时）
+- [x] T2.4 超时（server 级 `timeout`）与读失败 ⇒ 可读错误（不崩宿主）
+      ⇒ 写路径整体一个 deadline（不在循环里重算，否则半写 server 能把 send 拖到 N×timeout）；
+      读路径用 200ms 切片 + `child_reaped()`（server fork 出继承 stdout 的工作子进程时，
+      管道写端没全关 ⇒ 不收尸就会白等到 timeout）。
+      SIGPIPE：`send(MSG_NOSIGNAL)` 在 **pipe** 上不可用（实测 ENOTSOCK），
+      改用「本线程临时屏蔽 + 消费掉挂起的 SIGPIPE」的 `write_no_sigpipe()`
+      （不设 process-wide handler：那会影响同进程所有其它写端，且本仓对信号处理器有前科）
+- [x] T2.5 守卫：`tests/test_mcp_stdio_transport.cpp`（新增，18 cases / 70 断言）
+      —— fixture = `tests/support/mcp_fake_server.cpp`（真子进程，模式见文件头），
+      另含 `env`/`cwd` 到位、无效 cwd 的可读诊断、双 close 幂等、缺可执行文件
+      ① 发出/收到的消息逐行（断言换行帧 + 断言**没有** `Content-Length`）
       ② stderr 有输出时**不**判失败
       ③ server 不回应 ⇒ 超时 ⇒ 可读错误
 

@@ -463,3 +463,14 @@ if(TARGET agent_loop)
     set_tests_properties(examples_agent_loop_legacy_marker PROPERTIES
         LABELS "smoke" TIMEOUT 60)
 endif()
+
+# === Phase 4.1 MCP：假 server 子进程 fixture ==============================
+# tests/test_mcp_stdio_transport.cpp 要验的是 **spawn / 换行分帧 / stderr 隔离 /
+# 超时 / EOF** 这些进程级行为 —— 只有真子进程能测到，故这里产出一个可执行 fixture。
+# 不是 catch 测试（名字不以 test_ 开头 ⇒ 不被 GLOB 收），也不注册成 ctest 用例；
+# 由测试用 build_root()/tests/mcp_fake_server 定位（见 test_helpers/repo_paths.h）。
+add_executable(mcp_fake_server support/mcp_fake_server.cpp)
+target_include_directories(mcp_fake_server PRIVATE
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include)
+set_target_properties(mcp_fake_server PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
