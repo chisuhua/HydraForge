@@ -73,3 +73,4 @@ _lib
 # commit-gate 通知日志（per-machine 运行时记录）
 .rddf/state/commit-gate-notices.jsonl
 build-cxx23/
+build-tsan-mcp/

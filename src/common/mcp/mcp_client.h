@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -85,6 +86,19 @@ class McpClient {
   /// 消费这个缺口；T4.1 先写 RED 用例再补循环。
   std::expected<std::vector<McpToolDef>, std::string> list_tools(std::int64_t timeout_ms);
 
+  /// 会话被服务端终止（HTTP 404）⇒ 客户端会**自行重新握手并重试一次**（spec MUST 重新握手）。
+  /// 重握手之后**工具集可能已经变了** ⇒ 装配层必须重新注册并撤销失效名。
+  /// 本回调就是给装配层的确定入口（client 不持有注册表，不该自己动它）。
+  using SessionResetHandler = std::function<void()>;
+  void set_session_reset_handler(SessionResetHandler handler) {
+    session_reset_handler_ = std::move(handler);
+  }
+
+  /// 发生过多少次「404 ⇒ 重新握手」（守卫用它断言「确实重连了，而不是没重连」）。
+  int rehandshake_count() const { return rehandshake_count_; }
+
+  bool opened() const { return opened_; }
+
   bool initialized() const { return initialized_; }
   const McpServerInfo& server_info() const { return server_info_; }
 
@@ -95,13 +109,22 @@ class McpClient {
   std::expected<nlohmann::json, std::string> await_response(const std::string& id_key,
                                                             std::int64_t deadline_ms);
 
+  /// 单次「分配 id → send → 等响应」尝试（`request()` 的重试单位）。
+  std::expected<nlohmann::json, std::string> attempt(const std::string& method,
+                                                     const nlohmann::json& params,
+                                                     std::int64_t timeout_ms);
+
   std::unique_ptr<McpTransport> transport_;
   Options options_;
   std::map<std::string, nlohmann::json> inbox_;  ///< 乱序到达的、不属于当前请求的响应
   std::int64_t next_id_ = 1;
+  void on_session_reset();
+
   bool opened_ = false;
   bool initialized_ = false;
   McpServerInfo server_info_;
+  SessionResetHandler session_reset_handler_;
+  int rehandshake_count_ = 0;
 };
 
 /// JSON-RPC id → 稳定可区分的键。

@@ -39,6 +39,9 @@ class McpStdioTransport : public McpTransport {
   McpReceive receive(nlohmann::json& out, std::int64_t deadline_ms, std::string& error) override;
   void close() override;
 
+  /// 写路径用调用方给的上限（若 >0）；读路径的 deadline 本来就来自 receive() 参数。
+  void set_op_timeout(std::int64_t timeout_ms) override { op_timeout_ms_ = timeout_ms; }
+
   /// 子进程是否仍在运行（测试与诊断用；已 close ⇒ false）。
   bool child_alive() const { return child_pid_ > 0; }
 
@@ -51,6 +54,7 @@ class McpStdioTransport : public McpTransport {
   int from_child_fd_ = -1;  ///< 子→父（读端）
   pid_t child_pid_ = -1;
   std::string read_buf_;
+  std::int64_t op_timeout_ms_ = 0;  ///< 0 ⇒ 用 config_.timeout_ms
   bool dead_ = false;  ///< 帧错误 / EOF 后置死，不再复用
 };
 

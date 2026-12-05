@@ -49,6 +49,19 @@ class McpTransport {
 
   /// 释放资源（stdio ⇒ 关管道 + 回收子进程；http ⇒ 无长连接需释放）。幂等。
   virtual void close() = 0;
+
+  /// 调用方给出的**本次操作**时间上限（0 = 用实现自己的默认）。
+  /// 为什么需要：`McpClient::request(method, params, timeout_ms)` 的超时值来自调用方，
+  /// 若 transport 只认自己配置里的值，`request(..., 200)` 实际会等到 server 级 timeout
+  /// （HTTP 尤其明显：它整个请求都在 transport 内部阻塞）。
+  virtual void set_op_timeout(std::int64_t timeout_ms) { (void)timeout_ms; }
+
+  /// transport 是否要求 client **重新握手**（Streamable HTTP 收到 404：会话已终止）。
+  /// **读取即清除** —— 重新握手是「每个失效会话至多触发一次重试」的语义，
+  /// 不清就会让后续每个请求都再握手一遍。
+  /// 判定放 transport 侧（只有它看得见 HTTP 状态码），执行放 client 侧
+  /// （只有它知道握手怎么发、重建之后要通知谁）。
+  virtual bool take_rehandshake() { return false; }
 };
 
 /// 以 steady_clock 计算的绝对截止毫秒（steady_clock epoch，只用于同进程内比较）。

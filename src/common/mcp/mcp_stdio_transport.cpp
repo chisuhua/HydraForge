@@ -230,7 +230,8 @@ bool McpStdioTransport::send(const nlohmann::json& message, std::string& error) 
 
   // 整个 send 共享**一个** deadline：写在循环里，若每轮都重算 timeout_ms，
   // 一个持续半写的 server 就能把 send 拖到 N×timeout。
-  const std::int64_t write_deadline = steady_now_ms() + config_.timeout_ms;
+  const std::int64_t budget = op_timeout_ms_ > 0 ? op_timeout_ms_ : config_.timeout_ms;
+  const std::int64_t write_deadline = steady_now_ms() + budget;
   std::size_t written = 0;
   while (written < payload.size()) {
     const std::int64_t left = remaining_ms(write_deadline);

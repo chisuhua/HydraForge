@@ -154,10 +154,9 @@ std::expected<nlohmann::json, std::string> McpClient::await_response(const std::
   }
 }
 
-std::expected<nlohmann::json, std::string> McpClient::request(const std::string& method,
+std::expected<nlohmann::json, std::string> McpClient::attempt(const std::string& method,
                                                              const nlohmann::json& params,
                                                              std::int64_t timeout_ms) {
-  if (!opened_) return std::unexpected(prefix("client") + "transport not open");
   if (next_id_ > kMaxRequests) {
     return std::unexpected(prefix("client") + "request id space exhausted");
   }
@@ -169,6 +168,10 @@ std::expected<nlohmann::json, std::string> McpClient::request(const std::string&
   msg["id"] = id;
   msg["method"] = method;
   if (!params.is_null()) msg["params"] = params;
+
+  // 把调用方的超时**下传给 transport**：HTTP 整个请求都在 transport 内部阻塞，
+  // 不传就会拿 transport 自己的配置值（`request(..., 200)` 实际等到 30s）。
+  transport_->set_op_timeout(timeout_ms > 0 ? timeout_ms : 1);
 
   std::string error;
   if (!transport_->send(msg, error)) {
@@ -188,6 +191,34 @@ std::expected<nlohmann::json, std::string> McpClient::request(const std::string&
                            "response has neither result nor error");
   }
   return (*response)["result"];
+}
+
+std::expected<nlohmann::json, std::string> McpClient::request(const std::string& method,
+                                                             const nlohmann::json& params,
+                                                             std::int64_t timeout_ms) {
+  if (!opened_) return std::unexpected(prefix("client") + "transport not open");
+
+  auto result = attempt(method, params, timeout_ms);
+  if (result.has_value() || !initialized_ || !transport_->take_rehandshake()) {
+    return result;
+  }
+
+  // 会话已被服务端终止（HTTP 404）。spec 要求**重新握手** ⇒ 这里重做一遍握手再重试**一次**。
+  // 只重试一次：重握手后又 404 说明服务端在反复丢会话，继续重试只会把调用方挂住。
+  initialized_ = false;
+  auto again = handshake();
+  if (!again.has_value()) {
+    return std::unexpected(prefix("request " + method) +
+                           ": session expired, re-handshake failed: " + again.error());
+  }
+  on_session_reset();
+  return attempt(method, params, timeout_ms);
+}
+
+void McpClient::on_session_reset() {
+  ++rehandshake_count_;
+  inbox_.clear();  // 旧会话的缓存响应在新会话里没有意义，留着会把新请求错配到旧消息
+  if (session_reset_handler_) session_reset_handler_();
 }
 
 std::expected<McpServerInfo, std::string> McpClient::handshake() {

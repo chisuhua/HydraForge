@@ -143,13 +143,39 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
 
 ## Phase 3：Streamable HTTP transport
 
-- [ ] T3.1 单端点 POST；请求头 `Accept: application/json, text/event-stream`；
+- [x] T3.1 单端点 POST；请求头 `Accept: application/json, text/event-stream`；
       body = 单条 JSON-RPC 消息；后续请求带 `Mcp-Session-Id` + `MCP-Protocol-Version: 2025-11-25`
-- [ ] T3.2 响应**两种形态**都要支持：`text/event-stream`（SSE）与 `application/json`（单对象）
-- [ ] T3.3 session 404 ⇒ **重新握手**；400（缺/错 session id 或协议版本）⇒ 可读错误
-- [ ] T3.4 守卫：`tests/test_mcp_http_transport.cpp`（新增）——
-      ① 请求头齐备（Accept / session id / protocol version）
-      ② SSE 形态能取到响应 ③ JSON 形态能取到响应 ④ 404 ⇒ 重新握手
+      ⇒ `src/common/mcp/mcp_http_transport.{h,cpp}`；URL 自己切 `scheme / authority / path`
+      （httplib 会把 URL 里的路径当 base 再拼一次 ⇒ `parse_url` 保路径，守卫断言 `path == "/mcp"`）
+      ⚠️ **`initialize` 本身不带**版本头/会话头：它正在协商版本，带上自相矛盾；会话 id 此刻还不存在
+- [x] T3.2 响应**两种形态**都要支持：`text/event-stream`（SSE）与 `application/json`（单对象）
+      ⇒ 另加**批处理数组**形态（同一 id 匹配路径复用）；`parse_sse_data()` 处理
+      多行 `data:`、`:` 注释行、CRLF、**末尾无空行**（server 直接关连接）
+- [x] T3.3 session 404 ⇒ **重新握手**；400（缺/错 session id 或协议版本）⇒ 可读错误
+      ⇒ transport 侧 `take_rehandshake()`（**读取即清除**：每个失效会话至多触发一次重连），
+      client 侧重握手 + **只重试一次**；并通过 `set_session_reset_handler()` 通知装配层
+      —— §三 5 的「重握手后工具集可能变 ⇒ 重新注册 + 撤销失效名」需要这个确定入口
+- [x] T3.4 守卫：`tests/test_mcp_http_transport.cpp`（新增，20 cases / 101 断言）
+      —— 用仓内 `test_helpers/http_mock_server.h`（真 httplib server + 真 127.0.0.1 socket）
+      ① 请求头齐备（Accept / session id / protocol version）—— mock 脚本刻意对
+         「缺会话头或版本头的非 initialize 请求回 400」⇒ 后续请求成功本身就是两头齐备的**证伪式**证据
+      ② SSE 形态能取到响应 ③ JSON 形态能取到响应（+ 数组形态）
+      ④ 404 ⇒ 重新握手（断言 `rehandshake_count()==1` 且请求总数 ≤6 ⇒ 既真重连了、又没无限循环）
+      ⑤ 3xx ⇒ 拒绝且不跟随（断言只发了 1 次请求 ⇒ 没跟到 Location 去）
+      ⑥ Content-Type **出现次数** == 1
+- [x] T3.5 硬约束 5b 的落地方式（**与直觉不同，记下来防再踩**）：
+      vendored httplib 的 `follow_location_` **默认就是 false**（`httplib.h:2916`）⇒
+      「不跟随」= **什么都不调**。⚠️ 守卫 `scripts/check-httplib-no-follow-location.sh`
+      对整个 `src/` 做**纯字符串 grep**，**连注释里出现那个 API 标识符都会判红**
+      （本 change 实测踩过：注释写了两次 ⇒ `housekeeping_no_nested_configure` 之外的
+      守卫先红）⇒ 注释一律改写成「重定向跟随开关」，不留那个词。
+- [x] T3.6 415 教训（2026-11-28）在 HTTP transport 里的复现防线：
+      httplib 的 `Headers` 是 **insertion-ordered multimap**（`httplib.h:1283`），
+      且 `set_header` 是 **emplace 而非替换**（`httplib.h:7989`）⇒ 手写 Content-Type
+      再交给 `Post(..., content_type)` 会**真的发出两条**。
+      ⚠️ 测试侧把 `req.headers` 拷进 `std::map` 会把重复项**折叠** ⇒ 该断言必须读
+      `Seen::header_counts`（出现次数），只读 `headers` 等于对这类缺陷免疫
+      （本 change 的探针 P38 最初就是因为这个假绿的）。
 
 ## Phase 4：工具拉取、命名与注册
 
