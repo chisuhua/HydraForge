@@ -1083,11 +1083,12 @@ git status --short  # 应该干净或只含本次 ship 范围
   ② `ToolRegistry` 对重名抛异常 ⇒ 重握手后刷新工具集必炸，改为**先注销自己上一轮的同名再注册**；
   ③ `assign_tool_names` 用「前缀像不像自己的」豁免宿主冲突 ⇒ 宿主同名工具被静默放行随后抛异常；
   ④ cwd 不存在时 glibc 把子进程 chdir 失败映射成 `posix_spawn` 的 ENOENT ⇒ 错误文案指向可执行文件而非 cwd。
-  **守卫**：8 binary / **116 cases / 655 断言**（`test_mcp_protocol` 13/86 · `test_mcp_config` 12/99 ·
-  `test_mcp_stdio_transport` 18/71 · `test_mcp_http_transport` 20/101 · `test_mcp_tool_registry` 20/125 ·
-  `test_mcp_tool_call` 16/74 · `test_mcp_startup_concurrency` 14/65 · `test_mcp_host_e2e` 3/34）；
+  **守卫**：8 binary / **122 cases / 703 断言**逐 binary 实测：`test_mcp_protocol` 13/86 · `test_mcp_config` 12/99 ·
+  `test_mcp_stdio_transport` 18/72 · `test_mcp_http_transport` 22/114 ·
+  `test_mcp_tool_registry` 22/136 · `test_mcp_tool_call` 16/74 ·
+  `test_mcp_startup_concurrency` 16/88 · `test_mcp_host_e2e` 3/34；
   fixture 是真子进程 `tests/support/mcp_fake_server.cpp` + 环回 `tests/test_helpers/mcp_fake.h`；
-  **负向探针 65 次拦住**（含把 fetch 改串行 P69、去掉页数上限 P45=真死循环、去掉 SIGPIPE 屏蔽 P27=进程被
+  **负向探针 72 次拦住（普通构建 71 + ASan 侧 1）**（含把 fetch 改串行 P69、去掉页数上限 P45=真死循环、去掉 SIGPIPE 屏蔽 P27=进程被
   打死 rc=141、双写 Content-Type P38、注解不翻转 P49、exposure 原样透传 P50 等），
   **1 次如实记为不可探**（P78 把注册挪到 worker 线程 —— 测试与 TSan 都不在 `start()` 期间读注册表
   ⇒ 「主线程注册」目前是防御性 + 受措辞驱动的选择，**不是**被测不变量，已登记不冒充已拦）；
@@ -1124,7 +1125,7 @@ git status --short  # 应该干净或只含本次 ship 范围
   [Reverse Indicator] `+ new_up`: #42 ❌→🟡（stdio + Streamable HTTP 两 transport / JSON-RPC 握手与版本协商 /
   分页与游标去重 / `mcp__<server>__<tool>` 稳定命名 / 进宿主注册表且审批门真生效 / 启动期并发 + 全局预算 /
   `~/.hydraforge/mcp.json`）；加权 61.0→61.5/81 = 75.3%→75.9%，**O1 55 不变**；
-  守卫 8 binary / 116 cases / 655 断言；65 次负向探针 + TSan 0 warning.
+  守卫 8 binary / 122 cases / 703 断言；72 次负向探针 + TSan 0 warning + ASan 双向实证.
   `- old_down`: drop_ratio=0%（根 run 323/323 = 基线 315 + 新增 8；examples 47/47；
   既有 315 条**无一条**行为变化；`PDK_CONTRACT_DEPS` 仍 **17 头**未改；`contract` 头零改动）.
   `failure_traces`: 上述 4 个真缺陷 + 5 处测试自身缺陷（raw string `)"` 提前终止、`req.headers` 拷进

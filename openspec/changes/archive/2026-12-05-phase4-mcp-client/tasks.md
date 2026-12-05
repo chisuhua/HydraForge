@@ -369,7 +369,9 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
       **判据**：任何 ASan/TSan 结论之前，先 `nm <binary> | grep -c __asan`（或 `_tsan`）确认 > 0。
       ⇒ S4 那条反序析构守卫在**普通构建下证明不了**没有 UAF（释放内存未毒化 ⇒ 调用只是返回可读失败，
       P83 突变体照样全绿）⇒ ASan 定向结果见本表最后一行。
-- [ ] T7.2 `openspec validate 2026-12-04-phase4-mcp-client --strict` **实跑** ⇒ 归档（`git add -f`）
+- [x] T7.2 `openspec validate --strict` **实跑 exit 0**（改名**前**跑的）⇒ 已 `git mv` 至
+      `archive/2026-12-05-phase4-mcp-client/`（`.openspec.yaml` 的 `created` 保持 2026-12-04 不改）；
+      完整性用 `git ls-files` 验 **5 文件** tracked（archive 被 `.gitignore` 排除 ⇒ `git status` 看不到）
       ⇒ validate 已 **exit 0**（含 S3 补的那条 exposure 允许集合 Requirement）；
       `git mv` 归档放在 critic 修复批 commit **之后**（改名后旧名不存在 ⇒ validate 必须先跑）
 - [x] T7.3 as-built **§三.2 逐条矩阵**更新（#42 状态与证据）+ §三 复算 + §四.1 归属
@@ -382,7 +384,9 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
       + 新增「已知边界」7 条 + Status 🔴 OPEN → **🟡 PARTIAL**；索引已重生成并 `--check` 通过；
       roadmap §六 已加 4.1 进展、#42 行改 🟡、出口算式重列（终点 **65.5/81 = 80.9% / O1 60 不变**）；
       `docs/active-status.md` 待归档后一并改（active 1 → 0）
-- [ ] T7.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
+- [x] T7.5 commit 完成：T1 `9bec2d7d` · T2 `7fd73353` · T3 `1069bc1c` · T4 `e9e2cf14` ·
+      T5 `4a234a80` · T6 `213a8f54` · critic 修复批 `a523acea` + 收口批（归档 + 数订正）。
+      ⇒ **push 等作者确认**（未 push）
 
 ## 遗留（**不在本 change 范围**）
 
