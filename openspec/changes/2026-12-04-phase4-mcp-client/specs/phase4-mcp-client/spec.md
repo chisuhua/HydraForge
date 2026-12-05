@@ -27,6 +27,33 @@ MUST NOT 静默继续。
 - THEN 连接 MUST 以可读原因失败
 - AND MUST NOT 继续发送 `tools/list`
 
+### Requirement: MCP server 的暴露度取值 MUST 限于会过审批门的那一档
+
+配置文件里 server 级 `exposure` 的**允许集合 MUST 只有** `model_only` 与 `hidden`。
+出现其它取值（含 `direct` / `deferred`）时，加载器 MUST **可读拒绝**整份配置，
+MUST NOT 静默改写或静默丢弃该 server。
+
+已注册进宿主表的外部 MCP 工具，其暴露度 MUST NOT 落在免审批档：
+若配置绕过了加载器，注册层 MUST 收紧到会过审批门的那一档并留下告警。
+
+> 本条把 design **D4.4 规则 3**（外部工具一律过审批门）与 **D5**（曾允许 1.4 的四档）之间的
+> 冲突按「只收紧不放松」定下来。D5 文本本身**未改** —— 放开 `direct`/`deferred` 属
+> 作者裁定事项（见 tasks.md §七.2），不由实施会话决定。
+
+#### Scenario: 免审批档被可读拒绝
+
+- GIVEN 配置文件里某 server 的 `exposure` 写成 `direct` 或 `deferred`
+- WHEN 加载器解析该配置
+- THEN 加载 MUST 失败并给出可读原因
+- AND 原因 MUST 点名允许集合与被拒的取值（不得只说「无效配置」）
+
+#### Scenario: 绕过加载器的配置在注册层被收紧
+
+- GIVEN 一个 `exposure` 落在免审批档的 server 配置（未经加载器构造）
+- WHEN 它的工具被注册进宿主工具表
+- THEN 注册所用暴露度 MUST 是会过审批门的那一档
+- AND MUST 记录一条可见告警
+
 ### Requirement: 客户端 MUST 支持 stdio 与 Streamable HTTP 两种传输
 
 客户端 MUST 支持：

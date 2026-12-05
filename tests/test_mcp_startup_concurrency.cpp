@@ -194,6 +194,16 @@ TEST_CASE("MCP start: global deadline bounds the whole startup, not per server",
   CHECK(report.ready.empty());
   CHECK(report.failed.size() == 3);
   CHECK(report.global_deadline_hit);
+
+  // `states()` 是运维面「这个 server 为什么没起来」的唯一结构化出口
+  // （report.failed 只有 <名, 原因> 一对，这里要能看到每 server 的注册明细与未就绪原因）。
+  const auto states = manager.states();
+  REQUIRE(states.size() == 3);
+  for (const auto& state : states) {
+    CHECK_FALSE(state.ready);
+    CHECK_FALSE(state.error.empty());  // 未就绪必须带原因，不能是空串
+    CHECK(state.registration.registered.empty());
+  }
   CHECK(mcp_names_in(registry.list_tools()).empty());
   CHECK(elapsed < 2400);   // 三份 5s 串行 = 15s；800ms 预算必须把整体压住
   CHECK(elapsed >= 600);
@@ -309,6 +319,58 @@ TEST_CASE("MCP resync: tool set change unregisters stale names (per §三 5)",
   CHECK(registry.has_tool("mcp__api__added"));
   CHECK_FALSE(registry.has_tool("mcp__api__gone"));
   manager.shutdown(registry);
+}
+
+TEST_CASE("MCP lifecycle: manager destroyed BEFORE the registry leaves no dangling handler",
+          "[mcp][startup][lifecycle][s4]") {
+  // critic S4 的缺口：「registry 必须比 manager 活得久」原先**只写在注释里**，
+  // 没有任何用例能在违反时变红 ⇒ 未来把 manager 提前声明的改动会静默变 UAF。
+  // 现在 handler 持 `shared_ptr<McpClient>` ⇒ 反序不再悬垂，只得到**可读失败**。
+  // 本用例就是那个「违反顺序」的探针：它必须在 ASan/普通构建下都**不崩**。
+  ToolRegistry registry;
+  McpConfig config;
+  config.servers.push_back(stdio_server("early", {}));
+
+  {
+    McpManager manager;  // 比 registry 先析构（故意违反旧的顺序契约）
+    auto report = manager.start(registry, config, 4000);
+    REQUIRE(report.tools_registered == 1);
+  }
+
+  // 工具还留在表里（析构故意不碰注册表），但调用它必须**安全失败**而不是崩。
+  REQUIRE(registry.has_tool("mcp__early__echo_tool"));
+  const json out = registry.call_tool("mcp__early__echo_tool", {{"value", "1"}});
+  INFO("call after manager death: " << out.dump());
+  CHECK(out.contains("error"));  // 可读失败
+  CHECK_FALSE(out.contains("content"));
+}
+
+TEST_CASE("MCP lifecycle: start() twice on the same registry leaves no stale tool",
+          "[mcp][startup][lifecycle][s5]") {
+  // critic S5 的缺口：二次 start() 会把上一轮的 Server 直接丢弃，
+  // 而它们注册的工具**留在表里** ⇒ 新一轮同名工具撞 already registered 被判 conflict
+  // ⇒ 表现是「server 就绪了但工具不见了」。
+  ToolRegistry registry;
+  McpConfig config;
+  config.servers.push_back(stdio_server("twice", {}));
+
+  McpManager manager;
+  const auto first = manager.start(registry, config, 4000);
+  REQUIRE(first.tools_registered == 1);
+  REQUIRE(registry.has_tool("mcp__twice__echo_tool"));
+
+  const auto second = manager.start(registry, config, 4000);
+  CHECK(second.ready.size() == 1);
+  CHECK(second.tools_registered == 1);       // 第二轮必须**真的**注册上
+  CHECK(second.failed.empty());
+  CHECK(std::find(second.ready.begin(), second.ready.end(), "twice") != second.ready.end());
+  // 表里只有一份，且它绑的是**新** client（旧 client 已关）
+  const std::vector<std::string> mcp_names = mcp_names_in(registry.list_tools());
+  CHECK(std::count(mcp_names.begin(), mcp_names.end(), std::string("mcp__twice__echo_tool")) == 1);
+  const json out = registry.call_tool("mcp__twice__echo_tool", {{"value", "5"}});
+  CHECK(out.contains("content"));  // 调得通 ⇒ handler 接的是活 client
+  manager.shutdown(registry);
+  CHECK_FALSE(registry.has_tool("mcp__twice__echo_tool"));
 }
 
 TEST_CASE("MCP start: mixed stdio and http servers both come up", "[mcp][startup][ac5]") {

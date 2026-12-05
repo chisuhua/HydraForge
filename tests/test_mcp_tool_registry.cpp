@@ -328,7 +328,84 @@ TEST_CASE("MCP metadata: title/description mapping follows design D4.2",
   //   已在 tasks.md T4.3 登记为待作者裁决的可疑点（不是本会话可自行改的取舍）。
 }
 
+TEST_CASE("MCP governance boundary: kModelOnly fails closed only on the CoordinatorBackend path",
+          "[mcp][registry][ac8b][boundary]") {
+  // ⚠️ 这条用例是**给「8b 的唯一凭证」这句话划边界**的，不是给 MCP 加功能。
+  // 取证：`coordinator_backend.cpp:106-111` 才有 exposure 分支（非 kModelOnly 走
+  // host_callback、缺省放行）；而**裸** `ToolCoordinator` 的构造只收**一个**
+  // `ApprovalCallback`（`tool_coordinator.h:75-77`），**没有** exposure 分支
+  // ⇒ 在它上面 `kModelOnly` **不产生** fail-closed，放行与否完全取决于宿主给的那个回调。
+  // 为什么必须把这条写进测试：demo 自己就同时存在两条路径（harness 走 Backend、
+  // command/DSL 走裸 Coordinator + auto-approve）。若只在注释里写「kModelOnly 是审批门
+  // 生效的唯一凭证」，未来的接入者会把它当**跨实现**的契约照抄 ⇒ 安全边界随重构漂移。
+  ToolRegistry registry;
+  int handler_calls = 0;
+  ToolMetadata meta{};
+  meta.name = "probe/model_only";
+  meta.category = ToolCategory::Network;
+  meta.min_layer = LayerProfile::Workflow;
+  meta.exposure = ToolExposure::kModelOnly;
+  meta.approval = ApprovalPolicy{true, true, false, true};
+  meta.input_schema = json{{"type", "object"}};
+  registry.register_tool_function(
+      meta.name, meta,
+      [&](const std::unordered_map<std::string, std::string>&) {
+        ++handler_calls;
+        return json{{"ok", true}};
+      });
+
+  auto bus = std::make_shared<InMemoryBus>();
+  auto policy = std::shared_ptr<IExecutionPolicy>(PolicyFactory::create(PolicyMode::Yolo));
+
+  SECTION("bare ToolCoordinator with an approving callback EXECUTES a kModelOnly tool") {
+    ToolCoordinator coordinator(registry, policy,
+                                [](const ApprovalRequest&, int) { return true; }, bus);
+    ToolCallContext ctx;
+    ctx.session_id = "sess-boundary";
+    ctx.caller_layer = "workflow";
+    const ToolResult result = coordinator.execute(meta, ctx, {});
+    // 这就是「kModelOnly 不是跨实现凭证」的实证：它执行了。
+    CHECK(result.ok);
+    CHECK(handler_calls == 1);
+  }
+
+  SECTION("the same tool on CoordinatorBackend WITHOUT a gate is DENIED") {
+    // 对照面：只有这条路径上 `kModelOnly` 才是 fail-closed 的凭证。
+    CoordinatorBackend backend(registry, policy, /*gate=*/{}, bus, "sess-boundary-2");
+    const auto batch = execute_tool_calls(
+        registry, {ToolCall{"c1", meta.name, "{}"}}, "sess-boundary-2", bus.get(),
+        {}, {}, {}, &backend);
+    bus->wait_for_drain();
+    CHECK_FALSE(batch.outcomes[0].ok());
+    CHECK(handler_calls == 0);
+  }
+}
+
 // ===== T4.5 注册进宿主表 + 声明集 =====
+
+TEST_CASE("MCP naming: server name beyond the spec's recommended length is reported",
+          "[mcp][naming][ac7]") {
+  // `kSpecRecommendedNameLength` 必须**被消费**，否则它就是「设计里写了校验、代码里没有」
+  // 的装饰。诊断走**返回值**（不是只打日志）⇒ 与 extract_call_content 的 warnings 同口径。
+  RegistryFixture fx;
+  json huge;
+  huge["name"] = std::string(200, 'q');
+  huge["description"] = "long name";
+  huge["inputSchema"] = json{{"type", "object"}};
+  fx.handle->set_tools({huge});
+
+  auto request = [](const std::string&, const json&, std::int64_t)
+      -> std::expected<json, std::string> { return json{{"content", json::array()}}; };
+  const auto result = mcp::register_server_tools(fx.registry, probe_config(),
+                                               *fx.client->list_tools(1000), {}, request);
+
+  REQUIRE(result.notes.size() == 1);
+  CHECK(result.notes[0].find("200") != std::string::npos);
+  CHECK(result.notes[0].find("128") != std::string::npos);
+  // 越界**不**阻止注册（清洗 + hash 后名字是合法的），只是留痕
+  CHECK(result.registered.size() == 1);
+  CHECK(result.registered[0].size() <= mcp::kMaxRegisteredToolNameLength);
+}
 
 TEST_CASE("MCP register: tools land in the host registry and in the declaration set",
           "[mcp][registry][ac7][ac8b]") {

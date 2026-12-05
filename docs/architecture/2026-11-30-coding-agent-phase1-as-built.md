@@ -739,6 +739,7 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-04，+ Phase 4.3 子项 tree UX 的 #71）** | **54** | **5** | **10** | **2** | **56.5/71 = 79.6%** |
 | **现状（2026-12-04 二次口径变更：+K 组 #72–#81，且 5 条 ✅→🟡）** | **49** | **15** | **15** | **2** | **56.5/81 = 69.8%** |
 | **现状（2026-12-05，+ Phase 4.2 的 #13/#45/#46/#47/#48/#50）** | **55** | **12** | **12** | **2** | **61.0/81 = 75.3%** |
+| **现状（2026-12-05，+ Phase 4.1 的 #42 ❌→🟡，只完成全局部分）** | **55** | **13** | **11** | **2** | **61.5/81 = 75.9%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -935,7 +936,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | **✅** | `tool_output_truncation.h`（50KB / 2000 行）+ `test_tool_output_truncation`（7 例） | — |
 | 40 | 工具搜索（发现未声明工具并激活） | ❌ | **✅** | `agent_harness.cpp:78-136`（关键词打分）+ `:327-336`（按名激活） | — |
 | 41 | 脚本化调用层（codemode） | ⚠ | **⚠** | DSL 图为等价物（`docs/specs/dsl.md:778-834` `tool_call` 节点） | **范式差异**（非缺失，不计分） |
-| 42 | MCP（stdio / streamable HTTP，`mcp__server__tool`） | ❌ | **❌** | 零协议代码（`grep mcp` 仅注释）；ADR-0076 是 **server** 方向，**不能**当凭证 | Phase 4.1 / 4.4 `coding-agent-mcp-client` |
+| 42 | MCP（stdio / streamable HTTP，`mcp__server__tool`） | ❌ | **🟡**（2026-12-05，Phase 4.1 全局部分） | `src/common/mcp/`：`mcp_client.cpp`（握手 `initialize`→版本校验→`notifications/initialized`，只支持 `2025-11-25`）+ `mcp_stdio_transport.cpp`（**换行分帧**、posix_spawn、单行上限、SIGPIPE 免疫）+ `mcp_http_transport.cpp`（单端点逐条 POST、SSE/单 JSON/数组三形态、`Mcp-Session-Id` 回带、404 重握手一次、3xx 拒绝）+ `mcp_tool_naming.cpp`（`mcp__<server>__<tool>` + FNV-1a 稳定 hash）+ `mcp_registry.cpp`（进**宿主** `IToolRegistry`，`exposure=kModelOnly`）+ `mcp_config.cpp`（`~/.hydraforge/mcp.json`）+ `mcp_manager.cpp`（并发拉取 + 全局预算）。守卫 8 binary / **116 cases / 655 断言**（逐个实测累加）+ 65 次负向探针拦住（另 1 次如实记为**不可探**）+ TSan 定向 8 binary 0 warning | **只完成全局配置那一段** ⇒ 不记 ✅：项目级 `.hydraforge/mcp.json` 属 **4.4**（依赖 4.3 项目信任 ⇒ 被 D4 门禁挡住）。**显式不做**：resources/prompts/sampling/elicitation/roots、legacy HTTP+SSE transport、GET 监听 / DELETE 终止、「可信 server」标记。⚠️ demo 侧审批门为空 ⇒ MCP 工具在 demo 路径上**默认拒绝**（接交互式审批属 D4 未签批） |
 | 43 | 工具注解（readOnly/destructive/idempotent/openWorld） | 🟡 | **✅** | `execution_policy.h`（末尾 4 注解）+ pdk fs/shell 7 工具逐个声明 + `test_tool_annotations` | **不下发到模型**（OpenAI/DeepSeek 无该字段） |
 | 44 | provider 抽象 + 认证优先级 | ✅ | **✅** | `llm_types.h` + `LLMProviderFactory` | 基线已 ✅（无工作项） |
 | 45 | 思考级别一等公民（off..max，按模型裁剪） | ❌ | **✅**（2026-12-05） | `model_catalog.h`（`ThinkingLevel{off,low,medium,high}` + `ModelDescriptor::thinking_levels` + `thinking_request_fields` **四态**）+ `LLMConfig::thinking_level` + `cloud_adapter` 按映射下发（`kUnsupported` / `kUnknownProvider` ⇒ **不下发 + WARN 三要素**）+ 裁剪 **fail-fast 两态可读错误**（支持集合不含 / 未收录）；守卫 `tests/test_model_catalog.cpp` + `tests/test_model_thinking_level.cpp`（7 例 / 51 断言） | 只 **4 档**（Pi 的 `max` 未纳入；目录只对**可核验**的推理模型声明档位 ⇒ 不编造厂商能力）；Anthropic 原生 `thinking.budgetTokens` 未做（本仓走 OpenAI 兼容 adapter） |
@@ -984,16 +985,30 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 ⇒ **加权 = 55 + 12×0.5 = 61.0/81 = 75.3%**，**O1 = 55**。
 （变化 = Phase 4.2 的 #13 #45 #46 #47 #48 #50 六条 ❌/🟡 → ✅：O1 49→55，加权 69.8%→75.3%。
 **Phase 4 出口（≥80% / O1 ≥60）仍未达成** —— 余下 4.1（#42）/ 4.3（#60 #61 #63 #64）/ 4.4。）
+
+**复算（2026-12-05，Phase 4.1 MCP client 落地后，分母 81）**：
+✅ = **55**（同上，**不增加**）·
+🟡 = **13**（#17 #33 #35 **#42** #52 #53 #63 #67 + **#72 #73 #74 #77 #78**）·
+❌ = **11**（#26 #49 #59 #60 #61 #64 + **#75 #76 #79 #80 #81**）· ⚠ = 2（#29 #41）
+⇒ **加权 = 55 + 13×0.5 = 61.5/81 = 75.9%**，**O1 = 55**（**不变**）。
+⚠️ **#42 只记 🟡，不记 ✅**：本批改名即 `phase4-mcp-client`，但落地的是**全局配置那一段**
+（`~/.hydraforge/mcp.json`）。项目级 `.hydraforge/mcp.json` 属 **4.4**，而 4.4 依赖 4.3 的
+项目信任（#60/#61 被 D4 门禁挡住）⇒ **本批不可能合法 ✅**。
+记 ✅ 会把 O1 与加权各虚增一档（O1 55→56、加权 75.9%→76.5%）。
+（变化 = #42 一条 ❌→🟡：O1 不变、加权 +0.5 ⇒ 75.3%→75.9%。
+**Phase 4 出口（≥80% / O1 ≥60）仍未达成** —— 余下 4.3（#60 #61 #63 #64，等 D4 签批）/ 4.4（#42 的项目级部分）。）
+⚠️ 复算口径：**#63 是 🟡 不是 ❌**（只差「扩展同进程同权限」那一句文档，性质是文档项，
+不要与 #60/#61/#64 三条 D4 门禁项混成同质阻塞）。
 （#26 / #49 / #59 三条**明确不采用**，按基线口径计 0 ⇒ 与 ❌ 同分，不影响加权与 O1。
 ⚠️ **2026-12-04 分母两次变更**：新增 #71（70→71）→ 新增 K 组 #72–#81（71→**81**）。
 ⚠️ **Phase 3 出口的两个门禁判定不变**（出口按当时 53/53 判，已由作者 2026-12-03 确认）。）
 
 ## 四、已知缺口清单（按归属）
 
-### 四.1 当前未达成条目（**26 条**，2026-12-05 Phase 4.2 落地后）
+### 四.1 当前未达成条目（**26 条**，2026-12-05 Phase 4.1 落地后）
 
 > **权威状态**：§三.2 逐条矩阵（81 行）｜ **归属**：roadmap §9.1 条目→提案映射。
-> **口径**：🟡 **12** 条（部分具备）+ ❌ **12** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）。
+> **口径**：🟡 **13** 条（部分具备）+ ❌ **11** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）⇒ **总数仍 26**（#42 只是从 ❌ 挪进 🟡，不是关闭）。
 > **2026-12-04 二次口径变更**：+5 条 ✅→🟡（#17 #33 #35 #52 #53）+ 10 条 K 组（#72–#81）。
 > **已关闭（2026-12-04）**：**#71 会话树 UX** ⇒ ✅（命令语义三处对齐 Pi；交互式选择器与 CLI `--fork` 仍留 `session-tree-tui`）。
 > **已关闭（2026-12-05，Phase 4.2）**：**#13 多模态**（图片 content block + 字节上限 + 请求序列化；
@@ -1006,7 +1021,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | **#26** 超长单条双摘要 | ❌（**不采用**） | —— | **不采用**（baseline §三.1 / roadmap §9.2） |
 | **#29** 摘要关闭 prompt-cache | ⚠ | 无 prompt cache 机制 ⇒ 该约束**无对象** | 无归属（不计分） |
 | **#41** 脚本化调用层 | ⚠ | DSL 图为等价物，非 Pi codemode 同形 | 无归属（范式差异，不计分） |
-| **#42** MCP client | ❌ | stdio/HTTP transport、JSON-RPC、`tools/list`+`tools/call`、`mcp__server__tool` 命名 | `coding-agent-mcp-client` · 4.1（全局配置）+ 4.4（项目级，依赖 #60/#61） |
+| **#42** MCP client | 🟡 | **全局部分已落地**（2026-12-05 Phase 4.1）：stdio + Streamable HTTP 两种 transport、JSON-RPC 握手/版本协商、`tools/list`（含分页/游标去重/页数上限）、`mcp__<server>__<tool>` 命名、注册进宿主 `IToolRegistry`、`~/.hydraforge/mcp.json`。**缺**：项目级 `.hydraforge/mcp.json` ⇒ 属 **4.4**（依赖 #60/#61 的项目信任，被 D4 门禁挡住）；另 resources/prompts/sampling/elicitation 与 legacy SSE 是**显式不做** | `coding-agent-mcp-client` · 4.1 已 ship（全局）+ **4.4 待做**（项目级，依赖 #60/#61） |
 | **#49** 缓存友好 | ❌（**不采用**） | —— | **不采用**（provider 侧 prompt-cache 协议面） |
 | **#59** packages | ❌（**不采用**） | —— | **不采用**（objective §七 非目标） |
 | **#60** 项目信任门控 | ❌ | 资源加载前的信任判定 + 拒绝即不加载 | `coding-agent-session-ux-trust` · 4.3 |

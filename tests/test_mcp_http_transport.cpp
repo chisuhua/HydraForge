@@ -387,7 +387,56 @@ TEST_CASE("MCP http: redirect is refused and never followed", "[mcp][http][ac5b]
   CHECK(srv.count() == 1);  // 只发了一次：没有跟到 Location（跟随会把 Authorization 带给第三方）
 }
 
-TEST_CASE("MCP http: server-enforced bad status is readable", "[mcp][http][ac5]") {
+TEST_CASE("MCP http: transport records the numeric status it observed", "[mcp][http][ac5]") {
+  // 直接驱动 transport：错误**文案**里含数字，不等于 transport **读到的状态码**是那个数字
+  //   （3xx 的文案里也写着状态码）⇒ `last_status()` 是这条区分唯一的判据来源。
+  RecordingServer srv;
+  srv.status_override = 409;
+  auto transport = std::make_unique<mcp::McpHttpTransport>(http_config(srv.url()));
+  std::string error;
+  REQUIRE(transport->open(error));
+
+  json request;
+  request["jsonrpc"] = "2.0";
+  request["id"] = 1;
+  request["method"] = "initialize";
+  CHECK_FALSE(transport->send(request, error));
+  CHECK(transport->last_status() == 409);  // 读到的就是 409，不是别的
+  CHECK(error.find("409") != std::string::npos);
+  transport->close();
+  CHECK(transport->last_status() == 0);  // close 复位，不把上一会话的状态码泄漏给下一次
+}
+
+TEST_CASE("MCP http: session id is remembered then cleared on 404", "[mcp][http][ac5]") {
+  // `session_id()` 的消费点：404 之后**必须**清空 —— 留着会让重握手后继续带旧 id，
+  // server 一直回 404，故障表现为「反复连不上」而不是「会话已换」。
+  RecordingServer srv;
+  srv.refuse_non_initialize = true;
+  auto transport = std::make_unique<mcp::McpHttpTransport>(http_config(srv.url()));
+  std::string error;
+  REQUIRE(transport->open(error));
+
+  json init;
+  init["jsonrpc"] = "2.0";
+  init["id"] = 1;
+  init["method"] = "initialize";
+  REQUIRE(transport->send(init, error));
+  json msg;
+  REQUIRE(transport->receive(msg, mcp::steady_now_ms() + 2000, error) == mcp::McpReceive::kMessage);
+  REQUIRE(transport->session_id() == "sess-42");  // 握手响应头里的 id 被记住了
+
+  json follow;
+  follow["jsonrpc"] = "2.0";
+  follow["id"] = 2;
+  follow["method"] = "tools/list";
+  CHECK_FALSE(transport->send(follow, error));     // 404
+  CHECK(transport->take_rehandshake());            // 要求重握手
+  CHECK(transport->session_id().empty());          // **且**旧 id 已清
+  CHECK_FALSE(transport->take_rehandshake());      // 读取即清除（不会每个请求都重连）
+  transport->close();
+}
+
+TEST_CASE("MCP http: bad status is readable (string path)", "[mcp][http][ac5]") {
   for (int status : {400, 500, 503}) {
     RecordingServer srv;
     srv.status_override = status;

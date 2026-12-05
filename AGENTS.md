@@ -1047,6 +1047,89 @@ git status --short  # 应该干净或只含本次 ship 范围
 - **禁止 `cmake -B build/<subdir>` 嵌套 configure**: 只允许顶层 `cmake -S . -B build` + 子 build 目录 `cmake -S <example> -B build/<example>`。嵌套 configure 会污染 CTestTestfile 致 `ctest` 从 project root 报 `No tests were found!!!`。守卫脚本 `scripts/check-no-nested-configure.sh` (注册为 ctest `housekeeping_no_nested_configure`，per L2 finalization T0.1)。污染时 fix: `rm -rf build/tests build/examples-tests` (CI/CD 应始终从 clean start)。
 ## Recent Changes
 
+- **2026-12-05 (Pi 对齐 Phase 4.1 收口: MCP 客户端【全局部分】, #42 ❌→🟡, builder role)**: change
+  `2026-12-04-phase4-mcp-client` 落地并归档。**只做 client + 只做 tools**；协议口径锁 **`2025-11-25`**
+  （server 回别的版本 ⇒ **可读失败且不发 `tools/list`**，不静默降级）。新增 `src/common/mcp/`（7 头 + 6 .cpp）：
+  **① 传输层** `mcp_transport.h` 的 `receive()` 是**五态**（kMessage/kEmpty/kTimeout/kClosed/kError）——
+  「该请求本就无响应体」(HTTP 202) 与「超时」「EOF」「传输错误」处置完全不同，塌成 bool 会让通知路径必红；
+  另有两个默认 no-op 钩子 `set_op_timeout`（调用方超时下传，否则 HTTP 拿自己的配置值 ⇒ `request(...,200)` 实际等 30s）
+  与 `take_rehandshake`（**读取即清除**，保证每个失效会话至多一次重连+重试）。
+  **② stdio**（`mcp_stdio_transport.cpp`）：**换行分隔帧**（`message.dump()` 紧凑序列化 ⇒ 串内换行被转义，
+  帧边界唯一），**没有**复用 skill_interpreter 的长度头分帧；stderr **让子进程继承宿主 stderr**
+  （建第三条管道必须有人排空，否则 server 写满 64KB 自锁；排空需要读线程 ⇒ 正是模式 #6 / Wave 4.5–4.7 那类坑）；
+  单行上限 8 MiB（超限**断开**而不是继续缓冲）；SIGPIPE 用**本线程临时屏蔽 + 消费挂起信号**的 write 封装
+  （⚠️ `send(MSG_NOSIGNAL)` 在 **pipe** 上返回 ENOTSOCK，实测不可用；不设 process-wide handler）。
+  **③ Streamable HTTP**（`mcp_http_transport.cpp`）：单端点逐条 POST + `Accept: application/json, text/event-stream`；
+  **SSE / 单 JSON / 数组三形态**都吃；`initialize` **不带**版本头与会话头（它正在协商版本），之后必须回带
+  `Mcp-Session-Id` + `MCP-Protocol-Version`；404 ⇒ 重握手后**只重试一次**；3xx **拒绝且不跟随**。
+  **④ 命名**（`mcp_tool_naming.cpp`，纯函数）：`mcp__<server>__<tool>`；非法字符→`_`；
+  hash = **FNV-1a 64 位取高 8 个 hex**，冲突按 8→12→16 加长；输入是**清洗前**的 `server+'\0'+tool`
+  （清洗有损；无分隔符则 `("a_b","c")` 与 `("a","b_c")` 撞同一输入）；阈值 **64 = provider 上限**
+  （规范那个 SHOULD 1–128 管的是 server 自报名，不是我们的注册名）；批内同名 ⇒ **一组全加 hash**
+  （⇒ 与 server 返回顺序无关）；撞既有工具 ⇒ **可读拒绝，不按前缀豁免**（命名空间不是访问控制）。
+  **⑤ 治理**（`mcp_registry.cpp`）：注册进**既有** `IToolRegistry` ⇒ 声明集/schema 校验/审批/审计/截断**同权生效**；
+  ⚠️ **审批门 fail-closed 的唯一凭证是 `exposure=kModelOnly`**（`coordinator_backend.cpp:106-111`：
+  只有 kModelOnly 走 `gate_`（空 ⇒ 默认拒绝），其余档位走 `host_callback_`（缺省 `return true` **放行**）
+  ⇒ **单设 `ToolMetadata::approval` 不产生 fail-closed**）；注解**只收紧**：缺 `destructiveHint`/`openWorldHint`
+  ⇒ true，**类型不符也按「没给」处理**；`readOnlyHint` **不**把 category 降成 ReadOnly（那会放松
+  layer 门禁 `layer_profile.cpp:44`）；MCP 工具 category 恒 **Network**。
+  **⑥ 装配**（`mcp_manager.cpp` + demo）：**worker 只做 I/O、注册在主线程串行**——
+  `ToolRegistry::list_tools()` 读路径**无锁**（`registry.cpp:86-97`）⇒ worker 边就绪边注册会与声明集构建竞争；
+  且硬约束禁止「先返回再补注册」。有界性靠把**全局剩余额度下传给每个操作** ⇒ join 必然回来 ⇒
+  **不需要 detach 线程**（Wave 4.7 的悬垂引用面）。未配置/无 server/全 `enabled:false` ⇒ **零影响**。
+  **实施期由守卫抓到的 4 个真缺陷**：① `pipe2(O_CLOEXEC|O_NONBLOCK)` 让**子进程** fd 0/1 也非阻塞
+  （dup2 共享 open file description）⇒ 假 server 的 `getline` 撞 EAGAIN 秒退，症状是「spawn 成功但首次
+  write 就 Broken pipe」（`/bin/sh` 会自己打印 "turning off NDELAY mode" —— 该 bug 的指纹）；
+  ② `ToolRegistry` 对重名抛异常 ⇒ 重握手后刷新工具集必炸，改为**先注销自己上一轮的同名再注册**；
+  ③ `assign_tool_names` 用「前缀像不像自己的」豁免宿主冲突 ⇒ 宿主同名工具被静默放行随后抛异常；
+  ④ cwd 不存在时 glibc 把子进程 chdir 失败映射成 `posix_spawn` 的 ENOENT ⇒ 错误文案指向可执行文件而非 cwd。
+  **守卫**：8 binary / **116 cases / 655 断言**（`test_mcp_protocol` 13/86 · `test_mcp_config` 12/99 ·
+  `test_mcp_stdio_transport` 18/71 · `test_mcp_http_transport` 20/101 · `test_mcp_tool_registry` 20/125 ·
+  `test_mcp_tool_call` 16/74 · `test_mcp_startup_concurrency` 14/65 · `test_mcp_host_e2e` 3/34）；
+  fixture 是真子进程 `tests/support/mcp_fake_server.cpp` + 环回 `tests/test_helpers/mcp_fake.h`；
+  **负向探针 65 次拦住**（含把 fetch 改串行 P69、去掉页数上限 P45=真死循环、去掉 SIGPIPE 屏蔽 P27=进程被
+  打死 rc=141、双写 Content-Type P38、注解不翻转 P49、exposure 原样透传 P50 等），
+  **1 次如实记为不可探**（P78 把注册挪到 worker 线程 —— 测试与 TSan 都不在 `start()` 期间读注册表
+  ⇒ 「主线程注册」目前是防御性 + 受措辞驱动的选择，**不是**被测不变量，已登记不冒充已拦）；
+  **TSan 定向 8 binary 0 warning**。⚠️ 本轮 TSan **最初是假绿**：`build-tsan-mcp` 的 GLOB 缓存生成于
+  新增测试之前，`make` 在第一个缺失目标就中止，而 `grep -c` 把「二进制不存在」也计成 0 warning
+  （实测只有 4/8 存在）⇒ 重新 configure + 校验「二进制存在且 All tests passed」后才计数（模式 #7 教训复用）。
+  **AC-2 是宿主级 e2e**（`test_mcp_host_e2e`：AgentHarness turn 体 + 真 stdio server + **自建**放行/拒绝型审批门
+  ⇒ 第 2 轮 `role:"tool"` 回填、按结构剥两层信封后 `value` 仍是 JSON 整数；拒绝型门下 server 侧**原始字节**
+  日志无 `tools/call`）。⚠️ T5.4 是**客户端级**，不能勾 AC-2（交接点名的高频混淆）。
+  **评审**：实施增量 critic 第 1 轮 = **APPROVE_WITH_CONDITIONS / mergeable: yes / 0 BLOCKER / 5 SHOULD_FIX**
+  （报告 `.rddf/reviews/2026-12-04-phase4-mcp-client-arch-review.md`；5 条 SHOULD_FIX **当批全处置**）。两条**必须记住**：
+  ① ⚠️ **`kModelOnly` 的 fail-closed 只在 `CoordinatorBackend` 路径上成立**——裸 `ToolCoordinator`
+  （`tool_coordinator.h:75-77`）**没有 exposure 分支**，同一种 `kModelOnly` 工具接「裸 Coordinator +
+  放行回调」下**实测确实执行**（原「唯一凭证」措辞过强，已由 `test_mcp_tool_registry` 的
+  `MCP governance boundary` 两 SECTION 对照钉住并全文限定）；
+  ② MCP handler 改持 **`shared_ptr<McpClient>`** 且 `~McpManager` **不碰注册表** ⇒
+  「registry 必须比 manager 活得久」从**注释契约**降级为**结构保证**（ASan 实证：改回裸指针的
+  突变体报 `heap-use-after-free`，现实现 0 报错）。
+  ⚠️ 那条反序析构用例**只在 ASan 下有判别力**（普通构建下突变体假绿）⇒ 不得写「普通构建已证明无 UAF」。
+  ⚠️ 另记一个**会产出假结论的开关坑**：本仓根 `CMakeLists.txt` **没有** `AGENTICDSL_ENABLE_ASAN` 选项
+  （ASan 走 `CMakePresets.json` 的 `asan` 预设 = 直接设 `CMAKE_CXX_FLAGS=-fsanitize=address`）
+  ⇒ `-DAGENTICDSL_ENABLE_ASAN=ON` 配出来的树**全程不报错**但 `__asan` 符号数为 **0**。
+  **判据**：出 sanitizer 结论前先 `nm <binary> | grep -c __asan` 确认 > 0。
+  **遗留（显式，不在本 change）**：① **#42 只到 🟡** —— 项目级 `.hydraforge/mcp.json` 属 **4.4**，
+  依赖 4.3 项目信任（#60/#61/#64 等 **D4 签批**）；② **design D5 与 D4.4 冲突**（server 级 `exposure`
+  四档 vs 一律过审批门）⇒ 实施取「只允许 model_only/hidden + 双重可读拒绝」，**若作者要放开
+  direct/deferred 属 D4.4/D5 决策变更**；③ **demo 路径上 MCP 工具今天会被默认拒绝**（demo 注入空审批门
+  + MCP 一律 kModelOnly）⇒ 接交互式审批属 **D4 未签批**，本批改的是**启动输出明说**而不是改策略；
+  ④ **design D4.2 的 title 优先**：有 `title` 的 server 不会把长 `description` 下发给模型 ——
+  照设计实现并用测试钉住，登记为**待作者裁决的可疑点**（未自行改设计）；⑤ HTTP 响应按整块读取，
+  server 长期挂 SSE 流会走 read timeout（真·增量 SSE 属后续项）；⑥ `map<string,string>` 已丢类型信息
+  ⇒ `"42"` 是整数还是字符串在该层无法判定（按 D6 原文逐值 parse）；⑦ `ToolRegistry` 读路径无锁
+  ⇒ 若将来要「运行中热增删 MCP 工具」必须先给它加读同步（**未做**，不静默扩面）。
+  [Reverse Indicator] `+ new_up`: #42 ❌→🟡（stdio + Streamable HTTP 两 transport / JSON-RPC 握手与版本协商 /
+  分页与游标去重 / `mcp__<server>__<tool>` 稳定命名 / 进宿主注册表且审批门真生效 / 启动期并发 + 全局预算 /
+  `~/.hydraforge/mcp.json`）；加权 61.0→61.5/81 = 75.3%→75.9%，**O1 55 不变**；
+  守卫 8 binary / 116 cases / 655 断言；65 次负向探针 + TSan 0 warning.
+  `- old_down`: drop_ratio=0%（根 run 323/323 = 基线 315 + 新增 8；examples 47/47；
+  既有 315 条**无一条**行为变化；`PDK_CONTRACT_DEPS` 仍 **17 头**未改；`contract` 头零改动）.
+  `failure_traces`: 上述 4 个真缺陷 + 5 处测试自身缺陷（raw string `)"` 提前终止、`req.headers` 拷进
+  `std::map` 折叠重复头导致 P38 假绿、SSE 尾块 P41 假绿、`global_deadline_hit` 恒假、并发用例判据不区分
+  串行/并发致 P69 假绿）—— 全部已修并转红. `ablation`: N/A（未改 Harness）. `context_ids`: N/A.
 - **2026-12-05 (Pi 对齐 Phase 4.2 收口: 模型元数据与路由 / 多模态, 6 条 baseline → ✅, builder role)**: change
   `2026-12-04-phase4-model-metadata-routing` 全部落地并归档。**#13 #45 #46 #47 #48 #50** 六条 ❌/🟡 →
   ✅（as-built §三：O1 **49 → 55**、加权 **69.8% → 75.3%**；Phase 4 出口 ≥80%/O1 ≥60 仍差 5 条：4.1 的 #42 + 4.3 的 #60 #61 #63 #64）。

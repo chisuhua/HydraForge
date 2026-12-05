@@ -329,11 +329,20 @@ TEST_CASE("MCP stdio: empty command is refused before spawning anything", "[mcp]
 }
 
 TEST_CASE("MCP stdio: close() is idempotent and leaves no child behind", "[mcp][stdio][ac11]") {
-  auto client = make_client({});
-  REQUIRE(client->open().has_value());
-  REQUIRE(client->handshake().has_value());
-  client->close();
-  client->close();  // 二次 close 不得崩、不得对已回收的 pid 再动手
+  // `child_alive()` 是这个用例的**唯一**判据来源：没有它，「close 有没有真的收尸」
+  // 就只能靠「进程没崩」推断（而僵尸进程不会让任何断言变红）。
+  McpServerConfig cfg;
+  cfg.name = "probe";
+  cfg.command = fake_server_path();
+  cfg.timeout_ms = 4000;
+  mcp::McpStdioTransport transport(cfg);
+  std::string error;
+  REQUIRE(transport.open(error));
+  CHECK(transport.child_alive());  // spawn 确实产活了子进程（不是「open 返回 true 但进程已死」）
+
+  transport.close();
+  CHECK_FALSE(transport.child_alive());  // 已回收，不留 pid
+  transport.close();                     // 二次 close 不得崩、不得对已回收的 pid 再动手
   SUCCEED("double close survived");
 }
 

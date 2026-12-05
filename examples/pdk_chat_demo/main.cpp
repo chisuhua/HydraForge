@@ -750,8 +750,24 @@ int main(int argc, char* argv[]) {
           // ⇒ 这些工具今天在这条路径上**会被默认拒绝**。这里说清楚，
           //   而不是让用户撞上一个查不到的「工具不存在」。
           //   接交互式审批门属 D4（安全默认 + 危险工具审批）**未签批**范围 ⇒ 本 change 不动它。
-          std::cerr << "[main] NOTE: MCP tools require approval; this build wires no interactive "
-                       "approval gate, so their calls will be denied by design."
+          std::cerr << "[main] NOTE: MCP tools require approval. This build wires no interactive "
+                       "approval gate: on the harness path (turn loop) the gate is empty, so calls "
+                       "are denied by design. Wiring an interactive gate belongs to D4, not signed "
+                       "off yet."
+                    << std::endl;
+          // critic S2 订正：**默认配置**（`enable_turn_loop=false`，见 chat_session.h:155）上，
+          // 工具是在 legacy `loop/run` 的 **child engine** 里执行的，child registry 里没有宿主工具
+          // ⇒ 失败原因是「工具未注册」，**不是**「审批被拒」。归因写错会把用户引去查审批配置。
+          std::cerr << "[main] NOTE: with --turn-loop off (the default), MCP tool calls fail as "
+                       "\"tool not registered\" inside the legacy loop path — that is a legacy "
+                       "child-engine registry limitation, not an approval denial."
+                    << std::endl;
+          // critic S5 订正：404 重握手后**工具集可能变**，机制与守卫都在（resync/
+          // take_pending_resync），但**本 demo 从不调用它们**（自动重注册会在工作线程里
+          // 改无锁读的注册表 = data race）。⇒ 陈旧工具集是**已知边界**：调用已消失的工具
+          // 会得到可读的协议级错误，不会崩。
+          std::cerr << "[main] NOTE: after an MCP session reset this demo keeps the stale tool set "
+                       "(resync is not auto-run; calls to removed tools fail readably)."
                     << std::endl;
         }
       }

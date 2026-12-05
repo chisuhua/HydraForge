@@ -27,7 +27,10 @@ std::int64_t floor_ms(std::int64_t value) { return value < kMinOpMs ? kMinOpMs :
 /// 并在 join 之后才接管。注册表**只由主线程写**（见头文件的形态说明）。
 struct McpManager::Server {
   McpServerConfig config;
-  std::unique_ptr<McpClient> client;
+  /// **shared_ptr**：handler 会持有一份拷贝 ⇒ 工具在表里的这段时间里 client 必然存活，
+  /// manager 析构与否都不构成悬垂访问（这是把「registry 要比 manager 活得久」
+  /// 从**注释契约**降级成**结构保证**的关键一步）。
+  std::shared_ptr<McpClient> client;
   bool ready = false;
   /// 本次失败是否由**全局启动预算**截断（区别于 server 自己太慢或协议错误）。
   bool cut_by_budget = false;
@@ -44,21 +47,14 @@ struct McpManager::Server {
 McpManager::McpManager() = default;
 
 McpManager::~McpManager() {
-  // 有 registry 就摘工具（handler 捕获的 client 马上要随本对象析构）。
-  // 没有 registry（从未 start 过）⇒ 只 join + 关连接，不碰任何外部对象。
-  IToolRegistry* target = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(servers_mutex_);
-    target = registry_;
-  }
-  if (target != nullptr) {
-    shutdown(*target);
-    return;
-  }
+  // **故意不碰注册表**（理由见头文件的 ~McpManager）。
+  // 留下的工具因为 handler 持的是 `shared_ptr<McpClient>` 而**仍然安全**：
+  // 最多得到「channel closed」类可读失败，不会访问已释放对象。
   std::vector<std::unique_ptr<Server>> owned;
   {
     std::lock_guard<std::mutex> lock(servers_mutex_);
     owned.swap(servers_);
+    registry_ = nullptr;
   }
   for (auto& server : owned) {
     if (server->worker.joinable()) server->worker.join();
@@ -82,7 +78,7 @@ bool McpManager::fetch(Server& server, std::int64_t deadline_ms, std::int64_t ha
   // 这正是「join 有界、不需要 detach」的前提。
   McpClient::Options options;
   options.handshake_timeout_ms = floor_ms(std::min(handshake_ms, remaining));
-  server.client = std::make_unique<McpClient>(std::move(transport), options);
+  server.client = std::make_shared<McpClient>(std::move(transport), options);
 
   auto opened = server.client->open();
   if (!opened.has_value()) {
@@ -133,7 +129,7 @@ bool McpManager::fetch(Server& server, std::int64_t deadline_ms, std::int64_t ha
 void McpManager::claim(IToolRegistry& registry, Server& server) {
   if (!server.ready || !server.client) return;
 
-  McpClient* client = server.client.get();
+  std::shared_ptr<McpClient> client = server.client;  // **按值共享**，不是裸指针
   const std::int64_t server_timeout = server.config.timeout_ms;
   const std::string server_name = server.config.name;
 
@@ -187,7 +183,28 @@ McpManager::StartReport McpManager::start(IToolRegistry& registry, const McpConf
     return report;
   }
 
-  registry_ = &registry;  // 析构要靠它摘工具（见 ~McpManager 的所有权契约）
+  // **可重入**处理：同一注册表上二次 start() 必须先把上一轮的工具摘掉。
+  // 不做这件事的后果不是 UAF（handler 持 shared_ptr），而是**上一轮的工具留在表里**
+  // ⇒ 新一轮的同名工具会撞 already registered 而被判 conflict 跳过 ⇒ 表现为
+  // 「server 就绪了但工具不见了」。critic S5 点名的缺口。
+  std::vector<std::unique_ptr<Server>> previous;
+  {
+    std::lock_guard<std::mutex> lock(servers_mutex_);
+    if (registry_ != &registry || servers_.empty()) previous.clear();
+    else previous.swap(servers_);
+    registry_ = &registry;
+  }
+  if (!previous.empty()) {
+    for (auto& server : previous) {
+      if (server->worker.joinable()) server->worker.join();
+      for (const auto& [registered_name, remote_tool] : server->registration.remote_by_registered) {
+        (void)remote_tool;
+        if (!name_belongs_to_server(registered_name, server->config.name)) continue;
+        if (registry.has_tool(registered_name)) registry.unregister_tool_function(registered_name);
+      }
+      if (server->client) server->client->close();
+    }
+  }
   // 全局**唯一**的绝对截止点（所有 server 共享，不是每 server 各一份）。
   const std::int64_t deadline = steady_now_ms() + floor_ms(overall_deadline_ms);
   const std::int64_t handshake_ms = 5000;
@@ -314,9 +331,11 @@ std::vector<std::string> McpManager::take_pending_resync() {
 
 std::expected<McpRegistrationResult, std::string> McpManager::resync(IToolRegistry& registry,
                                                                    const std::string& name) {
-  // 注意：这里**持锁发网络请求**是有意为之之外的例外 ——
-  // 为免复制一份 server 指针出来再裸用，本方法要求调用方已经过了启动期（servers_ 稳定）。
-  // pending 回调走的是**另一把** pending_mutex_ ⇒ 不会自死锁。
+  // ⚠️ 本方法**持 servers_mutex_ 期间发网络请求**（list_tools）：
+  //   后果是把 `request()/states()/is_ready()/shutdown()` 挡到该 server 的 timeout 为止。
+  //   已知代价，不是疏漏：工具 handler **不经这把锁**（它捕获 shared_ptr<McpClient> 直接调），
+  //   所以常规工具调用不会被 resync 串行化；只有当宿主同时调 `McpManager::request()` 才会等锁。
+  //   会话重置回调走**另一把** pending_mutex_ ⇒ 不会自死锁。
   std::lock_guard<std::mutex> lock(servers_mutex_);
   for (auto& server : servers_) {
     if (server->config.name != name) continue;

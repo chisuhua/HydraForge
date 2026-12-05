@@ -2,17 +2,19 @@
 // 功能描述：**宿主级** e2e —— 模型调用 `mcp__<server>__<tool>`，结果进入下一轮上下文。
 //          这是 improvement AC-2 的证据（tasks.md T6.5）。
 //
-// ⚠️ 为什么不能拿 Phase 4/5 的绿勾掉 AC-2：
-//   T5.4 那条是**客户端级**（handler 直接调 `registry.call_tool`），
+// 注意（本文件存在的理由）：为什么不能拿 Phase 4/5 的绿勾掉 AC-2 ——
+//   T5.4 那条是客户端级（handler 直接调 registry 的 call_tool），
 //   没有经过 harness 的 turn 循环、声明集、审批门与上下文回填。
-//   AC-2 说的是「结果**进上下文**」⇒ 必须断言第 2 次 provider 请求里出现该工具结果。
+//   AC-2 说的是「结果进上下文」⇒ 必须断言第 2 次 provider 请求里出现该工具结果。
 //
 // 本地假 server 用 stdio fixture（`tests/support/mcp_fake_server.cpp`，`--echo` 模式）：
 //   它把**自己收到的 arguments** 原样回显进结果文本 ⇒ 一条断言同时证明
 //   「请求真的出网到了 server」与「参数类型没被破坏」。
 //
-// 审批门是**本测试自建的**放行型 gate：demo 注入的是 auto-approve handler，
-// 改它属于未授权的行为变更（交接 §三），所以这里自己搭一个后端来做 e2e。
+// 审批门是**本测试自建的**（放行型 / 拒绝型各一条），不是复用 demo 的门：
+//   demo 的 harness 路径注入的是**空** `ToolApprovalGate`（⇒ `kModelOnly` 默认拒绝），
+//   command/DSL 路径走的是**裸** `ToolCoordinator` + auto-approve 回调。
+//   改 demo 任一条都属于未授权的行为变更（交接 §三）⇒ 本用例自建后端来做 e2e。
 #include "catch_amalgamated.hpp"
 
 #include "agent_harness.h"

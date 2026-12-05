@@ -61,11 +61,12 @@ class McpManager {
   };
 
   McpManager();
-  /// ⚠️ 析构**必须**摘掉自己注册的工具：handler 捕获的是本 manager 持有的
-  /// `McpClient*` ⇒ 工具留着而 client 先死 = 调用即 UAF。
-  /// 因此所有权契约是：**registry 必须比 manager 活得久**
-  /// （与 `main.cpp` 里 `host_hook_registry` 声明在 loader 之后同一类顺序纪律）。
-  /// `registry_` 为空 ⇒ 没起过 server，析构什么都不碰。
+  /// 析构**只** join 线程 + 关掉自己的 client 引用，**不碰注册表**。
+  /// 为什么刻意不碰：碰注册表就要求「registry 必须比 manager 活得久」，
+  /// 而那条契约只能靠声明顺序维持 ⇒ 任何一次把 manager 提前声明的改动都会静默变 UAF。
+  /// 现在 handler 捕获的是 **`shared_ptr<McpClient>`**（不是裸指针）⇒ 即便工具留在表里、
+  /// manager 已亡，调用只会得到「channel closed」类**可读失败**，不是悬垂访问。
+  /// 要真正摘掉工具，宿主显式调 `shutdown(registry)`（装配收尾时调，安全点明确）。
   ~McpManager();
 
   McpManager(const McpManager&) = delete;
@@ -80,7 +81,7 @@ class McpManager {
                     std::int64_t overall_deadline_ms = 10000);
 
   /// 注销本 manager 注册过的工具 + join 线程 + 关连接（幂等、有界）。
-  /// 析构会自动做同样的事（见下），本函数用于**提前**摘掉而不必销毁 manager。
+  /// ⚠️ 这是**唯一**摘工具的入口（析构故意不摘，见 `~McpManager` 的理由）。
   void shutdown(IToolRegistry& registry);
 
   /// 当前在管的 server 状态（诊断/测试用；不含已 stop 的）。
@@ -105,8 +106,6 @@ class McpManager {
   std::expected<McpRegistrationResult, std::string> resync(IToolRegistry& registry,
                                                           const std::string& server);
 
-  std::size_t server_count() const { return servers_.size(); }
-
  private:
   struct Server;
   static McpServerState snapshot_of(const Server& server);
@@ -118,7 +117,8 @@ class McpManager {
   /// 注册（主线程）。
   void claim(IToolRegistry& registry, Server& server);
 
-  IToolRegistry* registry_ = nullptr;  ///< start() 记录；析构按它注销
+  /// 仅用于「同一注册表上重复 start() 时先摘旧工具」；**析构不使用**（见 ~McpManager）。
+  IToolRegistry* registry_ = nullptr;
   std::vector<std::unique_ptr<Server>> servers_;
   mutable std::mutex servers_mutex_;  ///< 保护 servers_ 容器
   std::vector<std::string> pending_resync_;

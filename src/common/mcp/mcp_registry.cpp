@@ -186,6 +186,17 @@ McpRegistrationResult register_server_tools(IToolRegistry& registry,
                                            const McpRegistrationResult& previously,
                                            McpRequestFn request) {
   McpRegistrationResult result;
+  // server 自报名越界诊断（规范 SHOULD 1–128）：不致命，但必须**可断言**。
+  for (const auto& tool : tools) {
+    if (tool.name.size() > kSpecRecommendedNameLength) {
+      result.notes.push_back("server tool name is " + std::to_string(tool.name.size()) +
+                             " chars, above the spec's recommended " +
+                             std::to_string(kSpecRecommendedNameLength) + ": " +
+                             tool.name.substr(0, 40) + "...");
+      LOG_WARN("[mcp] server \"" << config.name << "\": " << result.notes.back());
+    }
+  }
+
   std::vector<std::string> remote_names;
   remote_names.reserve(tools.size());
   for (const auto& tool : tools) remote_names.push_back(tool.name);

@@ -74,3 +74,4 @@ _lib
 .rddf/state/commit-gate-notices.jsonl
 build-cxx23/
 build-tsan-mcp/
+build-asan-mcp/

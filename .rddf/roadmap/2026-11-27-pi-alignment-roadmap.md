@@ -476,13 +476,21 @@ Phase 4  生态与 UX         3 周             MCP（全局） · 模型/路由
 **进展（2026-12-05）**：**4.2 模型元数据与路由已落地**（#13 #45 #46 #47 #48 #50 六条 → ✅）
 ⇒ 现状实测 **加权 61.0/81 = 75.3% / O1 55**（as-built §三，唯一权威）；
 Phase 4 剩 **5 条**（4.1 的 #42 + 4.3 的 #60 #61 #63 #64）。
+**进展（2026-12-05，4.1 MCP 客户端落地）**：**#42 ❌→🟡**（不是 ✅）
+⇒ 现状实测 **加权 61.5/81 = 75.9% / O1 55（不变）**。
+⚠️ **为什么只记 🟡**：4.1 交付的是**全局配置那一段**（`~/.hydraforge/mcp.json` + 两种 transport +
+`tools/list` 拉取 + `mcp__<server>__<tool>` 命名 + 进宿主 `IToolRegistry`）；
+#42 的**项目级** `.hydraforge/mcp.json` 属 **4.4**，而 4.4 依赖 4.3 的项目信任 ⇒ 被 D4 门禁挡住
+⇒ 本批**不可能合法 ✅**（记 ✅ 会把 O1 与加权各虚增一档）。
+⇒ Phase 4 剩 **4 条待做**（4.3 的 #60 #61 #64 等 D4 签批 + #42 的 4.4 项目级部分）
++ **1 条是文档句**：#63 只差「扩展同进程同权限」那一句 ⇒ 属文档项，**不要**与前三条写成同质阻塞。
 
 ### Phase 4 的 12 条工作面（2026-12-04 口径变更后：+ #71 会话树 UX；**#71 已关闭，剩 11 条**）
 
 | 条目 | 现状 | 缺什么 | 归属小节 | 承接提案 |
 |------|------|--------|----------|----------|
 | **#13** 多模态 | **✅（2026-12-05）** | 已落地：`ContentBlock` + `ChatMessage::content_blocks` + 4.5 MiB 解码字节上限（`src/common/llm/multimodal.h`）+ cloud `content: [...]` + 本地 adapter 可读拒绝；守卫 `tests/test_multimodal_input.cpp`（5 例）。**边界**：不缩放 / 不校验像素 | 4.2 | `coding-agent-model-metadata` |
-| **#42** MCP | ❌（全局 + 项目级） | stdio/HTTP transport、JSON-RPC、`tools/list`+`tools/call`、`mcp__server__tool` 命名 | 4.1（全局）/ 4.4（项目级） | `coding-agent-mcp-client` |
+| **#42** MCP | **🟡（2026-12-05，4.1 全局部分已 ship）** | **已落地**：`src/common/mcp/` —— stdio（posix_spawn + **换行分帧**）与 Streamable HTTP（单端点逐条 POST + SSE/单 JSON/数组三形态 + `Mcp-Session-Id` 回带 + 404 重握手一次）；`initialize`→版本协商（只认 `2025-11-25`）→`notifications/initialized`→`tools/list`（跟完游标 + 游标去重 + 页数上限）；`mcp__<server>__<tool>` 命名（清洗 + FNV-1a 稳定 hash，纯函数）；元数据填齐（inputSchema / 4 注解**只收紧** / `exposure=kModelOnly` / timeout）⇒ 进**宿主** `IToolRegistry`，声明集·schema 校验·审批·审计·截断同权治理；全局 `~/.hydraforge/mcp.json`；启动期并发拉取 + 全局预算。守卫 8 binary / 116 cases / 655 断言 + 65 次负向探针 + TSan 0 warning。**缺**：项目级配置（4.4，依赖 #60/#61 信任）。**显式不做**：resources/prompts/sampling/elicitation/roots、legacy SSE、GET 监听/DELETE 终止、可信 server 标记 | 4.1 ✅（全局）/ **4.4 待做**（项目级） | `coding-agent-mcp-client`（🟡 PARTIAL） |
 | **#45** 思考级别 | **✅（2026-12-05）** | 已落地：`ThinkingLevel` 四档 + 目录声明 + `thinking_request_fields` 四态 + 裁剪 fail-fast 两态；守卫 `test_model_catalog` + `test_model_thinking_level` | 4.2 | `coding-agent-model-metadata` |
 | **#46** 按级别采样 | **✅（2026-12-05）** | 已落地：`sampling_by_level` + 四档单点解析（请求 > 级别 > legacy 逐字 > 模型默认[惰性]）+ 覆盖 WARN | 4.2 | 同上 |
 | **#47** 虚拟模型路由 | **✅（2026-12-05）** | 已落地：`RoutingProvider` + `ProviderWrapper` 两段式 + `engine.set_provider_wrapper`（两处装配点）+ demo 经 `model_router/*` **工具**接线 ⇒ 虚拟模型可选；守卫 `test_model_virtual_routing`（20 例）+ `test_tool_model_router`（3 例）。**遗留**：L1→L3 依赖漂移（需 architect） | 4.2 | 同上 |
@@ -494,7 +502,10 @@ Phase 4 剩 **5 条**（4.1 的 #42 + 4.3 的 #60 #61 #63 #64）。
 | **#64** 凭证最小化 | ❌ | **先要有导出面**（当前 RPC 无 export）⇒ 扫描 `sk-`/token/私钥形态串并警告 | 4.3 | 同上 |
 | **#71** 会话树 UX | **✅（2026-12-04 关闭）** | 已落地：`/tree <id>` 真切枝（接 `switch_branch_with_summary()`）· `/tree <user msg>` 回填 + 下一轮首条 user 消息前 fork · `/fork` = **派生新会话**（Pi 语义）· `/branch` = 会话内开分支（旧语义改名保留）· `/clone` = **只拷 active branch**。**残余**：交互式**选择器** 与 CLI `--fork` ⇒ `session-tree-tui`（Wave 2） | 4.3 子项 | `openspec/changes/archive/2026-12-04-phase4-session-tree-ux/` |
 
-⇒ **Phase 4 若剩余 5 条全 ✅**（#71 与 4.2 六条已 ✅）：O1 55 → **60**、加权 61.0 → **65.5/81 = 80.9%**
+⇒ **Phase 4 若剩余条目全 ✅**（#71 与 4.2 六条已 ✅；#42 现为 **🟡**）：
+#42 🟡→✅（+0.5）+ #60 ❌→✅（+1）+ #61 ❌→✅（+1）+ #64 ❌→✅（+1）+ #63 🟡→✅（+0.5）
+⇒ O1 55 → **60**、加权 61.5 → **65.5/81 = 80.9%**（**出口算式与 4.1 落地前一致**：
+#42 从 ❌ 挪到 🟡 只是把 +1 拆成「+0.5 已得 + 0.5 待 4.4」，终点没变）。
 （✅ **阈值已下调为 ≥80% / O1 ≥60**（作者 2026-12-04）⇒ 恰好达线；K 组不计入本 Phase 出口）。⚠️ 全库天花板 **76/81 = 93.8%**
 （另 2 条：#29 无 prompt cache 机制 ⇒ 约束无对象；#41 范式差异；#26/#49/#59 明确不采用）。
 

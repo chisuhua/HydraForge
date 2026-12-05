@@ -4,8 +4,14 @@
 //          hook / 审计 / 输出截断全部自动生效（它们本来就走 ToolCoordinator 管道）。
 //
 // 硬约束 8b（审批门**怎么才算真的生效**）：
-//   `ToolMetadata::exposure` 必须是 `kModelOnly`。依据
-//   `src/common/tools/coordinator_backend.cpp:106-111`：只有 `kModelOnly` 走 `gate_`
+//   ⚠️ 范围限定：这条**只在 `CoordinatorBackend` 这条执行路径上**成立，
+//   **不是**跨实现的保证 —— 裸 `ToolCoordinator`（`src/common/tools/tool_coordinator.h:75-77`）
+//   只收**一个** `ApprovalCallback`、**没有** exposure 分支 ⇒ 同一种 `kModelOnly` 工具
+//   接在「裸 Coordinator + 放行回调」上**会被执行**（实测由
+//   `tests/test_mcp_tool_registry.cpp` 的 `MCP governance boundary` 两 SECTION 对照钉住）。
+//   demo 自己就两条路径并存（harness 走 Backend=拒绝、command/DSL 走裸 Coordinator=放行）。
+//   ⇒ 接入新宿主时必须**先看它用哪条路径**，不要把「设了 kModelOnly」当成一定过审批门。
+//   依据：`src/common/tools/coordinator_backend.cpp:106-111`：只有 `kModelOnly` 走 `gate_`
 //   （`!gate_ || call == nullptr` ⇒ `return false` **默认拒绝**）；其余档位一律走
 //   `host_callback_`，缺省 `return true`（**放行**）。
 //   ⇒ 单设 `ToolMetadata::approval` **不产生 fail-closed**，不能作为「审批门生效」的凭证
@@ -52,6 +58,10 @@ struct McpRegistrationResult {
   std::vector<std::string> registered;                        ///< 最终注册名
   std::vector<std::string> unregistered;                      ///< 本轮失效、已注销的名字
   std::vector<std::pair<std::string, std::string>> failed;    ///< <remote tool, 原因>
+  /// server 自报名超出规范 SHOULD 上限（`kSpecRecommendedNameLength`）等**不致命**诊断。
+  /// 为什么是返回值而不是只打日志：只落日志的话 CI 上没人看得见（同 `extract_call_content`
+  /// 的 `warnings` 口径），这条诊断就会退化成没人负责的装饰。
+  std::vector<std::string> notes;
   std::map<std::string, std::string> remote_by_registered;    ///< 注册名 → server 原始工具名
 
   /// 注册名 → 原始工具名（handler 调用时用；命名是有损的，必须留着这张表）。

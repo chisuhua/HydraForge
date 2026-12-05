@@ -34,7 +34,7 @@ examples 树测试：`examples/pdk_chat_demo/tests/CMakeLists.txt` **没有**自
 | 声明集（模型可见列表 / 索引 / 按名可见性） | **否**：registry + `ToolExposurePolicy` | `include/agenticdsl/tools/tool_declarations.h:62`、`pdk/chat_session/src/agent_harness.cpp:259,315,420` |
 | schema 校验 / 审批 / hook / 审计 / 截断 | **是**：全在 `ToolCoordinator` pipeline | `src/common/tools/tool_coordinator.cpp`、`coordinator_backend.cpp` |
 | engine 默认值 | `tool_coordinator_ = nullptr`（**opt-in**） | `src/core/engine.cpp` |
-| demo | 注入了 coordinator，但审批 handler 是 **auto-approve** | `examples/pdk_chat_demo/main.cpp` |
+| demo | ⚠️ **两条路径同时存在、审批语义相反**（critic S1 订正）：**harness 路径**（`enable_turn_loop=true`，默认 **false**）注入 `ToolApprovalGate{}`=**空** ⇒ `kModelOnly` **默认拒绝**（`main.cpp:789`）；**command / DSL 路径**构造**裸** `ToolCoordinator` + `return true` 的 **auto-approve** 回调（`main.cpp:830-841`），而裸 Coordinator **没有 exposure 分支** ⇒ 那条路上 `kModelOnly` **不产生** fail-closed | `examples/pdk_chat_demo/main.cpp:789,830-841`、`src/common/tools/tool_coordinator.h:75-77` |
 
 ⇒ 裸 `DSLEngine` 上注册 MCP 工具：模型**看得见**（声明集生效），但**没有** schema 校验 / 审批 / 审计。
 ⇒ **T6.4②** 的断言对象是**声明集**（`build_tool_declarations`），**不是** registry。
@@ -54,7 +54,7 @@ examples 树测试：`examples/pdk_chat_demo/tests/CMakeLists.txt` **没有**自
 | 6 | `tools/list` 跟完 `nextCursor`；**页数上限 + 游标去重**（server 重复回同一 cursor 不得死循环） | T4.1 |
 | 7 | 命名 `mcp__<server>__<tool>`；非法字符 → `_`；超长/冲突 ⇒ 短 hash 后缀（纯函数、可复现）。须定死：hash 算法与位宽、长度阈值、hash 输入是清洗前/后、不同 `(server,tool)` 同短 hash 的处置（**不得静默覆盖**）、与宿主既有非 MCP 工具重名的处置 | T4.2 |
 | 8 | 注解按不可信（只收紧不放松）：缺 `destructiveHint` ⇒ destructive=true；缺 `openWorldHint` ⇒ open_world=true；缺 `readOnlyHint` ⇒ false | T4.4 |
-| 8b | **审批门真的生效**的凭证 = `ToolMetadata::exposure == kModelOnly`。依据 `src/common/tools/coordinator_backend.cpp:106-111`：**只有** `kModelOnly` 走 `gate_`（`!gate_ \|\| !call` ⇒ `return false` 默认拒绝）；其余档位走 `host_callback_`，缺省 `return true`（放行）。⇒ 单设 `ToolMetadata::approval` **不产生** fail-closed，不能作为审批生效的凭证 | T4.3/T4.5 |
+| 8b | **审批门真的生效**的凭证 = `ToolMetadata::exposure == kModelOnly`。依据 `src/common/tools/coordinator_backend.cpp:106-111`：**只有** `kModelOnly` 走 `gate_`（`!gate_ \|\| !call` ⇒ `return false` 默认拒绝）；其余档位走 `host_callback_`，缺省 `return true`（放行）。⇒ 单设 `ToolMetadata::approval` **不产生** fail-closed，不能作为审批生效的凭证 | T4.3/T4.5 ⚠️ **不是跨实现的保证**（critic S1 + 本仓守卫实测）：裸 `ToolCoordinator` 只收一个 `ApprovalCallback`、**无 exposure 分支** ⇒ 同一种 `kModelOnly` 工具在「裸 Coordinator + 放行回调」下**会被执行**。已由 `test_mcp_tool_registry` 的 `MCP governance boundary` 用例（两 SECTION 对照）钉住 ⇒ 禁止把「kModelOnly = 一定过审批门」当通用契约照抄。 |
 | 8c | **[冲突待裁]** design **D5** 允许 server 级 `exposure` 取 1.4 四档，而 **D4.4 规则 3** + spec「使工具默认需要审批；注解 MUST NOT 让审批要求变松」要求**一律**过审批门 ⇒ `direct`/`deferred` 会绕过审批门。⇒ **实现只允许 `model_only` / `hidden`**，其余取值**可读拒绝**（config 加载期 + 运行期都拒）。作者若要求放开 ⇒ 属 D4.4/D5 决策变更 ⇒ **停下交回**，不得自行选边 | T1.1/T1.2 |
 | 9 | 参数还原：宿主传字符串 ⇒ 逐值 `json::parse`（失败按原字符串） | T5.1 |
 | 10 | 结果转换：`content[]` 取 text 块拼接；非文本块忽略 **+ WARN**；`structuredContent` 以 JSON 字符串附尾部 | T5.2 |
@@ -320,15 +320,68 @@ examples 树 `-LE must_realllm` = **46/46**；`adr_lint` ✓ / `docs_drift_audit
 
 ## Phase 7：收口
 
-- [ ] T7.1 门禁（口径 = §⓪ 门禁基线表）：根 run（含 examples 聚合）
-      `ctest --test-dir build-test -LE must_realllm -j1 -E test_skill_interpreter --timeout 300`
-      （**既有 315 不回归**）
-      + examples `ctest --test-dir build-test/examples/pdk_chat_demo/tests -LE must_realllm`（**46/46**）
-      + （并发改动 ⇒ 另跑 **TSan**，目录 `build/tsan`，判据 = 新增 `test_mcp_*` 0 warning）
+### 实施增量 critic 第 1 轮（1/2 已用）——结论与处置
+
+结论：**APPROVE_WITH_CONDITIONS / mergeable: yes / 0 BLOCKER / 5 SHOULD_FIX + 2 NIT**，
+带 `scope_exceeded: true`。报告落 `.rddf/reviews/2026-12-04-phase4-mcp-client-arch-review.md`。
+按预算规则：无 BLOCKER ⇒ 不触发返工与复审；SHOULD_FIX 逐条**当批处置**（其中 2 条是**我自己
+写下的安全主张不准**，不能只记不发）。
+
+| # | finding | 处置 | 证据 |
+|---|---------|------|------|
+| **S1** | demo 有**两条 coordinator 路径、审批语义相反**；「`kModelOnly` 是审批门生效的唯一凭证」措辞过强（裸 `ToolCoordinator` 无 exposure 分支），且 `tasks.md` 与 e2e 注释两处把它写成 auto-approve、另两处写成空门 ⇒ 自相矛盾 | ① 先**实测**再改文案：一次性用例证明「裸 Coordinator + 放行回调」下 `kModelOnly` 工具**确实执行**（handler 被调 1 次），同工具在 `CoordinatorBackend` 无门时**被拒**；② 把它固化成 `test_mcp_tool_registry` 的 `MCP governance boundary`（两 SECTION 对照）；③ `mcp_registry.h` 8b 段、`tasks.md` ⓪ 表与 8b 行、e2e 头注释全部限定为「只在 `CoordinatorBackend` 路径上」 | `tests/test_mcp_tool_registry.cpp` §`MCP governance boundary`（4 断言） |
+| **S2** | demo **默认配置**（`enable_turn_loop=false`）上 MCP 工具的失败原因是 legacy child-engine 里「工具未注册」，不是「审批被拒」⇒ 原 NOTE 归因错，会把用户引去查审批配置 | 启动输出补一条明确归因；底层 legacy 路径问题标 **scope_exceeded**（既有结构，本 change 不改） | `main.cpp` NOTE 第二条 |
+| **S3** | 代码只收 `model_only/hidden`，而 `design.md` D5 仍写四档、`spec.md` 对允许集合**一字未提** ⇒ 归档会把矛盾冻进 archive | 按交接给 `[新增]` 的指定路径**补 spec delta**（新增 1 条 Requirement + 2 Scenario，含「绕过加载器时注册层收紧」）；⚠️ **没有**动 design D5 —— 放开 `direct/deferred` 仍留作者裁定（§七.2） | `openspec validate --strict` exit 0 |
+| **S4** | 「registry 必须比 manager 活得久」只活在注释里，**无守卫**；违反即 UAF | **从 API 上消除该契约**：handler 改持 `shared_ptr<McpClient>`（不是裸指针）；`~McpManager` **不再碰注册表** ⇒ 顺序错了也只是可读失败，不是悬垂访问。补反序析构守卫用例 | `test_mcp_startup_concurrency` §`manager destroyed BEFORE the registry` |
+| **S5** | ① 二次 `start()` 会丢弃旧 Server 但**旧工具留在表里** ⇒ 新一轮同名撞 already registered 被判 conflict ⇒「server 就绪了但工具不见了」；② demo 从不调 `resync()` ⇒ 重握手后持陈旧工具集 | ① `start()` 增加可重入处理（同一 registry 上先摘旧工具再起新的）+ 守卫用例；② 作为**已知边界**在启动输出里明说（自动重注册会在工作线程改无锁读的注册表 = data race，故**故意不自动做**） | `test_mcp_startup_concurrency` §`start() twice on the same registry` |
+| NIT-1 | `resync()` 里「持锁发网络请求是有意为之之外的例外」语义不通 | 重写为可判读的版本，并说清代价边界（工具 handler **不经**该锁 ⇒ 常规调用不会被 resync 串行化） | `mcp_manager.cpp` |
+| NIT-2 | P78 不可探的诚实标注 | **保留**（critic 明确说这条标注是对的） | `tasks.md` Phase 6 末段 |
+
+⚠️ **S4 的一条自我纠正（重要，别略过）**：反序析构守卫**最初是假绿** ——
+把 handler 改回裸 `McpClient*` 的突变体（P83）跑普通构建**仍然全绿**，
+因为释放后的内存未被毒化，调用只是返回了可读失败 ⇒ 该用例**证明不了**没有 UAF。
+补做 ASan 定向（同一用例 × {现实现, P83 突变体}）才能区分：
+现实现必须干净、突变体必须报 heap-use-after-free。结果见 §T7.1 的 ASan 行。
+
+### 检查项
+
+- [x] T7.1 门禁（口径 = §⓪ 门禁基线表）：**critic 修复批后复跑**
+      根 run（含 examples 聚合）`ctest -LE must_realllm -j2 -E test_skill_interpreter --timeout 300`
+      ⇒ **323/323**（基线 315 + 新增 8）
+      + examples `ctest --test-dir build-test/examples/pdk_chat_demo/tests -LE must_realllm` ⇒ **47/47**（46 + `test_mcp_host_e2e`）
+      + `adr_lint` ✓ · `docs_drift_audit` **0 DRIFT / 0 WARNING** · `gen-improvement-index --check` ✓（99 份）
+      + `test_sync_pdk_contract.sh` **0 错误 / contract 头仍 17**（D8 未触发，实证见下）
+      + `check-httplib-no-follow-location.sh` ✓ · `housekeeping` 3/3
+- [x] T7.1b **TSan 定向**（本 change 有真线程扇出）：8 个 `test_mcp_*` binary **0 warning**。
+      ⚠️ 本轮 TSan **最初是假绿**并已纠正：`build-tsan-mcp` 的 `file(GLOB)` 缓存生成于新增测试文件之前，
+      `make` 在第一个缺失目标即中止，而 `grep -c` 把「二进制不存在」也计成 0 warning（实测只有 4/8 存在）
+      ⇒ 重新 configure + **逐个校验「二进制存在 且 All tests passed」**后才计数。
+      ⚠️ 顺带：TSan 树**不能**放 `build/` 下（`housekeeping_no_nested_configure` 只放行
+      `CMakePresets.json` 声明的 `build/<presetName>`）⇒ 用仓库根的 `build-tsan-mcp/` 并登记 `.gitignore`。
+      既有的 `build/tsan` 缓存指向已不存在的旧 checkout（`/workspace/project/HydraForge`）⇒ **不可用**；
+      本会话**没有删它**（不是本回合创建的工件），已在此登记建议作者清理。
+- [x] T7.1c **ASan 开关的坑（差点得出假结论，记下来防再踩）**：
+      根 `CMakeLists.txt` **只有** `AGENTICDSL_ENABLE_TSAN` 选项，**没有** `AGENTICDSL_ENABLE_ASAN`
+      （ASan 走 `CMakePresets.json` 的 `asan` 预设 = 直接设 `CMAKE_CXX_FLAGS=-fsanitize=address`）
+      ⇒ 用 `-DAGENTICDSL_ENABLE_ASAN=ON` 配出来的树**配置/编译/链接全都不报错**，
+      但二进制里**一个 `__asan` 符号都没有** ⇒ 拿它跑出的「ASan 干净」是**纯假结论**。
+      本会话实测踩到（第一棵 `build-asan-mcp` 就是这样，`nm | grep -c __asan` = 0）。
+      **判据**：任何 ASan/TSan 结论之前，先 `nm <binary> | grep -c __asan`（或 `_tsan`）确认 > 0。
+      ⇒ S4 那条反序析构守卫在**普通构建下证明不了**没有 UAF（释放内存未毒化 ⇒ 调用只是返回可读失败，
+      P83 突变体照样全绿）⇒ ASan 定向结果见本表最后一行。
 - [ ] T7.2 `openspec validate 2026-12-04-phase4-mcp-client --strict` **实跑** ⇒ 归档（`git add -f`）
-- [ ] T7.3 as-built **§三.2 逐条矩阵**更新（#42 状态与证据）+ §三 复算 + §四.1 归属
-- [ ] T7.4 improvement `coding-agent-mcp-client` 的 AC 勾选 + Status；
+      ⇒ validate 已 **exit 0**（含 S3 补的那条 exposure 允许集合 Requirement）；
+      `git mv` 归档放在 critic 修复批 commit **之后**（改名后旧名不存在 ⇒ validate 必须先跑）
+- [x] T7.3 as-built **§三.2 逐条矩阵**更新（#42 状态与证据）+ §三 复算 + §四.1 归属
+      ⇒ §三 新增现状行 **55 ✅ / 13 🟡 / 11 ❌ / 2 ⚠ = 61.5/81 = 75.9%，O1 55（不变）**；
+      §三.2 #42 行 ❌→🟡（写明「全局部分已落地 / 项目级待 4.4」+ 不记 ✅ 的理由 + 7 条显式不做）；
+      §四.1 口径改 🟡13 / ❌11 ⇒ **总数仍 26**（#42 只是从 ❌ 挪进 🟡，不是关闭）
+- [x] T7.4 improvement `coding-agent-mcp-client` 的 AC 勾选 + Status；
       `gen-improvement-index.py` + `docs/active-status.md` + roadmap §六/§十
+      ⇒ improvement：AC-1..AC-5 **逐条带证据**（AC-1 显式标「本地假 server 等价替代 + 降级理由」）
+      + 新增「已知边界」7 条 + Status 🔴 OPEN → **🟡 PARTIAL**；索引已重生成并 `--check` 通过；
+      roadmap §六 已加 4.1 进展、#42 行改 🟡、出口算式重列（终点 **65.5/81 = 80.9% / O1 60 不变**）；
+      `docs/active-status.md` 待归档后一并改（active 1 → 0）
 - [ ] T7.5 commit（带 `[Reverse Indicator]`）⇒ **push 等作者确认**
 
 ## 遗留（**不在本 change 范围**）
