@@ -22,6 +22,7 @@
 // 最后修改日期：2026-12-06
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 
@@ -46,6 +47,10 @@ class McpLineFramer {
 
   /// 尚未构成完整行的字节数（上限判定与诊断用）。
   std::size_t pending_bytes() const { return buffer_.size() - consumed_; }
+
+  /// 取「尚未成行」区域的**前 max_bytes 字节**（诊断用：超限/帧错位时给调用方看内容形态）。
+  /// 该区域按构造不含行终止符（有终止符就该成行了）⇒ 样本不会把一行日志撑成多行。
+  std::string head_sample(std::size_t max_bytes) const;
 
   void clear();
 
@@ -103,6 +108,11 @@ inline bool McpLineFramer::next_line(std::string& out) {
   scanned_ = next;
   compact();
   return true;
+}
+
+inline std::string McpLineFramer::head_sample(std::size_t max_bytes) const {
+  const std::size_t available = buffer_.size() - consumed_;
+  return buffer_.substr(consumed_, std::min(max_bytes, available));
 }
 
 inline bool McpLineFramer::flush_line(std::string& out) {

@@ -145,6 +145,38 @@ TEST_CASE("MCP framer: flush_line hands over an unterminated tail (SSE 用)", "[
   CHECK_FALSE(framer.flush_line(line));  // 没有残余了
 }
 
+TEST_CASE("MCP framer: head_sample hands back the un-terminated region for diagnostics",
+          "[mcp][framer]") {
+  McpLineFramer framer;
+
+  // 空缓冲 ⇒ 空样本（不能崩、不能返回历史残留）
+  CHECK(framer.head_sample(120).empty());
+
+  // 不足 max_bytes ⇒ 全给；超过 ⇒ 截到 max_bytes
+  framer.append(std::string(5000, 'z'));
+  CHECK(framer.head_sample(120).size() == 120);
+  CHECK(framer.head_sample(120).find_first_of("z") == 0);
+  CHECK(framer.head_sample(10000).size() == 5000);
+
+  // 样本里**不得含行终止符**：未成行区按构造就没有终止符（有就该成行了）
+  McpLineFramer framed;
+  framed.append("first\nsecond-part-no-terminator");
+  std::string line;
+  REQUIRE(framed.next_line(line));
+  CHECK(line == "first");
+  const std::string tail = framed.head_sample(120);
+  CHECK(tail == "second-part-no-terminator");
+  CHECK(tail.find_first_of("\r\n") == std::string::npos);
+
+  // CRLF 跨块留下的**空行**不影响样本口径（空行已被 next_line 交出去、不计入 pending）
+  McpLineFramer split;
+  split.append("m\r");
+  REQUIRE(split.next_line(line));
+  CHECK(line == "m");
+  split.append("\nn\n");
+  CHECK(split.head_sample(120).find('\r') == std::string::npos);
+}
+
 TEST_CASE("MCP framer: scanning cost is linear in bytes, not quadratic in chunk count",
           "[mcp][framer][ac4]") {
   // AC-4：一条 1 MiB 级别的消息被切成 ≥256 块 ⇒ 扫描代价必须与**块数无关**

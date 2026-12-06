@@ -307,6 +307,11 @@ TEST_CASE("MCP stdio: over-long line is refused instead of buffered without boun
                            .count();
   REQUIRE_FALSE(info.has_value());
   CHECK(info.error().find("exceeds") != std::string::npos);
+  // 判定语义不变（置死、不跳过），但错误必须带**内容样本**用于归因：
+  // 「server 回了个巨大结果」与「一行垃圾把帧撑爆」后续处置不同，只看字节数分不出来。
+  CHECK(info.error().find("head={") != std::string::npos);
+  // 样本受 120 字节上限约束 ⇒ 整条错误信息不可能带出 9 MiB。
+  CHECK(info.error().size() < 4096);
   CHECK(elapsed < 7000);
   client->close();
 }

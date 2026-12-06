@@ -33,6 +33,11 @@ namespace {
 constexpr std::int64_t kKillGraceMs = 100;
 constexpr int kKillPollRounds = 5;
 
+/// 帧错误信息里附带的**内容样本上限**（两条帧错误路径共用同一个数，别各写一份）。
+/// 用途：超限既可能是「server 回了个巨大结果」也可能是「一行垃圾把帧撑爆」——
+/// 只看字节数区分不了，而这两者的后续处置不同。样本只做诊断，**不改变判定语义**。
+constexpr std::size_t kErrorHeadSampleBytes = 120;
+
 bool spawn_ok(pid_t pid, int rc) { return rc == 0 && pid > 0; }
 
 /// 关掉一个 fd 并复位（幂等，便于析构路径重复调用）。
@@ -302,7 +307,7 @@ McpReceive McpStdioTransport::receive(nlohmann::json& out, std::int64_t deadline
         dead_ = true;
         error = std::string("non-JSON line on MCP stdout (stdout must carry MCP messages "
                             "only): ") +
-                e.what() + " | head=" + line.substr(0, 120);
+                e.what() + " | head=" + line.substr(0, kErrorHeadSampleBytes);
         return McpReceive::kError;
       }
       return McpReceive::kMessage;
@@ -310,9 +315,12 @@ McpReceive McpStdioTransport::receive(nlohmann::json& out, std::int64_t deadline
 
     if (framer_.pending_bytes() > kMaxStdioLineBytes) {
       // 硬约束 15：无界缓冲会把宿主 OOM。超限 ⇒ 断开，不等它继续涨。
+      // ⚠️ 判定语义**不变**（置死、不跳过）；只补一段内容样本用于归因 —— 超限可能
+      //   是「server 回了个巨大结果」也可能是「一行垃圾把帧撑爆」，后续处置不同。
       dead_ = true;
       error = "MCP stdout line exceeds " + std::to_string(kMaxStdioLineBytes) +
-              " bytes; aborting channel instead of buffering further";
+              " bytes; aborting channel instead of buffering further | head=" +
+              framer_.head_sample(kErrorHeadSampleBytes);
       return McpReceive::kError;
     }
 
