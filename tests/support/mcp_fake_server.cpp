@@ -27,9 +27,13 @@
 //   --image-block        tools/call 的 content 里混一个 image 块
 //   --structured         tools/call 带 structuredContent
 //   --server-request     initialize 之后插一条 server→client request
+//   --cr-only            响应行终止符用 **CR**（只发 '\r'，不发 '\n'）
+//   --crlf-split         响应先写 '\r'、**稍后**再写 '\n'（强制 CRLF 跨块到达）
+//   --batch <n>          收到任意请求后，用**一次 write** 写出 n 条 JSON-RPC 响应
+//                        （验「一次读到多条完整消息」）
 //
 // 作者：Phase 4.1 T2.5
-// 最后修改日期：2026-12-05
+// 最后修改日期：2026-12-06
 #include <sys/time.h>
 #include <sys/wait.h>
 
@@ -69,6 +73,9 @@ struct Options {
   bool image_block = false;
   bool structured = false;
   bool server_request = false;
+  bool cr_only = false;
+  bool crlf_split = false;
+  int batch = 0;
 };
 
 void sleep_ms(int ms) {
@@ -95,7 +102,35 @@ void write_message(const json& message, const Options& opt) {
     std::cout << std::flush;
     _exit(0);  // 故意留半条消息就走
   }
+  if (opt.crlf_split) {
+    // 先写 '\r' 并 flush（客户端此刻**应当**已经能断帧），**稍后**再写 '\n'
+    // ⇒ 强制制造「CRLF 跨块到达」这一形态（客户端必须不产生空消息、不劈开消息）。
+    std::cout << "\r" << std::flush;
+    sleep_ms(80);
+    std::cout << "\n" << std::flush;
+    return;
+  }
+  if (opt.cr_only) {
+    // 只用 CR 作行终止符（**不发** '\n'）—— CR-only server。
+    std::cout << "\r" << std::flush;
+    return;
+  }
   std::cout << "\n" << std::flush;
+}
+
+/// 一次 write 写出 n 条 JSON-RPC 响应（验「一次读到多条完整消息」）。
+/// 必须是**一次** write ⇒ 客户端的那一次 read() 才可能拿到全部 n 条。
+void write_batch(int count) {
+  std::string blob;
+  for (int k = 1; k <= count; ++k) {
+    json reply;
+    reply["jsonrpc"] = "2.0";
+    reply["id"] = 900 + k;
+    reply["result"] = {{"batch", k}};
+    blob += reply.dump();
+    blob += "\n";
+  }
+  std::cout << blob << std::flush;  // **一次** write
 }
 
 json initialize_result(const Options& opt) {
@@ -172,10 +207,14 @@ void handle(const std::string& line, const Options& opt) {
     }
     if (opt.exit_after_init) _exit(0);
     if (opt.fork_hold) {
-      // 子进程继承 fd 1（管道写端）并睡 20s ⇒ 父进程的 read 永远等不到 EOF。
+      // 子进程继承 fd 1（管道写端）并睡 5s ⇒ 父进程的 read 永远等不到 EOF。
+      // ⚠️ 子进程**必须继续持有 fd 0**（stdin 管道读端）：父进程此刻已退出 ⇒
+      //   若没有别的进程持有读端，客户端写 `notifications/initialized` 会撞
+      //   EPIPE ⇒ 握手随机失败（基线实测 5/40 单跑、2/8 并发，本会话观测）。
+      //   持有它 ⇒ 客户端的写成功（本用例要验的是「靠收尸发现进程已死」，
+      //   不是「写通道被拆」）。
       const pid_t child = ::fork();
       if (child == 0) {
-        ::close(STDIN_FILENO);
         ::sleep(5);
         _exit(0);
       }
@@ -254,6 +293,9 @@ int main(int argc, char** argv) {
     else if (arg == "--image-block") opt.image_block = true;
     else if (arg == "--structured") opt.structured = true;
     else if (arg == "--server-request") opt.server_request = true;
+    else if (arg == "--cr-only") opt.cr_only = true;
+    else if (arg == "--crlf-split") opt.crlf_split = true;
+    else if (arg == "--batch") opt.batch = std::atoi(next("0").c_str());
   }
 
   for (int i = 0; i < opt.stderr_lines; ++i) {
@@ -269,6 +311,11 @@ int main(int argc, char** argv) {
     if (line.empty()) continue;
     append_log(opt.log_path, "RECV bytes=" + std::to_string(line.size()) + " " + line);
     if (opt.silent) continue;  // 读了但不回 ⇒ 客户端必须超时
+    if (opt.batch > 0) {
+      // 一次写出 n 条 ⇒ 客户端那一次 read() 可能拿到全部 n 条。
+      write_batch(opt.batch);
+      continue;
+    }
     if (opt.stderr_then_ok) {
       std::cerr << "noise before answer\n" << std::flush;
     }

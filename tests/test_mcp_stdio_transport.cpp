@@ -244,7 +244,9 @@ TEST_CASE("MCP stdio: dead server with a surviving fd holder is detected without
   // 这条用例是让 receive() 里「poll 空闲时收一次尸」成为**承重**代码的唯一场景。
   auto client = make_client({"--fork-hold"}, 5000, 5000);
   REQUIRE(client->open().has_value());
-  REQUIRE(client->handshake().has_value());  // initialize 答完了才发生 fork+exit
+  const auto handshake = client->handshake();
+  INFO("handshake error=" << (handshake.has_value() ? std::string("none") : handshake.error()));
+  REQUIRE(handshake.has_value());
 
   const auto start = std::chrono::steady_clock::now();
   auto tools = client->list_tools(5000);
@@ -307,6 +309,72 @@ TEST_CASE("MCP stdio: over-long line is refused instead of buffered without boun
   CHECK(info.error().find("exceeds") != std::string::npos);
   CHECK(elapsed < 7000);
   client->close();
+}
+
+TEST_CASE("MCP stdio: a CR-only server (line terminator is CR) is handled",
+          "[mcp][stdio][ac2]") {
+  // 只用 '\r' 作行终止符的 server。旧实现只按 '\n' 切帧 ⇒ 永远等不到一条完整消息
+  // ⇒ 握手只能等到超时（本条即 D-2 的 RED 起点）。
+  // 断言「握手 + tools/list 都正常」而不是「某个错误文案」：CR-only 是**合规**的
+  // 行终止符形态，处理不了它属于实现缺陷。
+  auto client = make_client({"--cr-only"}, 3000, 4000);
+  REQUIRE(client->open().has_value());
+  auto info = client->handshake();
+  INFO("error=" << (info.has_value() ? std::string("none") : info.error()));
+  REQUIRE(info.has_value());
+  CHECK(info->protocol_version == mcp::kProtocolVersion);
+  CHECK(info->name == "fake-stdio-server");
+  auto tools = client->list_tools(3000);
+  REQUIRE(tools.has_value());
+  REQUIRE(tools->size() == 1);
+  CHECK((*tools)[0].name == "echo_tool");
+  client->close();
+}
+
+TEST_CASE("MCP stdio: a CRLF terminator split across reads still yields exactly one message",
+          "[mcp][stdio][ac3]") {
+  // fixture 先写 '\r'、**稍后**才写 '\n' ⇒ 客户端那一次 read() 只拿到半截终止符。
+  // 要求：不产生**空消息**（否则会被当成非 JSON 行 ⇒ 帧错误）、不把一条消息劈成两条。
+  // ⚠️ 这一条对**旧实现也是绿的**（旧实现等 '\n' 再整条切）⇒ 它是**回归守卫**，
+  //    守的是「放宽成 CR 之后不能把 CRLF 劈成两条」。
+  auto client = make_client({"--crlf-split"}, 3000, 4000);
+  REQUIRE(client->open().has_value());
+  auto info = client->handshake();
+  INFO("error=" << (info.has_value() ? std::string("none") : info.error()));
+  REQUIRE(info.has_value());
+  auto tools = client->list_tools(3000);
+  REQUIRE(tools.has_value());
+  REQUIRE(tools->size() == 1);
+  CHECK((*tools)[0].name == "echo_tool");
+  client->close();
+}
+
+TEST_CASE("MCP stdio: several complete messages arriving together are all delivered in order",
+          "[mcp][stdio][ac5]") {
+  // fixture 的 --batch 模式用**一次 write** 写出 3 条响应 ⇒ 客户端那一次 read()
+  // 拿到的是「一次读到多条完整消息」⇒ transport 必须逐条、按序交出去（不丢不重）。
+  McpServerConfig cfg = server_with({"--batch", "3"}, 4000);
+  mcp::McpStdioTransport transport(cfg);
+  std::string error;
+  REQUIRE(transport.open(error));
+
+  json request;
+  request["jsonrpc"] = "2.0";
+  request["id"] = 1;
+  request["method"] = "tools/list";
+  REQUIRE(transport.send(request, error));
+
+  for (int k = 1; k <= 3; ++k) {
+    json msg;
+    const auto outcome = transport.receive(msg, mcp::steady_now_ms() + 3000, error);
+    INFO("k=" << k << " error=" << error);
+    REQUIRE(outcome == mcp::McpReceive::kMessage);
+    REQUIRE(msg.contains("id"));
+    CHECK(msg["id"] == 900 + k);
+    REQUIRE(msg.contains("result"));
+    CHECK(msg["result"]["batch"] == k);
+  }
+  transport.close();
 }
 
 TEST_CASE("MCP stdio: missing executable is a readable open failure", "[mcp][stdio]") {

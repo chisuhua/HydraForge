@@ -43,6 +43,13 @@ inline constexpr int kMaxToolListPages = 64;
 /// 截断会把半条 JSON 交给解析器，症状比断开更难诊断）。
 inline constexpr std::size_t kMaxStdioLineBytes = 8u * 1024u * 1024u;
 
+/// HTTP 响应体字节上限（硬约束 15 的 HTTP 半边）：同样防无界缓冲把宿主 OOM。
+/// 与 `kMaxStdioLineBytes` 数值相同但**语义不同**：stdio 限的是**单条消息**，
+/// HTTP 限的是**整个响应体**（一个响应体里可能含多条 SSE 事件）。
+/// ⚠️ httplib 自带的默认上限是 100 MB —— 那不是本仓的边界（一次响应吃 100 MB
+/// 仍然能把宿主拖垮），所以这里显式设成 8 MiB。
+inline constexpr std::size_t kMaxHttpBodyBytes = 8u * 1024u * 1024u;
+
 enum class McpTransportKind { kStdio, kHttp };
 
 /// server 级配置（design D5 表）。

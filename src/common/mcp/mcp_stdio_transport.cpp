@@ -213,7 +213,7 @@ bool McpStdioTransport::open(std::string& error) {
     return false;
   }
 
-  read_buf_.clear();
+  framer_.clear();
   dead_ = false;
   return true;
 }
@@ -288,14 +288,11 @@ McpReceive McpStdioTransport::receive(nlohmann::json& out, std::int64_t deadline
   }
 
   for (;;) {
-    const std::size_t newline = read_buf_.find('\n');
-    if (newline != std::string::npos) {
-      std::string line = read_buf_.substr(0, newline);
-      read_buf_.erase(0, newline + 1);
-      // 允许空行（部分 server 会回 \n\n）：跳过而不是当协议错误。
+    std::string line;
+    if (framer_.next_line(line)) {
+      // 允许空行（部分 server 会回 \n\n；**CRLF 跨块**时也会多出一个空行）：
+      // 跳过而不是当协议错误。
       if (line.empty()) continue;
-      // 去掉行尾 \r（CRLF 写的 server 仍存在；规范只禁止裸 \n 出现在消息内）。
-      if (!line.empty() && line.back() == '\r') line.pop_back();
       try {
         out = nlohmann::json::parse(line);
       } catch (const std::exception& e) {
@@ -311,7 +308,7 @@ McpReceive McpStdioTransport::receive(nlohmann::json& out, std::int64_t deadline
       return McpReceive::kMessage;
     }
 
-    if (read_buf_.size() > kMaxStdioLineBytes) {
+    if (framer_.pending_bytes() > kMaxStdioLineBytes) {
       // 硬约束 15：无界缓冲会把宿主 OOM。超限 ⇒ 断开，不等它继续涨。
       dead_ = true;
       error = "MCP stdout line exceeds " + std::to_string(kMaxStdioLineBytes) +
@@ -350,7 +347,7 @@ McpReceive McpStdioTransport::receive(nlohmann::json& out, std::int64_t deadline
         child_pid_ = -1;
         dead_ = true;
         error = "server process exited";
-        return read_buf_.empty() ? McpReceive::kClosed : McpReceive::kError;
+        return framer_.pending_bytes() == 0 ? McpReceive::kClosed : McpReceive::kError;
       }
       continue;
     }
@@ -358,17 +355,17 @@ McpReceive McpStdioTransport::receive(nlohmann::json& out, std::int64_t deadline
     char chunk[4096];
     const ssize_t n = ::read(from_child_fd_, chunk, sizeof(chunk));
     if (n > 0) {
-      read_buf_.append(chunk, static_cast<std::size_t>(n));
+      framer_.append(chunk, static_cast<std::size_t>(n));
       continue;
     }
     if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
     if (n == 0) {
-      // EOF：管道里若还留着没有换行的尾巴，那是一条不完整消息 ⇒ 判帧错误。
-      if (!read_buf_.empty()) {
+      // EOF：管道里若还留着没有行终止符的尾巴，那是一条不完整消息 ⇒ 判帧错误。
+      if (framer_.pending_bytes() > 0) {
         dead_ = true;
-        error = "server closed stdout mid-message (" + std::to_string(read_buf_.size()) +
+        error = "server closed stdout mid-message (" + std::to_string(framer_.pending_bytes()) +
                 " bytes without a terminating newline)";
-        read_buf_.clear();
+        framer_.clear();
         return McpReceive::kError;
       }
       dead_ = true;
@@ -410,7 +407,7 @@ void McpStdioTransport::close() {
   close_fd(to_child_fd_);
   reap_child();
   close_fd(from_child_fd_);
-  read_buf_.clear();
+  framer_.clear();
   dead_ = false;
 }
 

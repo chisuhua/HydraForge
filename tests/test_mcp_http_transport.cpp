@@ -10,6 +10,7 @@
 
 #include <httplib.h>
 
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -51,6 +52,7 @@ class RecordingServer {
   std::string session_id_to_give = "sess-42";
   bool give_session_id = true;
   bool reply_sse = false;
+  bool reply_sse_cr = false;  ///< SSE 用 CR 作行终止符（规范允许 CR / LF / CRLF）
   bool reply_array = false;
   bool reply_raw_status = false;  ///< 见 status_override
   int status_override = 0;        ///< >0 ⇒ 所有请求直接回该状态码
@@ -200,6 +202,12 @@ class RecordingServer {
   void set_message(httplib::Response& res, const json& reply) {
     if (reply_sse) {
       res.set_content("event: message\ndata: " + reply.dump() + "\n\n", "text/event-stream");
+      return;
+    }
+    if (reply_sse_cr) {
+      // CR-only 的 SSE server：规范允许 CR / LF / CRLF 三种行终止符。
+      // 事件边界 = 空行 ⇒ 这里用两个 '\r'（第二个是那个空行）。
+      res.set_content("event: message\rdata: " + reply.dump() + "\r\r", "text/event-stream");
       return;
     }
     if (reply_array) {
@@ -479,6 +487,67 @@ TEST_CASE("MCP http: unsupported response content-type is a readable failure", "
   auto info = client->handshake();
   REQUIRE_FALSE(info.has_value());
   CHECK(info.error().find("content-type") != std::string::npos);
+}
+
+TEST_CASE("MCP http: an SSE server that terminates lines with CR is parsed", "[mcp][http][ac2]") {
+  // SSE 规范允许 CR / LF / CRLF 三种行终止符。旧实现只按 '\n' 切行 ⇒ CR-only 的
+  // server 的整个响应体会被看成**一条巨行** ⇒ 解析不出任何消息 ⇒ 握手直接失败
+  // （本条即 D-2 在 HTTP 半边的 RED 起点）。
+  RecordingServer srv;
+  srv.reply_sse_cr = true;
+  auto client = make_http_client(srv.url());
+  REQUIRE(client->open().has_value());
+  auto info = client->handshake();
+  INFO("error=" << (info.has_value() ? std::string("none") : info.error()));
+  REQUIRE(info.has_value());
+  CHECK(info->protocol_version == mcp::kProtocolVersion);
+  CHECK(info->name == "http-fake");
+  auto tools = client->list_tools(2000);
+  REQUIRE(tools.has_value());
+  CHECK(tools->size() == 1);
+}
+
+TEST_CASE("MCP http: a response body over the limit is refused readably instead of buffered without bound",
+          "[mcp][http][ac1]") {
+  // 假 server **声明** 128 MiB 的响应体（流式吐，不一次性分配 128 MiB）。
+  // 要同时验两件事：
+  //   ① 客户端**可读失败**，且错误信息**点名上限**（「httplib 报了个含糊的 Read」不算）；
+  //   ② 客户端**没有把整个 64 MiB 拉进内存** —— 服务端侧统计「实际被写进 socket 的字节数」，
+  //      它应当停在 ~上限附近（而不是把 64 MiB 全推完）。
+  // ⚠️ 不能用「进程 RSS 没涨」当判据：mock server 跑在**同一个进程**里，
+  //    服务端自己的缓冲也会计入 RSS ⇒ 那个数字对这件事没有判别力。
+  constexpr std::size_t kDeclared = 128u * 1024u * 1024u;
+  const std::string block(64u * 1024u, 'x');
+  std::atomic<std::size_t> pushed{0};
+
+  agenticdsl::test::HttpMockServer mock;
+  mock.server().Post("/", [&](const httplib::Request&, httplib::Response& res) {
+    res.set_content_provider(
+        kDeclared, "application/json",
+        [&block, &pushed, kDeclared](std::size_t offset, std::size_t /*length*/,
+                                     httplib::DataSink& sink) {
+          if (offset >= kDeclared) {
+            sink.done();
+            return true;
+          }
+          const std::size_t n = std::min(block.size(), kDeclared - offset);
+          if (!sink.write(block.data(), n)) return false;  // 对端已关 ⇒ 停
+          pushed.fetch_add(n);
+          return true;
+        });
+  });
+
+  auto client = make_http_client("http://127.0.0.1:" + std::to_string(mock.port()));
+  REQUIRE(client->open().has_value());
+  auto info = client->handshake();
+  REQUIRE_FALSE(info.has_value());
+  INFO("error=" << info.error() << " pushed=" << pushed.load());
+  CHECK(info.error().find("exceeds") != std::string::npos);
+  CHECK(info.error().find(std::to_string(mcp::kMaxHttpBodyBytes)) != std::string::npos);
+
+  // 上限 8 MiB；服务端最多再多推一点（socket 收发缓冲，实测 ~12.4 MiB）。
+  // 若客户端把整条响应体拉进内存，这里会是 128 MiB ⇒ 断言立刻变红。
+  CHECK(pushed.load() < 32u * 1024u * 1024u);
 }
 
 TEST_CASE("MCP http: url parsing rejects anything without an http(s) scheme", "[mcp][http]") {

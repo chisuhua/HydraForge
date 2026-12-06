@@ -10,6 +10,7 @@
 #include <cctype>
 
 #include "common/log/log.h"
+#include "common/mcp/mcp_line_framer.h"
 
 namespace agenticdsl {
 namespace mcp {
@@ -200,7 +201,30 @@ bool McpHttpTransport::send(const nlohmann::json& message, std::string& error) {
 
   // ⚠️ Content-Type **只**走 Post 的第 4 个参数，**不要**再往 headers 里手写一份：
   // 2026-11-28 修过的真 bug（cloud_adapter 双写 Content-Type ⇒ 服务端 415）。
-  auto result = client_->Post(path_, headers, message.dump(), "application/json");
+  //
+  // 响应体**自己**读、自己设上限（硬约束 15 的 HTTP 半边）：
+  //   httplib 自带的默认上限是 100 MB —— 那不是本仓的边界（一次响应吃 100 MB
+  //   仍然能把宿主拖垮）⇒ 显式按 kMaxHttpBodyBytes 收。
+  //   为什么不用 httplib 的 set_payload_max_length：它把「超限」映射成
+  //   `Error::Read`（httplib.h 的 client 侧把 413 也归到 Read）⇒ 错误信息既不
+  //   点名上限、也分不清「网络读失败」⇒ 这里自己判、自己报可读原因。
+  std::string body;
+  bool body_overflow = false;
+  const httplib::ContentReceiver receiver = [&body, &body_overflow](const char* data,
+                                                                    std::size_t len) {
+    if (body.size() + len > kMaxHttpBodyBytes) {
+      body_overflow = true;
+      return false;  // 中止读取 ⇒ 不再往宿主内存里塞
+    }
+    body.append(data, len);
+    return true;
+  };
+  auto result = client_->Post(path_, headers, message.dump(), "application/json", receiver);
+  if (body_overflow) {
+    error = "MCP http response body exceeds " + std::to_string(kMaxHttpBodyBytes) +
+            " bytes; aborting instead of buffering further";
+    return false;
+  }
   if (!result) {
     error = "POST " + path_ + " failed: " + httplib::to_string(result.error());
     return false;
@@ -213,8 +237,7 @@ bool McpHttpTransport::send(const nlohmann::json& message, std::string& error) {
   if (!returned.empty()) session_id_ = returned;
 
   std::string absorb_error;
-  if (!absorb(result->status, result->get_header_value("Content-Type"), result->body,
-              absorb_error)) {
+  if (!absorb(result->status, result->get_header_value("Content-Type"), body, absorb_error)) {
     error = absorb_error;
     return false;
   }
@@ -264,26 +287,22 @@ std::vector<std::string> parse_sse_data(const std::string& body) {
     has_field = false;
   };
 
-  std::size_t pos = 0;
-  while (pos <= body.size()) {
-    std::size_t eol = body.find('\n', pos);
-    const bool last = (eol == std::string::npos);
-    const std::string line = last ? body.substr(pos) : body.substr(pos, eol - pos);
-    pos = last ? body.size() + 1 : eol + 1;
+  // 行终止符口径与 stdio 一致（**CR / LF / CRLF 三种都算**，SSE 规范三种都合法）⇒
+  // 用同一个分帧器，避免两处各写一套口径（口径漂移过一次就够）。
+  McpLineFramer framer;
+  framer.append(body);
 
+  auto consume_line = [&](const std::string& line) {
     // 事件边界 = 空行（SSE 规范）。
-    std::string content = (!line.empty() && line.back() == '\r') ? line.substr(0, line.size() - 1)
-                                                                : line;
-    if (content.empty()) {
+    if (line.empty()) {
       flush();
-      if (last) break;
-      continue;
+      return;
     }
-    if (content[0] == ':') continue;  // 注释行（心跳）
+    if (line[0] == ':') return;  // 注释行（心跳）
 
-    const std::size_t colon = content.find(':');
-    const std::string field = colon == std::string::npos ? content : content.substr(0, colon);
-    std::string value = colon == std::string::npos ? std::string() : content.substr(colon + 1);
+    const std::size_t colon = line.find(':');
+    const std::string field = colon == std::string::npos ? line : line.substr(0, colon);
+    std::string value = colon == std::string::npos ? std::string() : line.substr(colon + 1);
     if (!value.empty() && value.front() == ' ') value.erase(0, 1);
 
     if (field == "data") {
@@ -293,9 +312,13 @@ std::vector<std::string> parse_sse_data(const std::string& body) {
       has_field = true;
     }
     // event:/id:/retry: 本期不需要（我们只取 data 里的 JSON-RPC 消息）。
-    if (last) break;
-  }
-  flush();  // 末尾没有空行的流（server 直接关连接）也要把最后一段吐出来
+  };
+
+  std::string line;
+  while (framer.next_line(line)) consume_line(line);
+  // 末尾没有空行的流（server 直接关连接）也要把最后一段吐出来。
+  if (framer.flush_line(line)) consume_line(line);
+  flush();
   return out;
 }
 
