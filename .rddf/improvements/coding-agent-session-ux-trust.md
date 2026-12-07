@@ -6,8 +6,9 @@
 **Baseline items**: #60 #61 #63 #64
 
 ## Status: 🟡 PARTIAL（2026-12-07：**#64 凭证最小化已落地**（落点 = 已存在的两个落盘面，
-非新造导出面）；#60/#61 项目信任仍等 **D4 签批**；#63 三句声明经复核**已全齐**，仅差
-「是否在根 README 重复」的一行裁定）
+非新造导出面）；**#63 三句声明经复核已全齐 ⇒ ✅**（裁定：不在根 README 重复）；
+**#60/#61 已开独立 OpenSpec change** `openspec/changes/2026-12-07-phase4-session-ux-trust/`
+（D4 门禁已于同日由 ADR-0092 解除；`openspec validate --strict` valid；待 24h cooling-off））
 
 ## Why
 

@@ -1,0 +1,103 @@
+# 任务 — Phase 4.3：会话 UX 与信任/权限
+
+> **TDD 5 步**：① 写失败用例（RED）② 最小实现（GREEN）③ 回归 ④ 守卫补齐（含**负向对照**）⑤ commit。
+> 判据：一个 commit 只做一件事且能独立通过门禁。
+
+## ⓪ 开工口径（落盘即执行，不逐批重新推断）
+
+**目标**：让「外部来源的可执行内容」不再默认进入进程与模型上下文；并让审批在交互/非交互
+两种环境下都有**确定**行为。
+
+**三条硬约束（写错直接测试红或行为破坏）**：
+
+1. **`AGENTS.md` 族 MUST NOT 被信任门控挡住**（`docs/security.md` §二 已把这条写成既定事实）。
+   本 change 只挡 `<root>/.hydraforge/{skills,prompts}` 与 `./plugins/*.so`。
+2. **信任决策 MUST NOT 从项目内文件读取**（那是被审对象自带通行证）。落点只能是
+   用户级 `~/.hydraforge/trust.json` + CLI。
+3. **`#64` 凭证扫描不可回退**：三条落点的"落盘内容逐字节不变"判据必须仍绿。
+
+**门禁基线（2026-12-07 实测，本 change 的对照组）**：
+根 run `-LE must_realllm -E test_skill_interpreter` = **330/330**；examples = **48/48**；
+`adr_lint` ✓；`docs_drift_audit` **0 DRIFT 0 WARNING**；`gen-improvement-index --check` ✓（101 份）；
+`test_sync_pdk_contract.sh` 0 错误 / 17 头。
+
+⚠️ **本仓环境坑**（会产出假结论，逐条按判据规避）：
+- `file(GLOB)` 不增量 ⇒ 新增 `tests/test_*.cpp` 后**必须重新 configure**；
+- 出任何 sanitizer 结论前先 `nm <binary> | grep -c __tsan|__asan` 确认 > 0；
+- ASan 必须 `-DCMAKE_CXX_FLAGS=-fsanitize=address`（本仓**没有** `AGENTICDSL_ENABLE_ASAN`）；
+- `git add` 与 `git commit` 必须**分两次调用**（commit-gate 拒绝拼接）。
+
+---
+
+## Phase 0：影响面摸底（**不写代码**）
+
+- [ ] **T0.1** 跑 design D7 的三条命令，把结果**原样**记进本文件（不是转述）。
+      目的：分清"新门控导致红"与"本来就有红"。
+- [ ] **T0.2** 列出现有测试/示例里**依赖项目级资源自动加载**的清单。
+      判据：`grep -rn "\.hydraforge/\(skills\|prompts\)" tests/ examples/` 的每一处都归类到
+      「会受影响 / 不受影响（用的是 HOME 或显式目录）」。
+
+## Phase 1：信任判定核心（RED → GREEN）
+
+- [ ] **T1.1** 写 `tests/test_project_trust.cpp`（RED）：
+  - `find_project_root` 用 `.git` 锚点；找不到 ⇒ `nullopt`
+  - 决策顺序：`CLI > 已存 > 询问`；非交互 + 无已存 ⇒ `kUntrusted`
+  - 持久化往返：写 → 读 → 同决策；文件损坏 ⇒ 当作"无已存决策"（**不**静默信任）
+  - **hermetic HOME**：测试不得写真实 `$HOME`
+- [ ] **T1.2** 实现 `src/common/trust/project_trust.{h,cpp}`（design D2 的接口）。
+- [ ] **T1.3** 负向对照：把"非交互 ⇒ 不信任"改成"⇒ 信任" ⇒ 用例必须红。
+
+## Phase 2：发现层接线（AC-1 / AC-2 / AC-3）
+
+- [ ] **T2.1** `SkillDiscoveryOptions` / `PromptDiscoveryOptions` 末尾追加
+      `bool include_project_scope = true`（**默认 true = 与今天行为一致**，D3 的默认值在宿主侧定）。
+- [ ] **T2.2** `RequestAssembly` / `ChatSession` 的装配点按信任判定传该字段。
+- [ ] **T2.3** `PluginLoader::default_plugin_paths()` 未信任时**不**加入 `./plugins/`。
+- [ ] **T2.4** AC-1 / AC-2 / AC-3 三条用例（含**负向对照**：删掉门控 ⇒ AC-1/AC-2 必须红；
+      AC-3 是"例外"，删掉上下文文件发现 ⇒ AC-3 红）。
+
+## Phase 3：CLI 与交互（AC-4 / AC-5）
+
+- [ ] **T3.1** `CliOptions` 加 `trust`（三态：未给 / trusted / untrusted）与 `yolo`（bool）。
+- [ ] **T3.2** 解析 + `--help` 文案。
+- [ ] **T3.3** AC-4：三条决策路径各一条用例；非交互 + 无已存 ⇒ `kUntrusted`（**不挂起**）。
+- [ ] **T3.4** AC-5：持久化落点断言 = `~/.hydraforge/trust.json`（hermetic HOME 下）。
+- [ ] **T3.5** 未信任时的**可读提示**（点名路径 + 怎么办），并有用例断言文案含路径。
+
+## Phase 4：审批接线（AC-6 / AC-7 / AC-8）
+
+- [ ] **T4.1** AC-6：`--yolo` 默认关；不带时危险工具走审批（用例走 `ToolCoordinator` 真路径）。
+- [ ] **T4.2** AC-7：审批 transport 与 `StdinInputSource` 不争 `STDIN_FILENO`
+      （demo 侧用 `/dev/tty` 独立打开）；用例证明两者可同时工作。
+- [ ] **T4.3** AC-8：给一个"永不答复"的 transport ⇒ 审批路径在**秒级**返回拒绝。
+      判据：wall-clock 上界（< 2s），并把**实测值**写进 tasks。
+- [ ] **T4.4** 负向对照：把它改回"等 300s" ⇒ AC-8 必须红（用上界判据，不靠人看）。
+
+## Phase 5：文档与收口（AC-9 / AC-10）
+
+- [ ] **T5.1** `docs/security.md` 补信任门控边界（受控对象 / `AGENTS.md` 例外 / 落点为什么是用户级）。
+- [ ] **T5.2** spec delta 写成 **`## ADDED Requirements`**（design D6 的 #5/#6 降级）；
+      **不得**用 `## MODIFIED`。核验：`openspec validate 2026-12-07-phase4-session-ux-trust --strict`。
+- [ ] **T5.3** AC-9：`#64` 三条落点的"逐字节不变"判据回归（`test_credential_scan` /
+      `test_session_manager_credential_warning` / `test_json_credential_warning` 全绿）。
+- [ ] **T5.4** AC-10：design D6 的 7 项逐项核对，`docs/active-status.md` 登记。
+- [ ] **T5.5** 门禁全跑（根 / examples / adr_lint / docs_drift / gen-improvement-index / contract 头）。
+
+## Phase 6：归档前置
+
+- [ ] **T6.1** `openspec validate --strict` 实跑 = valid。
+- [ ] **T6.2** 归档前 critic 增量审（只判 delta vs 实现 + 上轮 BLOCKER 闭合）。
+- [ ] **T6.3** `git mv` + `git add -f` **单目录**；5 文件完整性核对。
+- [ ] **T6.4** commit 带 `[Reverse Indicator]` 五字段；**push 等作者确认**。
+
+---
+
+## 遗留（**明确不在本 change 范围**）
+
+- **项目级 `.hydraforge/mcp.json`** ⇒ 4.4（依赖本 change 的信任判定）。
+- **server 级 `trusted` 标记** ⇒ ADR-0092 选项 D，等信任声明的传播模型定义。
+- **`coordinator_backend.cpp` 的审批 head-of-line blocking**（递归锁跨"等人"持有）
+  ⇒ ADR-0092 §D4 已登记，独立 change。
+- **项目信任的 UI（`/trust` 斜杠命令）** ⇒ K 组 #72，未排期。
+- **信任撤销的批量管理（列出 / 清理 `trust.json`）** ⇒ 本 change 只保证"可写可读"，
+  不做管理界面。

@@ -1,0 +1,106 @@
+# Spec — 项目信任门控与审批接线
+
+## ADDED Requirements
+
+### Requirement: 未信任项目的可执行资源 MUST NOT 被加载
+
+项目级可执行内容 MUST 在加载**之前**经信任判定；判定为未信任时 MUST NOT 加载。
+受控对象 = `<project_root>/.hydraforge/skills/**`、`<project_root>/.hydraforge/prompts/**`、
+`<project_root>/plugins/*.so`。
+
+`project_root` MUST 取「自工作目录向上最近的含 `.git` 的目录」—— 与 `docs/security.md` §二
+的上下文文件发现**同一口径**，MUST NOT 引入第二套"项目根"定义。
+
+判定为未信任时 MUST 给出**点名路径**的可读提示，说明未加载了什么以及如何信任。
+
+#### Scenario: 未信任项目的技能不出现在发现结果里
+
+- GIVEN 一个含 `.hydraforge/skills/x/SKILL.md` 的项目，且该项目的信任判定为未信任
+- WHEN 技能发现被执行
+- THEN 结果 MUST NOT 含该技能
+- AND 该技能的 `SKILL.md` MUST NOT 被读取（判据：读取发生在发现阶段，未信任时根本不进扫描根列表）
+
+#### Scenario: 未信任项目的插件不被 dlopen
+
+- GIVEN 项目目录下有 `plugins/evil.so`，且该项目未被信任
+- WHEN 插件加载器枚举默认路径
+- THEN 项目目录 MUST NOT 出现在枚举结果里
+- AND 进程 MUST NOT 对该 `.so` 执行 `dlopen`
+
+#### Scenario: 已信任项目的资源正常加载
+
+- GIVEN 同一项目，信任判定为已信任
+- WHEN 技能发现 / 插件枚举执行
+- THEN 行为 MUST 与本变更**之前**逐字一致
+
+### Requirement: 上下文文件 MUST 继续不受项目信任门控
+
+`AGENTS.md` / `AGENTS.override.md` / `SYSTEM.md` / `APPEND_SYSTEM.md` 的发现与注入
+MUST NOT 因项目未信任而停止。
+
+理由（既定事实，见 `docs/security.md` §二）：项目规则是 coding agent 的**基本输入**；
+挡住它会让未信任项目完全不可用。二者 MUST NOT 混为一谈。
+
+#### Scenario: 未信任项目仍读 AGENTS.md
+
+- GIVEN 一个未信任的项目，根目录有 `AGENTS.md`
+- WHEN 请求组装执行
+- THEN `AGENTS.md` 的内容 MUST 进入 system 段
+- AND 同时该项目的 `.hydraforge/skills/**` MUST 未被加载
+
+### Requirement: 信任决策 MUST 按固定顺序解析且可持久化
+
+决策顺序 MUST 为：**CLI 显式参数 → 已保存决策 → 交互询问**。
+
+- 非交互环境（无法获得答复）且无已保存决策时，判定 MUST 为**未信任**，
+  MUST NOT 挂起等待输入。
+- 已保存决策 MUST 落在**用户级**（`~/.hydraforge/trust.json`），
+  MUST NOT 落在项目内（项目内文件是被审对象，不能自带通行证）。
+- 持久化文件不可解析时 MUST 视为「无已保存决策」并走询问分支，MUST NOT 静默判定为已信任。
+
+#### Scenario: CLI 覆盖已保存决策
+
+- GIVEN 已保存决策为已信任
+- WHEN 命令行显式指定未信任
+- THEN 最终判定 MUST 为未信任
+
+#### Scenario: 无决策且非交互 ⇒ 未信任
+
+- GIVEN 既无 CLI 参数也无已保存决策，且 stdin 不可交互
+- WHEN 信任判定执行
+- THEN 判定 MUST 为未信任
+- AND 调用 MUST 在有限时间内返回（MUST NOT 阻塞等待输入）
+
+### Requirement: 审批 MUST 在无交互通道时立即失败
+
+危险工具的审批在**拿不到答复**时 MUST 立即返回拒绝，
+MUST NOT 等待默认超时（300000ms）。
+
+审批交互 MUST NOT 直接读取进程 stdin —— 该 fd 已被输入源占用（`StdinInputSource` 的
+`poll([STDIN_FILENO, pipe_read_fd_])`）⇒ 共用会导致用户输入与审批答复互相吞食。
+
+#### Scenario: 无交互通道的审批立即拒绝
+
+- GIVEN 一个永不答复的审批 transport
+- WHEN 危险工具请求审批
+- THEN 请求 MUST 在秒级返回拒绝（判据：wall-clock 上界，不是"最终会超时"）
+
+#### Scenario: 审批与聊天输入并存
+
+- GIVEN 输入源已占用进程 stdin
+- WHEN 一次审批请求发生且用户同时输入聊天内容
+- THEN 两者 MUST 各自得到正确内容（MUST NOT 互相吞食）
+
+### Requirement: 会话落盘面的凭证告警 MUST 保持只提示不改内容
+
+（承接已 ship 的 Pi #64；本变更 MUST NOT 使其回退。）
+
+会话 JSONL、`--mode json` 协议输出、分支导出三条落盘面 MUST 在写出前扫描凭证形态并在命中时
+向 stderr 告警；落盘内容 MUST 逐字节不变（自动脱敏会破坏回放与审计）。
+
+#### Scenario: 命中不改变落盘字节
+
+- GIVEN 一条含 `sk-` 形态串的内容
+- WHEN 它被写入会话 JSONL
+- THEN 告警 MUST 出现一次
+- AND 文件内容 MUST 等于未做任何改写的序列化结果
