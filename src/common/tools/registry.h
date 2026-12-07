@@ -5,8 +5,12 @@
 // 功能描述：工具注册表 —— 支持函数工具和 LLM 工具两种类型
 //          新增 cost tracking 回调钩子（阶段 4 任务 4.2）
 //          Phase 1 P1.T2 (2026-06-18): 实现 IToolRegistry 抽象接口 (9 override)
+//          2026-12-07 (change 2026-12-05-tool-registry-read-safety):
+//            函数工具面改 **COW 不可变快照**（design D1–D6）⇒ 读写可并发；
+//            `llm_tools_` / `cost_callback_` **明确不在保证范围**（见 private 段边界说明）。
+//            ⚠️ 不动 `IToolRegistry` 任何签名 ⇒ 不触 contract、不触 PDK 双仓同步。
 // 作者：tech-debt-and-doc-cleanup change + Phase 1 P1
-// 最后修改日期：2026-06-18 [Phase 1 P1.T2: IToolRegistry 集成]
+// 最后修改日期：2026-12-07 [tool-registry-read-safety Phase 2: COW 快照]
 
 #include <memory>
 #include <mutex>
@@ -85,12 +89,52 @@ void register_tool(std::string name, ToolMetadata meta, Func&& func) {
 
 private:
     void register_default_tools();
-    std::unordered_map<std::string, ToolFunc> tools_;
-    std::unordered_map<std::string, ToolMetadata> tool_metadata_;
 
-    // D3: 写路径互斥锁, 最小并发面. unique_ptr 保持 ToolRegistry 可移动 (movable).
-    // 读路径 (has_tool/list_tools/call_tool/is_llm_tool/get_llm_params) 不加锁,
-    // 假设写路径单线程或外部同步.
+    /**
+     * @brief 函数工具面的**不可变**快照（design D1/D3）
+     *
+     * 构造后永不修改 ⇒ 读者取到 shared_ptr 之后可以**完全不持锁**地遍历/查表；
+     * 且引用计数保证「进行中的调用」期间 handler 的 std::function 一定存活
+     * （并发 unregister 只是发布新快照，旧快照跟着这份 shared_ptr 活到调用返回）
+     * —— 这正是 AC-3 免 heap-use-after-free 的机制，也是本批不选 shared_mutex 的理由。
+     */
+    struct Snapshot {
+        std::unordered_map<std::string, ToolFunc> tools;
+        std::unordered_map<std::string, ToolMetadata> metadata;
+    };
+
+    /// 读者入口：临界区内只做一次 shared_ptr 拷贝（"极短"是有实测的，见 AC-5）。
+    std::shared_ptr<const Snapshot> load_snapshot() const;
+
+    // === 并发保证的精确边界（T2.5）=====================================
+    // 这里原本写的是「读路径不加锁，假设写路径单线程或外部同步」——那是归档 change
+    // `harness-rsi-remove-governance` 的 design D3 为 G1 单一用例选的**最小并发面**，
+    // 不是本类永久的承诺。本批（`2026-12-05-tool-registry-read-safety`）把函数工具面
+    // 纳入保证，故替换为下面这段。⚠️ 简化成「ToolRegistry 是线程安全的」就是**假话**
+    // ——因为下表两个排除项仍在。
+    //
+    // ✅ **有保证**：函数工具面（下面 snapshot_ 里的 tools / metadata 两张表）。
+    //    读写可并发；读者看到的永远是**某个完整时间点的切片**，不会读到"写了一半"的表。
+    // ❌ **明确排除**（design D1）：
+    //    · `llm_tools_` —— `get_llm_params()` 返回 `const LLMParams&`
+    //      （`agenticdsl/contract/itool_registry.h`），引用会逃逸出任何锁/快照的保护期；
+    //      要纳入保证必须改 contract 签名 ⇒ 属停下交回项（另立 change + PDK 双仓同步）。
+    //    · `cost_callback_` —— `set_cost_callback` 无同步；`run()` 启动时设一次，非并发面。
+    // ⚠️ **不保证跨调用原子性**（TOCTOU，design D5）：`has_tool(name)` 与紧随其后的
+    //    `call_tool(name, ...)` 之间可能跨了两个快照 ⇒ 前者 true、后者报 Tool not found。
+    //    语义是**以 call_tool 的结果为准**（有守卫钉住）；要真原子需新增 API（如 try_call），
+    //    那同样是 contract 变更 ⇒ 停下交回项。
+    //
+    // 代价（写明，别当成免费）：读者与写者共用 mutation_mutex_，写者持锁期间完成
+    // 「拷快照 + 改 + 发布」。N=203 时一次整表拷贝实测 ≈ 50–90 µs ⇒ 写风暴期间
+    // 读者的 load_snapshot() 可能等到这个量级。本仓写极少（启动期 + 显式 resync），
+    // 故取「单锁 ⇒ 无锁序面」而不是再加一把 publish 锁。
+    std::shared_ptr<const Snapshot> snapshot_ = std::make_shared<const Snapshot>();
+
+    // D3: 写-写互斥 + 发布点 + 读者拷 shared_ptr 的临界区（同一把锁 ⇒ 不存在锁序问题）。
+    // unique_ptr 是为了保持 ToolRegistry **可移动**（硬约束 2；裸 std::mutex 与
+    // std::atomic<shared_ptr> 都不可移动。实测依赖：test_agent_composition.cpp:28、
+    // test_pdk_chat_session_protocol_labeling.cpp:147/176）。
     std::unique_ptr<std::mutex> mutation_mutex_ = std::make_unique<std::mutex>();
 
     // LLM tool storage

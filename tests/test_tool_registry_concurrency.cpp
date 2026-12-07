@@ -2,28 +2,39 @@
 // 功能描述：ToolRegistry 读路径并发安全的**证伪守卫**（change `2026-12-05-tool-registry-read-safety` T1.1–T1.3）。
 //
 // ⚠️ 本文件的判据分两层，**读代码时别混**：
-//   ① 普通构建（ctest 直接跑）⇒ **应当通过**。断言的是「不崩 + 终态可复算 + 进行中的调用不被打断」。
-//      今天它也通过 —— 因为数据竞争在无人调度的时刻未必显形（UB 不等于必崩）。
-//   ② TSan 构建 ⇒ **今天是红的**（读路径无锁 ⇒ race 报告）。
-//      这条才是 T1.3 要的「当前实现确实有问题」的证据；Phase 2（COW 快照）的**出口判据**是它转绿。
-//   ⇒ 因此本文件在 ctest 里绿 ≠ 契约已满足。AC-1/AC-2 的判定权在 TSan，不在这里。
+//   ① 普通构建（ctest 直接跑）⇒ 通过。断言「不崩 + 终态可复算 + 进行中的调用不被打断」。
+//      ⚠️ 但它在**修复前也会通过**（数据竞争不必然显形 ⇒ UB ≠ 必崩），
+//      所以**普通构建绿不等于契约成立**。
+//   ② TSan / ASan 构建 ⇒ **判定权在这里**。
+//      Phase 1（修复前，2026-12-05）实测：TSan **112 条 data race**（rc=66）、
+//      ASan **heap-use-after-free**、普通构建 24 次采样 7 次 SIGSEGV。
+//      Phase 2（COW 快照，2026-12-07）实测：TSan **0 race**、ASan **0 报错**（817 断言全过）。
+//      负向对照三组全部实测变红：M1 读侧不持锁 ⇒ 391 race；M2 写者就地改快照 ⇒ 64 race；
+//      M3 调用前释放快照引用 ⇒ ASan heap-use-after-free。
+//      ⇒ AC-1/AC-2 的判定权在 TSan，AC-3 的在 ASan，都不在这个文件的普通构建里。
 //
 // **运行条件（关键，别改成无条件跑）**：
-//   压测用例在**普通构建**下实测崩溃率 8/12（SIGSEGV，`ToolRegistry` 读路径无锁所致）。
-//   ⇒ 无条件跑 = 把随机红交进 CI。因此它只在 sanitizer 构建里执行：
+//   压测用例在**修复前的普通构建**下实测崩溃率 8/12（SIGSEGV，读路径无锁所致）。
+//   修复后普通构建已不再崩，但门控**保留**：理由不是"它还会崩"，而是
+//   ① 无条件跑一个 4×4 线程压测会拖慢每一次 CI，而它的判定价值只在 sanitizer 层；
+//   ② 一旦将来有人把读路径改回裸访问，普通构建下的崩溃**不稳定**，
+//      靠普通构建当门禁会给出假安心（"今天没崩"≠"没 race"）。
+//   ⇒ 执行条件仍然是：
 //     - 编译期带 `__SANITIZE_THREAD__` / `__SANITIZE_ADDRESS__`（gcc 自动定义）⇒ 真跑
-//     - 或显式设环境变量 `HYDRAFORGE_TOOLREG_STRESS=1`（本地普通构建想复现时用）
+//     - 或显式设环境变量 `HYDRAFORGE_TOOLREG_STRESS=1`（本地想复现时用）
 //     - 其余情况 ⇒ WARN + SUCCEED + return 跳过（**不用 Catch2 SKIP() 宏**：
 //       本仓 tests/AGENTS.md 模式 #3 记录过它会打乱 RAII 析构导致并行下挂死）
-//   ⇒ 这样 AC-1/AC-2 的判定权仍然只在 sanitizer 层，CI 的常规 ctest 不被污染。
+//
+// AC-5（计时）判据**只在普通构建断言**：sanitizer 把耗时放大约 50×，
+//   拿它判"生产热路径有没有变慢"是错误的判据来源（详见 timing_gate_applies 注释）。
 //
 // 为什么不用 [!shouldfail] 已知缺陷机制（Phase 0.7 那套）：
 //   该机制要求「缺陷存在时稳定失败」。并发 race 在普通构建下**不稳定**（今天可能碰巧不报），
 //   标 shouldfail 会造成「unexpected pass」的随机红。⇒ 判据放在 TSan 门禁层，不在标签层。
 //
 // 设计依据：openspec/changes/2026-12-05-tool-registry-read-safety/{design,tasks}.md（D1–D7）
-// 作者：Phase T1（立项期证伪，未改生产代码）
-// 最后修改日期：2026-12-05
+// 作者：Phase T1（立项期证伪）+ Phase 2/3/4（COW 落地与守卫）
+// 最后修改日期：2026-12-07
 #include "catch_amalgamated.hpp"
 
 #include <atomic>
@@ -50,6 +61,19 @@ bool stress_should_run() {
 #else
   const char* forced = std::getenv("HYDRAFORGE_TOOLREG_STRESS");
   return forced != nullptr && std::string(forced) == "1";
+#endif
+}
+
+/// AC-5 的**计时**判据是否适用。
+/// ⚠️ 只在普通构建适用：TSan/ASan 会把一切放大一到两个数量级（实测本用例
+/// 单次 list_metadata() 从 ~78 µs 涨到 ~4.5 ms），拿绝对阈值或比值去判"生产热路径
+/// 有没有变慢"是**错的判据来源**。sanitizer 层的判据是 AC-1/AC-2/AC-3，不是 AC-5。
+/// ⇒ sanitizer 下本用例只**报数**不断言（数字仍然留档，便于对照）。
+bool timing_gate_applies() {
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+  return false;
+#else
+  return true;
 #endif
 }
 
@@ -255,4 +279,123 @@ TEST_CASE("ToolRegistry remains moveable (guards the unique_ptr<mutex> constrain
   CHECK(moved.has_tool("mv/tool"));
   CHECK(moved.call_tool("mv/tool", {}).value("ok", false));
   SUCCEED("move preserved registry contents");
+}
+
+TEST_CASE("ToolRegistry hot read path stays cheap after COW (AC-5 before/after numbers)",
+          "[tool-registry][concurrency][ac5]") {
+  // design D3 的代价主张：读侧只多「一次 shared_ptr 拷贝 + 一次极短临界区」。
+  // 本用例给**可复算的数字**，不接受"应该差不多"（tasks.md T3.4）。
+  // 规模取 200 项（内置 3 + 插件数十 + MCP N 的上界估计），遍历整张 metadata 表
+  // ⇒ 这正是 harness 每轮 build_tool_declarations() 走的那条路。
+  constexpr int kTools = 200;
+  constexpr int kIterations = 3000;
+
+  agenticdsl::ToolRegistry registry;
+  for (int i = 0; i < kTools; ++i) {
+    const std::string name = "ac5/tool-" + std::to_string(i);
+    registry.register_tool_function(name, make_meta(name),
+                                    [](const std::unordered_map<std::string, std::string>&) {
+                                      return json{{"ok", true}};
+                                    });
+  }
+
+  // 取 5 轮最小值 ⇒ 抗调度噪声（本机可能与其它会话并行）
+  double best_ns = 1e18;
+  std::size_t rows = 0;
+  for (int attempt = 0; attempt < 5; ++attempt) {
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < kIterations; ++i) {
+      const auto meta = registry.list_metadata();
+      rows = meta.size();
+    }
+    const auto ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
+                                                             start)
+            .count() /
+        static_cast<double>(kIterations);
+    if (ns < best_ns) best_ns = ns;
+  }
+
+  REQUIRE(rows == static_cast<std::size_t>(kTools) + 3);  // +3 = 内置工具
+  INFO("list_metadata() 每项=" << (kTools + 3) << " · 单次耗时 ≈ " << best_ns << " ns");
+
+  // sanitizer 下只报数、不断言（见 timing_gate_applies 的注释：那类数字不是 AC-5 的判据来源）
+  const bool timed = timing_gate_applies();
+  if (!timed) {
+    WARN("AC-5 计时判据在 sanitizer 构建下不适用（实测放大 ~50×）⇒ 数字已报，断言跳过");
+  }
+
+  // 绝对上界：整表拷贝是 O(N)，N=203 时单次不该超过 1 ms。
+  // 这条不是为了"测快"，是为了抓住**量级**回归（比如误把锁做成跨遍历持有、
+  // 或每次调用都重建快照 ⇒ 会慢一到两个数量级）。
+  if (timed) CHECK(best_ns < 1.0e6);
+
+  // 另一个可复算量：单线程 3000 次整表读的总耗时（ms），改前/改后各测一组。
+  const auto batch_start = std::chrono::steady_clock::now();
+  for (int i = 0; i < kIterations; ++i) (void)registry.list_metadata();
+  const auto batch_ms =
+      std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() -
+                                                            batch_start)
+          .count() /
+      1000.0;
+  INFO("3000 次整表读总计 = " << batch_ms << " ms");
+  if (timed) CHECK(batch_ms < 3000.0);  // 同量级上界，防病态实现
+
+  // === 成本分解（同一次运行内可比，不受"改前那个二进制"重编时序影响）===========
+  // COW 相对旧实现只多两件事：① 一次 mutex lock/unlock ② 一次 shared_ptr 原子引用计数。
+  // 整表拷贝（203 个 ToolMetadata，含 string / json / vector）才是主导项。
+  // ⇒ 拿一个**同样规模**的裸 map 做对照组，量出"新增同步项"到底占多少。
+  std::unordered_map<std::string, agenticdsl::ToolMetadata> raw;
+  for (const auto& [name, meta] : registry.list_metadata()) raw.emplace(name, meta);
+  REQUIRE(raw.size() == static_cast<std::size_t>(kTools) + 3);
+
+  double raw_ns = 1e18;
+  for (int attempt = 0; attempt < 5; ++attempt) {
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < kIterations; ++i) {
+      std::vector<std::pair<std::string, agenticdsl::ToolMetadata>> out;
+      out.reserve(raw.size());
+      for (const auto& [name, meta] : raw) out.emplace_back(name, meta);
+      rows += out.size();
+    }
+    const double ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
+                                                             start)
+            .count() /
+        static_cast<double>(kIterations);
+    if (ns < raw_ns) raw_ns = ns;
+  }
+  INFO("对照（裸 map 同规模整表拷贝）≈ " << raw_ns << " ns ⇒ 新增同步项占比 ≈ "
+                                        << (best_ns / raw_ns - 1.0) * 100.0 << "%");
+
+  // 新增的「锁 + 引用计数」不得把热路径推高一档（>2× 就是量级回归，必须解释）。
+  // 这条是**同一次运行内**的比值判据 ⇒ 与机器快慢无关，是 AC-5 真正承重的那条。
+  if (timed) CHECK(best_ns < raw_ns * 2.0);
+}
+
+TEST_CASE("ToolRegistry has_tool is not a promise: call_tool result is authoritative (D5 TOCTOU)",
+          "[tool-registry][concurrency][ac4][toctou]") {
+  // design D5：本批**不修**跨调用原子性（修它要新增 API ⇒ 动 contract ⇒ 停下交回项）。
+  // 但语义必须写死：`has_tool` 为 true 之后工具可能已被别的线程注销 ⇒
+  // **以 call_tool 的结果为准**，而不是假装 has_tool 是承诺。
+  // 这条是单线程可确定的写法（显式注销模拟"另一个线程赢了"），不靠时序赌。
+  agenticdsl::ToolRegistry registry;
+  const std::string name = "toctou/winner";
+  registry.register_tool_function(name, make_meta(name),
+                                  [](const std::unordered_map<std::string, std::string>&) {
+                                    return json{{"ok", true}};
+                                  });
+
+  // 窗口之前：两者一致
+  REQUIRE(registry.has_tool(name));
+  CHECK(registry.call_tool(name, {}).value("ok", false));
+
+  // 窗口之后：以 call 的结果为准（可读的 "Tool not found"，不是崩、不是静默成功）
+  registry.unregister_tool_function(name);
+  CHECK_FALSE(registry.has_tool(name));
+  const json late = registry.call_tool(name, {});
+  REQUIRE(late.contains("error"));
+  CHECK(late["error"].get<std::string>().find("Tool not found") != std::string::npos);
+  // 且失败不污染表：调用一个不存在的工具不得留下任何副作用
+  CHECK(registry.list_tools().size() == 3);  // 只剩内置 3 个
 }

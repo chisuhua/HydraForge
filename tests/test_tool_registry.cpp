@@ -3,6 +3,9 @@
 #include "common/llm/llm_tool.h"
 
 #include <memory>
+#include <set>
+#include <string>
+#include <unordered_map>
 #include <nlohmann/json.hpp>
 
 using namespace agenticdsl;
@@ -179,4 +182,111 @@ TEST_CASE("ToolRegistry concurrent register+unregister write-write safe",
     REQUIRE(registry.has_tool("b"));
     REQUIRE_FALSE(registry.has_tool("c"));
     // TSan cleanliness 在 tsan preset 下验证 (per spec R3 scenario 1)
+}
+
+// === change 2026-12-05-tool-registry-read-safety T3.1（AC-4）=================
+// COW 重写**不得松动**四项策略校验（tasks.md ⓪ 硬约束 3 / design D6）：
+// 校验必须仍发生在**写路径上**，不能因为"构建新快照"而被绕过。
+// 第三项（危险类别 + plan&agent 都免审批 ⇒ 抛）尤其重要：Phase 4.1 的 MCP 工具
+// 正是靠「category=Network + 要求审批」才不被这道校验拒掉 ⇒ 静默松动会让一个
+// 本该 fail-closed 的守卫消失，而且症状是「注册成功了」而不是「报错」。
+TEST_CASE("ToolRegistry write-path policy validations are enforced and reject without side effects",
+          "[tool_registry][ac4]") {
+    ToolRegistry registry;
+    auto meta = [](const std::string& name) {
+        ToolMetadata m{};
+        m.name = name;
+        m.description = "ac4 guard";
+        m.domain = "ac4";
+        m.category = ToolCategory::ReadOnly;
+        m.min_layer = LayerProfile::Workflow;
+        m.approval = ApprovalPolicy{true, true, false, false};
+        m.input_schema = json{{"type", "object"}};
+        return m;
+    };
+    auto fn = [](const std::unordered_map<std::string, std::string>&) {
+        return json{{"ok", true}};
+    };
+    auto snapshot_names = [&registry]() {
+        std::set<std::string> names;
+        for (const auto& [name, m] : registry.list_metadata()) { (void)m; names.insert(name); }
+        return names;
+    };
+
+    const auto before = snapshot_names();
+
+    // ① 空名 ⇒ 抛，且点名原因
+    REQUIRE_THROWS_AS(registry.register_tool_function("", meta(""), fn), std::invalid_argument);
+    try {
+        registry.register_tool_function("", meta(""), fn);
+    } catch (const std::exception& e) {
+        CHECK(std::string(e.what()).find("must not be empty") != std::string::npos);
+    }
+
+    // ② 重名 ⇒ 抛 already registered（内置 3 个工具之一即可当锚点）
+    REQUIRE_THROWS_AS(registry.register_tool_function("web_search", meta("web_search"), fn),
+                      std::invalid_argument);
+    try {
+        registry.register_tool_function("web_search", meta("web_search"), fn);
+    } catch (const std::exception& e) {
+        CHECK(std::string(e.what()).find("already registered") != std::string::npos);
+    }
+
+    // ③ 危险类别（Execute / Network / StateModify）+ plan&agent 均免审批 ⇒ 抛
+    for (ToolCategory dangerous : {ToolCategory::Execute, ToolCategory::Network,
+                                   ToolCategory::StateModify}) {
+        const std::string name = "ac4/danger-" + std::to_string(static_cast<int>(dangerous));
+        ToolMetadata m = meta(name);
+        m.category = dangerous;
+        m.approval = ApprovalPolicy{false, false, false, false};  // plan/agent 都免审批
+        INFO("category=" << static_cast<int>(dangerous));
+        REQUIRE_THROWS_AS(registry.register_tool_function(name, m, fn), std::invalid_argument);
+        try {
+            registry.register_tool_function(name, m, fn);
+        } catch (const std::exception& e) {
+            CHECK(std::string(e.what()).find("dangerous category") != std::string::npos);
+        }
+    }
+    // ③b 对照：同一危险类别但**要求审批** ⇒ 必须注册成功
+    //     （这一条是 Phase 4.1 MCP 工具能进注册表的前提；只有 ③ 没有 ③b 的话，
+    //      「一律拒绝危险类别」这种更严的错实现也能让本用例全绿）
+    {
+        ToolMetadata m = meta("ac4/network-with-approval");
+        m.category = ToolCategory::Network;
+        m.approval = ApprovalPolicy{true, true, false, false};
+        REQUIRE_NOTHROW(registry.register_tool_function(m.name, m, fn));
+        CHECK(registry.has_tool("ac4/network-with-approval"));
+    }
+
+    // ④ allowed_layers 非空但不含 min_layer ⇒ 抛
+    {
+        ToolMetadata m = meta("ac4/layer-mismatch");
+        m.min_layer = LayerProfile::Cognitive;
+        m.allowed_layers = {LayerProfile::Workflow};  // 不含 Cognitive
+        REQUIRE_THROWS_AS(registry.register_tool_function(m.name, m, fn), std::invalid_argument);
+        try {
+            registry.register_tool_function(m.name, m, fn);
+        } catch (const std::exception& e) {
+            CHECK(std::string(e.what()).find("min_layer not in allowed_layers") != std::string::npos);
+        }
+    }
+
+    // ⑤ **失败零状态变更**：以上每一次拒绝都不得在表里留下任何痕迹
+    //     （COW 下天然成立 —— 抛错时新快照根本没发布；旧实现也成立，因为校验在插入前。
+    //      这条断言的价值是：将来若有人把校验挪到「构建快照之后」，这里会变红。）
+    //     ⚠️ 基准必须取 ③b **之后**的集合：那一次是合法注册，算它才是对的
+    //        （本条在第一版写错成 ①之前的集合，跑基线时才暴露 ⇒ 佐证「基线要真跑」）。
+    const auto accepted = snapshot_names();
+    CHECK(accepted.size() == before.size() + 1);  // 只有 ③b 那一条进来了
+    // Execute=2 / Network=3 / StateModify=4（ToolCategory 声明序）⇒ 三条都被拒
+    CHECK_FALSE(registry.has_tool("ac4/danger-2"));
+    CHECK_FALSE(registry.has_tool("ac4/danger-3"));
+    CHECK_FALSE(registry.has_tool("ac4/danger-4"));
+    CHECK_FALSE(registry.has_tool("ac4/layer-mismatch"));
+    CHECK_FALSE(registry.has_tool(""));
+
+    // ⑥ unregister 未知名 ⇒ no-op（不抛、集合不变、已有工具不受影响）
+    REQUIRE_NOTHROW(registry.unregister_tool_function("ac4/never-registered"));
+    CHECK(snapshot_names() == accepted);
+    CHECK(registry.has_tool("web_search"));
 }

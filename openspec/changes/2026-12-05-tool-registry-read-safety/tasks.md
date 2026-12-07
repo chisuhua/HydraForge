@@ -54,6 +54,13 @@ evolution = 10 个中 **1 个既有失败**（`test_l2_real_llm_e2e` Case 1，�
 
 ---
 
+**本批守卫的范围边界（critic 2026-12-07 要求登记，别让它被误读）**：
+本 change 的守卫只锁**并发读写的内存安全**（AC-1 race / AC-2 负向对照 / AC-3 UAF）
+与**写路径策略不松动**（AC-4）。它**不锁、也不能被引用为**下列口径已钉死的证据：
+D4 的 exposure 允许集合、`build_mcp_tool_metadata` 的 title/description 取值规则、
+MCP 自动 resync 的接线点。⇒ 全绿**不等于** D4 已闭合；那些口径各自需要自己的
+ADR / spec delta 与守卫（见 `.rddf/reviews/2026-12-07-pi-alignment-pending-dispositions.md`）。
+
 ## Phase 1：并发守卫先行（**已完成 2026-12-05，T1.3 判定达成**）
 
 ### 实测证据（立项期取证，**未改任何生产代码**）
@@ -102,46 +109,109 @@ evolution = 10 个中 **1 个既有失败**（`test_l2_real_llm_e2e` Case 1，�
 
 ## Phase 2：COW 快照实现（GREEN）
 
-- [ ] T2.1 `Snapshot`（`tools` + `metadata` 两张 map，构造后不可变）
-- [ ] T2.2 读者：`load_snapshot()` 在 `unique_ptr<std::mutex>` 保护的极短临界区内
+- [x] T2.1 `Snapshot`（`tools` + `metadata` 两张 map，构造后不可变）—— `registry.h` private 嵌套
+      struct；`tools_`/`tool_metadata_` 两个成员**已删除**，`snapshot_` 是唯一状态源
+      （不留第二份真源 ⇒ 不可能出现"改了容器没发快照"的漂移）
+- [x] T2.2 读者：`load_snapshot()` 在 `unique_ptr<std::mutex>` 保护的极短临界区内
       拷一个 `shared_ptr<const Snapshot>`；`has_tool` / `list_tools` / `list_metadata` /
-      `call_tool` 全部改为**在快照上无锁读**
-- [ ] T2.3 写者：`register_tool_function` / `unregister_tool_function`
+      `call_tool` 全部改为**在快照上无锁读**。
+      ⚠️ 偏差记录：design D3 草图另起了一把 `publish_mtx_`；实现**复用现有 `mutation_mutex_`**
+      （同一把锁 ⇒ 无锁序面，且写者本来就要它做写-写互斥）。代价写进头文件：
+      写者持锁期间完成"拷+改+发"（N=203 实测一次 ≈ 50–90 µs）⇒ 写风暴期间读者
+      的 `load_snapshot()` 可能等到该量级。写极少（启动期 + 显式 resync）故取此取舍
+- [x] T2.3 写者：`register_tool_function` / `unregister_tool_function`
       改为「拷当前快照 → 改 → 发布」；**四项策略校验原样留在写路径开头**（硬约束 3）
-- [ ] T2.4 `llm_tools_` / `cost_callback_` **不动**，但在头文件注明不在保证范围（D1）
-- [ ] T2.5 `registry.h:90-92` 那句「读路径不加锁，假设写路径单线程或外部同步」
-      **替换**为精确的保证声明 + 排除项 + TOCTOU 声明（D5）
+- [x] T2.4 `llm_tools_` / `cost_callback_` **不动**，但在头文件注明不在保证范围（D1）
+- [x] T2.5 `registry.h:90-92` 那句「读路径不加锁，假设写路径单线程或外部同步」
+      **替换**为精确的保证声明 + 排除项 + TOCTOU 声明（D5）。
+      ✅ 定性更正（critic 2026-12-07 build 项）：`src/common/tools/registry.h` **不是**
+      公开契约头（公开面是 `include/agenticdsl/contract/itool_registry.h`），且实测该
+      contract 头**不含任何并发/加锁承诺**（grep 线程|加锁|thread|mutex|mutable = 0 命中）
+      ⇒ 本项**不需 ADR、不触 PDK 双仓同步**。措辞按硬约束 1（`tasks.md:20`）执行：
+      只写「函数工具面具备并发保证」，MUST NOT 写「`ToolRegistry` 是线程安全的」
 
 ## Phase 3：语义与回归锁定
 
-- [ ] T3.1 AC-4 逐项守卫：重名抛 / 空名抛 / 危险类别免审批抛 /
+- [x] T3.1 AC-4 逐项守卫：重名抛 / 空名抛 / 危险类别免审批抛 /
       `min_layer ∉ allowed_layers` 抛 / unregister 未知名 no-op /
       **`has_tool`→`call_tool` 跨快照窗口以 call 结果为准**（D5 的 TOCTOU 语义显式断言）
-- [ ] T3.2 可移动性守卫：`static_assert(std::is_move_constructible_v<ToolRegistry>)`
+      ⇒ 落点：`tests/test_tool_registry.cpp`（四项校验 + **失败零状态变更** + unregister
+      未知名 no-op，含「危险类别但**要求审批** ⇒ 必须注册成功」的正对照 ——
+      只有反例没有正例的话，「一律拒绝危险类别」这种更严的错实现也能全绿）；
+      TOCTOU 落点：`tests/test_tool_registry_concurrency.cpp` 的 `[toctou]` 用例
+      （单线程显式注销模拟"另一个线程赢了"，不靠时序赌）
+      ⚠️ 实测教训：本条第一版把「失败零状态变更」的比较基准取错了（漏算中间那次
+      **合法**注册）⇒ 跑基线时才暴露 ⇒ 佐证"守卫必须先真跑一遍"
+- [x] T3.2 可移动性守卫：`static_assert(std::is_move_constructible_v<ToolRegistry>)`
       + 一个按值返回 registry 的用例（锁住硬约束 2，防将来有人换成裸 mutex 把它改坏）
-- [ ] T3.3 既有零回归：`test_tool_registry` / `_v2` / `_interface` /
+- [x] T3.3 既有零回归：`test_tool_registry` / `_v2` / `_interface` /
       `test_secure_tool_registry` / `test_tool_coordinator*` / `test_tool_exposure_*` 全绿
-- [ ] T3.4 AC-5 热路径耗时对照：`list_metadata()` 改前/改后各测一组（给可复算的数字，
+- [x] T3.4 AC-5 热路径耗时对照：`list_metadata()` 改前/改后各测一组（给可复算的数字，
       不写"应该差不多"）
+      | 测量 | 改前（裸容器） | 改后（COW） |
+      |---|---|---|
+      | 单次 `list_metadata()`，203 项，3 轮各自 best-of-5 | 54.4 / 82.9 / 91.2 µs（均值 **76.2**） | 74.7 / 81.4 / 78.1 µs（均值 **78.1**） |
+      | 3000 次整表读总耗时 | 233.6 / 344.5 / 292.9 ms（均值 **290.3**） | 241.8 / 255.9 / 287.6 ms（均值 **261.8**） |
+      ⇒ 两组的**均值差在运行抖动之内**（跨轮抖动最大到 1.7×），不构成可测回归。
+      ⇒ 另加一条**同一次运行内**的比值判据（不依赖"改前那个二进制"的重编时序）：
+      拿一个同规模裸 map 做整表拷贝对照，断言 COW 读 < 裸 map 读的 2×
+      （实测 77.6 µs vs 88.0 µs ⇒ **0.88×**，即新增的「锁 + 引用计数」低于测量分辨率）。
+      ⚠️ 计时判据**只在普通构建断言**：TSan 把单次耗时从 ~78 µs 放大到 ~4.5 ms（约 50×），
+      在 sanitizer 下用绝对阈值或比值判"生产热路径有没有变慢"是**错误的判据来源**
+      ⇒ 该用例在 sanitizer 下只报数、不断言（`timing_gate_applies()`）
 
 ## Phase 4：AC-3（COW 的关键收益）与负向对照
 
-- [ ] T4.1 UAF 守卫：A 线程调用一个会等待的 handler，B 线程并发 `unregister_tool_function`
+- [x] T4.1 UAF 守卫：A 线程调用一个会等待的 handler，B 线程并发 `unregister_tool_function`
       ⇒ **ASan 下 0 报错** + 调用正常返回（这是 A 方案 `shared_mutex` 做不到的点，
       必须在文档里写明「选 COW 而不是 shared_mutex」的实测依据）
-- [ ] T4.2 **AC-2 负向对照**：把读路径改回裸容器访问的突变体 ⇒ 同一用例 MUST 报 race；
+      ⇒ 实测：ASan（`__asan` 符号 35 > 0 已验）**0 报错 / 817 断言全过**；
+      而 Phase 1 在同一用例上实测 `heap-use-after-free`（读点 handler `operator()` 内）。
+      ⇒ 「选 COW 而非 `shared_mutex`」的实测依据 = 突变体 **M3**：只把
+      `call_tool` 改成「取到 handler 地址后**先释放快照引用**再调用」（= 旧实现的裸引用语义），
+      ASan 立刻报 `heap-use-after-free` ⇒ 证明「持有快照引用跨整个调用」是**承重**的，
+      而不是"反正也没崩"。这正是 `shared_mutex` 方案做不到的点（它要么锁内拷
+      整个 `std::function`、要么持裸引用）
+- [x] T4.2 **AC-2 负向对照**：把读路径改回裸容器访问的突变体 ⇒ 同一用例 MUST 报 race；
       结果写进 commit message
-- [ ] T4.3 若 T4.2 报不出 race ⇒ **判定用例无效**，回到 T1 重造并发场景，
+      ⚠️ COW 之后「裸容器」已不存在（`tools_`/`tool_metadata_` 成员被删）⇒ 用三个
+      **等价**突变体覆盖同一意图，且都实测变红：
+      | 突变体 | 做法 | 结果 |
+      |---|---|---|
+      | **M1** | `load_snapshot()` 不持锁（= 裸访问发布指针） | TSan **391 条 race**（栈顶含 `swap<Snapshot const*>` 与 `_Hashtable::size()`） |
+      | **M2** | 写者 `const_cast` 就地改已发布快照（不 COW） | TSan **64 条 race**（栈顶 `_Hashtable` 插入 vs 读者遍历） |
+      | **M3** | `call_tool` 先释放快照引用再调 handler | ASan **heap-use-after-free** |
+      ⇒ M1 证「极短临界区」承重；M2 证「COW 而非就地改」承重；M3 证 AC-3 的守卫非空断言
+- [x] T4.3 若 T4.2 报不出 race ⇒ **判定用例无效**，回到 T1 重造并发场景，
       不得用"实现已经对了"来解释假绿
+      ⇒ 未触发：三个突变体都报得出（M1=391 / M2=64 / M3=UAF），现实现 0 race
 
 ## Phase 5：解锁 Phase 4.1 的遗留（AC-8）
 
-- [ ] T5.1 订正 `src/common/mcp/mcp_manager.h` 里「`ToolRegistry::list_tools()` 读路径无锁」
+- [x] T5.1 订正 `src/common/mcp/mcp_manager.h` 里「`ToolRegistry::list_tools()` 读路径无锁」
       的表述 ⇒ 改为引用新保证，并说明「本批之后 worker 侧注册在并发上已安全」
-- [ ] T5.2 **P78 转可探**：在 `McpManager::start()` 执行期间并发读注册表，
+      ⇒ 实际订正**四处**（不止头文件那一处）：`mcp_manager.h` 的并发形态说明段、
+      `take_pending_resync()` 的注释、`resync()` 的「安全点」注释、
+      `mcp_manager.cpp` 里 `claim()` 内的同款说法。
+      ⚠️ 语义澄清（别改反）：`resync()` 建议的「装配期 / 会话边界」现在是一条
+      **语义**要求（不要让工具集在半轮里变化），**不再是**内存安全要求。
+      主线程串行注册的**理由也换了**：旧理由是"否则与声明集读竞争"（已不成立），
+      新理由是硬约束 12（`start()` 返回时声明集必须已完整）+ 简单 ⇒ 见 T5.2
+- [x] T5.2 **P78 转可探**：在 `McpManager::start()` 执行期间并发读注册表，
       则「worker 线程注册」与「主线程注册」两种实现 MUST 可被 TSan 区分
       ⇒ 补进 `tests/test_mcp_startup_concurrency.cpp`
-- [ ] T5.3 把 `.rddf/reviews/2026-12-04-phase4-mcp-client-arch-review.md` 的
+      ⚠️ **判据方法已更正（必须记录，不能算按原文交付）**：原文假设"worker 侧注册"会
+      因并发读写产生 race 从而可被 TSan 区分 —— 但**本 change 落地之后那个前提消失**
+      （函数工具面已是 COW 无锁读，worker 侧注册**不再产生 race**）⇒ TSan 对这个区分失效。
+      改为**确定性**判据：测试侧用一个记录线程归属的 `ToolRegistry` 子类（只 override
+      写路径两个虚函数并转调基类 ⇒ **不改生产 API**），断言
+      ① `start()` 期间**每一次**注册表写都发生在调用 `start()` 的那个线程；
+      ② 期间确有另一线程在读注册表（`polls > 0`，防"根本没并发读"造成假过）；
+      ③ 并发读之后终态工具数仍等于 `report.tools_registered`（读者不会看到"写了一半"）。
+      ⇒ 这比"赌一次 race 撞上"更强：负向对照 **M4**（把 `claim()` 挪进 worker、主线程不再注册）
+      实测**确定性变红**（2 条线程归属断言失败），且不依赖调度时序。
+      附带收益：该用例在 TSan 下同时跑真实 MCP 启动写 + 并发读 ⇒ 是 COW 在**生产路径**上的现场验证
+- [x] T5.3 把 `.rddf/reviews/2026-12-04-phase4-mcp-client-arch-review.md` 的
       「遗留 7：`ToolRegistry` 读路径无锁」标为**已解除**，并在
       `AGENTS.md` Phase 4.1 条目的遗留段回填一句（不新开条目，避免历史断言被改写）
 

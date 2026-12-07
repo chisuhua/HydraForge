@@ -66,13 +66,27 @@ void ToolRegistry::register_default_tools() {
         });
 }
 
+std::shared_ptr<const ToolRegistry::Snapshot> ToolRegistry::load_snapshot() const {
+  // 临界区里只做一次 shared_ptr 拷贝（引用计数 +1），**不**含遍历、**不**含拷贝 N 份
+  // ToolMetadata ⇒ 这就是 design D3 说的"极短"，其代价由 AC-5 实测而非口头承诺。
+  std::lock_guard<std::mutex> lock(*mutation_mutex_);
+  return snapshot_;
+}
+
 bool ToolRegistry::has_tool(const std::string& name) const {
-  return tools_.count(name) > 0 || llm_tools_.count(name) > 0;
+  // 函数工具面走快照；`llm_tools_` 是 D1 的**排除项**（见头文件保证边界），
+  // 这里维持原样不是遗漏，是"不假装它也有保证"。
+  return load_snapshot()->tools.count(name) > 0 || llm_tools_.count(name) > 0;
 }
 
 nlohmann::json ToolRegistry::call_tool(const std::string& name, const std::unordered_map<std::string, std::string>& args) {
-  auto it = tools_.find(name);
-  if (it == tools_.end()) {
+  // ⚠️ 关键是**先把快照引用拿在手里再调用**：只要 snap 还活着，它持有的
+  // std::function 就一定活着 ⇒ 并发 unregister 只是发布新快照，不会析构正在执行的
+  // handler（AC-3 免 UAF 的机制；旧实现是 `tools_.find()` 后裸引用 ⇒ ASan 实测
+  // heap-use-after-free）。
+  auto snap = load_snapshot();
+  auto it = snap->tools.find(name);
+  if (it == snap->tools.end()) {
     return nlohmann::json{{"error", "Tool not found: " + name}};
   }
 
@@ -84,21 +98,28 @@ nlohmann::json ToolRegistry::call_tool(const std::string& name, const std::unord
 }
 
 std::vector<std::string> ToolRegistry::list_tools() const {
+  auto snap = load_snapshot();
   std::vector<std::string> names;
-  names.reserve(tools_.size() + llm_tools_.size());
-  for (const auto& [name, _] : tools_) {
+  names.reserve(snap->tools.size() + llm_tools_.size());
+  for (const auto& [name, _] : snap->tools) {
     names.push_back(name);
   }
-  for (const auto& [name, _] : llm_tools_) {
+  for (const auto& [name, _] : llm_tools_) {  // D1 排除项，原样保留
     names.push_back(name);
   }
   return names;
 }
 
 void ToolRegistry::register_tool_function(std::string name, ToolMetadata meta, ToolFunc fn) {
-    std::lock_guard<std::mutex> lock(*mutation_mutex_);  // D3: 写-写互斥
+    std::lock_guard<std::mutex> lock(*mutation_mutex_);  // 写-写互斥 + 发布点（同一把锁）
+    const auto current = snapshot_;
+
+    // design D6 / 硬约束 3：四项策略校验**一条都不能松动**，且必须在构建新快照**之前**
+    // —— 抛错时旧快照仍在发布 ⇒ 「失败零状态变更」（AC-4 有断言）。
+    // 第三项尤其要紧：Phase 4.1 的 MCP 工具正是靠「category=Network + 要求审批」
+    // 才不被这道校验拒掉；静默松动会让 fail-closed 守卫消失，而症状是"注册成功了"。
     if (name.empty()) throw std::invalid_argument("ToolRegistry: tool name must not be empty");
-    if (tools_.count(name)) throw std::invalid_argument("ToolRegistry: tool '" + name + "' already registered");
+    if (current->tools.count(name)) throw std::invalid_argument("ToolRegistry: tool '" + name + "' already registered");
     
     bool no_plan_or_agent = !meta.approval.requires_approval_in_plan && !meta.approval.requires_approval_in_agent;
     bool dangerous = (meta.category == ToolCategory::Execute || meta.category == ToolCategory::Network || meta.category == ToolCategory::StateModify);
@@ -112,14 +133,28 @@ void ToolRegistry::register_tool_function(std::string name, ToolMetadata meta, T
         if (!found) throw std::invalid_argument("ToolRegistry: min_layer not in allowed_layers for '" + name + "'");
     }
     
-    tools_[name] = std::move(fn);
-    tool_metadata_[name] = std::move(meta);
+    // COW：拷一份 → 改副本 → 发布。读者要么看到旧切片、要么看到新切片，
+    // 永远看不到"改了一半"的表（这正是它相对 shared_mutex 方案的语义优势）。
+    auto next = std::make_shared<Snapshot>();
+    next->tools = current->tools;
+    next->metadata = current->metadata;
+    next->tools[name] = std::move(fn);
+    next->metadata[name] = std::move(meta);
+    snapshot_ = std::move(next);
 }
 
 void ToolRegistry::unregister_tool_function(const std::string& name) {
-    std::lock_guard<std::mutex> lock(*mutation_mutex_);  // D3: 写-写互斥
-    tools_.erase(name);
-    tool_metadata_.erase(name);
+    std::lock_guard<std::mutex> lock(*mutation_mutex_);  // 写-写互斥 + 发布点
+    const auto current = snapshot_;
+    // 未知名 ⇒ **真的什么都不做**（连新快照都不发布）。旧实现是两次 erase（no-op），
+    // 语义相同，但 COW 下若无条件发布会白付一次整表拷贝。
+    if (!current->tools.count(name) && !current->metadata.count(name)) return;
+    auto next = std::make_shared<Snapshot>();
+    next->tools = current->tools;
+    next->metadata = current->metadata;
+    next->tools.erase(name);
+    next->metadata.erase(name);
+    snapshot_ = std::move(next);
 }
 
 void ToolRegistry::register_llm_tool(std::string name, std::unique_ptr<ILLMTool> tool, const LLMParams& default_params) {
@@ -183,9 +218,12 @@ void validate_tool_metadata(const ToolMetadata& meta) {
 }
 
 std::vector<std::pair<std::string, ToolMetadata>> ToolRegistry::list_metadata() const {
+  // harness 每轮 build_tool_declarations() 都走这条 ⇒ 它是"读路径必须安全"的直接原因。
+  // 拿到快照后**不持锁**遍历：写者不会阻塞本函数的拷贝，读者也不会把写者饿死。
+  auto snap = load_snapshot();
   std::vector<std::pair<std::string, ToolMetadata>> result;
-  result.reserve(tool_metadata_.size());
-  for (const auto& [name, meta] : tool_metadata_) result.emplace_back(name, meta);
+  result.reserve(snap->metadata.size());
+  for (const auto& [name, meta] : snap->metadata) result.emplace_back(name, meta);
   return result;
 }
 

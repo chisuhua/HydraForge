@@ -133,8 +133,10 @@ void McpManager::claim(IToolRegistry& registry, Server& server) {
   const std::int64_t server_timeout = server.config.timeout_ms;
   const std::string server_name = server.config.name;
 
-  // §三 5：重握手后工具集可能变 ⇒ **只记账**，不后台改注册表
-  // （`ToolRegistry::list_tools()` 无锁读，工作线程里 register 会与声明集构建竞争）。
+  // §三 5：重握手后工具集可能变 ⇒ **只记账**，不后台改注册表。
+  // ⚠️ 理由**不是**「读路径无锁」（那条已被 `2026-12-05-tool-registry-read-safety` 的
+  //   COW 快照消除，worker 侧注册在并发上已安全）—— 而是**接线点是独立决定**
+  //   （Phase 4.1 遗留 3）：在回调里改注册表会让"工具集变了"发生在模型没预料的位置。
   // 用**独立的** pending_mutex_：`resync()` 持 servers_mutex_ 期间会发请求，
   // 若回调再抢同一把锁就是自死锁（本仓在 SessionWriter / ChatSession 上各烧过一轮）。
   client->set_session_reset_handler([this, server_name]() {

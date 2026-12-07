@@ -121,5 +121,15 @@ critic 对 focus 2 的判定行：**「属实现选择，且是交接显式指�
 4. **交互式审批门未接**：属 **D4 未签批**，本 change 不改审批门策略/默认档位。
 5. **#42 只到 🟡**：项目级 `.hydraforge/mcp.json` 属 4.4（依赖 4.3 的 #60/#61，被 D4 门禁挡住）。
 6. `ToolRegistry` 读路径无锁 ⇒ 若要「运行中热增删 MCP 工具」必须先加读同步（**未做**）。
+   ✅ **已解除（2026-12-07，change `2026-12-05-tool-registry-read-safety`）**：函数工具面
+   改为 **COW 不可变快照**（读者在极短临界区拷一个 `shared_ptr<const Snapshot>` 后无锁读；
+   写者拷快照→改→发布）。TSan 从 **112 条 race → 0**、ASan 的 `heap-use-after-free → 0`；
+   三组负向对照（M1 读侧不持锁 / M2 写者就地改 / M3 调用前释放快照引用）实测**全部变红**
+   ⇒ 守卫非空断言。
+   ⚠️ 仍然**不在保证范围**（`registry.h` 已写明，别过度解读）：`llm_tools_`
+   （`get_llm_params()` 返回引用会逃逸保护期 ⇒ 需动 contract）、`cost_callback_`、
+   以及 `has_tool`→`call_tool` 的**跨调用原子性**（D5 的 TOCTOU，以 `call_tool` 结果为准）。
+   ⚠️ Phase 4.1 的 P78 也从「不可探」转为**可测**，但判据换了：COW 之后 worker 侧注册
+   不再产生 race ⇒ TSan 无法区分两种实现 ⇒ 改用**线程归属断言**（确定性更强）。
 7. HTTP 响应按整块读取 ⇒ server 长期挂 SSE 流会走 read timeout（真·增量 SSE 属后续项）。
 8. 既有 `build/tsan` 缓存指向已不存在的旧 checkout ⇒ **不可用且未删**，建议作者清理。

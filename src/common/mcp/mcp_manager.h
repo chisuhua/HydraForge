@@ -3,12 +3,18 @@
 // 设计依据：design D5 / D8；proposal「宿主拥有」（ADR-0069 §8.1 同形）；硬约束 12 / 13。
 //
 // 并发形态为什么是「worker 只拉取、主线程注册」：
-//  1. `ToolRegistry` 的写路径有 `mutation_mutex_`，但**读路径没有**
-//     （`registry.cpp:86-97` 的 `list_tools()` 裸遍历 `tools_`）
-//     ⇒ worker 边就绪边注册，会与 harness 构声明集的读**并发** = data race（TSan 必报）。
-//  2. 硬约束 12 明确**不做**「先返回再补注册」：模型看到「声明了但调用必失败」的工具，
-//     比看不到更糟 ⇒ `start()` 返回时，ready 的工具必须**已经**在表里，not-ready 的必须不在。
-//  ⇒ 于是：并发只做网络/子进程 I/O，注册在主线程串行完成。
+//  1. ~~`ToolRegistry` 的写路径有 `mutation_mutex_`，但读路径没有~~
+//     ⇒ **这条已被 `2026-12-05-tool-registry-read-safety` 消除**：函数工具面改 COW 不可变
+//     快照后，worker 边就绪边注册**在并发上是安全的**（`list_tools`/`list_metadata`/
+//     `has_tool`/`call_tool` 都在快照上无锁读）。
+//  2. 但硬约束 12 仍然要求：`start()` 返回时 ready 的工具必须**已经**在表里、not-ready 的
+//     必须不在（模型看到「声明了但调用必失败」的工具比看不到更糟）
+//     ⇒ 于是仍取「并发只做 I/O、注册在主线程串行完成」——**现在这是选择，不是被迫**。
+//  3. 该选择是**被测不变量**而不是口头偏好：`test_mcp_startup_concurrency` 的
+//     `[p78][ac8]` 用例直记每次注册表写发生在哪个线程（Phase 4.1 把 P78 记为
+//     「不可探」正是因为当时测试从不在 `start()` 期间读注册表）。
+//     ⚠️ 判据不是 TSan：COW 之后 worker 侧注册不再产生 race ⇒ TSan 对这个区分**失效**，
+//     线程归属才是确定性判据（负向对照把 `claim()` 挪进 worker ⇒ 必红，不依赖调度）。
 //
 // 「慢 server 不阻塞主流程」怎么在有界 join 下成立：
 //  worker 的**每一个**操作都拿**全局 deadline 的剩余额度**当自己的超时
@@ -96,13 +102,15 @@ class McpManager {
                                                     const nlohmann::json& params,
                                                     std::int64_t timeout_ms);
 
-  /// 重握手后**不自动改注册表**（`ToolRegistry` 读路径无锁 ⇒ 后台改会与声明集读竞争）。
-  /// 这里只记账，由宿主在安全点显式调用 `resync()` 完成「重新注册 + 撤销失效名」。
-  /// 返回并清除待重同步的 server 名。
+  /// 重握手后**不自动改注册表**。⚠️ 理由**不是**「读路径无锁」（那条已被
+  /// `2026-12-05-tool-registry-read-safety` 的 COW 快照消除）—— 而是**接线点本身是独立决定**
+  /// （Phase 4.1 遗留 3：接在 turn 边界？输入循环前？）⇒ 本批只登记，由宿主在安全点显式
+  /// 调用 `resync()` 完成「重新注册 + 撤销失效名」。返回并清除待重同步的 server 名。
   std::vector<std::string> take_pending_resync();
 
   /// 对指定 server 重新拉取 + 重新注册（§三 5 的确定行为：本轮消失的名字会被注销）。
-  /// 必须在**没有并发读 registry** 的点调用（装配期 / 会话边界）。
+  /// 建议在**装配期 / 会话边界**调用 —— ⚠️ 这条现在是**语义**要求（避免一轮对话中途
+  /// 工具集半新半旧），不再是内存安全要求：函数工具面已改 COW 快照，并发读写本身安全。
   std::expected<McpRegistrationResult, std::string> resync(IToolRegistry& registry,
                                                           const std::string& server);
 

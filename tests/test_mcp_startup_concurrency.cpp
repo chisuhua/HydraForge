@@ -9,8 +9,10 @@
 
 #include <httplib.h>
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <thread>
@@ -67,6 +69,40 @@ std::vector<std::string> declared_mcp_names(IToolRegistry& registry) {
   }
   return out;
 }
+
+/// 记录「注册表写路径发生在哪个线程」（T5.2 的判据来源）。
+/// ⚠️ 为什么不是 TSan：tasks.md T5.2 原文写「worker 线程注册 vs 主线程注册 MUST 可被
+///   TSan 区分」—— 那是**COW 之前**的成立条件。COW 落地后 worker 侧注册也不再产生
+///   race ⇒ TSan 对这个区分**失效**。改成线程归属直记：确定性判据，负向对照必红，
+///   不依赖调度运气。
+class ThreadRecordingRegistry : public ToolRegistry {
+ public:
+  std::vector<std::thread::id> register_threads;
+  std::vector<std::thread::id> unregister_threads;
+  mutable std::mutex record_mutex;
+
+  void register_tool_function(std::string name, ToolMetadata meta, ToolRegistry::ToolFunc fn) override {
+    note(register_threads, name);
+    ToolRegistry::register_tool_function(std::move(name), std::move(meta), std::move(fn));
+  }
+
+  void unregister_tool_function(const std::string& name) override {
+    note(unregister_threads, name);
+    ToolRegistry::unregister_tool_function(name);
+  }
+
+  std::size_t writes() const {
+    std::lock_guard<std::mutex> lock(record_mutex);
+    return register_threads.size() + unregister_threads.size();
+  }
+
+ private:
+  void note(std::vector<std::thread::id>& into, const std::string& name) {
+    (void)name;
+    std::lock_guard<std::mutex> lock(record_mutex);
+    into.push_back(std::this_thread::get_id());
+  }
+};
 
 }  // namespace
 
@@ -513,4 +549,55 @@ TEST_CASE("MCP manager: destructor does not hang when a server ignored us",
   CHECK(scoped_elapsed < 500);
   // 未就绪 ⇒ 一个工具都不该进表
   CHECK(mcp_names_in(registry.list_tools()).empty());
+}
+
+TEST_CASE("MCP start: all registry writes stay on the calling thread while readers poll (T5.2 / P78)",
+          "[mcp][startup][p78][ac8]") {
+  // 这条把「主线程串行注册」从**防御性偏好**升级为**被测不变量**
+  // （Phase 4.1 的 P78 之所以记为「不可探」，就是因为测试从不在 start() 期间读注册表）。
+  // 两个真 stdio server 并发拉取，注册仍在调用线程；期间另一线程持续读注册表
+  // ⇒ sanitizer 层顺便证明「真实的 MCP 启动写 + 并发读」无 race（COW 的实际收益现场）。
+  ThreadRecordingRegistry registry;
+  const std::thread::id caller = std::this_thread::get_id();
+
+  McpConfig config;
+  config.servers.push_back(stdio_server("a", {}));
+  config.servers.push_back(stdio_server("b", {}));
+
+  std::atomic<bool> stop{false};
+  std::atomic<int> polls{0};
+  std::thread reader([&registry, &stop, &polls]() {
+    while (!stop.load(std::memory_order_relaxed)) {
+      (void)registry.list_tools();
+      (void)registry.list_metadata();
+      (void)registry.has_tool("mcp__a__echo_tool");
+      ++polls;
+      std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+  });
+
+  McpManager manager;
+  auto report = manager.start(registry, config, 6000);
+  stop.store(true, std::memory_order_relaxed);
+  reader.join();
+
+  INFO("ready=" << report.ready.size() << " failed=" << report.failed.size()
+                << " tools=" << report.tools_registered << " writes=" << registry.writes()
+                << " polls=" << polls.load());
+  REQUIRE(report.ready.size() == 2);
+  CHECK(report.tools_registered > 0);
+
+  // ① 读者确实在 start() 期间跑过（否则"没有并发读"会让本用例退化成普通启动测试）
+  CHECK(polls.load() > 0);
+
+  // ② 不变量：**每一次**注册表写都发生在调用 start() 的那个线程上。
+  //    负向对照（把 claim 挪进 worker）⇒ 这里必红，且不依赖调度。
+  REQUIRE_FALSE(registry.register_threads.empty());
+  for (const auto& id : registry.register_threads) CHECK(id == caller);
+  for (const auto& id : registry.unregister_threads) CHECK(id == caller);
+
+  // ③ 并发读之后终态仍然正确（读者不会看到"写了一半"的表）
+  const auto names = mcp_names_in(registry.list_tools());
+  CHECK(names.size() == report.tools_registered);
+  manager.shutdown(registry);  // shutdown 会注销自己注册的名字 ⇒ 那些写也必须在调用线程
 }

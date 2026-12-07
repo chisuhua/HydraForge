@@ -1122,6 +1122,10 @@ git status --short  # 应该干净或只含本次 ship 范围
   server 长期挂 SSE 流会走 read timeout（真·增量 SSE 属后续项）；⑥ `map<string,string>` 已丢类型信息
   ⇒ `"42"` 是整数还是字符串在该层无法判定（按 D6 原文逐值 parse）；⑦ `ToolRegistry` 读路径无锁
   ⇒ 若将来要「运行中热增删 MCP 工具」必须先给它加读同步（**未做**，不静默扩面）。
+  ⚠️ ⑦ 已于 2026-12-07 由 change `2026-12-05-tool-registry-read-safety` **解除**（函数工具面改
+  COW 不可变快照：TSan 112 race → 0、ASan UAF → 0，三组负向对照实测变红）⇒ 本条原文按
+  ship 时点保留、不改写历史断言；`llm_tools_` / `cost_callback_` / `has_tool`→`call_tool`
+  跨调用原子性三项**仍不在保证范围**（见 `registry.h` 的边界说明）。
   [Reverse Indicator] `+ new_up`: #42 ❌→🟡（stdio + Streamable HTTP 两 transport / JSON-RPC 握手与版本协商 /
   分页与游标去重 / `mcp__<server>__<tool>` 稳定命名 / 进宿主注册表且审批门真生效 / 启动期并发 + 全局预算 /
   `~/.hydraforge/mcp.json`）；加权 61.0→61.5/81 = 75.3%→75.9%，**O1 55 不变**；
