@@ -1,7 +1,7 @@
 # 架构审稿报告 — `2026-12-07-phase4-session-ux-trust`（Pi 对齐 Phase 4.3）
 
-> **审稿者**：critic（只读 subagent）｜**轮次**：第 1 轮（/ 上限 2）｜**日期**：2026-12-08
-> **profile**：`plan, build`｜**范围**：`33f1bb8f^..590c3a51`（change 全量增量，37 files / +2960）
+> **审稿者**：critic（只读 subagent）｜**轮次**：第 1 轮 REJECT → 第 2 轮 **APPROVE**（/ 上限 2）｜**日期**：2026-12-08
+> **profile**：`plan, build`｜**范围**：第 1 轮 `33f1bb8f^..590c3a51`；第 2 轮只验 B1/B2 闭合（`40d7ba6d`）
 > **本文件由 builder 从 critic 输出誊写**（审查者一律只读，不改文件）。
 
 ---
@@ -114,3 +114,43 @@
 ## 六、builder 对 critic 的独立异议
 
 无。两条 BLOCKER 均经代码/真进程实证成立；SHOULD_FIX 与 NITS 除 N4 外全部采纳。
+
+
+---
+
+## 七、第 2 轮（只验闭合）
+
+**结论：APPROVE**　`mergeable: yes`　`scope_exceeded: false`
+
+| 项 | 判定 | critic 依据（摘要） |
+|---|---|---|
+| **B1 闭合** | ✅ **闭合** | `needs_floor_approval()` 只看 `approval.force_approval_always`；放行分支收窄为 `yolo && !needs_floor_approval`；`ask` 的 `nullopt` 仍折成拒绝；两个审批点同一判据；`ApprovalPolicy` 位序核对 + MCP `{true,true,false,true}` 第 4 位为 true ⇒ MCP 走 `ask`；守卫断言是**判别性的**（有底线 + yolo ⇒ `asked == 1`） |
+| **B2 闭合** | ✅ **闭合** | ① 自动发现接线 `set_include_project_scope`；② 宿主显式路径在 `load_so` **之前**用 `is_path_within_project(<root>/plugins)` 判归属并 `continue`；路径判定是**分段比较**（`/repo2` 不落入 `/repo`）；受控范围与 spec 声明**逐字一致** |
+| **新 BLOCKER** | **无** | — |
+
+**边界声明（critic 明确不升格，仅登记）**：
+
+1. 门控锚点是 `.git` —— 无 `.git` 时无「项目根」概念，门控天然不生效（与 spec 定义一致）。
+2. demo 的 `plugins[] type=skill` 分支未接同一门控；spec 的受控对象只列
+   `<root>/.hydraforge/skills/**`，故不升格为 BLOCKER。
+
+**critic 未做（如实）**：未重跑门禁、未自行做变异验证（负向对照数据取自 builder 实测记录，
+它只核对代码与断言形态）；`--yolo` 的端到端行为仍是未验证项。
+
+---
+
+## 八、第 2 轮之后的自查补完（`a48332dc`，**不属于第 2 轮评审范围**）
+
+第 2 轮验的是 `40d7ba6d`。之后我自查发现 **B1 的修复不完整**并补完：
+
+- `CoordinatorBackend` 有**两条**审批分支：`kModelOnly` ⇒ `gate_`；**其余** ⇒ `host_callback_`
+  （默认 null ⇒ `return true` 放行）。`shell/exec` / `fs/write` 是 `force_approval_always = true`
+  但 **`kDirect`**（工具未声明 exposure 时默认 `kDirect`）⇒ 走 `host_callback_`
+  ⇒ **harness 路径上从不询问**，与 `--yolo` 无关。
+- 已把第 7 个参数 `host_callback` 接成 `make_approval_callback(yolo, ask)`（与 `gate` 同语义）。
+  ⇒ B1 的结论在**两条**分支上同时成立（比第 2 轮看到的更强）。
+- 同时收紧 spec / `docs/security.md` 的**路径限定**（避免又一次"声明 > 实现"）。
+
+⚠️ **如实记录**：这一补完**没有**经过新一轮 critic（预算已用满 2 轮）。其依据是
+代码路径（`coordinator_backend.cpp:107/110`）+ ADR-0092 §D2 的既有登记 + 全面门禁，
+但**未经独立审查**。

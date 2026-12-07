@@ -211,8 +211,12 @@
 
 ## Phase 6：归档前置
 
-- [ ] **T6.1** `openspec validate --strict` 实跑 = valid。
-- [ ] **T6.2** 归档前 critic 增量审（只判 delta vs 实现 + 上轮 BLOCKER 闭合）。
+- [x] **T6.1** `openspec validate 2026-12-07-phase4-session-ux-trust --strict` 实跑 = **valid（rc=0 无告警）**。
+- [x] **T6.2** 归档前 critic 增量审：第 1 轮 **REJECT**（2 BLOCKER，全处置）→
+      第 2 轮 **APPROVE / mergeable: yes / scope_exceeded: false**（B1/B2 双闭合，无新 BLOCKER）。
+      报告 `.rddf/reviews/2026-12-07-phase4-session-ux-trust-arch-review.md`。
+      ⚠️ 第 2 轮之后又做了一次**自查补完**（`host_callback_` 分支，见 §Phase 5.5 末）——
+      那一步**未过新一轮 critic**（预算 2/2 已用满），已在报告 §八 如实记录。
 - [ ] **T6.3** `git mv` + `git add -f` **单目录**；5 文件完整性核对。
 - [ ] **T6.4** commit 带 `[Reverse Indicator]` 五字段；**push 等作者确认**。
 
@@ -279,7 +283,20 @@ ADR-0004 §7 的危险度底线（`shell/exec` / `fs/write` 的 `force_approval_
       且改权限位必须走「创建时即 0600」（AGENTS.md 模式 #10 的 fresh-deploy 教训），
       属独立 change 的工作量；此处**登记**而非静默略过。
 
+**B1 的补完（第 2 轮之后自查发现，`a48332dc`）**：`CoordinatorBackend` 有**两条**审批分支 ——
+`kModelOnly` ⇒ `gate_`（已修）；**其余** ⇒ `host_callback_`（默认 null ⇒ `return true` 放行）。
+`shell/exec` / `fs/write` 是 `force_approval_always = true` 但 **`kDirect`** ⇒ 走后者
+⇒ harness 路径上**从不询问**。已把第 7 个参数 `host_callback` 接成同一套语义。
+⚠️ 该补完**未经新一轮 critic**（预算 2/2 用满），依据是代码路径 + ADR-0092 §D2 的既有登记 + 全面门禁。
+
 **归档前 critic 第 2 轮（只验 B1/B2 闭合）**：见 §Phase 6 的 T6.2。
+
+## 遗留登记（critic 边界声明，**不升格为本 change 的义务**）
+
+- **demo 的 `plugins[] type=skill` 分支未接同一门控**：spec 的受控对象只列
+  `<root>/.hydraforge/skills/**`（**目录**），而 config 里显式的 `.skill.md` **路径**
+  与「`<root>/plugins/` 之外的显式插件路径」同类 ⇒ 与插件侧口径一致：显式路径由
+  `SkillInterpreter` 自身的路径策略把关，不由项目信任门控兜底。**登记**，不在本 change 扩面。
 
 ---
 
