@@ -1,8 +1,16 @@
 # ADR-0092：外部工具的审批判据归属
 
-> **状态**：作者 2026-12-07 签批为 ✅ Approved；本文仍是 `.rddf/adr-drafts/` 下的
-> 待迁移稿（落 `docs/adr/` 属 architect 产出位）。
-> 审查留痕与修订史在 `.rddf/reviews/adr-0092-*.md`（**不进本文正文**）。
+## 状态
+
+**✅ Approved**（作者 2026-12-07 签批；三个裁决点见 §附.1）
+
+> **签批依据**：D1/D2/D3 的决策内容经 oracle（`ses_db0990ef8ffeIux0OWd9qyESxD`，REJECT → 9 条
+> 全部采纳）与 critic（`ses_db08cbfabffefrSYsBYi5lvIdB`，REJECT → 4 BLOCKER 全部处置）两轮审查。
+> 审稿留痕见 `.rddf/reviews/adr-0092-{oracle,critic}-review.md`。
+>
+> ⚠️ **"已批准" ≠ "已落地"**：§Verification 组 A 当前成立（守卫已落，见 A1–A6），
+> 组 B 是 4.3 / 4.4 的验收面（今天全部不成立）。这个区分是**有意**的 —— 不要把"组 B 未满足"
+> 读成"ADR 不可签"或"组 A 可以松"。
 
 ---
 

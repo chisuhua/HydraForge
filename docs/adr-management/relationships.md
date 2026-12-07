@@ -3,7 +3,7 @@
 > 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 110
+> ADR 总数: 111
 
 ---
 
@@ -121,6 +121,7 @@
 | adr-0089 | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (Single-Dev Path) | ✅ Approved | Unknown |  |
 | adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | 🟡 Partial | Unknown |  |
 | adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | 🟡 Partial | Unknown |  |
+| adr-0092 | ADR-0092：外部工具的审批判据归属 | ✅ Approved | Unknown |  |
 
 ---
 
@@ -238,6 +239,7 @@ graph TD
     adr_0089["adr-0089: ADR-0089 v1.4 amendment: Soft-Deprecate "]
     adr_0090["adr-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 tur"]
     adr_0091["adr-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为"]
+    adr_0092["adr-0092: ADR-0092：外部工具的审批判据归属"]
 
     adr_0031 --> adr_0002
     adr_0031 --> adr_0019
@@ -255,7 +257,7 @@ graph TD
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 110 个节点、12 条依赖边、2 条替代边。
+> 图中包含 111 个节点、12 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -282,7 +284,7 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 78 |
+| ✅ Approved | 79 |
 | 🟡 Partial | 14 |
 | ❌ Not Implemented | 2 |
 | ⛔ Superseded | 1 |
