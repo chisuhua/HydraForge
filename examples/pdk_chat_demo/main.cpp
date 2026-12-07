@@ -74,6 +74,8 @@
 #include "tools/tool_model_router.h"
 #include "common/llm/routing_provider.h"  // Phase 4.2 / #47: make_routing_wrapper
 #include "common/trust/project_trust.h"   // Pi 4.3 / #60 #61: 项目信任判定
+#include "common/policy/approval_transport.h"  // Pi 4.3 / ADR-0092 D4: 审批 transport
+#include "console_approval.h"                    // Pi 4.3: /dev/tty 独立通道
 #include "agenticdsl/contract/model_catalog.h"  // builtin_virtual_models()
 
 #include <fstream>
@@ -334,6 +336,13 @@ int main(int argc, char* argv[]) {
                     cli_decision = agenticdsl::trust::Decision::kTrusted;
                 } else if (cli_options.trust == "untrusted") {
                     cli_decision = agenticdsl::trust::Decision::kUntrusted;
+                } else if (!cli_options.trust.empty()) {
+                    // ⚠️ 非法字面量 ⇒ **fail-fast**，不静默当成"没给"。
+                    // 静默忽略会让用户以为 `--trust yes` 生效了，实际走了默认不信任
+                    // （或反之）—— 那是"以为生效"与"实际没生效"不一致，本仓一贯穿 fail-fast。
+                    std::cerr << "[main] Error: --trust '" << cli_options.trust
+                              << "' is not one of trusted|untrusted" << std::endl;
+                    return 1;
                 }
                 const bool interactive = ::isatty(STDIN_FILENO) != 0;
                 const auto decision = agenticdsl::trust::resolve_project_trust(
@@ -854,9 +863,28 @@ int main(int argc, char* argv[]) {
     //    `tool.execution.*` 行会被 transcript 丢弃。
     {
         auto backend_policy = std::make_shared<agenticdsl::AgentModePolicy>();
+        // Pi 4.3 / ADR-0092 §D4：gate 与上面同一套语义
+        //   - `--yolo` ⇒ 放行；否则走 `/dev/tty`；拿不到答复 ⇒ 立即拒绝
+        //   - 传空 gate 时 `kModelOnly` 仍按 1.4b3 默认拒绝（这里是显式策略，不是空）
+        agenticdsl::ToolApprovalGate gate;
+        if (cli_options.yolo) {
+            gate = [](const agenticdsl::ToolCall&, const agenticdsl::ToolMetadata&) {
+                return true;
+            };
+        } else {
+            const auto ask = pdk_chat_demo::make_console_ask();
+            gate = [ask](const agenticdsl::ToolCall& call, const agenticdsl::ToolMetadata& meta) {
+                agenticdsl::ApprovalRequest req;
+                req.tool_name = call.name;
+                req.meta = meta;
+                req.preview.command_line = call.name;
+                const auto answer = ask(req);
+                return answer.value_or(false);  // 拿不到答复 ⇒ 拒绝
+            };
+        }
         tool_backend = std::make_unique<agenticdsl::CoordinatorBackend>(
             engine->get_tool_registry(), std::move(backend_policy),
-            /*gate=*/agenticdsl::ToolApprovalGate{},   // 空 ⇒ model_only 默认拒绝（1.4b3 语义）
+            /*gate=*/gate,
             bus, session.session_id(),
             /*caller_layer=*/"workflow");
         // ADR-0069 §8.1：chat 主路径的 coordinator 在 backend 内部，外部不可达 ⇒
@@ -897,14 +925,16 @@ int main(int argc, char* argv[]) {
     //     Command 层经 ToolCoordinator::execute() 调用工具, 触发 layer check /
     //     ApprovalHandler / audit (ADR-0068) / hook (ADR-0069) 治理路径
     // ============================================================
+    // Pi 4.3 / ADR-0092 §D4：审批不再恒 true。
+    //   - `--yolo` ⇒ 显式放行（逃生口）
+    //   - 否则走**独立通道** `/dev/tty`；拿不到答复 ⇒ **立即拒绝**（不等 300s）
+    //   - 绝不裸读 stdin（被 StdinInputSource 占着）
+    const auto approval_cb =
+        agenticdsl::make_approval_callback(cli_options.yolo, pdk_chat_demo::make_console_ask());
     auto coordinator = std::make_unique<agenticdsl::ToolCoordinator>(
         engine->get_tool_registry(),
         std::make_shared<agenticdsl::AgentModePolicy>(),
-        [](const agenticdsl::ApprovalRequest& req, int /*timeout_ms*/) {
-            // demo 默认 auto-approve (用户可通过 /help 查 /compact 用法)
-            (void)req;
-            return true;
-        });
+        approval_cb);
     // ADR-0069 §8.1：command / DSL 路径的 coordinator 也注入**同一个**宿主 registry。
     coordinator->set_hook_registry(host_hook_registry.get());
     auto* coord_ptr = coordinator.get();

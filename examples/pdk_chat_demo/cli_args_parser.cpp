@@ -49,7 +49,7 @@ const std::vector<CliFlagSpec>& cli_flag_declarations() {
      "Do not read AGENTS.md / SYSTEM.md / APPEND_SYSTEM.md into the system prompt",
      CliDestination::no_context_files},
     // Pi 4.3（#60 / #61 / ADR-0092）：项目信任与审批逃生口（追加在表尾，避免下标漂移）
-    {"trust", "<trusted|untrusted>", CliValueKind::string, "",
+    {"trust", "", CliValueKind::string, "trusted|untrusted",
      "Explicitly trust or distrust the project (skips the saved-decision lookup)",
      CliDestination::trust},
     {"yolo", "", CliValueKind::flag, "",

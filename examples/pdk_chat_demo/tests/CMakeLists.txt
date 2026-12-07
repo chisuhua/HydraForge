@@ -1624,3 +1624,25 @@ target_compile_definitions(test_json_credential_warning PRIVATE
     CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
 )
 add_test(NAME test_json_credential_warning COMMAND test_json_credential_warning)
+
+# Pi 4.3（#60 / #61 / AC-6）：--trust 三态 + --yolo 默认关 + 配置通道契约
+add_executable(test_pdk_chat_session_trust_cli
+    test_pdk_chat_session_trust_cli.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_pdk_chat_session_trust_cli PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_pdk_chat_session_trust_cli PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+target_compile_definitions(test_pdk_chat_session_trust_cli PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(NAME test_pdk_chat_session_trust_cli COMMAND test_pdk_chat_session_trust_cli)

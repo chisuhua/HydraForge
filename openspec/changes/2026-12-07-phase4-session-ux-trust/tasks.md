@@ -134,20 +134,46 @@
 
 ## Phase 3：CLI 与交互（AC-4 / AC-5）
 
-- [ ] **T3.1** `CliOptions` 加 `trust`（三态：未给 / trusted / untrusted）与 `yolo`（bool）。
-- [ ] **T3.2** 解析 + `--help` 文案。
-- [ ] **T3.3** AC-4：三条决策路径各一条用例；非交互 + 无已存 ⇒ `kUntrusted`（**不挂起**）。
-- [ ] **T3.4** AC-5：持久化落点断言 = `~/.hydraforge/trust.json`（hermetic HOME 下）。
-- [ ] **T3.5** 未信任时的**可读提示**（点名路径 + 怎么办），并有用例断言文案含路径。
+- [x] **T3.1** `CliOptions` 加 `trust`（空串 = 未给 / `trusted` / `untrusted`）与 `yolo`（bool）。
+- [x] **T3.2** 参数表 + 解析 + `--help` 文案；**追加在表尾**（既有下标不漂移）。
+      ⚠️ 开发中抓到自己一处**位次错误**：把 `"<trusted|untrusted>"` 放进了 `short_name` 位
+      ⇒ `--help` 显示成 `--<trusted|untrusted>`。已改为 `value_name`，`--trust <trusted|untrusted>`。
+- [x] **T3.3** AC-4：决策顺序（CLI > 已存 > 询问）在 `tests/test_project_trust.cpp`；
+      **CLI → 解析 → 字面量**这条链路在 `tests/test_pdk_chat_session_trust_cli.cpp`
+      （4 用例 / 19 断言）。**非法字面量 ⇒ main 侧 fail-fast**（exit 1），
+      不静默当成"没给"——实测输出
+      `[main] Error: --trust 'maybe' is not one of trusted|untrusted`。
+- [x] **T3.4** AC-5：落点用户级 `$HOME/.hydraforge/trust.json` 已在 `test_project_trust.cpp`
+      断言（含**反向断言**：项目内不得出现该文件）。
+- [x] **T3.5** 未信任时**点名路径**的可读提示，实测输出：
+      ```
+      [main] NOTE: project <abs path> is NOT trusted; project-level skills/prompts/plugins
+             are NOT loaded (AGENTS.md is still read — it is basic input).
+      ```
+      该提示里**显式写了 AGENTS.md 例外**，避免用户误以为连项目规则都没了。
 
 ## Phase 4：审批接线（AC-6 / AC-7 / AC-8）
 
-- [ ] **T4.1** AC-6：`--yolo` 默认关；不带时危险工具走审批（用例走 `ToolCoordinator` 真路径）。
-- [ ] **T4.2** AC-7：审批 transport 与 `StdinInputSource` 不争 `STDIN_FILENO`
-      （demo 侧用 `/dev/tty` 独立打开）；用例证明两者可同时工作。
-- [ ] **T4.3** AC-8：给一个"永不答复"的 transport ⇒ 审批路径在**秒级**返回拒绝。
-      判据：wall-clock 上界（< 2s），并把**实测值**写进 tasks。
-- [ ] **T4.4** 负向对照：把它改回"等 300s" ⇒ AC-8 必须红（用上界判据，不靠人看）。
+- [x] **T4.1** AC-6：`--yolo` 默认关（解析层 + 审批层双断言）；不给时走审批。
+      demo 的两个审批点（裸 `ToolCoordinator` + `CoordinatorBackend` 的 gate）
+      都已从"恒 `true`"改为同一套语义。
+- [x] **T4.2** AC-7：审批走**独立 transport**（`/dev/tty`）。
+      新增 `src/common/policy/approval_transport.{h,cpp}`：`make_approval_callback(yolo, ask)`，
+      **回调本身不读任何 fd、不 sleep** —— "不裸读 stdin" 是**结构性**保证。
+      demo 侧 `console_approval.h` 用 `/dev/tty`；打不开 ⇒ `nullopt` ⇒ 立即拒绝。
+      用例用 `dup2` 把 stdin 换成管道写入哨兵串，跑完审批后**哨兵串原样还在**
+      （证明没被偷读），再复原 stdin。
+- [x] **T4.3** AC-8：`nullopt`/空 ask ⇒ **立即拒绝**。判据用 **wall-clock < 1s**
+      （比要求的 2s 更严），且刻意传 `timeout_ms = 300000` —— 若实现真去等超时，用例会卡 5 分钟。
+- [x] **T4.4** **三组负向对照全部实测变红**（已还原，`grep -c MUTANT` = 0）：
+
+      | 变异 | 结果 |
+      |---|---|
+      | M1 `nullopt` ⇒ 放行（fail-open） | **1 用例 / 1 断言失败** |
+      | M2 ask 为空 ⇒ 放行 | **2 用例 / 2 断言失败** |
+      | M3 yolo 也去调 ask（违背逃生口语义） | **1 用例 / 1 断言失败** |
+
+      ⇒ `test_approval_transport` **5 用例 / 18 断言**全绿。
 
 ## Phase 5：文档与收口（AC-9 / AC-10）
 
