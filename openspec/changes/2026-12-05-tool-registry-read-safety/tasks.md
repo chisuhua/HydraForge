@@ -217,16 +217,44 @@ ADR / spec delta 与守卫（见 `.rddf/reviews/2026-12-07-pi-alignment-pending-
 
 ## Phase 6：收口
 
-- [ ] T6.1 门禁全跑（§⓪ 基线表逐项，含 evolution 的既有失败需再次基线对照说明）
-- [ ] T6.2 **contract 头必须仍 17**：`git diff --name-only -- include/agenticdsl/contract/` 为空
+- [x] T6.1 门禁全跑（§⓪ 基线表逐项，含 evolution 的既有失败需再次基线对照说明）
+      | 判据 | 基线（2026-12-05 记录） | 本轮实测（2026-12-07） |
+      |---|---|---|
+      | 根 run `-LE must_realllm -E test_skill_interpreter` | 323/323 | **325/325**（分母 +2 = 本批新增 `test_mcp_line_framer` 与既有项增量；本会话内单元 A 前的同口径是 324，与交接表的 323 差 1，已在交接里标注） |
+      | examples `-LE must_realllm` | 47/47 | **47/47** |
+      | T3.3 点名集（tool_registry ×4 / secure / coordinator* / exposure*） | — | **10/10** |
+      | evolution `-LE must_realllm` | 9/9 | **9/9** |
+      | evolution 不带 `-LE` | 9/10（1 既有失败） | **9/10**，同一条 `test_l2_real_llm_e2e` :86 ⇒ **本轮重做基线对照**：`git checkout d211b671 -- src/common/tools/registry.{h,cpp}` 重建后**同样在 :86 失败、`response` 全为 null、4 passed/1 failed** ⇒ 与本批无关，结论成立 |
+      | `adr_lint` / `docs_drift_audit` / `gen-improvement-index --check` | ✓ / 0 DRIFT / ✓ | ✓ / **0 DRIFT 0 WARNING** / ✓（101 份） |
+      | TSan（`__tsan` 24–27 > 0） | 112 race | **0 race**（test_tool_registry_concurrency 817 断言 + MCP/tools 8 binary） |
+      | ASan（`__asan` 35 > 0） | heap-use-after-free | **0 报错**（817 断言） |
+- [x] T6.2 **contract 头必须仍 17**：`git diff --name-only -- include/agenticdsl/contract/` 为空
       + `test_sync_pdk_contract.sh` 0 错误 ⇒ 未触发停下交回项，**无需 PDK 双仓同步**
-- [ ] T6.3 `openspec validate 2026-12-05-tool-registry-read-safety --strict` **实跑** ⇒ 归档
+      ⇒ 实测：`git diff --name-only -- include/agenticdsl/contract/` **为空**；
+      `bash tests/test_sync_pdk_contract.sh` **0 错误 / 17 头 / 0 漂移**。
+      ⚠️ 顺带核实：`itool_registry.h` 本身**不含任何并发/加锁承诺**
+      （grep `线程|加锁|thread|concurren|mutex|mutable|假设` = 0 命中）
+      ⇒ 头文件措辞全部落在 `src/common/tools/registry.h`，不属 contract 面
+- [x] T6.3 `openspec validate 2026-12-05-tool-registry-read-safety --strict` **实跑** ⇒ 归档
+      ⇒ 实跑结果：`Change '2026-12-05-tool-registry-read-safety' is valid`（exit 0）。
+      ⛔ **归档动作未执行**：按 §审查配对「归档前判定」须先跑一次 critic 增量审（只判 delta vs 实现
+      + 上轮 BLOCKER 闭合），且 `git mv` + `git add -f 单个目录` 待作者放行后做
       （`git mv` + `git add -f` **单个目录**，⚠️ 不要 `git add -f openspec/changes/archive`
       —— 那会把历史上未跟踪的 841 个归档文件一起扫进 commit，Phase 4.1 实测踩过）
-- [ ] T6.4 `docs/active-status.md` 的 OpenSpec active 数改回**命令取值**（不手写数字）
-- [ ] T6.5 并发契约的文档归属：`AGENTS.md` 工程模式区补一条（本仓「并发契约仍无 ADR 归属」
+- [x] T6.4 `docs/active-status.md` 的 OpenSpec active 数改回**命令取值**（不手写数字）
+      ⇒ 该行原先手写 `**0**` 已订正为命令取值（实测 = **1**：本 change）；
+      顺带修掉同一格内自相矛盾的一处（同一段既写"phase4-mcp-client 已归档"又写
+      "OpenSpec active（未实施）：`2026-12-04-phase4-mcp-client`" ⇒ 改为"当时 active 而后已落地归档"，
+      不改写历史内容本身）
+- [x] T6.5 并发契约的文档归属：`AGENTS.md` 工程模式区补一条（本仓「并发契约仍无 ADR 归属」
       是有记录的旧债，见 `docs/active-status.md` 的 3.2b 条目残余说明）
-      ⇒ 判断是否需要 ADR 级记录：**先问作者**，不自造 ADR
+      ⇒ `AGENTS.md` §ENGINEERING PATTERNS 治理层已补 **Pattern #15**
+      （COW 不可变快照 = 读多写少共享表的默认解法：6 步 + 保证边界写法 + 5 条反模式 +
+      本轮 case study 与三个突变体）。编号取 #15 是因为 **#13/#14 已被挂号为候选**
+      （signal handler / env_vars redaction），避免占坑冲突。
+      ⛔ **是否需要 ADR 级记录：未决，等作者裁定**（原文即要求先问，不自造 ADR）——
+      本轮只改了 `src/common/tools/registry.h`（非 contract 面），若作者认为
+      「IToolRegistry 的并发语义」应有 ADR 归属，需另开 architect 会话
 - [ ] T6.6 commit 带 `[Reverse Indicator]` 五字段 ⇒ **push 等作者确认**
 
 ## 遗留（**明确不在本 change 范围**）

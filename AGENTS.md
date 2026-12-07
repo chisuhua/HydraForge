@@ -690,6 +690,59 @@ HydraForge/
 
 详见 `.rddf/improvements/fork_join_dsl_migration.md` (5-segment draft, BUG-2 真实根因 2026-10-10 文档化) + `openspec/changes/2026-10-10-fork-join-dsl-migration/` (OpenSpec change 5 文件 artifacts, BUG-3 fix commit `7e81c2f` + 文档化 commit `469f495`).
 
+#### 15. COW 不可变快照 = 读多写少共享表的默认解法（✅ tool-registry-read-safety 2026-12-07）
+
+> 编号说明：`Pattern #13` / `#14` 在本文件里是**已挂号的候选**（signal handler async-signal-safe /
+> env_vars redaction），尚未升为 `#### N.` 正式条目 ⇒ 本条直接取 **#15**，避免占坑冲突。
+
+**触发**：一个进程内共享表被**每轮读、偶尔写**，且读写来自不同线程。
+典型现场：`ToolRegistry` 的 `list_metadata()` 被 harness **每轮**调用构声明集
+（`build_tool_declarations` → `list_metadata`），而运行期插件 / MCP resync 允许增删工具。
+"表小"不是安全理由：`unordered_map` rehash 会让正在遍历的迭代器**当场失效**（UB，不是读旧值）。
+
+**6 步沉淀**：
+1. **成员直接删掉**，换成 `shared_ptr<const Snapshot>` 做唯一状态源。
+   ⚠️ **不要**保留原容器 + 另加一份快照 —— 那就是第二套真源，迟早出现"改了容器忘了发布"。
+2. **读者**：极短临界区内只拷一次 `shared_ptr`，之后**完全不持锁**遍历/查表。
+3. **写者**：持锁 →（校验 → 拷快照 → 改副本 → 发布）。**校验必须在构建快照之前**
+   ⇒ 抛错时旧快照仍在发布 ⇒「失败零状态变更」是结构给的，不是 try/catch 补出来的。
+4. **"调用中不被打断"靠的是持引用跨调用**：`call_tool` 必须先拿快照、再在快照上调用 handler。
+   只持 iterator / 裸指针 ⇒ 并发 unregister 会析构正在执行的 `std::function`。
+5. **可移动性**：新增锁一律 `unique_ptr<std::mutex>`；裸 `std::mutex` 和
+   `std::atomic<std::shared_ptr>` 都会把类型变成不可移动（本仓有按值返回 registry 的用例）。
+6. **锁的取舍写进头文件**：单锁（读者会被写者的"拷+改+发"挡住一次，N=203 实测 50–90 µs）
+   还是双锁（读者不等拷贝，但多一个锁序面）。别默认"读者总是很快"。
+
+**保证边界必须写死**（最容易被供应商简化成一句错话）：只写「**函数工具面**具备并发保证」，
+**不写**「`ToolRegistry` 是线程安全的」—— 只要有一个成员（如返回 `const T&` 的
+`get_llm_params()`，引用会逃逸出保护期）不在范围内，后一句就是假话。
+同时写明**不保证跨调用原子性**（`has_tool`→`call_tool` 可跨两个快照 ⇒ 以 call 结果为准）。
+
+**反模式**：
+- ❌ `std::shared_mutex` 全包：读者要**持共享锁跨整个遍历** ⇒ 写者在持续读流下饥饿；
+  且 `call_tool` 要么锁内拷整个 `std::function`（热路径白付钱），要么持裸引用（UAF）。
+- ❌ `std::atomic_load/std::atomic_store` 自由函数：C++20 起 deprecated（本仓 C++23 + gcc-14 ⇒ 新告警）。
+- ❌ `std::atomic<std::shared_ptr>`：libstdc++ 14 支持但历史上不稳（部分平台退化为自旋锁），
+  且破坏可移动性。
+- ❌ 分桶锁 / 并发哈希表：N<100、写极少 ⇒ 收益零，依赖与审计成本实打实。
+- ❌ 把"随机崩溃的并发用例"无条件交进 CI：普通构建崩溃率 7/24 ⇒ 随机红灯。
+  门控到 sanitizer 构建（`__SANITIZE_THREAD__`/`__SANITIZE_ADDRESS__` 或显式 env 开关），
+  但**别用 Catch2 `SKIP()`**（本仓 tests/AGENTS.md 模式 #3：它会打乱 RAII 析构导致并行挂死）。
+
+**2026-12-07 case study（ToolRegistry COW）**：Phase 1 取证 TSan **112 条 race**
+（`list_metadata` 居首 81 次，与"每轮热读"论断一致）、ASan `heap-use-after-free`、
+普通构建 7/24 SIGSEGV ⇒ Phase 2 落地 COW 后 **TSan 0 / ASan 0**（817 断言全过）。
+AC-5 前后对照（203 项整表读，best-of-5×3 轮）：改前 54.4/82.9/91.2 µs、
+改后 74.7/81.4/78.1 µs ⇒ 差值在跨轮抖动（最大 1.7×）之内；
+另加**同一次运行内**的比值判据（同规模裸 map 拷贝作对照）= **0.88×**
+⇒ 新增的「锁 + 引用计数」低于测量分辨率。
+**三个突变体全红**证明守卫非空断言：M1 读侧不持锁 ⇒ 391 race；M2 写者就地改快照 ⇒ 64 race；
+M3 调用前释放快照引用 ⇒ ASan heap-use-after-free。
+⚠️ 两条方法教训：① **计时判据只能在普通构建**（TSan 把单次耗时放大约 50×，
+在 sanitizer 里判"生产热路径有没有变慢"是错误判据来源）；② **COW 落地后"worker 侧注册"
+不再产生 race** ⇒ 原先想用 TSan 区分两种注册线程布局的探针（P78）失效，
+改用**线程归属断言**（确定性更强，负向对照 M4 必红且不依赖调度）。
+
 ### 工程层 (Engineering)
 
 > 工程层模式沉淀在 `tests/AGENTS.md` (测试目录专属) + `src/common/llm/AGENTS.md` (LLM 模块专属).
