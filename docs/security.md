@@ -83,8 +83,8 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 ### 为什么不受门控
 
 与 Pi 保持一致：项目规则是 coding agent 的**基本输入**，把它放到信任门控之后会让
-「未信任项目」完全失去工作能力（模型不知道任何项目约定）。**当前实现根本不存在 trust 概念**
-（项目信任门控本身是后续 Phase 的能力，见路线图 4.3），因此本条是**事实成立**而非放行逻辑。
+「未信任项目」完全失去工作能力（模型不知道任何项目约定）。**项目信任门控已于 2026-12-07 落地**
+（见 §四）⇒ 本条是**门控里的刻意例外**，不是"暂时没有门控"的巧合。
 
 ### 风险边界（必须知道）
 
@@ -92,8 +92,9 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
   它的内容与用户输入享有**同等**的信任级别 —— 不因为它在 system 段就更高。
 - **因此**：工具侧的审批门控与暴露度策略**不能**因为「AGENTS.md 说可以」而放行。
   审批是**执行期**的硬约束，不受任何 prompt 内容影响。
-- **后续加信任门控时**（路线图 4.3）：上下文文件 MUST 保持「不受门控」的例外；
-  项目内**扩展 / 技能**（`.so`、`.skill.md`）MUST 受门控。二者不可混为一谈。
+- **门控落地后的现状**（2026-12-07）：项目信任门控**只挡**项目内的可执行资源
+  （`.hydraforge/{skills,prompts}` 与 `plugins/*.so`），**不挡**上下文文件 —— 见 §四。
+  二者不可混为一谈：**规则是输入，代码是执行**。
 
 ### 关闭方式
 
@@ -126,3 +127,72 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 - **不阻断**：命中不影响退出码，也不拦截写入。
 - **同类去重按 (种类, 位置)**：同一文件同类只报一次（不逐行刷屏），但导出到**新文件**
   （`export_branch_from`，即 `/fork` `/clone` 的落盘路径）会重新报一次 —— 导出正是分享面。
+
+---
+
+## 四、项目信任门控（Pi 4.3 / #60 #61）
+
+### 受控对象（**只有这三类**）
+
+项目里的**可执行内容**默认**不加载**。判定入口 = `src/common/trust/project_trust.{h,cpp}`。
+
+| 对象 | 加载路径 | 门控开关 |
+|------|----------|----------|
+| `<project_root>/.hydraforge/skills/**` | `pdk/chat_session/src/request_assembly.cpp` 的 `discover_skills` | `SkillDiscoveryOptions::include_project_scope` |
+| `<project_root>/.hydraforge/prompts/**` | 同文件 `discover_prompt_templates` | `PromptTemplateOptions::include_project_scope` |
+| `<project_root>/plugins/*.so` | `src/modules/plugin/plugin_loader.cpp` 的 `get_search_paths()` | `PluginLoader::set_include_project_scope(bool)` |
+
+`project_root` = 自工作目录向上**最近**含 `.git` 的目录 —— 与 §二 的上下文文件发现
+**同一口径**（不引入第二套"项目根"定义）。
+
+**不受门控**（同样是事实，不是放行）：
+
+- **用户级** `~/.hydraforge/{skills,prompts,plugins}` —— 用户自己的目录 = 已隐含信任；
+- **系统 / 全局插件目录**（`PluginLoader` 的其余搜索路径）；
+- **宿主 / 插件注入的追加资源目录**（`extra_roots`，Pi #56）—— 那是**宿主自己的**决定，
+  不来自被审项目；
+- **上下文文件**（`AGENTS.md` 族 / `SYSTEM.md` / `APPEND_SYSTEM.md`）—— §二的**刻意例外**。
+
+### 决策顺序与落点
+
+顺序：**CLI 显式 → 已存决策 → 交互询问**；**非交互（拿不到答复）⇒ 不信任**，
+MUST NOT 挂起等待输入。
+
+持久化落点 = **用户级** `$HOME/.hydraforge/trust.json`：
+
+```json
+{ "projects": { "<项目根的规范化绝对路径>": { "decision": "trusted" } } }
+```
+
+**为什么必须是用户级**：落点若在项目内（`<root>/.hydraforge/trust.json`、`.git/` 内、
+或任何随仓库分发的文件），则 `git clone` 下来的仓库**自带通行证** ——
+被审对象决定自己是否可信 ⇒ 门控等于不存在。用户级文件不在被审对象的控制范围内。
+
+**失败即不信任**：以下三种情况**同等**按「无已存决策」处理，**不静默信任** ——
+① 找不到项目根（工作目录向上无 `.git`）；② `trust.json` 损坏 / 结构不对；
+③ `decision` 字面量未知。
+
+### 默认值与逃生口
+
+| 面 | 怎么改 | 边界 |
+|---|---|---|
+| 库侧 | `AgentConfig::include_project_scope`（**默认 `true`** = 既有行为） | 门控由宿主显式接线；**不是**"库悄悄改默认值" |
+| 配置文件 | `config.json` 的 `agent.include_project_scope`（**库侧**配置解析读取，`chat_session.cpp:157`，缺省 `true`） | ⚠️ **不是信任来源** —— 项目内的配置文件是被审对象；它只提供「宿主显式**关闭**项目级发现」的通道。**生产入口（demo）用信任判定无条件覆写该值** ⇒ demo 里这个键**完全无效** |
+| 命令行 | `--trust trusted` / `--trust untrusted` | 显式覆盖；**非法字面量 fail-fast**（退出码 1），不静默当成"没给" |
+
+### 审批：无交互通道 ⇒ 立即拒绝（不是"等 5 分钟"）
+
+危险工具的审批走**独立 transport**（demo 用 `/dev/tty`），**不裸读进程 stdin**
+—— 该 fd 已被 `StdinInputSource` 占用（`poll([STDIN_FILENO, pipe_read_fd_])`），
+共用会让用户聊天输入与审批答复互相吞食。
+
+**拿不到答复 ⇒ 立即拒绝**（`src/common/policy/approval_transport.{h,cpp}`：
+`ask` 返回 `nullopt` ⇒ 拒绝，且回调**忽略 300000ms 的默认超时**）。
+判据是"该 transport 能否拿到答复"，不是"等够时间" ⇒ **headless（`--print` / 管道 / CI）
+下需审批的工具会被拒**，这是**预期行为**。
+
+逃生口 = `--yolo`（**默认关**）：显式放行所有需审批的工具。
+
+> ⚠️ **审批 ≠ 信任**：两者是**两道独立的门**。信任决定"项目里的代码能不能进进程"；
+> 审批决定"某个具体工具调用要不要人点头"。`--yolo` 只放开后者，**不放宽前者**。
+> 事实依据见 ADR-0092 §D1/D4 与本仓 `docs/specs/tool-exposure-and-annotations.md`。

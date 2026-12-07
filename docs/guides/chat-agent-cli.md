@@ -26,9 +26,9 @@ export DEEPSEEK_API_KEY=sk-...
 
 ## 二、参数表
 
-> 全部参数（`--help` 实测 15 项）：`--mock` `--session` `--print` `--provider` `--mode`
+> 全部参数（`--help` 实测 17 项）：`--mock` `--session` `--print` `--provider` `--mode`
 > `--fork` `--name` `--system-prompt` `--append-system-prompt` `--allow-training-capture`
-> `--tools` `--no-tools` `--transcript` `--no-context-files` `--help`
+> `--tools` `--no-tools` `--transcript` `--no-context-files` `--trust` `--yolo` `--help`
 
 | 参数 | 值 | 作用 |
 |---|---|---|
@@ -46,6 +46,8 @@ export DEEPSEEK_API_KEY=sk-...
 | `--no-tools <LIST>` | 逗号分隔 | 工具**排除名单**（名字或前缀，前缀以 `*` 结尾） |
 | `--transcript` | — | 写会话 transcript 到 `<persist_dir>/transcripts/` |
 | `--no-context-files` | — | 不读 `AGENTS.md` / `SYSTEM.md` / `APPEND_SYSTEM.md` 进 system prompt |
+| `--trust <trusted\|untrusted>` | `trusted` / `untrusted` | 显式信任 / 不信任当前项目（跳过已存决策查找）。**非法值 fail-fast**（退出码 1） |
+| `--yolo` | — | 跳过危险工具的审批询问（**显式逃生口，默认关**） |
 
 ---
 
@@ -140,6 +142,14 @@ assistant 文本**只以 `message_update` 的 `delta` 出现**（只带增量，
    ⚠️ **只告警，不改内容** —— 落盘字节**逐字节不变**；分享该文件前请自行脱敏。
 6. **`rust` 风格的 `~` 展开**：`persist_dir` 写 `~/.hydraforge/sessions/` 会被展开；
    **别在代码里拼字面 `~/`**（本仓踩过：cwd 下出现了字面 `~` 目录）。
+7. **项目默认不信任** —— 项目里的 `.hydraforge/{skills,prompts}` 与 `plugins/*.so`
+   **默认不加载**（`[main] NOTE: project <abs> is NOT trusted; ...`）。
+   逃生口：`--trust trusted`（一次性）或交互回答；已存决策在
+   `~/.hydraforge/trust.json`。`AGENTS.md` **照读不误**（不受门控）。
+   ⚠️ `--trust` 的值只能是 `trusted` / `untrusted`，其它字面量 **fail-fast**（退出码 1）。
+8. **headless 下需审批的工具会被拒** —— 审批走 `/dev/tty`，拿不到答复 ⇒ **立即拒绝**
+   （不是等 5 分钟超时）。CI / `--print` / 管道下这是**预期行为**；
+   需要放行用 `--yolo`（默认关）。详见 [`../security.md` §四](../security.md)。
 
 ---
 

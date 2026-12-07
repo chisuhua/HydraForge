@@ -104,3 +104,40 @@ MUST NOT 等待默认超时（300000ms）。
 - WHEN 它被写入会话 JSONL
 - THEN 告警 MUST 出现一次
 - AND 文件内容 MUST 等于未做任何改写的序列化结果
+
+### Requirement: 「同权受治理（含审批）」与「审批被拒 MUST NOT 执行」MUST 限定在路径 1 与路径 2
+
+（ADR-0092 §D3 取代清单 **#5/#6** 的降级落地：归档
+`phase4-mcp-client/specs/phase4-mcp-client/spec.md:91-95` 与 `:125-130` 的原文
+**无路径限定** ⇒ 此处收窄到真实成立的路径上。）
+
+「MCP 工具与宿主自有工具**同权**受治理（声明集、参数校验、**审批**、hook、审计、输出截断）」与
+「审批被拒 **MUST NOT** 执行」这两条断言，MUST NOT 被表述为在**全部路径**上成立 ——
+它们只在**路径 1**（`CoordinatorBackend`）与**路径 2**（`execute_tool_calls` 无 backend）上成立。
+路径 3（裸 `ToolCoordinator`）与「无 coordinator 直调」MUST 被显式记录为**已知缺口**
+（ADR-0073:167 已登记），MUST NOT 被静默略过。
+
+#### Scenario: 路径 1 上审批被拒则不执行
+
+- GIVEN 一个需审批的 MCP 工具，且执行走路径 1（`CoordinatorBackend`）
+- WHEN 审批被拒
+- THEN 该调用 MUST 被拒绝
+- AND MUST NOT 执行工具
+
+#### Scenario: 路径 3 的元数据缺口被记录而非声称已同权
+
+- GIVEN 执行走路径 3（裸 `ToolCoordinator`），其策略拿到的元数据是**现场构造**的
+- WHEN 评估「MCP 工具与宿主自有工具同权受治理（含审批）」这一断言
+- THEN 该断言 MUST NOT 在路径 3 上被声称成立
+- AND 路径 3 MUST 被记录为已知缺口（而非静默略过）
+- AND 「该工具**会被要求**审批」在路径 3 上 MUST NOT 被保证
+  （元数据传递 = ADR-0092 B1/B2，不在本变更范围）
+
+#### Scenario: 路径 3 上审批被拒仍 MUST NOT 执行
+
+- GIVEN 执行走路径 3，且该次调用确实进入了审批环节
+- WHEN 审批被拒
+- THEN 该调用 MUST 被拒绝
+- AND MUST NOT 执行工具
+  （本变更把路径 3 的审批回调从恒 `true` 接成真实的 ⇒ 「拒了就不执行」在路径 3 成立；
+  但「会不会被要求审批」在路径 3 不保证 —— 见上一 Scenario）

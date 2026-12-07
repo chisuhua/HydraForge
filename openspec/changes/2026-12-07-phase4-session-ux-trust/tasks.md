@@ -177,13 +177,37 @@
 
 ## Phase 5：文档与收口（AC-9 / AC-10）
 
-- [ ] **T5.1** `docs/security.md` 补信任门控边界（受控对象 / `AGENTS.md` 例外 / 落点为什么是用户级）。
-- [ ] **T5.2** spec delta 写成 **`## ADDED Requirements`**（design D6 的 #5/#6 降级）；
-      **不得**用 `## MODIFIED`。核验：`openspec validate 2026-12-07-phase4-session-ux-trust --strict`。
-- [ ] **T5.3** AC-9：`#64` 三条落点的"逐字节不变"判据回归（`test_credential_scan` /
-      `test_session_manager_credential_warning` / `test_json_credential_warning` 全绿）。
-- [ ] **T5.4** AC-10：design D6 的 7 项逐项核对，`docs/active-status.md` 登记。
-- [ ] **T5.5** 门禁全跑（根 / examples / adr_lint / docs_drift / gen-improvement-index / contract 头）。
+- [x] **T5.1** `docs/security.md` 补 **§四「项目信任门控」**（受控对象三件套 / `AGENTS.md` 例外 /
+      落点为什么是用户级 / 失败即不信任的三条退化路径 / 库侧-配置-CLI 三层默认值 / 审批与信任是两道门）。
+      ⚠️ 顺带**订正 §二 的过期陈述**（Pattern #10 hygiene）：原文写「**当前实现根本不存在 trust 概念**
+      （项目信任门控本身是后续 Phase 的能力）」⇒ 门控已于 2026-12-07 落地，该句改为
+      「项目信任门控已于 2026-12-07 落地（见 §四）⇒ 本条是**门控里的刻意例外**」。
+- [x] **T5.1b** `docs/guides/chat-agent-cli.md` 同步（该文件自己写「`--help` 的文案由代码生成 …
+      **两者不一致时以代码为准**，并回来订正本文」）：
+      §二 参数表 **15 项 → 17 项** + `--trust` / `--yolo` 两行；§六 陷阱补 2 条
+      （项目默认不信任 / headless 下需审批的工具会被拒）。
+- [x] **T5.2** spec delta 写成 **`## ADDED Requirements`**（**未**用 `## MODIFIED`；
+      `git ls-files openspec/specs | grep -ci mcp` = 0 ⇒ 基线不存在）。
+      ⚠️ **补了 D6 #5/#6 真正缺的降级**：原先 4 条 Requirement **只覆盖了 4.3 自身**，
+      ADR-0092 §D3 要求降级的「同权受治理（含审批）」/「审批被拒 MUST NOT 执行」两条
+      **无路径限定**断言**没有落进 spec** ⇒ 新增第 5 条 Requirement
+      （限定在路径 1/2；路径 3 与无 coordinator 直调 = 已知缺口，ADR-0073:167）。
+      ⚠️ 首次 `--strict` **rc=1**（Requirement 正文 887 字符 > 500 的告警）⇒ 压缩正文 +
+      把路径表与说明下沉进 Scenario ⇒ `--strict` **rc=0 且无告警**。
+- [x] **T5.3** AC-9：`#64` 三条落点回归全绿（**实测**，未改任何凭证代码）：
+      | binary | 结果 |
+      |---|---|
+      | `test_credential_scan` | **5 用例 / 31 断言 PASS** |
+      | `test_session_manager_credential_warning` | **2 用例 / 7 断言 PASS** |
+      | `test_json_credential_warning`（examples 树） | **2 用例 / 12 断言 PASS** |
+- [x] **T5.4** AC-10：design D6 的 7 项**逐项落地**：
+      - #1–#4 = design.md §D6 新增「取代指针」小节（逐条写出被取代的原文 + 现行结论）；
+      - #5–#6 = spec delta 第 5 条 Requirement（`## ADDED`）；
+      - #7 = `docs/active-status.md` 新增 §「ADR-0092 取代关系登记（6 取代 + 1 登记）」
+        （含 `Deny` 编码不撞车的理由 + A5/A6 守卫指针；`grep -c "ADR-0092"` = 10 ≥ 1）。
+      ⚠️ 顺带订正 `docs/active-status.md` 的「OpenSpec active」行（原文写的
+      `2026-12-05-tool-registry-read-safety` 已归档 ⇒ 改为当前的 `2026-12-07-phase4-session-ux-trust`）。
+- [x] **T5.5** 门禁全跑（根 / examples / adr_lint / docs_drift / gen-improvement-index / contract 头）。
 
 ## Phase 6：归档前置
 

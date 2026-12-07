@@ -118,17 +118,52 @@ head-of-line blocking 是 ADR-0092 §D4 登记的已知面，本 change 不修�
 
 | # | 义务 | 本 change 的落点 |
 |---|---|---|
-| 1 | 归档 `phase4-mcp-client/design.md:168`「属实现选择」被 ADR-0092 取代 | 在**本** design 里记一句指针（归档正文不改） |
-| 2 | 归档 `design.md:125`（D5 四档）降级 | 同上（指针） |
-| 3 | 归档 `tasks.md:57`（8b「凭证 = exposure==kModelOnly」）被否定 | 同上 |
-| 4 | 归档 `tasks.md:58`（8c 冲突待裁）已被 ADR-0092 裁定 | 同上 |
+| 1 | 归档 `phase4-mcp-client/design.md:168`「属实现选择」被 ADR-0092 取代 | 下方「取代指针」#1 |
+| 2 | 归档 `design.md:125`（D5 四档）降级 | 下方「取代指针」#2 |
+| 3 | 归档 `tasks.md:57`（8b「凭证 = exposure==kModelOnly」）被否定 | 下方「取代指针」#3 |
+| 4 | 归档 `tasks.md:58`（8c 冲突待裁）已被 ADR-0092 裁定 | 下方「取代指针」#4 |
 | 5 | 归档 `spec.md:91-95`（"同权受治理（含审批）"无路径限定）降级 | **spec delta 写成 `## ADDED`**（见下） |
 | 6 | 归档 `spec.md:125-130`（"审批被拒 MUST NOT 执行"无路径限定）降级 | 同上 |
 | 7 | 「ADR-0092 不复用 `Deny` 编码」登记 | `docs/active-status.md` |
 
-⚠️ **spec delta 形态写死**：`openspec/specs/` 下**没有** `phase4-mcp-client` 基线
+### 取代指针（#1–#4）
+
+> **归档正文不动**：取代关系**只在本 design / spec delta 与 `docs/active-status.md` 的状态索引里成立**
+> （ADR-0092 §D3 末段：「若需归档侧可追溯，另起一个只改注释的 commit」）。
+
+1. **归档 `design.md:168`**：「外部工具的审批默认档位是否需要写成 **ADR 级决策**
+   （本设计取『一律走审批门』，**属实现选择**）」
+   ⇒ 该归类**自 ADR-0092 签批（2026-12-07）起失效**：审批判据（来源 = `meta.domain` 前缀 `mcp:`、
+   `exposure` 不承担审批语义、拿不到注册元数据必须 fail-closed）已是 **ADR 级决策**，
+   不再是实现选择。
+2. **归档 `design.md:125`**：「`exposure` … **复用 1.4 的四档**（direct / model_only / deferred / hidden）」
+   ⇒ **降级**为「过渡期允许集合 = `model_only` / `hidden`」，其余取值**可读拒绝**；
+   解除条件见 ADR-0092 §D2（策略不再读 `exposure` **且** 回调对需审批工具缺省拒绝 —— 两条都满足）。
+   ⚠️ `hidden` **留在**允许集合（它是**可见性**轴上的取值，不提供任何审批属性 —— ADR-0092 §D2 裁决 2）。
+3. **归档 `tasks.md:57`（8b）**：「**审批门真的生效**的凭证 = `ToolMetadata::exposure == kModelOnly`」
+   ⇒ **被否定**：`exposure` MUST NOT 承担审批语义（ADR-0092 §D2）。
+   8b 说的"凭证"改指**路径 1 的实现细节**（`CoordinatorBackend` 的 `kModelOnly` 分支），
+   **不是**通用契约（裸 `ToolCoordinator` 无 exposure 分支 —— 见 `test_mcp_tool_registry`
+   的 `MCP governance boundary` 用例）。
+4. **归档 `tasks.md:58`（8c）**：标 **[冲突待裁]**、要求停下交回作者
+   ⇒ **已由 ADR-0092 裁定**（§D2 的过渡约束 + 裁决 2 保留 `hidden`），该冲突**不再挂起**。
+
+### #5/#6 的降级形态（写死，不留白）
+
+`openspec/specs/` 下**没有** `phase4-mcp-client` 基线
 （`git ls-files openspec/specs | grep -ci mcp` = 0）⇒ 对 #5/#6 的降级 MUST 写
-**`## ADDED Requirements`**；**MUST NOT** 用 `## MODIFIED`（基线不存在 ⇒ 归档失败）。
+**`## ADDED Requirements`**；**MUST NOT** 用 `## MODIFIED`（基线不存在 ⇒ 归档失败，
+该失败模式已在 `.rddf/reviews/2026-12-07-pi-alignment-pending-dispositions.md` 记录过）。
+
+落地 = `specs/session-trust-gate/spec.md` 的
+`Requirement: 「同权受治理（含审批）」与「审批被拒 MUST NOT 执行」MUST 限定在路径 1 与路径 2`
+—— 它把归档的无路径限定断言**收窄**到真实成立的路径上，并把路径 3 / 无 coordinator 直调
+**显式记录为已知缺口**（ADR-0073:167 已登记），而不是静默略过。
+
+### #7 的登记落点
+
+`docs/active-status.md` 登记 6 项取代关系 + 1 项「ADR-0092 不复用 `Deny` 编码」
+（可核对：`grep -c "ADR-0092" docs/active-status.md` ≥ 1）。
 
 ## D7 影响面摸底（**T0，开工第一件事**）
 

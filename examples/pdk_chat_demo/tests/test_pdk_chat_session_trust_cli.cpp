@@ -103,9 +103,11 @@ TEST_CASE("cli table: trust and yolo are appended at the tail", "[trust][cli]") 
 
 TEST_CASE("AC-5: config.json can only DISABLE project scope, never grant trust",
           "[trust][ac5]") {
-  // 判据是**设计事实**：`include_project_scope` 在 AgentConfig 上默认 true，
-  // config.json 的 `agent.include_project_scope` 只能把它关掉；
-  // **信任判定本身不走 config**（项目内文件是被审对象，不能自带通行证）。
+  // 判据是**设计事实**：`include_project_scope` 在 AgentConfig 上默认 true；
+  // config.json 的 `agent.include_project_scope`（库侧解析，`chat_session.cpp:157`）
+  // 只提供「宿主显式关闭项目级发现」的通道，**不是信任来源** ——
+  // 项目内文件是被审对象，不能自带通行证。
+  // ⚠️ 生产入口（demo）用信任判定**无条件覆写**该值 ⇒ demo 里这个键完全无效。
   //
   // 这里断言默认值（接线契约），信任判定链路由 test_project_trust.cpp 覆盖。
   hydraforge::pdk::AgentConfig cfg;
