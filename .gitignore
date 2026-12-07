@@ -72,6 +72,7 @@ _lib
 .rddf/state/role-claims.json
 # commit-gate 通知日志（per-machine 运行时记录）
 .rddf/state/commit-gate-notices.jsonl
+.rddf/state/ledger.jsonl
 build-cxx23/
 build-tsan-mcp/
 build-asan-mcp/

@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "common/utils/credential_scan.h"   // Pi 4.3 / #64: 协议输出前凭证告警
+
 #include <agenticdsl/contract/bus_event.h>
 #include <agenticdsl/contract/iinteraction_bus.h>
 
@@ -17,9 +19,15 @@ public:
     std::ostream* out;
     std::vector<size_t> sub_ids;
     std::uint64_t seq = 0;
+    /// Pi 4.3 / #64：协议行写出去就等于「会话可能被分享」⇒ 写前扫一遍，只告警不改内容。
+    /// 去重按 (种类, 位置) —— 位置恒为 "--mode json"，故每种只报一次。
+    agenticdsl::credential::WarningSink warn_sink;
 
-    Impl(std::shared_ptr<agenticdsl::IInteractionBus> b, std::ostream* o)
-        : bus(std::move(b)), out(o) {}
+    Impl(std::shared_ptr<agenticdsl::IInteractionBus> b, std::ostream* o, std::ostream* w)
+        : bus(std::move(b)), out(o) {
+        // 默认构造已指向 std::cerr；这里按注入值覆盖（nullptr ⇒ 静音）
+        warn_sink.set_stream(w);
+    }
 
     void write(nlohmann::json line) {
         if (!out) return;
@@ -28,7 +36,10 @@ public:
                             std::chrono::system_clock::now().time_since_epoch())
                             .count();
         // `dump()` 保证行内无裸换行（字符串已转义）⇒ 严格 JSONL
-        (*out) << line.dump() << '\n';
+        const std::string serialized = line.dump();
+        // Pi 4.3 / #64：扫**即将写出的字节**（与落盘形态一致）；只告警，不改协议行。
+        warn_sink.observe(agenticdsl::credential::scan(serialized), "--mode json");
+        (*out) << serialized << '\n';
         out->flush();
     }
 
@@ -78,8 +89,8 @@ public:
 };
 
 JsonEventHandler::JsonEventHandler(std::shared_ptr<agenticdsl::IInteractionBus> bus,
-                                   std::ostream* out)
-    : impl_(std::make_unique<Impl>(std::move(bus), out)) {
+                                   std::ostream* out, std::ostream* warn)
+    : impl_(std::make_unique<Impl>(std::move(bus), out, warn)) {
     const auto topics = {
         "conversation.user_message",
         "conversation.assistant_message",

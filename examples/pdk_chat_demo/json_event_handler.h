@@ -25,8 +25,12 @@ class JsonEventHandler {
 public:
     /// @param bus 事件总线（订阅 `conversation.*` / `tool.execution.*` / `harness.*`）
     /// @param out 协议输出流（`--mode json` 下是原始 stdout；每条写完即 flush）
+    /// @param warn 凭证告警流（Pi 4.3 / #64）。**必须与 `out` 分离** ——
+    ///             `--mode json` 的 stdout 是严格 JSONL 协议面，任何诊断混进去都会破坏消费方解析。
+    ///             传 `nullptr` 可静音（扫描照做）。
     explicit JsonEventHandler(std::shared_ptr<agenticdsl::IInteractionBus> bus,
-                              std::ostream* out = &std::cout);
+                              std::ostream* out = &std::cout,
+                              std::ostream* warn = &std::cerr);
 
     ~JsonEventHandler();
 

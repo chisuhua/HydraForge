@@ -1602,3 +1602,25 @@ add_test(
     COMMAND test_mcp_host_e2e
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
+
+# Pi 对齐 4.3 / #64：`--mode json` 协议输出面的凭证告警（落点 (a)）
+add_executable(test_json_credential_warning
+    test_json_credential_warning.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_json_credential_warning PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_json_credential_warning PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+target_compile_definitions(test_json_credential_warning PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(NAME test_json_credential_warning COMMAND test_json_credential_warning)

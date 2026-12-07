@@ -279,6 +279,11 @@ void SessionManager::flush_append(const SessionNode& node) {
   const auto line = node.to_json().dump();
   const std::string payload = line + "\n";
 
+  // Pi 对齐 4.3 / #64：落盘前扫凭证形态 —— **只告警，不改 payload**。
+  // 扫的是即将写出的字节（dump 后）而不是 node.content：告警位置才对得上实际落盘内容。
+  // 同种类只报一次（WarningSink 内部去重），不会逐行刷屏。
+  credential_warnings_.observe(credential::scan(payload), current_path_.string());
+
   // O_APPEND: 每次 ::write 都在文件末尾追加, 配合 write < PIPE_BUF 保证原子
   int fd = ::open(current_path_.c_str(), O_WRONLY | O_APPEND | O_CREAT, 0644);
   if (fd < 0) {
@@ -927,6 +932,10 @@ void SessionManager::set_bus(std::shared_ptr<IInteractionBus> bus) {
   bus_ = std::move(bus);
 }
 
+void SessionManager::set_credential_warning_stream(std::ostream* out) {
+  credential_warnings_.set_stream(out);
+}
+
 // ==================== session-tree-tui Wave 2-B: rename_session ====================
 void SessionManager::rename_session(const std::string& name) {
   if (current_path_.empty()) {
@@ -1037,6 +1046,8 @@ std::size_t SessionManager::export_branch_from(const std::string& branch_id,
     }
     for (const auto& n : kept) {
       const std::string payload = n.to_json().dump() + "\n";
+      // Pi 4.3 / #64：导出 = 会话离开本机的路径 ⇒ 同样只告警不改内容
+      credential_warnings_.observe(credential::scan(payload), target.string());
       const ssize_t w = ::write(fd, payload.data(), payload.size());
       if (w < 0 || static_cast<size_t>(w) != payload.size()) {
         const int saved = errno;

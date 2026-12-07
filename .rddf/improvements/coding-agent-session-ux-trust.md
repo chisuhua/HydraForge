@@ -5,7 +5,9 @@
 **主题**: 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明
 **Baseline items**: #60 #61 #63 #64
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（2026-12-07：**#64 凭证最小化已落地**（落点 = 已存在的两个落盘面，
+非新造导出面）；#60/#61 项目信任仍等 **D4 签批**；#63 三句声明经复核**已全齐**，仅差
+「是否在根 README 重复」的一行裁定）
 
 ## Why
 
@@ -45,7 +47,19 @@
       > ⚠️ **同批事实订正**：`docs/security.md` 原写「`SkillInterpreter` 没有 seccomp」——**与实现相反**
       > （`skill_child_main.cpp:329-418` 有 syscall 级 seccomp BPF 白名单 + 默认 KILL，`:654-658` 无条件加载），
       > 已改为「有 syscall 级 seccomp 白名单，但无 namespace/cgroup ⇒ 非完整沙箱」。
-- [ ] 导出含 `sk-` 形态串的会话时给出警告（导出内容不被修改）。
+- [x] 导出含 `sk-` 形态串的会话时给出警告（导出内容不被修改）。
+      > **✅ 2026-12-07 落地（作者裁定落点 = (a)：只扫已存在的落盘面，不新造导出面）**
+      > - 扫描器：`src/common/utils/credential_scan.{h,cpp}`（纯函数，**不修改输入**）；
+      >   覆盖 `sk-`(含 `sk-ant-`) / `ghp_`族 / `github_pat_` / `AKIA`+16 / `xox?-` / PEM 私钥块头。
+      > - 接线两处：`SessionManager::flush_append`（会话 JSONL）+ `JsonEventHandler::write`
+      >   （`--mode json` 协议行）+ `export_branch_from`（`/fork` `/clone` 的导出面，重新告警）。
+      > - **协议面与落盘面逐字节不变**；告警只走 stderr，且**不回显凭证本体**（只报种类+偏移+位置）。
+      > - 守卫：`tests/test_credential_scan.cpp`（5 例 / 31 断言）、
+      >   `tests/test_session_manager_credential_warning.cpp`（2 例 / 7 断言）、
+      >   `examples/.../test_json_credential_warning.cpp`（2 例 / 12 断言）。
+      > - **负向对照实测变红**：摘掉 `flush_append` 的扫描 ⇒ 会话用例 2/2 失败；
+      >   摘掉 `JsonEventHandler` 的扫描 ⇒ 协议用例 1/2 失败。还原后复绿。
+      > - ⚠️ **覆盖不到**「用户手动 `cp` 会话文件」这类导出；也不阻断写入（命中不改 exit code）。
 
 ## Capabilities
 

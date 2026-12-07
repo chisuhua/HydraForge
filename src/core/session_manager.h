@@ -32,6 +32,8 @@
 
 #include "nlohmann/json.hpp"
 
+#include "common/utils/credential_scan.h"  // Pi 4.3 / #64: 落盘前凭证告警（只提示不改内容）
+
 namespace agenticdsl {
 
 /**
@@ -386,6 +388,14 @@ class SessionManager {
   /// @param bus IInteractionBus shared_ptr (nullptr = 禁用事件发射)
   void set_bus(std::shared_ptr<class IInteractionBus> bus);
 
+  /// @brief 注入凭证告警流（Pi 对齐 4.3 / baseline #64）
+  ///
+  /// 写入会话 JSONL 与 `export_branch_from` 导出前会扫一遍内容：命中 `sk-` / GitHub
+  /// token / AWS key id / Slack token / PEM 私钥块等形态时向该流报一次告警。
+  /// **落盘内容逐字节不变** —— 自动脱敏会破坏回放与可审计性；且告警不回显凭证本体。
+  /// @param out 告警输出流；`nullptr` = 静音（仍做扫描与去重，只是不输出）
+  void set_credential_warning_stream(std::ostream* out);
+
   // ==================== session-tree-tui Wave 2-B: rename_session ====================
   /// @brief 为当前 session 持久化人类可读名称
   /// @param name 要持久化的 session 名称 (空字符串表示无变化, 跳过写入)
@@ -427,6 +437,10 @@ class SessionManager {
 
   // Task 7: 事件总线 (flush_append 成功后发射 session.persisted)
   std::shared_ptr<class IInteractionBus> bus_;
+
+  /// Pi 4.3 / #64：凭证告警器（同类只报一次 ⇒ 不会逐行刷屏）。
+  /// 默认写 `std::cerr`；`set_credential_warning_stream(nullptr)` 静音。
+  credential::WarningSink credential_warnings_;
 };
 
 }  // namespace agenticdsl

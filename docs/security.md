@@ -108,3 +108,21 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 - API key 只从环境变量读取（`DEEPSEEK_API_KEY` / `MINIMAX_API_KEY` / `DASHSCOPE_API_KEY`）。
 - **key 不写入日志、不写入事件 payload**（ADR-0068 §3.1）；事件里只出现环境变量名。
 - 真实 LLM 测试的 skip 语义见 `tests/test_helpers/real_llm_env.h`。
+
+### 落盘面的凭证**告警**（不是脱敏）
+
+会话内容会写到两个可以分享出去的落盘面：**会话 JSONL**（`<persist_dir>/<id>.jsonl`）
+与 **`--mode json` 的协议输出**。两者在写出前都会扫一遍凭证形态
+（`src/common/utils/credential_scan.{h,cpp}`），命中就向 **stderr** 报一次。
+
+**必须知道的边界**（别把它读成「有 DLP 了」）：
+
+- **只告警，不改内容**：落盘字节与协议行**逐字节不变**。自动脱敏会让会话无法回放、
+  也会破坏事后审计 —— 真脱敏属于导出工具的事，不是存储层的事。
+- **覆盖形态有限**：`sk-` 前缀 key（含 Anthropic `sk-ant-`）/ GitHub token（`ghp_` 等）/
+  AWS access key id（`AKIA` + 16 位）/ Slack token（`xox?-`）/ PEM 私钥块头。
+  **Bearer 头、口令、自研格式不在覆盖内** —— 扫描器不猜。
+- **告警不回显凭证本体**：只报种类 + 偏移 + 位置（否则告警日志自己就成了泄漏面）。
+- **不阻断**：命中不影响退出码，也不拦截写入。
+- **同类去重按 (种类, 位置)**：同一文件同类只报一次（不逐行刷屏），但导出到**新文件**
+  （`export_branch_from`，即 `/fork` `/clone` 的落盘路径）会重新报一次 —— 导出正是分享面。
