@@ -932,7 +932,14 @@ int main(int argc, char* argv[]) {
             engine->get_tool_registry(), std::move(backend_policy),
             /*gate=*/gate,
             bus, session.session_id(),
-            /*caller_layer=*/"workflow");
+            /*caller_layer=*/"workflow",
+            // `host_callback`：**非** `kModelOnly` 工具的审批回调。
+            // 默认 null ⇒ 内部走 `return true`（放行）—— 那会让 `shell/exec` / `fs/write`
+            // 这类 **`kDirect` + `force_approval_always`** 的工具在 harness 路径上
+            // **永不询问**（ADR-0092 §D2 已把它登记为缺口）。
+            // 本 change 一并接上，语义与上面的 `gate` 一致：
+            //   yolo 只跳过无底线工具；有底线的仍问；拿不到答复即拒。
+            /*host_callback=*/agenticdsl::make_approval_callback(cli_options.yolo, ask));
         // ADR-0069 §8.1：chat 主路径的 coordinator 在 backend 内部，外部不可达 ⇒
         // 必须经这个入口注入宿主 registry，否则 chat 路径永远没有 hook（治理倒置）。
         tool_backend->set_hook_registry(host_hook_registry.get());

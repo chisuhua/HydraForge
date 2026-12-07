@@ -197,7 +197,9 @@ MUST NOT 挂起等待输入。
 
 逃生口 = `--yolo`（**默认关**）：**只**放行**没有安全底线**的工具（`force_approval_always == false`）。
 
-⚠️ **`--yolo` 不绕过两条底线**（ADR-0092 §D1 / §后果 1）：
+⚠️ **`--yolo` 不绕过两条底线**（ADR-0092 §D1 / §后果 1）——
+**仅限审批门已接线的路径**（路径 1 的 `gate_` 与 `host_callback_` 两个分支、路径 2、路径 3 的裸
+`ToolCoordinator`；路径 3 的**元数据丢失**是 ADR-0092 §D3 登记的已知缺口）：
 - **危险度底线**（ADR-0004 §7）：`shell/exec`、`fs/write` 等 `force_approval_always = true`
   的工具，开了 `--yolo` **仍然要问**；
 - **外部来源底线**：MCP 工具的 `ApprovalPolicy` 第 4 位（`force_approval_always`）恒 `true`
