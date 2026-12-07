@@ -1,0 +1,62 @@
+{
+  "change": "2026-12-07-phase4-session-ux-trust",
+  "phase": "T0-done / T1-pending",
+  "updated_at": "2026-12-07T18:05:00+0800",
+  "governing_decisions": {
+    "d4_gate": "ADR-0092 ✅ Approved 2026-12-07 (docs/adr/adr-0092-external-tool-security-defaults.md) — 4.3 的硬门禁已解除",
+    "provenance_criterion": "meta.domain 前缀 `mcp:`（作者裁决 1）；force_approval_always 回归「危险度」单一语义",
+    "mcp_exposure_allowed_set": "过渡期只许 model_only / hidden（解除条件见 ADR-0092 §D2）",
+    "hidden_decision": "留在允许集合 —— 它是可见性轴，不提供任何审批属性（守卫 test_hidden_exposure_boundary）",
+    "adr_status": "✅ Approved"
+  },
+  "cooling_off_override_audit": {
+    "override_status": "HARD_PAUSE_OVERRIDE",
+    "override_requested_at": "2026-12-07T18:05:00+0800",
+    "override_requested_by": "user_explicit_instruction",
+    "override_trigger": "用户明确指示「明确 override cooling-off, 请给出后续任务推进的提示词」",
+    "override_governance_red_line": "AGENTS.md §SINGLE-DEVELOPER MODE 24h cooling-off skip",
+    "override_precedent": "Wave 3 G2 (2026-09-22) / l2-evolution-real-llm-provider (2026-10-06) — 同字段体例",
+    "change_created_at": "2026-12-07T17:30:00+0800 (commit 33f1bb8f)",
+    "would_be_full_at": "2026-12-08T17:30:00+0800",
+    "override_window_start": "2026-12-07T18:05:00+0800 (instant)",
+    "override_compliance_basis": "用户显式确认 = HARD override authorization per AGENTS.md §SINGLE-DEVELOPER MODE",
+    "override_risk_acknowledgment": "用户接受 skip cooling-off 的潜在风险；AI 执行 + 审计留痕于此",
+    "scope": "仅本 change (2026-12-07-phase4-session-ux-trust)；不影响其他 change 的 cooling-off"
+  },
+  "t0_findings": {
+    "baseline_root_run": "330/330（首跑 329/330，唯一失败 test_chat_session_cancellation = 未记录 flake，单跑 5/5 绿、load 4.75）",
+    "baseline_examples": "48/48",
+    "affected_tests_must_get_git_anchor": [
+      "tests/test_pdk_chat_session_skill_scope.cpp:316,320（无 .git）",
+      "tests/test_pdk_chat_session_request_assembly.cpp:425,426,452,453,468,492,494,498（无 .git）",
+      "examples/pdk_chat_demo/tests/test_resource_roots.cpp:148,152,181,184（无 .git）"
+    ],
+    "unaffected": [
+      "test_pdk_chat_session_request_assembly.cpp 的 11 处 .git 创建（AGENTS.md 例外，design D3）",
+      "test_mcp_config / test_tool_exposure_policy / test_genome_registry（只断言路径字符串）"
+    ],
+    "plugins_zero_test_dependency": true,
+    "hard_constraint": "T1/T2 必须给上述用例补 .git 锚点（或显式传 trusted）；不得为了让门控生效而删断言"
+  },
+  "hard_constraints": [
+    "AGENTS.md 族 MUST NOT 被信任门控挡住（docs/security.md §二 既定事实；AC-3 有断言）",
+    "信任决策 MUST NOT 从项目内文件读取（落点只能是用户级 ~/.hydraforge/trust.json + CLI）",
+    "#64 凭证扫描不可回退（三条落点「落盘内容逐字节不变」判据须仍绿）",
+    "spec delta 必须写 ## ADDED（本仓无 phase4-mcp-client 生效 spec 基线；## MODIFIED 会归档失败）",
+    "git add 与 git commit 必须分两次调用（commit-gate 拒绝拼接）"
+  ],
+  "env_pitfalls": [
+    "file(GLOB) 不增量 ⇒ 新增 tests/test_*.cpp 后必须重新 configure",
+    "出 sanitizer 结论前先 nm <binary> | grep -c __tsan|__asan 确认 > 0",
+    "本仓没有 AGENTICDSL_ENABLE_ASAN 选项；ASan 用 -DCMAKE_CXX_FLAGS=-fsanitize=address",
+    "build/ 与 build/tsan 是陈旧缓存（指向已删除的 /workspace/project/HydraForge）⇒ 用 build-test/"
+  ],
+  "next_tasks": ["T1.1", "T1.2", "T1.3", "T2.1", "T2.2", "T2.3", "T2.4"],
+  "pointers": {
+    "change": "openspec/changes/2026-12-07-phase4-session-ux-trust/",
+    "adr": "docs/adr/adr-0092-external-tool-security-defaults.md",
+    "adr_reviews": [".rddf/reviews/adr-0092-oracle-review.md", ".rddf/reviews/adr-0092-critic-review.md"],
+    "improvement": ".rddf/improvements/coding-agent-session-ux-trust.md",
+    "security_doc": "docs/security.md"
+  }
+}
