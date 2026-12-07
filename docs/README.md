@@ -202,7 +202,7 @@ docs/
 | `contract-template.md` | 契约模板 | Agent 间交互模板 |
 | `example.md` | 示例 | DSL 示例说明 |
 | `training-guide.md` | 培训指南 | 新手入门 |
-| `chat-agent-cli.md` | **Chat Agent CLI 指南** | `pdk_chat_demo` 的 15 个参数 + 4 种 `--mode` 协议 + `config.json` + turn/run 语义 + 6 条实测陷阱 |
+| `chat-agent-cli.md` | **Chat Agent CLI 指南** | `pdk_chat_demo` 的 17 个参数 + 4 种 `--mode` 协议 + `config.json` + turn/run 语义 + 8 条实测陷阱 |
 
 ---
 
