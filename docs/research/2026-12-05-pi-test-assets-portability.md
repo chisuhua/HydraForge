@@ -39,6 +39,27 @@
 > HydraForge 已有等价理念（`tests/DSL_KNOWN_DEFECTS.md` + `check-known-defects.py` 的可翻转登记），
 > 但只覆盖 DSL 语义面。Pi 把它做成了**全局默认动作**。
 
+### 二.1 结论（2026-12-07 裁定）：**不**把「按 issue 号命名回归」升级为全局约定
+
+判定依据（可复核，不是口味问题）：
+
+1. **机制已等价落地且被机判**：`tests/DSL_KNOWN_DEFECTS.md`（登记表）+
+   `KNOWN_DEFECT(id)` 宏（展开 `[!shouldfail][known-defect:id]` ⇒ 修好后 unexpected pass
+   让 ctest 非零）+ `scripts/check-known-defects.py`（登记表 id 集合 **MUST 等于** 源码标记集合，
+   两侧任一漂移即失败，注册为 ctest `housekeeping_known_defects`）
+   ⇒ 本仓拿到的正是 Pi 那套的**核心性质**（编号 + 可翻转 + 漂移即红），且比它多一道集合相等校验。
+2. **跨仓耦合是实打实的成本**：Pi 的编号是**它自己 issue tracker** 的号。本仓若照抄命名规范，
+   守卫/文档要引用 `packages/coding-agent/...` 路径才能解释编号含义
+   ⇒ 引入对本仓任何测试都**未引用**的外部仓路径依赖（Pi 资产目前只作为对照材料出现在本盘点文档里）。
+3. **本仓真实痛点与它正交**：反复出现的是**提案状态漂移**（AGENTS.md Pattern #10 已 8+ 例：
+   已 ship 仍标 OPEN），载体是 `.rddf/improvements/` + OpenSpec change + git log
+   —— 给测试文件加 issue 号不解决它；提案 Status 闭环才解决（另见 `rddf-status-governance`）。
+4. **推广面按需，而不是全量**：值得推广的是「每个已知缺陷一条可翻转编号回归」这个**模式**，
+   推广时机 = **出现第二个有已知缺陷待锁的测试面**（目前只有 DSL 面）。届时直接复用
+   `KNOWN_DEFECT` + 登记表脚本，成本近乎为零，不需要先立全局命名法。
+
+⇒ 再有人提「学 Pi 给测试编号」，指到本节即可，不必重开讨论。
+
 ---
 
 ## 三、最高价值区：`packages/mcp/test/`（16 个文件 ↔ 本仓刚 ship 的 `src/common/mcp/`）
