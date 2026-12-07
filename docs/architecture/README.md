@@ -3,7 +3,7 @@
 > **定位**: ADR 的**证据输入**（工作文档，非决策本身）。架构分析、分层模型、缺失能力评估在此沉淀；
 > 决策结论必须提升为 `docs/adr/` 的 ADR 才具备执行效力。治理规则见 [`../GOVERNANCE.md`](../GOVERNANCE.md) §一.5。
 >
-> **最后更新**: 2026-07-31 | **Owner**: Architecture Working Group
+> **最后更新**: 2026-12-07 | **Owner**: Architecture Working Group
 
 ---
 
@@ -16,6 +16,9 @@
 | `application-layer-sota-positioning-v2.md` | 应用层 SOTA 定位分析 v2 | 🟡 Proposed | 2026-07-16 | SOTA 调研刷新 / 应用层新插件 |
 | `adr-implementation-status-gap-analysis.md` | ADR 实施状态基线 (**ADR 状态权威参照**，最终以 `docs/adr/*.md` `## 状态` 为准；本表为滚动视图层) | 🔄 滚动更新 | 2026-09-01 | 任何 ADR 状态翻转 / ship gate |
 | `layer-based-missing-capabilities-analysis.md` | 五层缺失能力分析 + Wave 1-4 执行计划 | ✅ v1.2.1 (数据修正版) | 2026-07-31 | Wave 1 完成 / 缺失能力 ship |
+| [`2026-11-27-coding-agent-objective.md`](2026-11-27-coding-agent-objective.md) | **Pi 对齐目标与架构**（L3.5 Harness（与五层不冲突）+ 关键决策 + 非目标 + 差异能力） | ✅ Active | 2026-12-07 | 阶段目标变更 / 关键决策签批 |
+| [`2026-11-30-coding-agent-phase1-as-built.md`](2026-11-30-coding-agent-phase1-as-built.md) | **Phase 1–4.2 as-built**（逐条能力 × 证据 × 遗留 + 覆盖率复算账本 + 辩论式口径变更记录） | 🔄 滚动更新 | 2026-12-07 | 任何 Phase 出口 / 能力条目状态翻转 |
+| [`2026-12-04-pi-alignment-phase3-closure.md`](2026-12-04-pi-alignment-phase3-closure.md) | **Phase 3 出口判定**（四项判据 + 9 个 change + 质量债诚实登记 + 下一阶段） | ✅ 已收口 | 2026-12-07 | Phase 3 之后仅作历史参照 |
 | ~~`defect-truth-table-2026-08.md`~~ → [`archive/architecture/defect-truth-table-2026-08.md`](../../archive/architecture/defect-truth-table-2026-08.md) | 架构缺陷真相表（**已归档** 2026-08-24 — 11 真实缺陷 + 3 盲点 × 代码 × ADR 真相） | ⛛ Superseded → `capability-application-map-2026-08.md` | 2026-08-24 | 历史审计追溯，不再维护 |
 | `capability-application-map-2026-08.md` | 架构能力-应用地图（**32 项已 ship 能力** + 9 项 open gap + 17 类应用场景 + 23 个工程任务 T1-T22 + T26 解锁映射 + Phase 6c MetaRSI-v1 关键路径 (C2 ADR-0086 ✅ / C3 h-d-m-transition-guard unblocked / C4 harness-rsi-pilot 待填) + Oracle 评审蒸馏+自进化专题 §八） | ✅ Active (v2.6.0) | 2026-09-20 | 新增能力 ship / open gap 闭合 / 新应用类型立项 / Oracle 评审输入 / 自进化架构边界与 T14-T22 推进 / ADR-0083 状态修正 + ADR-0084 文件创建 / Sprint 24 审计闭环 5 commits (20735dc/29c5b7c/45db64f/5e0bc7c/07b81ca) / ADR-0086 v1.0+v1.1 ship 5 commits (5819f55+9deca7d+53396cf+798b6c6+886def1) |
 | `self-evolution-architecture-2026-08.md` | **自进化架构 Source of Truth v1.5**（9 段闭环 + 4 支撑平面 + 3 阶段路线 + S0-S4 promotion criteria；v1.5 升档 2026-09-23 反映 11 项 ship + C2/C3/C4 + Pre-Wave3 4-Gate + Wave 3 Phase 1；**§十二 Verification Matrix** 反向指标门 (R8) + 反作弊三模式 (R9) + **§十二.9 上下文驱动约束 (R13)**） | ✅ **Approved (v1.5)** | 2026-09-23 | ADR 状态翻转 / Pre-Wave3+Wave 3 阶段 ship / "超出 v1.5 范围"立项 / 配套 harness-architecture / rsi-architecture 三方同步 / R8+R9+R13 ship gate |

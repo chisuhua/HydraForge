@@ -160,6 +160,9 @@ docs/
 | `application-layer-sota-positioning-v2.md` | 应用层 SOTA 定位分析 v2 | 🟡 Proposed (v1 已归档至 `archive/architecture/`) |
 | `adr-implementation-status-gap-analysis.md` | ADR 实施状态基线 (**ADR 状态权威参照**，最终以 `docs/adr/*.md` `## 状态` 为准；本表为滚动视图层) | 🔄 滚动更新 (2026-09-01) |
 | `layer-based-missing-capabilities-analysis.md` | 五层缺失能力分析 + Wave 1-4 执行计划 | ✅ v1.2.1 (2026-07-31 数据修正版) |
+| `2026-11-27-coding-agent-objective.md` | **Pi 对齐目标与架构**（L3.5 Harness + 关键决策 + 非目标） | ✅ Active — Pi 对齐工作的"目标是什么"的唯一来源 |
+| `2026-11-30-coding-agent-phase1-as-built.md` | **Phase 1–4.2 as-built**（逐条能力 × 证据 × 遗留；含覆盖率复算账本） | 🔄 滚动更新（Phase 4 收口前持续追加） |
+| `2026-12-04-pi-alignment-phase3-closure.md` | **Phase 3 出口判定**（四判据 + 9 change + 质量债登记） | ✅ Phase 3 已收口 |
 
 > 归档版本（v1.0/v1.1 架构、v1 SOTA 定位）见 [archive/architecture/](archive/architecture/)。
 
@@ -179,6 +182,9 @@ docs/
 | `dsl.md` | DSL 规范 v3.10 | 最新 DSL 语言规范 |
 | `stdlib-v3.10.md` | DSL 标准库 v3.10 | 合并自 dsl-lib + stdlib (Stage 2 / Task 8) |
 | `memory-v3.10.md` | DSL 内存记忆规范 v3.10 | 合并自 memory.md (MEP-001 v3.2 Draft) + dsl.md §10.3 (Stage 2 / Task 9) |
+| `tool-exposure-and-annotations.md` | 工具暴露度 / 注解 / 输出截断 | Pi 对齐 1.4 / 1.6 的**当前行为**；含四档语义、`tools.json` 覆盖、截断阈值（50KB/2000 行）与守卫清单 |
+| `mcp-client.md` | MCP 客户端（当前行为） | Pi 对齐 4.1；`mcp.json` 字段表、协议口径（只认 `2025-11-25`）、`mcp__<server>__<tool>` 命名规则、结果转换、8 binary 守卫 |
+| `extension-events.md` | 扩展事件面规范 | Pi #53 / #54；两层模型（主题级 × 订阅级）+ 五类 handler 语义 + 失败策略 |
 
 ---
 
@@ -196,6 +202,7 @@ docs/
 | `contract-template.md` | 契约模板 | Agent 间交互模板 |
 | `example.md` | 示例 | DSL 示例说明 |
 | `training-guide.md` | 培训指南 | 新手入门 |
+| `chat-agent-cli.md` | **Chat Agent CLI 指南** | `pdk_chat_demo` 的 15 个参数 + 4 种 `--mode` 协议 + `config.json` + turn/run 语义 + 6 条实测陷阱 |
 
 ---
 
@@ -325,3 +332,4 @@ docs/
 | 2026-06-12 | Stage 2 / Task 8：合并 `dsl-lib.md` + `stdlib.md` 为 `stdlib-v3.10.md`；归档 `phase2-standard-library.md` 到 `docs/archive/specs/` |
 | 2026-06-12 | Stage 2 / Task 9：合并 `memory.md` (MEP-001 v3.2 Draft) + `dsl.md` §10.3 为 `memory-v3.10.md`；`memory.md` 已删除 |
 | 2026-07-31 | 文档治理修正：新增 architecture/ 章节 + 其他目录速览；ADR 表补齐 0030/0037-0039/0042/0045/0046/0050/0051/0052-0066 行；目录结构块补全 8 个缺失目录；`application-layer-sota-positioning.md` v1 归档至 `archive/architecture/` |
+| 2026-12-07 | **P0 文档沉淀**：新增 `specs/tool-exposure-and-annotations.md` / `specs/mcp-client.md` / `guides/chat-agent-cli.md`；`specs/` 补登 `extension-events.md`；`architecture/` 补登 3 篇 Pi 对齐文档（此前索引 0 收录，实为孤儿风险）；`architecture/README.md` 同步 |
