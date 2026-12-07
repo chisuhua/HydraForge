@@ -237,7 +237,10 @@ ADR / spec delta 与守卫（见 `.rddf/reviews/2026-12-07-pi-alignment-pending-
       ⇒ 头文件措辞全部落在 `src/common/tools/registry.h`，不属 contract 面
 - [x] T6.3 `openspec validate 2026-12-05-tool-registry-read-safety --strict` **实跑** ⇒ 归档
       ⇒ 实跑结果：`Change '2026-12-05-tool-registry-read-safety' is valid`（exit 0）。
-      ⛔ **归档动作未执行**（`git mv` + `git add -f 单个目录` 待作者放行）。
+      ✅ **归档已执行（2026-12-07，作者放行）**：`git mv openspec/changes/2026-12-05-tool-registry-read-safety
+      openspec/changes/archive/` + `git add -f` **单个目录**（未用 `git add -f openspec/changes/archive`）。
+      **5 文件完整性已核**：`.openspec.yaml` / `proposal.md` / `design.md` / `tasks.md` /
+      `specs/tool-registry-concurrency/spec.md`（Day-5 4-file 教训的口径 = 5 文件）。
       ✅ **归档前 critic 增量审已跑**：第 1 轮 = **APPROVE_WITH_CONDITIONS / mergeable: yes /
       0 BLOCKER / 3 SHOULD_FIX + 3 NITS**，留痕
       `.rddf/reviews/2026-12-05-tool-registry-read-safety-arch-review.md`。
@@ -265,6 +268,8 @@ ADR / spec delta 与守卫（见 `.rddf/reviews/2026-12-07-pi-alignment-pending-
       本轮只改了 `src/common/tools/registry.h`（非 contract 面），若作者认为
       「IToolRegistry 的并发语义」应有 ADR 归属，需另开 architect 会话
 - [ ] T6.6 commit 带 `[Reverse Indicator]` 五字段 ⇒ **push 等作者确认**
+      ✅ 五字段已写进 `212ae563` / `597edc53` / `65ea8e92` 与归档 commit；
+      ⛔ **push 仍未执行**（待作者确认；`origin/main` 当前已被**非本会话**推进到 `5b536b87`）。
 
 ## 遗留（**明确不在本 change 范围**）
 
