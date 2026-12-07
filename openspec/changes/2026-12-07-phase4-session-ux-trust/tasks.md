@@ -31,11 +31,51 @@
 
 ## Phase 0：影响面摸底（**不写代码**）
 
-- [ ] **T0.1** 跑 design D7 的三条命令，把结果**原样**记进本文件（不是转述）。
-      目的：分清"新门控导致红"与"本来就有红"。
-- [ ] **T0.2** 列出现有测试/示例里**依赖项目级资源自动加载**的清单。
-      判据：`grep -rn "\.hydraforge/\(skills\|prompts\)" tests/ examples/` 的每一处都归类到
-      「会受影响 / 不受影响（用的是 HOME 或显式目录）」。
+- [x] **T0.1** 跑 design D7 的三条命令（**2026-12-07 实测，原样记录**）
+
+  ```
+  ① grep -rn "\.hydraforge/\(skills\|prompts\)" tests/ examples/ --include=*.cpp --include=*.h
+     ⇒ 4 处命中：
+       tests/test_pdk_chat_session_skill_scope.cpp:316,320
+       examples/pdk_chat_demo/main.cpp:986                     （仅注释）
+       examples/pdk_chat_demo/tests/test_resource_roots.cpp:179 （仅注释）
+
+  ② grep -rn '\./plugins/' tests/ examples/ src/ --include=*.cpp --include=*.h
+     ⇒ 3 处命中，全部在 src/modules/plugin/plugin_loader.cpp（:227 注释 / :228 / :313）
+       ⚠️ tests/ 与 examples/ **零命中** ⇒ 没有测试依赖 `./plugins/` 自动加载
+
+  ③ ctest --test-dir build-test -LE must_realllm -j2 -E test_skill_interpreter --timeout 300
+     首跑：99% tests passed, **1 tests failed out of 330**
+     复跑：100% tests passed, 0 tests failed out of 330
+  ```
+
+  ⚠️ **首跑那 1 个失败 = `test_chat_session_cancellation`**（`build-test/Testing/Temporary/LastTestsFailed.log:35`）。
+  **单跑 5/5 全绿**（rc=0 ×5），当时 `load average 4.75`。
+  ⇒ 与本 change **无关**；它就是交接文档 §三.3 点名过的**未记录 flake**
+  （`test_chat_session_cancellation.cpp:41,98` 的 `elapsed < 100ms` 硬上界，高负载下抖动）。
+  ⚠️ **按规矩不写进长期 `-E` 列表**（AGENTS.md 未记录它为 flake）；后续门禁若再红 ⇒ 单跑确认，
+  并记「本会话观测」。
+
+- [x] **T0.2** 依赖项目级资源自动加载的清单（**逐处归类**）
+
+  | # | 位置 | 走哪条路径 | 按 D2 的 `.git` 锚点会怎样 | 归类 |
+  |---|---|---|---|---|
+  | 1 | `tests/test_pdk_chat_session_skill_scope.cpp:316,320` | 直接 `discover_skills()` + `ChatSession` | work 目录**无 `.git`** ⇒ 宿主传 untrusted 则**红** | ⚠️ 会受影响 |
+  | 2 | `tests/test_pdk_chat_session_request_assembly.cpp:425,426` | 直接 `discover_skills()` | 无 `.git`（该文件虽有 11 处 `.git`，但**不在**这几行附近） | ⚠️ 会受影响 |
+  | 3 | 同上 `:452,453`（同名去重：用户级 vs 项目级） | 直接 `discover_skills()` | 同上 | ⚠️ 会受影响 |
+  | 4 | 同上 `:468` | `assemble_chat_system_prompt` | 同上 | ⚠️ 会受影响 |
+  | 5 | 同上 `:492,494,498`（项目级 prompts） | `discover_prompt_templates` | 同上 | ⚠️ 会受影响 |
+  | 6 | `examples/.../test_resource_roots.cpp:148,152,181,184` | 直接 `discover_*` | 无 `.git` | ⚠️ 会受影响 |
+  | 7 | `test_pdk_chat_session_request_assembly.cpp:129,143,157,174,202,225,245,270,309` 的 `.git` 创建 | 上下文文件发现 | **不受**（`AGENTS.md` 例外，design D3） | ✅ 不受影响 |
+  | 8 | `test_mcp_config.cpp:219` / `test_tool_exposure_policy.cpp:167` / `test_genome_registry.cpp:463` | 只断言路径字符串 | 不涉发现层 | ✅ 不受影响 |
+
+  **结论（对实施的关键约束）**：
+  - 受影响 = **2 个 core 测试**（`skill_scope` / `request_assembly`）+ **1 个 examples 测试**（`resource_roots`）。
+  - 它们**都不建 `.git`** ⇒ 按 D2「找不到 `.git` ⇒ untrusted」，宿主侧默认改不信任后这些用例**会红**。
+    ⇒ **T1/T2 必须同时**给它们补 `.git` 锚点（或显式传 trusted）；
+    **不能**为了让门控生效就把断言改成"跳过" —— 那等于删掉真实验收面。
+  - **`./plugins/` 零测试依赖** ⇒ 插件侧接线（T2.3）风险很低。
+
 
 ## Phase 1：信任判定核心（RED → GREEN）
 
