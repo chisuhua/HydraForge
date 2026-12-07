@@ -498,7 +498,7 @@ Phase 4 剩 **5 条**（4.1 的 #42 + 4.3 的 #60 #61 #63 #64）。
 | **#50** 路由状态持久化 | **✅（2026-12-05）** | 已落地：`model_change`（provider+model）+ usage entry `meta.routing{virtual_model, reason, state}` ⇒ 路由结果进**分支链** append-only entry | 4.2 | 同上 |
 | **#60** 项目信任门控 | ❌ | 资源加载前的信任判定 + 拒绝即不加载 | 4.3 | `coding-agent-session-ux-trust` |
 | **#61** 信任决策顺序 + 持久化 | ❌ | 决策顺序（CLI → 已存决策 → ask）+ 落盘位置 | 4.3 | 同上 |
-| **#63** 「无内置沙箱」声明 | 🟡 | **第一句已有**（`docs/security.md`）；缺「扩展同进程同权限」+「如何获得真正隔离」 | 4.3 | 同上 |
+| **#63** 「无内置沙箱」声明 | **✅（2026-12-07）** | **三句全齐**：`docs/security.md:11` 无内置沙箱 / `:30` 扩展同进程同权限 / `:62` 想要真正的隔离（当前不提供 + 子进程化 or 容器/VM，ADR-0075）。**裁定：不在根 README 重复**（一处真源）。⚠️ 历史理由「README 无此声明」是**规范位认错**（`docs/security.md` 才是声明真源）| 4.3 | 同上 |
 | **#64** 凭证最小化 | ❌ | **先要有导出面**（当前 RPC 无 export）⇒ 扫描 `sk-`/token/私钥形态串并警告 | 4.3 | 同上 |
 | **#71** 会话树 UX | **✅（2026-12-04 关闭）** | 已落地：`/tree <id>` 真切枝（接 `switch_branch_with_summary()`）· `/tree <user msg>` 回填 + 下一轮首条 user 消息前 fork · `/fork` = **派生新会话**（Pi 语义）· `/branch` = 会话内开分支（旧语义改名保留）· `/clone` = **只拷 active branch**。**残余**：交互式**选择器** 与 CLI `--fork` ⇒ `session-tree-tui`（Wave 2） | 4.3 子项 | `openspec/changes/archive/2026-12-04-phase4-session-tree-ux/` |
 
