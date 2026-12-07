@@ -115,11 +115,22 @@ private:
     //
     // ✅ **有保证**：函数工具面（下面 snapshot_ 里的 tools / metadata 两张表）。
     //    读写可并发；读者看到的永远是**某个完整时间点的切片**，不会读到"写了一半"的表。
-    // ❌ **明确排除**（design D1）：
-    //    · `llm_tools_` —— `get_llm_params()` 返回 `const LLMParams&`
-    //      （`agenticdsl/contract/itool_registry.h`），引用会逃逸出任何锁/快照的保护期；
-    //      要纳入保证必须改 contract 签名 ⇒ 属停下交回项（另立 change + PDK 双仓同步）。
+    // ❌ **明确排除**（design D1；⚠️ 排除的是**整个 LLM 工具面**，不是只有 get_llm_params 一个方法）：
+    //    · `llm_tools_` 上的**全部四个方法**都没有并发保证：
+    //        - `get_llm_params()` 返回 `const LLMParams&`
+    //          （`agenticdsl/contract/itool_registry.h`），引用会逃逸出任何锁/快照的保护期；
+    //          要纳入保证必须改 contract 签名 ⇒ 属停下交回项（另立 change + PDK 双仓同步）。
+    //        - `is_llm_tool()` / `call_llm_tool()` —— **无锁读** `llm_tools_`，
+    //          与持锁写的 `register_llm_tool()` 并发即 data race（与引用逃逸无关）。
+    //        - `register_llm_tool()` 同名覆盖时旧 `ILLMTool` 在**持锁期间**析构 ⇒
+    //          若某个实现的析构会回调注册表或 join 读注册表的线程，就会与读者相互挡住
+    //          （本仓现有实现无此形态，登记为已知暴露面）。
+    //      ⇒ 读成「只有 get_llm_params 不安全」是错的。
     //    · `cost_callback_` —— `set_cost_callback` 无同步；`run()` 启动时设一次，非并发面。
+    //    · **moved-from 实例**：移动后 `mutation_mutex_` 与 `snapshot_` 均为空 ⇒
+    //      对 moved-from 对象调用任何读/写方法都是未定义（改动前读路径只是返回空、属良性，
+    //      本批不再假装它仍然良性）。生产侧只把 registry **移入**成员/临时对象，
+    //      不存在 moved-from 复用（`agent_composition.cpp:35/111`、`secure_tool_registry.cpp:34`）。
     // ⚠️ **不保证跨调用原子性**（TOCTOU，design D5）：`has_tool(name)` 与紧随其后的
     //    `call_tool(name, ...)` 之间可能跨了两个快照 ⇒ 前者 true、后者报 Tool not found。
     //    语义是**以 call_tool 的结果为准**（有守卫钉住）；要真原子需新增 API（如 try_call），

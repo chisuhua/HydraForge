@@ -224,6 +224,15 @@ TEST_CASE("ToolRegistry write-path policy validations are enforced and reject wi
     }
 
     // ② 重名 ⇒ 抛 already registered（内置 3 个工具之一即可当锚点）
+    //    R2 Scenario 2 的后半句「已存在的同名工具 MUST **不被覆盖**」也要钉住内容层面，
+    //    不能只钉名字集合（否则"抛了但顺手把 metadata 改了"这种实现也能全绿）。
+    const auto web_search_meta_before = [&registry]() {
+        for (const auto& [name, m] : registry.list_metadata()) {
+            if (name == "web_search") return m.description;
+        }
+        return std::string("<absent>");
+    }();
+    REQUIRE(web_search_meta_before == "Search the web");
     REQUIRE_THROWS_AS(registry.register_tool_function("web_search", meta("web_search"), fn),
                       std::invalid_argument);
     try {
@@ -276,6 +285,13 @@ TEST_CASE("ToolRegistry write-path policy validations are enforced and reject wi
     //      这条断言的价值是：将来若有人把校验挪到「构建快照之后」，这里会变红。）
     //     ⚠️ 基准必须取 ③b **之后**的集合：那一次是合法注册，算它才是对的
     //        （本条在第一版写错成 ①之前的集合，跑基线时才暴露 ⇒ 佐证「基线要真跑」）。
+    // 被拒的同名注册**不得改动原条目**（内容层面，不只是名字集合）
+    std::string web_search_meta_after = "<absent>";
+    for (const auto& [name, m] : registry.list_metadata()) {
+        if (name == "web_search") web_search_meta_after = m.description;
+    }
+    CHECK(web_search_meta_after == web_search_meta_before);
+
     const auto accepted = snapshot_names();
     CHECK(accepted.size() == before.size() + 1);  // 只有 ③b 那一条进来了
     // Execute=2 / Network=3 / StateModify=4（ToolCategory 声明序）⇒ 三条都被拒

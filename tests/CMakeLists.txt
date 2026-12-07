@@ -432,6 +432,13 @@ add_test(NAME housekeeping_known_defects
          COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/check-known-defects.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# change 2026-12-05-tool-registry-read-safety：COW 并发契约的**声明**守卫
+# （spec R3「范围与缺口 MUST 写成可核对的声明」的那一半原本只能靠人读注释）
+# 判据：排除项三条 + TOCTOU + 无「是线程安全的」式无限定承诺 + 无裸容器成员残留。
+add_test(NAME housekeeping_toolregistry_contract_doc
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/check-toolregistry-contract-doc.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # ─────────────────────────────────────────────────────────────
 # Phase 0.7 — 示例冒烟：examples/agent_loop 必须可运行（退出码 0）。
 # 背景: 该示例曾因未解 CostTrackingDecorator 而必然失败（无测试发现）。

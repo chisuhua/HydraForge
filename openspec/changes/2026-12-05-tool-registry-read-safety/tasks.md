@@ -237,8 +237,17 @@ ADR / spec delta 与守卫（见 `.rddf/reviews/2026-12-07-pi-alignment-pending-
       ⇒ 头文件措辞全部落在 `src/common/tools/registry.h`，不属 contract 面
 - [x] T6.3 `openspec validate 2026-12-05-tool-registry-read-safety --strict` **实跑** ⇒ 归档
       ⇒ 实跑结果：`Change '2026-12-05-tool-registry-read-safety' is valid`（exit 0）。
-      ⛔ **归档动作未执行**：按 §审查配对「归档前判定」须先跑一次 critic 增量审（只判 delta vs 实现
-      + 上轮 BLOCKER 闭合），且 `git mv` + `git add -f 单个目录` 待作者放行后做
+      ⛔ **归档动作未执行**（`git mv` + `git add -f 单个目录` 待作者放行）。
+      ✅ **归档前 critic 增量审已跑**：第 1 轮 = **APPROVE_WITH_CONDITIONS / mergeable: yes /
+      0 BLOCKER / 3 SHOULD_FIX + 3 NITS**，留痕
+      `.rddf/reviews/2026-12-05-tool-registry-read-safety-arch-review.md`。
+      三条 SHOULD_FIX **全部当批处置**（不只记录）：① design.md 四处同步实现偏差（原本只在
+      tasks.md 记了 ⇒ 归档会把"设计说 A、实现做 B"冻进 archive）；② `registry.h` 排除项粒度
+      （原来只点名 `get_llm_params`，实际 LLM 工具面**四个方法**全无保证）；
+      ③ 新增机械守卫 `scripts/check-toolregistry-contract-doc.py` → ctest
+      `housekeeping_toolregistry_contract_doc`（spec R3「声明 MUST 已告知」原本完全靠人读注释）。
+      ⇒ 复验：根 run **326/326**、examples **47/47**、TSan 0 race、ASan 0 报错、
+      注入自检两组（删排除项 / 改成无否定标记的承诺）实测变红后还原
       （`git mv` + `git add -f` **单个目录**，⚠️ 不要 `git add -f openspec/changes/archive`
       —— 那会把历史上未跟踪的 841 个归档文件一起扫进 commit，Phase 4.1 实测踩过）
 - [x] T6.4 `docs/active-status.md` 的 OpenSpec active 数改回**命令取值**（不手写数字）

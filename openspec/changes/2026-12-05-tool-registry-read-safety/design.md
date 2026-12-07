@@ -43,6 +43,16 @@ std::shared_ptr<const Snapshot> snapshot_;   // 发布指针
 std::mutex publish_mtx_;                     // 只保护「写者换指针」+「读者拷 shared_ptr」
 ```
 
+> ⚠️ **实现偏差（2026-12-07，落地后回填；本节为准）**：代码里**没有** `publish_mtx_` ——
+> 实现**复用既有的 `mutation_mutex_`**（`registry.h:138`），因为写者本来就需要它做写-写互斥，
+> 再加一把锁只多一个锁序面而没有多换来正确性。下方两条推论因此需要按实测修正：
+> ① 「写者 `lock(publish_mtx_)`」实际是 `lock(mutation_mutex_)`；
+> ② **「读侧不会变成串行点」这句只有一半成立** —— 读者自己的临界区确实只有一次指针拷贝，
+>   但**读者会排在写者的「拷 203 项 + 改 + 发布」之后**（实测一次 ≈ 50–90 µs），
+>   而这正是独立 publish 锁原本要避免的事。取舍理由与代价已写进 `registry.h` 头注释与
+>   `tasks.md` T2.2；本仓写极少（启动期 + 显式 resync），故接受该延迟。
+>   ⇒ 若将来出现「运行期高频增删工具」的场景，应改回双锁而不是改判据。
+
 - **读者**：`auto snap = load_snapshot();` —— 临界区里只做一次 `shared_ptr` 拷贝（纳秒级），
   之后查表/遍历**完全不持锁**。
 - **写者**：`lock(publish_mtx_)` → 基于当前快照**复制并改一份新的** → `snapshot_ = 新` → 解锁。
@@ -52,9 +62,12 @@ std::mutex publish_mtx_;                     // 只保护「写者换指针」+�
 - ⚠️ **为什么不用 `std::atomic<std::shared_ptr<T>>`（C++20）**：libstdc++ 14 对它的支持
   存在但历史上实现质量不稳（部分平台退化为内部自旋锁），且它会改变成员的
   **可移动性**——见 D4。**短 mutex + 普通 shared_ptr** 是行为最可预测、最容易证伪的组合。
-- **读侧的 `publish_mtx_` 会不会重新变成串行点？** 不会：临界区里只做一次指针拷贝
+- **读侧的临界区会不会重新变成串行点？** 读者**自己**不会：临界区里只做一次指针拷贝
   （不含遍历、不含拷贝 N 个 ToolMetadata），这正是 AC-5 要实测的东西（前后对照），
   而不是靠嘴说"应该很快"。
+  ⚠️ 但**单锁实现下读者会被写者挡一次**（见上方偏差注记）：实测改前/改后单次
+  `list_metadata()` = 76.2 µs vs 78.1 µs 均值（差值在跨轮抖动 1.7× 内），
+  同次运行内与同规模裸 map 拷贝对照 = **0.88×** ⇒ 生产热路径无可测回归。
 
 ## D4. 可移动性是不能破坏的既有约束
 
@@ -63,8 +76,12 @@ std::mutex publish_mtx_;                     // 只保护「写者换指针」+�
 `test_agent_composition.cpp:28` 的 `return registry;`、
 `test_pdk_chat_session_protocol_labeling.cpp:147/176` 的 `ToolRegistry registry = make_registry();`。
 
-⇒ 新增的 `publish_mtx_` **同样必须**用 `unique_ptr<std::mutex>`（`std::mutex` 不可移动、
+⇒ 新增的锁**同样必须**用 `unique_ptr<std::mutex>`（`std::mutex` 不可移动、
 `std::atomic<shared_ptr>` 也不可移动）。这条是**硬约束**，写错直接编译失败或测试红。
+⚠️ 落地时**没有新增锁**（复用 `mutation_mutex_`，见 D3 偏差注记）⇒ 可移动性由
+`registry.h:138` 的既有 `unique_ptr<std::mutex>` 维持，并由
+`tests/test_tool_registry_concurrency.cpp` 的 `static_assert` + 按值 move 用例锁住
+⇒ 将来若有人换成裸 mutex 或 `atomic<shared_ptr>`，编译期就会红。
 
 ## D5. 已知的语义缺口：跨调用不原子（TOCTOU），本批**不修**但必须写出来
 
@@ -107,6 +124,13 @@ std::mutex publish_mtx_;                     // 只保护「写者换指针」+�
 5. **解锁面（AC-8）**：本批落地后，Phase 4.1 的 **P78 变为可探** —— 在 `McpManager::start()`
    期间并发读注册表，则「worker 线程注册」与「主线程注册」必须可被 TSan 区分。
    补上该守卫，把「主线程注册」从**防御性偏好**升级为**被测不变量**。
+   ⚠️ **判据方法更正（2026-12-07，落地后回填）**：上面这句的前提在 COW 之后**消失**了 ——
+   函数工具面已是无锁快照读 ⇒ 「worker 侧注册」**不再产生 race** ⇒ TSan 对这个区分**失效**
+   （不是"没撞上"，是机制上撞不出来）。落地改用**线程归属断言**：测试侧子类 override
+   两个写虚函数记录 `this_thread::get_id()`（⇒ 不改生产 API），断言 `start()` 期间
+   每次注册表写都在调用线程 + 期间确有并发读（`polls>0`，防"根本没并发读"造成假过）。
+   负向对照 **M4**（把 `claim()` 挪进 worker）实测**确定性变红**，不依赖调度 ⇒ 比原方案的
+   TSan 判据更强。详见 `tasks.md` T5.2 与 `tests/test_mcp_startup_concurrency.cpp` 的 `[p78][ac8]`。
 
 ## D8. 本批不做、但被本批解锁的事（写清楚免得被当成已交付）
 
