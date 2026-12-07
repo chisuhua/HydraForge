@@ -14,7 +14,9 @@
 // 最后修改日期：2026-12-07
 #include "common/trust/project_trust.h"
 
+#include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <sstream>
 
@@ -26,6 +28,19 @@ namespace {
 
 constexpr const char* kTrustFileName = "trust.json";
 constexpr int kSchemaVersion = 1;
+
+/// 当前时间的 ISO-8601 UTC 串（精确到秒）—— 决策**时间**随记录一起落盘
+/// （proposal 的 What Changes 第 2 条：「记录内容 = 决策 + 决策时间」）。
+/// 格式与仓内既有实现一致（`compliance_decorator.cpp` / `registry_filesystem.cpp`）。
+std::string now_iso8601() {
+  const auto now = std::chrono::system_clock::now();
+  const std::time_t t = std::chrono::system_clock::to_time_t(now);
+  std::tm tm_utc{};
+  gmtime_r(&t, &tm_utc);
+  char buf[32] = {0};
+  std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm_utc);
+  return std::string(buf);
+}
 
 std::filesystem::path home_dir() {
   const char* home = std::getenv("HOME");
@@ -132,7 +147,8 @@ bool save_decision(const std::filesystem::path& project_root, Decision decision)
   }
 
   root["projects"][canonical_key(project_root)] = {
-      {"decision", decision == Decision::kTrusted ? "trusted" : "untrusted"}};
+      {"decision", decision == Decision::kTrusted ? "trusted" : "untrusted"},
+      {"at", now_iso8601()}};
 
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);

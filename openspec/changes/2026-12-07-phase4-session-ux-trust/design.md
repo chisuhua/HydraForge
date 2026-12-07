@@ -49,15 +49,29 @@ namespace agenticdsl::trust {
 enum class Decision { kTrusted, kUntrusted };
 
 /// 项目根 = 自 `work_dir` 向上找到的**最近**含 `.git` 的目录（与 docs/security.md §二 同口径）。
-/// 找不到 `.git` ⇒ 返回 kUntrusted（**失败即不信任**）。
+/// 找不到 `.git` ⇒ 返回 `std::nullopt`（**失败即不信任** —— 由**调用方**据此判 kUntrusted；
+/// 本函数不返回 Decision，因为"没有项目根"与"判定为不信任"是两件事）。
 std::optional<std::filesystem::path> find_project_root(const std::filesystem::path& work_dir);
 
 /// 决策顺序：CLI 显式 → 已存决策 → 询问（非交互 ⇒ kUntrusted）。
 /// `cli_override` 为 `std::nullopt` 表示"CLI 没给"。
+/// `interactive` = 能否交互（`false` ⇒ **不询问**，直接 kUntrusted）；
+/// `ask` = 询问回调（可为空；`interactive == false` 时**不会被调用**）。
 Decision resolve_project_trust(const std::filesystem::path& project_root,
-                              std::optional<Decision> cli_override);
+                               std::optional<Decision> cli_override,
+                               bool interactive,
+                               const AskFn& ask = {});
 }
 ```
+
+> ⚠️ **实现偏差（实施期就地订正，2026-12-08）**：本节初稿写的签名是
+> `resolve_project_trust(project_root, cli_override)`（2 参），
+> **实现实际是 4 参**（多了 `interactive` 与 `ask`）。
+> 原因：`interactive` 必须是**调用方显式传入**而不是在函数内部探测 ——
+> 探测（`isatty`）会让**测试无法构造"非交互"场景**，而"非交互 ⇒ 不信任、不挂起"
+> 正是本 change 最需要被断言的一条（design D3 的核心不变量）。
+> `ask` 同理必须是**回调**：审批/询问不能裸读进程 stdin（同 D5 的理由），
+> 做成回调让测试可注入且**不挂起**。
 
 ⚠️ **`find_project_root` 用 `.git` 当锚点**：这是本仓**已有**的约定
 （`docs/security.md` §二 的上下文文件发现上界、"避免读到 `$HOME` 下与项目无关的 AGENTS.md"）。
@@ -88,11 +102,25 @@ Decision resolve_project_trust(const std::filesystem::path& project_root,
   "projects": { "/abs/path/to/repo": { "decision": "trusted", "at": "2026-12-07T09:00:00Z" } } }
 ```
 
+> ⚠️ **实现偏差（实施期就地订正，2026-12-08）**：本节初稿的 JSON 示例里**没有** `at` 字段
+> ⇒ 与 proposal 的 What Changes 第 2 条「记录内容 = 决策 + **决策时间**」不符。
+> **已实施补齐**：写入时同时落 `at`（ISO-8601 UTC，与仓内既有实现同格式
+> `compliance_decorator.cpp` / `registry_filesystem.cpp`），并加守卫
+> （`tests/test_project_trust.cpp` 的「记录里带**决策时间**」SECTION，判据用**形状**
+> 而非具体时刻；负向对照实测：去掉 `at` ⇒ 1 用例 / 1 断言失败）。
+> 读取侧**忽略** `at`（只认 `decision`）⇒ 旧文件（无 `at`）仍可读。
+
 **为什么不是项目级（`<root>/.hydraforge/trust.json`）**：那是**被审对象自带通行证** ——
 clone 一个仓库就得到一份"请信任本项目"的文件。这是本 change 最容易犯的设计错误。
 
 **写路径**：只在"用户显式决策"时写（`--trust` 或交互确认）。**读路径失败**（文件损坏 / JSON 非法）
 ⇒ 当作"无已存决策"，走询问分支；**不**静默信任。
+
+> ⚠️ **实现偏差（实施期就地订正，2026-12-08）**：本节初稿写"**只在**用户显式决策时写"，
+> 实现的生产入口条件是 `cli_decision.has_value() || interactive` ⇒ **交互环境下每次启动
+> 都会重写一次**（若决策来自已存记录，写回的是**同一个值** ⇒ 幂等、无语义变化，
+> 只是 `trust.json` 的 mtime 会变）。放宽这半句是为了让"交互确认过"这个状态**总能落盘**；
+> 代价是已存决策在交互环境下会被无意义地重写一次（不改变判定结果）。
 
 ⚠️ **测试必须用 hermetic HOME**（`setup_hermetic_home()` 先例）—— 否则会写进真实 `$HOME`，
 污染开发机且让测试互相干扰（`AGENTS.md` 已记录过同类事故）。
@@ -107,7 +135,14 @@ clone 一个仓库就得到一份"请信任本项目"的文件。这是本 chang
    - 交互模式（stdin 是 TTY 且 `enable_input_thread` 开）⇒ 用**独立 fd**（`/dev/tty` 打开）
      或在同一 stdin 上做**多路复用**（审批请求走 bus + 输入线程识别前缀）—— 二选一，
      **选 `/dev/tty` 打开**（改动面最小，且不与 `StdinInputSource` 的 `poll` 争）；
-   - 打开失败（无 TTY）⇒ 立即 `kUntrusted` 式拒绝（见下条）。
+   - 打开失败（无 TTY）⇒ **立即拒绝**（不是等超时，见下条）。
+
+   > ⚠️ **实现偏差（实施期就地订正，2026-12-08）**：本节初稿写"立即 `kUntrusted` 式拒绝"——
+   > `kUntrusted` 是**信任**枚举（`trust::Decision`），与审批无关；实施时改写为"立即拒绝"。
+   > 另：实现把 transport 抽成了**可注入的翻译层**
+   > （`src/common/policy/approval_transport.h` 的 `make_approval_callback(yolo, ask)`），
+   > demo 的 `/dev/tty` 只是它的一个 `ask` 实现 ⇒ "不裸读 stdin / 拿不到答复立即失败"
+   > 由**类型**保证（回调不读任何 fd、不 sleep），不靠单个 demo 实现自觉。
 3. **无交互通道 ⇒ 立即失败**：审批回调检测"这个 transport 能否拿到答复"（不是猜 TTY），
    拿不到就**立刻**返回 `false`，**不进 300s 等待**。判据用 wall-clock 上界（AC-8）。
 
@@ -192,6 +227,10 @@ ctest --test-dir build-test -LE must_realllm -j2 -E test_skill_interpreter   # �
 1. **T0 影响面摸底**（D7）—— 不写代码，只记录
 2. **T1 信任判定核心**（D2 的 `project_trust.{h,cpp}`）+ 单测（决策顺序 / 持久化 / hermetic HOME）
 3. **T2 发现层接线**（D1：skills / prompts / plugins 三处）+ AC-1/AC-2/AC-3
-4. **T3 CLI 与交互**（`--trust` / `--no-trust` / `--yolo`；询问分支；可读提示）
+4. **T3 CLI 与交互**（`--trust <trusted|untrusted>` / `--yolo`；询问分支；可读提示）
+   > ⚠️ **实现偏差（实施期就地订正，2026-12-08）**：本节初稿写的是 `--trust` / `--no-trust`
+   > **两个开关**，实现只落地了 **`--trust <trusted|untrusted>` 一个三态开关**
+   > （与 proposal 的 What Changes 第 2 条一致：「顺序：CLI 显式参数 → …」，
+   > 提案从未承诺 `--no-trust`）⇒ 本行按实现订正。
 5. **T4 审批 transport**（D5）+ AC-6/AC-7/AC-8
 6. **T5 文档与收口**（`docs/security.md` / spec delta `## ADDED` / AC-9 回归 / AC-10 清单）

@@ -190,6 +190,35 @@ TEST_CASE("project trust: persistence round-trips and never trusts on corruption
     REQUIRE(*loaded == Decision::kTrusted);
   }
 
+  SECTION("记录里带**决策时间**（proposal What Changes 第 2 条：「决策 + 决策时间」）") {
+    save_decision(root, Decision::kTrusted);
+    const fs::path file = home / ".hydraforge" / "trust.json";
+    std::ifstream in(file);
+    REQUIRE(in.good());
+    const std::string body((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    // 判据用**形状**而非具体时刻（时刻不可预测）：ISO-8601 UTC = YYYY-MM-DDThh:mm:ssZ
+    REQUIRE(body.find("\"at\"") != std::string::npos);
+    REQUIRE(body.find("\"decision\": \"trusted\"") != std::string::npos);
+    const auto at_pos = body.find("\"at\"");
+    REQUIRE(at_pos != std::string::npos);
+    // 取 `at` 的**值**（不依赖 JSON 的缩进/空格 —— 文件是 `dump(2)` 写的 pretty 格式）
+    const auto colon = body.find(':', at_pos);
+    REQUIRE(colon != std::string::npos);
+    const auto open = body.find('"', colon);
+    REQUIRE(open != std::string::npos);
+    const auto close = body.find('"', open + 1);
+    REQUIRE(close != std::string::npos);
+    const std::string ts = body.substr(open + 1, close - open - 1);
+    REQUIRE(ts.size() == 20);
+    REQUIRE(ts[4] == '-');
+    REQUIRE(ts[7] == '-');
+    REQUIRE(ts[10] == 'T');
+    REQUIRE(ts[13] == ':');
+    REQUIRE(ts[16] == ':');
+    REQUIRE(ts[19] == 'Z');
+  }
+
   SECTION("覆盖写：后写覆盖前写") {
     save_decision(root, Decision::kTrusted);
     save_decision(root, Decision::kUntrusted);
