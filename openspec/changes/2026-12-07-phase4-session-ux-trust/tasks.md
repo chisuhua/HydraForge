@@ -79,13 +79,29 @@
 
 ## Phase 1：信任判定核心（RED → GREEN）
 
-- [ ] **T1.1** 写 `tests/test_project_trust.cpp`（RED）：
-  - `find_project_root` 用 `.git` 锚点；找不到 ⇒ `nullopt`
-  - 决策顺序：`CLI > 已存 > 询问`；非交互 + 无已存 ⇒ `kUntrusted`
-  - 持久化往返：写 → 读 → 同决策；文件损坏 ⇒ 当作"无已存决策"（**不**静默信任）
-  - **hermetic HOME**：测试不得写真实 `$HOME`
-- [ ] **T1.2** 实现 `src/common/trust/project_trust.{h,cpp}`（design D2 的接口）。
-- [ ] **T1.3** 负向对照：把"非交互 ⇒ 不信任"改成"⇒ 信任" ⇒ 用例必须红。
+- [x] **T1.1** 写 `tests/test_project_trust.cpp`（RED ⇒ 实测编译失败：头文件不存在）。
+      4 个 TEST_CASE / **29 断言**：
+      - ① `find_project_root` 用 `.git` **最近**祖先；无 `.git` ⇒ `nullopt`；
+        **嵌套仓库取最近的那个**；work_dir 不存在 ⇒ `nullopt`（不抛）
+      - ② 决策顺序 `CLI > 已存 > 询问`；**非交互 + 无已存 ⇒ `kUntrusted`**（不挂起）；
+        决策**按项目根存**，不串项目
+      - ③ 持久化往返 / 覆盖写 / 无记录 ⇒ `nullopt`（**与 untrusted 语义不同**）/
+        损坏 JSON ⇒ `nullopt` **且解析路径不静默信任** / 结构不对 ⇒ `nullopt` /
+        未知 `decision` 字面量 ⇒ `nullopt`（不猜）
+      - ④ **询问是回调而非读 stdin**：交互+无已存 ⇒ 回调被调用且结果被采纳；
+        **非交互 ⇒ 回调 0 次调用**；CLI 已给 ⇒ 不询问
+- [x] **T1.2** 实现 `src/common/trust/project_trust.{h,cpp}`（design D2 的接口）。
+      接口只有 4 个函数 + 1 个 `Decision` 枚举，**不造 `IProjectTrustProvider` 抽象**（design D2：
+      只有一个判定来源，抽象没有第二个实现就是死抽象）。
+      落点 `$HOME/.hydraforge/trust.json`；键 = 项目根的 **`weakly_canonical`** 路径
+      （用 `absolute` 会因符号链接/`..` 把同一项目认成两个）。
+- [x] **T1.3** **三组负向对照全部实测变红**（已还原复绿，`grep -c MUTANT` = 0）：
+      | 变异 | 结果 |
+      |---|---|
+      | M1「非交互 + 无已存 ⇒ 信任」 | **3 用例 / 4 断言失败** |
+      | M2「文件损坏 ⇒ 静默信任」 | **1 用例 / 1 断言失败** |
+      | M3 落点改成固定路径（模拟写到别处） | **1 用例 / 2 断言失败** |
+      ⇒ 复绿后 `test_project_trust` **4 用例 / 29 断言全绿**；根 run **331/331**、examples **48/48**。
 
 ## Phase 2：发现层接线（AC-1 / AC-2 / AC-3）
 

@@ -127,6 +127,7 @@ add_library(agenticdsl_common STATIC
     src/common/utils/yaml_json.cpp
     src/common/utils/timer_service.cpp  # Sprint 28 kernel-timer-service: ITimerService 默认实现 (cv + jthread)
     src/common/utils/credential_scan.cpp  # Pi 4.3 / #64: 凭证形态扫描（只告警不改内容）
+    src/common/trust/project_trust.cpp    # Pi 4.3 / #60 #61: 项目信任判定（默认不信任）
     src/common/io/stderr_logger.cpp     # chat-session-pdk-lift C1: ILogger 生产实现 (桥接 agenticdsl::log)
     src/common/io/stdin_input_source.cpp # chat-session-pdk-lift C1: IInputSource 生产实现 (self-pipe + poll2)
     src/common/mcp/mcp_types.cpp          # Phase 4.1 T1.1: MCP server 配置值类型 + exposure 允许集合
