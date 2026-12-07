@@ -182,6 +182,18 @@ struct AgentConfig {
     /// 上下文文件的工作目录（空 = 当前工作目录）。祖先链止于最近的含 `.git` 的目录。
     std::string context_work_dir;
 
+    // === 项目信任（Pi 4.3 / #60 #61，ADR-0092 之后）===
+    /// 项目级可执行资源（`<work_dir>/.hydraforge/{skills,prompts}` 与 `./plugins/`）是否加载。
+    ///
+    /// ⚠️ **库侧默认 true = 保持既有行为**（本字段引入本身不改变任何嵌入方）；
+    /// **宿主** MUST 按项目信任判定显式传入（`trust::resolve_project_trust` 的结果）。
+    /// 生产入口 `main.cpp` 会传入判定值 —— 未信任时项目级技能/模板/插件均不加载。
+    ///
+    /// 为什么默认 true 而不是 false：与 `load_context_files` 的 fail-safe 默认相反，
+    /// 因为这里的默认值决定的是「嵌入方升级后资源突然消失」还是「嵌入方显式接管安全策略」。
+    /// 后者是**行为破坏**，必须由宿主主动选择（design D3 / proposal §Impact 的兼容性段）。
+    bool include_project_scope = true;
+
     // === 压缩 v2（Phase 2.2 / ADR-0079 v1.3 / Pi #19 #20 #27）===
     /// 自动压缩总开关。默认 **true**（与 Pi 一致：长会话必须能自己压缩），
     /// 但只在 harness 路径（`enable_turn_loop` + 已注入 provider）且 `session_manager` 可用时生效。

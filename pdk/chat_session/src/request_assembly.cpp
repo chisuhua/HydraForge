@@ -173,6 +173,7 @@ std::string assemble_chat_system_prompt(const AssembleOptions& opts) {
     SkillDiscoveryOptions skill_opts;
     skill_opts.work_dir = opts.work_dir;
     skill_opts.extra_roots = opts.resource_roots;   // Pi #56：追加的资源目录
+    skill_opts.include_project_scope = opts.include_project_scope;  // Pi 4.3 / #60
     sections.skills = render_skills_section(discover_skills(skill_opts));
   }
 
@@ -234,8 +235,12 @@ std::vector<SkillEntry> discover_skills(const SkillDiscoveryOptions& opts) {
     const fs::path home = user_home_dir();
     if (!home.empty()) scan_skill_root(home / ".hydraforge" / "skills", &found);
   }
+  // Pi 4.3 / #60：项目级技能受**项目信任判定**控制（design D1）。
+  // ⚠️ 门控在**扫描之前**：未信任时该目录根本不进扫描根列表 —— 不是"读了再丢"。
   const fs::path wd = resolve_work_dir(opts.work_dir);
-  if (!wd.empty()) scan_skill_root(wd / ".hydraforge" / "skills", &found);
+  if (!wd.empty() && opts.include_project_scope) {
+    scan_skill_root(wd / ".hydraforge" / "skills", &found);
+  }
   // Pi #56：**追加**的资源目录（宿主/插件注入）⇒ 扫在默认目录之后 ⇒ 同名时追加目录胜。
   for (const auto& root : opts.extra_roots) {
     if (root.kind != ResourceKind::kSkill || root.path.empty()) continue;
@@ -305,8 +310,11 @@ std::vector<PromptTemplate> discover_prompt_templates(const PromptTemplateOption
     const fs::path home = user_home_dir();
     if (!home.empty()) scan_prompt_root(home / ".hydraforge" / "prompts", &found);
   }
+  // Pi 4.3 / #60：同 skills —— 项目级 prompt 模板同样受信任判定控制。
   const fs::path wd = resolve_work_dir(opts.work_dir);
-  if (!wd.empty()) scan_prompt_root(wd / ".hydraforge" / "prompts", &found);
+  if (!wd.empty() && opts.include_project_scope) {
+    scan_prompt_root(wd / ".hydraforge" / "prompts", &found);
+  }
   // Pi #56：**追加**的资源目录（宿主/插件注入）⇒ 扫在默认目录之后 ⇒ 同名时追加目录胜。
   for (const auto& root : opts.extra_roots) {
     if (root.kind != ResourceKind::kPrompt || root.path.empty()) continue;

@@ -107,6 +107,9 @@ struct AssembleOptions {
   std::string append_system_prompt;
   /// Pi #56：**追加**的资源目录（宿主注入；通常来自 `HYDRAFORGE_RESOURCE_DIRS`）。
   std::vector<ResourceRoot> resource_roots;
+  /// Pi 4.3 / #60：技能段是否扫项目级 `.hydraforge/skills`（默认 `true` = 既有行为）。
+  /// 宿主按项目信任判定传入（与 `SkillDiscoveryOptions::include_project_scope` 同义）。
+  bool include_project_scope = true;
 };
 
 /// 组装最终 system 文本。
@@ -140,6 +143,12 @@ struct SkillDiscoveryOptions {
   /// Pi #56：**追加**的资源目录（宿主/插件注入）。扫描顺序在默认目录**之后**
   /// ⇒ 同名时追加目录胜（与「项目级覆盖用户级」同向）。
   std::vector<ResourceRoot> extra_roots;
+  /// Pi 4.3 / #60：是否扫**项目级** `<work_dir>/.hydraforge/skills`。
+  ///
+  /// ⚠️ 默认 `true` 是**保持既有行为**（本字段引入本身不改变任何调用方）；
+  /// **宿主**应按项目信任判定传入（design D1：判定是发现层的**前置输入**，
+  /// 不是"加载后过滤" —— 过滤意味着文件已被读过）。
+  bool include_project_scope = true;
 };
 
 /// 发现技能（项目级覆盖用户级同名技能）。
@@ -164,6 +173,9 @@ struct PromptTemplate {
 struct PromptTemplateOptions {
   std::string work_dir;
   bool include_user_scope = true;
+  /// Pi 4.3 / #60：是否扫项目级 `<work_dir>/.hydraforge/prompts`。
+  /// 语义与默认值同 `SkillDiscoveryOptions::include_project_scope`（默认 `true` = 既有行为）。
+  bool include_project_scope = true;
   /// Pi #56：**追加**的资源目录（宿主/插件注入）。扫描顺序在默认目录**之后**
   /// ⇒ 同名时追加目录胜（与「项目级覆盖用户级」同向）。
   std::vector<ResourceRoot> extra_roots;

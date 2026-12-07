@@ -224,8 +224,12 @@ std::vector<std::string> PluginLoader::get_search_paths() const {
     }
   }
 
-  // 2. ./plugins/ (工作目录)
-  paths.push_back("./plugins/");
+  // 2. ./plugins/ (工作目录) —— Pi 4.3 / #60：受**项目信任判定**控制。
+  //    未信任时该目录**不进搜索路径**（等价于不存在），不是"加载后拒绝"。
+  //    用户级 `~/.hydraforge/plugins/` 与系统目录不受此开关影响。
+  if (include_project_scope_) {
+    paths.push_back("./plugins/");
+  }
 
   // 3. ~/.hydraforge/plugins/ (用户目录)
   if (const char* home = std::getenv("HOME")) {
@@ -237,6 +241,10 @@ std::vector<std::string> PluginLoader::get_search_paths() const {
   paths.push_back("/usr/local/lib/hydraforge/plugins/");
 
   return paths;
+}
+
+void PluginLoader::set_include_project_scope(bool include) {
+  include_project_scope_ = include;
 }
 
 bool PluginLoader::check_compatibility(const PluginInfo& info) const {

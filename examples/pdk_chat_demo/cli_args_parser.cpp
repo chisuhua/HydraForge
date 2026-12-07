@@ -48,6 +48,13 @@ const std::vector<CliFlagSpec>& cli_flag_declarations() {
     {"no-context-files", "", CliValueKind::flag, "",
      "Do not read AGENTS.md / SYSTEM.md / APPEND_SYSTEM.md into the system prompt",
      CliDestination::no_context_files},
+    // Pi 4.3（#60 / #61 / ADR-0092）：项目信任与审批逃生口（追加在表尾，避免下标漂移）
+    {"trust", "<trusted|untrusted>", CliValueKind::string, "",
+     "Explicitly trust or distrust the project (skips the saved-decision lookup)",
+     CliDestination::trust},
+    {"yolo", "", CliValueKind::flag, "",
+     "Skip approval prompts for dangerous tools (explicit escape hatch; off by default)",
+     CliDestination::yolo},
   };
   return table;
 }
@@ -73,6 +80,8 @@ CliParseResult parse_cli_args(int argc, char* argv[]) {
       result.options.allow_training_capture = parsed["allow-training-capture"].as<bool>();
       result.options.transcript = parsed["transcript"].as<bool>();
       result.options.no_context_files = parsed["no-context-files"].as<bool>();
+      if (parsed.count("trust")) result.options.trust = parsed["trust"].as<std::string>();
+      result.options.yolo = parsed.count("yolo") > 0;
       if (parsed.count("session")) result.options.session_id = parsed["session"].as<std::string>();
       if (parsed.count("provider")) result.options.provider = parsed["provider"].as<std::string>();
       if (parsed.count("fork")) result.options.fork_node_id = parsed["fork"].as<std::string>();

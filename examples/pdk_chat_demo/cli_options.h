@@ -27,6 +27,11 @@ struct CliOptions {
   /// Phase 2.1（Pi #9）：关闭上下文文件读取（`AGENTS.md` 族 + `SYSTEM.md` / `APPEND_SYSTEM.md`）。
   /// CLI 侧**默认开启**（库侧默认关，见 AgentConfig::load_context_files 的说明）。
   bool no_context_files = false;
+  /// Pi 4.3 / #60：项目信任的 CLI 显式决策（三态）。
+  /// 空 = 没给 ⇒ 走「已存决策 → 询问」；`trusted` / `untrusted` = 显式覆盖。
+  std::string trust;
+  /// Pi 4.3 / ADR-0092 B3：跳过危险工具的审批提示（显式逃生口，**默认关**）。
+  bool yolo = false;
   /// 位置参数（Pi #65 `--print` 的 prompt；多段以单个空格拼接）。
   std::vector<std::string> positional;
 };

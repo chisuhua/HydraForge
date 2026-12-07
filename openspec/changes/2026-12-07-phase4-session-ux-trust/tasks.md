@@ -105,12 +105,32 @@
 
 ## Phase 2：发现层接线（AC-1 / AC-2 / AC-3）
 
-- [ ] **T2.1** `SkillDiscoveryOptions` / `PromptDiscoveryOptions` 末尾追加
-      `bool include_project_scope = true`（**默认 true = 与今天行为一致**，D3 的默认值在宿主侧定）。
-- [ ] **T2.2** `RequestAssembly` / `ChatSession` 的装配点按信任判定传该字段。
-- [ ] **T2.3** `PluginLoader::default_plugin_paths()` 未信任时**不**加入 `./plugins/`。
-- [ ] **T2.4** AC-1 / AC-2 / AC-3 三条用例（含**负向对照**：删掉门控 ⇒ AC-1/AC-2 必须红；
-      AC-3 是"例外"，删掉上下文文件发现 ⇒ AC-3 红）。
+- [x] **T2.1** 三处 options 末尾追加 `bool include_project_scope = true`
+      （`SkillDiscoveryOptions` / `PromptTemplateOptions` / `AssembleOptions`；
+      **默认 true = 既有行为不变** —— 本字段引入本身不改变任何调用方）。
+- [x] **T2.2** 接线完成（4 个装配点 + config 解析 + `AgentConfig` 字段）：
+      `AgentConfig::include_project_scope`（默认 `true`）→ `chat_session.cpp` 的
+      4 处（prompt 模板 / 技能作用域 / 2 处 assemble）→ `request_assembly.cpp` 的 2 处发现函数。
+      ⚠️ **配置文件只提供"宿主显式关闭"通道，不是信任来源**（项目内文件是被审对象）。
+- [x] **T2.3** `PluginLoader::set_include_project_scope(bool)` + 搜索路径过滤；
+      同时把 `get_search_paths()` 从 private **提为 public**（纯查询无副作用）——
+      它是 `include_project_scope` 生效的**唯一可观测判据**。
+      用户级 `~/.hydraforge/plugins/` 与系统目录**不受**该开关影响（有断言）。
+- [x] **T2.4** 四组负向对照**全部实测变红**（已还原，`grep -c MUTANT` = 0）：
+
+      | 变异 | 结果 |
+      |---|---|
+      | M1 去掉 skills 门控（无条件扫） | **2 用例 / 3 断言失败** |
+      | M2 去掉 prompts 门控 | **1 用例 / 1 断言失败** |
+      | M3 去掉 plugins 门控 | **1 用例 / 1 断言失败** |
+      | M4 **AC-3 例外**：把上下文文件读取也挡掉 | **1 用例 / 1 断言失败** |
+
+      ⇒ `test_pdk_chat_session_project_scope_gate` **4 用例 / 11 断言**全绿。
+
+- [x] **顺带（T3 的一半提前落地）**：`--trust <trusted|untrusted>` 与 `--yolo` 已进
+      参数表（**追加在表尾**，既有下标不漂移）—— `main.cpp` 的信任判定需要它们。
+      既有 `test_cli_args_parser` 的条数断言从 14 提到 **16**，并**钉住表尾位置**
+      （`table[14] == "trust"` / `table[15] == "yolo"`）—— 不是把断言删掉或放宽。
 
 ## Phase 3：CLI 与交互（AC-4 / AC-5）
 

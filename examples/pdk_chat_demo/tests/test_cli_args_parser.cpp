@@ -22,10 +22,14 @@ TEST_CASE("parser accepts mock mode", "[cli][stage3]") {
   CHECK(result.options.mode.empty());
 }
 
-TEST_CASE("declaration table contains exactly the fourteen flags", "[cli][stage3]") {
+TEST_CASE("declaration table contains exactly the sixteen flags", "[cli][stage3]") {
   const auto& table = pdk_chat_demo::cli_flag_declarations();
-  REQUIRE(table.size() == 14);  // 1.4b2 增 --tools / --no-tools；transcript 批次增 --transcript；
-                                // Phase 2.1 增 --no-context-files
+  REQUIRE(table.size() == 16);  // 1.4b2 增 --tools / --no-tools；transcript 批次增 --transcript；
+                                // Phase 2.1 增 --no-context-files；
+                                // Pi 4.3 增 --trust / --yolo（ADR-0092 B3）
+  // 新增的两项必须在**表尾**（既有下标不漂移 —— 上面 CHECK(table[N]) 都按下标断言）
+  CHECK(table[14].long_name == "trust");
+  CHECK(table[15].long_name == "yolo");
   CHECK(table[0].long_name == "mock");
   CHECK(table[1].long_name == "session");
   CHECK(table[2].long_name == "print");

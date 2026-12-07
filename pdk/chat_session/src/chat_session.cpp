@@ -151,6 +151,10 @@ ChatConfig ChatConfig::from_json(const std::string& path) {
         // 请求组装（Phase 2.1）：上下文文件 + 技能 / prompt 模板同受该开关控制
         cfg.agent.load_context_files = a.value("load_context_files", false);
         cfg.agent.context_work_dir = a.value("context_work_dir", "");
+        // Pi 4.3 / #60：配置文件**不是**信任来源（项目内文件是被审对象），
+        // 这里只提供"宿主显式关闭"的通道；默认 true = 既有行为。
+        // 生产入口 main.cpp 用它覆写为信任判定的结果。
+        cfg.agent.include_project_scope = a.value("include_project_scope", true);
     }
 
     if (j.contains("plugins")) {
@@ -711,6 +715,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         PromptTemplateOptions tpl_opts;
         tpl_opts.work_dir = impl_->agent_cfg.context_work_dir;
         tpl_opts.extra_roots = impl_->agent_cfg.resource_roots;
+        tpl_opts.include_project_scope = impl_->agent_cfg.include_project_scope;  // Pi 4.3 / #60
         const auto templates = discover_prompt_templates(tpl_opts);
         if (auto expanded = expand_prompt_template(user_input, templates)) {
             effective_input = std::move(*expanded);
@@ -1731,6 +1736,7 @@ std::optional<std::vector<std::string>> ChatSession::Impl::resolve_skill_scope(
     SkillDiscoveryOptions opts;
     opts.work_dir = agent_cfg.context_work_dir;
     opts.extra_roots = agent_cfg.resource_roots;
+    opts.include_project_scope = agent_cfg.include_project_scope;  // Pi 4.3 / #60
     skills_ = discover_skills(opts);
     skills_discovered_ = true;
   }
@@ -1771,6 +1777,7 @@ std::vector<agenticdsl::ChatMessage> ChatSession::Impl::build_harness_history() 
         sys_opts.load_context_files = agent_cfg.load_context_files;
         sys_opts.user_system_prompt = agent_cfg.system_prompt;
         sys_opts.resource_roots = agent_cfg.resource_roots;   // Pi #56：追加的资源目录
+        sys_opts.include_project_scope = agent_cfg.include_project_scope;  // Pi 4.3 / #60
         const std::string system_text = assemble_chat_system_prompt(sys_opts);
         if (!system_text.empty()) {
             history.push_back(agenticdsl::ChatMessage{"system", system_text});
@@ -1941,6 +1948,7 @@ std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool for
         sys_opts.load_context_files = agent_cfg.load_context_files;
         sys_opts.user_system_prompt = agent_cfg.system_prompt;
         sys_opts.resource_roots = agent_cfg.resource_roots;   // Pi #56：追加的资源目录
+        sys_opts.include_project_scope = agent_cfg.include_project_scope;  // Pi 4.3 / #60
         spec.system_message = assemble_chat_system_prompt(sys_opts);
     }
     const std::string entry_id = session_manager_->append_compaction_entry(spec);

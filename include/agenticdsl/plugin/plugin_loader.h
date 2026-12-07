@@ -144,6 +144,19 @@ class PluginLoader {
   bool any_loaded_plugin_exports_extension() const;
 
   /**
+   * @brief 设置是否扫描**项目级**插件目录 `./plugins/`（Pi 4.3 / #60）
+   *
+   * 默认 `true` = 与既有行为一致（本 setter 引入本身不改变任何调用方）。
+   * 宿主应按项目信任判定调用：未信任 ⇒ `false` ⇒ **项目目录不进搜索路径**，
+   * 等价于该目录不存在（不是"加载后拒绝"）。
+   *
+   * ⚠️ 必须在 `load_all` / `load_so` **之前**调用（路径在枚举时确定）。
+   * 用户级 `~/.hydraforge/plugins/` 与系统目录**不受**此开关影响
+   * （用户自己的目录 = 已隐含信任；系统目录属部署方）。
+   */
+  void set_include_project_scope(bool include);
+
+  /**
    * @brief 卸载单个插件 (按 name 查找)
    *
    * Phase 5 lifecycle 顺序 (per REQ-PL-IPD-002 Scenario "lifecycle 顺序保证"):
@@ -190,12 +203,19 @@ class PluginLoader {
   static std::pair<std::vector<std::string>, std::vector<std::string>>
       validate_dependencies(const std::vector<std::pair<std::string, std::string>>& plugin_deps);
 
- private:
+ public:
   /**
    * @brief 获取插件搜索路径 (按优先级降序)
    * @return 路径列表 (env var > ./plugins > ~/.hydraforge/plugins > /usr/local)
+   *
+   * Pi 4.3 / #60 起是 **public**：宿主与守卫需要核对"未信任时项目目录是否真的不在列表里"
+   * —— 这是 `include_project_scope` 生效的**唯一可观测判据**（该函数纯查询、无副作用）。
    */
   std::vector<std::string> get_search_paths() const;
+
+ private:
+  /// Pi 4.3 / #60：是否把 `./plugins/` 纳入搜索路径（默认 true = 既有行为）。
+  bool include_project_scope_ = true;
 
   /**
    * @brief 检查 PluginInfo ABI 兼容性

@@ -73,9 +73,11 @@
 #include "tools/session_clone.h"
 #include "tools/tool_model_router.h"
 #include "common/llm/routing_provider.h"  // Phase 4.2 / #47: make_routing_wrapper
+#include "common/trust/project_trust.h"   // Pi 4.3 / #60 #61: 项目信任判定
 #include "agenticdsl/contract/model_catalog.h"  // builtin_virtual_models()
 
 #include <fstream>
+#include <optional>
 #include <iterator>
 #include <sstream>
 
@@ -310,6 +312,58 @@ int main(int argc, char* argv[]) {
         // Phase 2.1（Pi #9）：CLI 侧**默认**读上下文文件（AGENTS.md 族 + SYSTEM.md / APPEND_SYSTEM.md）；
         // 库侧 `AgentConfig::load_context_files` 默认 false（fail-safe：库不该在用户不知情时读文件）。
         config.agent.load_context_files = !cli_options.no_context_files;
+
+        // === Pi 4.3 / #60 #61：项目信任判定（ADR-0092 之后）===
+        // 判定顺序：CLI 显式 → 已存决策（$HOME/.hydraforge/trust.json）→ 交互询问
+        //           （不可交互 ⇒ **不信任**，不挂起）。
+        // ⚠️ 决策**不从项目内文件读** —— 那是被审对象自带通行证（design D4 硬约束 2）。
+        {
+            const fs::path trust_work_dir =
+                config.agent.context_work_dir.empty() ? fs::current_path()
+                                                      : fs::path(config.agent.context_work_dir);
+            const auto project_root = agenticdsl::trust::find_project_root(trust_work_dir);
+            if (!project_root.has_value()) {
+                // 无 .git ⇒ 失败即不信任（但项目级资源目录本来也不存在，行为等价）
+                config.agent.include_project_scope = false;
+                std::cerr << "[main] NOTE: no .git found above " << trust_work_dir.string()
+                          << "; project-level skills/prompts/plugins are NOT loaded."
+                          << std::endl;
+            } else {
+                std::optional<agenticdsl::trust::Decision> cli_decision;
+                if (cli_options.trust == "trusted") {
+                    cli_decision = agenticdsl::trust::Decision::kTrusted;
+                } else if (cli_options.trust == "untrusted") {
+                    cli_decision = agenticdsl::trust::Decision::kUntrusted;
+                }
+                const bool interactive = ::isatty(STDIN_FILENO) != 0;
+                const auto decision = agenticdsl::trust::resolve_project_trust(
+                    *project_root, cli_decision, interactive,
+                    [](const fs::path& root) {
+                        // 交互询问：**走 stderr + 独立读 /dev/tty**，不碰已被输入源占用的 stdin。
+                        std::cerr << "[main] Trust this project? " << root.string()
+                                  << "\n  [y] trust  [N] do not trust: " << std::flush;
+                        std::ifstream tty("/dev/tty");
+                        if (!tty) return agenticdsl::trust::Decision::kUntrusted;
+                        std::string answer;
+                        std::getline(tty, answer);
+                        return (!answer.empty() && (answer[0] == 'y' || answer[0] == 'Y'))
+                                   ? agenticdsl::trust::Decision::kTrusted
+                                   : agenticdsl::trust::Decision::kUntrusted;
+                    });
+                config.agent.include_project_scope =
+                    (decision == agenticdsl::trust::Decision::kTrusted);
+                if (!config.agent.include_project_scope) {
+                    std::cerr << "[main] NOTE: project " << project_root->string()
+                              << " is NOT trusted; project-level skills/prompts/plugins "
+                                 "are NOT loaded (AGENTS.md is still read — it is basic input)."
+                              << std::endl;
+                }
+                // 持久化只发生在**用户显式决策**时（CLI 或交互回答），不自动写。
+                if (cli_decision.has_value() || interactive) {
+                    agenticdsl::trust::save_decision(*project_root, decision);
+                }
+            }
+        }
         // Pi #56：资源发现目录可扩展 —— 用户只要 export HYDRAFORGE_RESOURCE_DIRS=...
         // 就让新目录里的 prompts / skills 被扫描（**不改代码**）。
         config.agent.resource_roots = hydraforge::pdk::resource_roots_from_env();
