@@ -29,7 +29,12 @@ enum class Decision { kTrusted, kUntrusted };
 /// 交互询问回调：参数是项目根，返回用户决策。
 /// **做成回调而不是读 stdin** —— 审批/询问不能裸读进程 stdin（该 fd 已被输入源占用，
 /// 见 `chat-agent-cli` 与 design D5 的同源理由），且回调让测试可注入（不挂起）。
-using AskFn = std::function<Decision(const std::filesystem::path&)>;
+///
+/// 返回 `std::nullopt` = **该 transport 拿不到答复**（无 TTY / 打不开 / 读失败）。
+/// ⚠️ 这与「用户答了『不信任』」**不是同一件事**：前者是**环境故障**（不得持久化），
+/// 后者是**用户决策**（应持久化）。`resolve_project_trust` 对两者都返回 `kUntrusted`
+/// （安全语义一致），但调用方据 `nullopt` 决定**不落盘**。
+using AskFn = std::function<std::optional<Decision>(const std::filesystem::path&)>;
 
 /// @brief 项目根 = 自 `work_dir` 向上找到的**最近**含 `.git` 的目录。
 ///
@@ -54,13 +59,25 @@ std::string default_trust_file_path();
 /// @brief 按固定顺序解析最终决策。
 /// @param cli_override CLI 显式给定（`nullopt` = 没给）
 /// @param interactive  能否交互（`false` ⇒ 不可询问）
-/// @param ask          询问回调（可为空；`interactive == false` 时**不会被调用**）
+/// @param ask          询问回调（可为空；`interactive == false` 时**不会被调用**；
+///                     返回 `nullopt` = 拿不到答复 ⇒ 同样是 `kUntrusted`）
 ///
 /// 顺序：`cli_override` → 已存决策 → （可交互 ? 询问 : `kUntrusted`）
 Decision resolve_project_trust(const std::filesystem::path& project_root,
                                std::optional<Decision> cli_override,
                                bool interactive,
                                const AskFn& ask = {});
+
+/// @brief `candidate` 是否落在 `project_root` **之内**（含根本身）。
+///
+/// 用途：宿主装配层据此判断「这个插件路径是不是**项目级**的」——
+/// 未信任时项目级 `.so` 不加载（`docs/security.md` §四）。
+///
+/// 判定用 `weakly_canonical`（与 `find_project_root` / `trust.json` 的键同口径）：
+/// 符号链接 / `..` 不会让项目内路径"逃出"项目根；不存在的路径也能判（不抛）。
+/// ⚠️ 只做**路径归属**判断，不做白名单/黑名单 —— 那是 `PluginLoader` 的职责。
+bool is_path_within_project(const std::filesystem::path& candidate,
+                            const std::filesystem::path& project_root);
 
 }  // namespace trust
 }  // namespace agenticdsl

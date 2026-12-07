@@ -20,12 +20,17 @@
 - THEN 结果 MUST NOT 含该技能
 - AND 该技能的 `SKILL.md` MUST NOT 被读取（判据：读取发生在发现阶段，未信任时根本不进扫描根列表）
 
-#### Scenario: 未信任项目的插件不被 dlopen
+#### Scenario: 未信任项目的插件不被 dlopen（两条加载路径都要挡）
 
 - GIVEN 项目目录下有 `plugins/evil.so`，且该项目未被信任
-- WHEN 插件加载器枚举默认路径
+- WHEN 插件加载器**枚举默认路径**
 - THEN 项目目录 MUST NOT 出现在枚举结果里
 - AND 进程 MUST NOT 对该 `.so` 执行 `dlopen`
+
+- GIVEN 同一项目，且 `config.json` 的 `plugins[]` 以**显式路径**列出 `./plugins/evil.so`
+- WHEN 宿主按该条目加载
+- THEN 宿主 MUST 先用 `trust::is_path_within_project()` 判归属
+- AND 未信任时 MUST 跳过（不进入 `dlopen`），并给出点名路径的可读提示
 
 #### Scenario: 已信任项目的资源正常加载
 
@@ -90,6 +95,29 @@ MUST NOT 等待默认超时（300000ms）。
 - GIVEN 输入源已占用进程 stdin
 - WHEN 一次审批请求发生且用户同时输入聊天内容
 - THEN 两者 MUST 各自得到正确内容（MUST NOT 互相吞食）
+
+### Requirement: `--yolo` MUST NOT 绕过安全底线
+
+`--yolo` MUST 只跳过 **`force_approval_always == false`** 的工具的审批询问。
+`force_approval_always == true` 的工具（含**全部外部来源工具**）MUST 仍走审批询问，
+拿不到答复 MUST 拒绝。`--yolo` MUST NOT 放宽项目信任门控。
+
+理由：`--yolo` 若无条件放行，会同时绕过 ADR-0004 §7 的**危险度底线**与
+ADR-0092 §D1/§后果 1 的**外部来源底线**（MCP 在 yolo 档仍须逐次批）。
+
+#### Scenario: 危险度底线工具在 `--yolo` 下仍被询问
+
+- GIVEN 一个 `force_approval_always = true` 的工具（如 `shell/exec`、`fs/write`）
+- WHEN 以 `--yolo` 运行且该工具请求调用
+- THEN 审批询问 MUST 发生
+- AND 拿不到答复时 MUST 拒绝（MUST NOT 放行）
+
+#### Scenario: 外部来源工具在 `--yolo` 下仍被询问
+
+- GIVEN 一个 MCP 工具（其 `ApprovalPolicy` 第 4 位 `force_approval_always = true`）
+- WHEN 以 `--yolo` 运行
+- THEN 审批询问 MUST 发生
+- AND 拿不到答复时 MUST 拒绝
 
 ### Requirement: 会话落盘面的凭证告警 MUST 保持只提示不改内容
 

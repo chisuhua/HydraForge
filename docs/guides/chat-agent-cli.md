@@ -144,12 +144,14 @@ assistant 文本**只以 `message_update` 的 `delta` 出现**（只带增量，
    **别在代码里拼字面 `~/`**（本仓踩过：cwd 下出现了字面 `~` 目录）。
 7. **项目默认不信任** —— 项目里的 `.hydraforge/{skills,prompts}` 与 `plugins/*.so`
    **默认不加载**（`[main] NOTE: project <abs> is NOT trusted; ...`）。
-   逃生口：`--trust trusted`（一次性）或交互回答；已存决策在
-   `~/.hydraforge/trust.json`。`AGENTS.md` **照读不误**（不受门控）。
+   逃生口：`--trust trusted`（**会落盘**到 `~/.hydraforge/trust.json`，不是一次性）或交互回答。
+   `AGENTS.md` **照读不误**（不受门控）。
    ⚠️ `--trust` 的值只能是 `trusted` / `untrusted`，其它字面量 **fail-fast**（退出码 1）。
 8. **headless 下需审批的工具会被拒** —— 审批走 `/dev/tty`，拿不到答复 ⇒ **立即拒绝**
-   （不是等 5 分钟超时）。CI / `--print` / 管道下这是**预期行为**；
-   需要放行用 `--yolo`（默认关）。详见 [`../security.md` §四](../security.md)。
+   （不是等 5 分钟超时）。CI / `--print` / 管道下这是**预期行为**。
+9. **`--yolo` 不是"全放行"** —— 它只跳过**没有安全底线**的工具。`force_approval_always = true`
+   的（`shell/exec` / `fs/write`，以及**全部 MCP 工具**）开了 `--yolo` **仍然要问**
+   （ADR-0092 §D1 / §后果 1）。详见 [`../security.md` §四](../security.md)。
 
 ---
 

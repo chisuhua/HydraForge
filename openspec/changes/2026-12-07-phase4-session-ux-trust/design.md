@@ -23,8 +23,16 @@
 - `discover_skills()` / `discover_prompt_templates()`（`pdk/chat_session/src/request_assembly.cpp`）
   —— 新增一个 **project-scope 开关**（见 D2 的接口形态），关掉时**不把 `<work_dir>/.hydraforge/*`
   加入扫描根列表**。
-- `PluginLoader::default_plugin_paths()`（`src/modules/plugin/plugin_loader.cpp:218-240`）
-  —— 同理，未信任时不 `push_back("./plugins/")`。
+- `PluginLoader::get_search_paths()`（`src/modules/plugin/plugin_loader.cpp`）
+  —— 同理，未信任时不 `push_back("./plugins/")`（`set_include_project_scope`）。
+
+  > ⚠️ **实施期订正（2026-12-08，critic B2）**：这条开关**只影响自动发现**。
+  > demo 的插件来自 `config.json` 的 `plugins[]`（**显式路径** → `load_so()`），
+  > 而 `load_so` 走 `apply_path_whitelist`，**不看**该开关。
+  > ⇒ 宿主用显式路径加载项目内插件时 MUST 自己判归属：
+  > `trust::is_path_within_project(path, project_root)`（谁不信任谁跳过）。
+  > demo 已在插件循环里接线，并有 e2e 实证（未信任 ⇒
+  > `NOTE: project plugin ./plugins/x.so NOT loaded`；`--trust trusted` ⇒ 进入加载流程）。
 
 ⚠️ **不能只改 plugin 那一处**：技能与 prompt 模板是同一个威胁面（都能注入模型指令），
 只挡 `.so` 会让人误以为"已经安全了"。
@@ -56,13 +64,25 @@ std::optional<std::filesystem::path> find_project_root(const std::filesystem::pa
 /// 决策顺序：CLI 显式 → 已存决策 → 询问（非交互 ⇒ kUntrusted）。
 /// `cli_override` 为 `std::nullopt` 表示"CLI 没给"。
 /// `interactive` = 能否交互（`false` ⇒ **不询问**，直接 kUntrusted）；
-/// `ask` = 询问回调（可为空；`interactive == false` 时**不会被调用**）。
+/// `ask` = 询问回调；返回 `nullopt` = **拿不到答复**（环境故障，**不是**用户答 N）。
+using AskFn = std::function<std::optional<Decision>(const std::filesystem::path&)>;
+
 Decision resolve_project_trust(const std::filesystem::path& project_root,
                                std::optional<Decision> cli_override,
                                bool interactive,
                                const AskFn& ask = {});
+
+/// candidate 是否落在 project_root 之内（按 `weakly_canonical` 的**路径段**比较，
+/// 不用字符串前缀 —— `/repo2` 不能算在 `/repo` 之内）。
+/// 用途：宿主判断「这个插件路径是不是项目级的」⇒ 未信任时跳过。
+bool is_path_within_project(const std::filesystem::path& candidate,
+                            const std::filesystem::path& project_root);
 }
 ```
+
+> ⚠️ **实施期订正（2026-12-08，critic S2）**：`AskFn` 初稿返回 `Decision`，
+> 那样无法区分「用户答了 N」与「`/dev/tty` 打不开」。**前者要落盘，后者绝不能落盘**
+> （否则一次 transport 故障会变成永久的 untrusted，用户失去再确认机会）⇒ 返回 `optional`。
 
 > ⚠️ **实现偏差（实施期就地订正，2026-12-08）**：本节初稿写的签名是
 > `resolve_project_trust(project_root, cli_override)`（2 参），
@@ -131,6 +151,18 @@ clone 一个仓库就得到一份"请信任本项目"的文件。这是本 chang
 
 1. **`--yolo` 开关**：`CliOptions` 加 `bool yolo = false`；解析 `--yolo`。
    **默认关** ⇒ 危险工具走审批。三档矩阵见 ADR-0092 §D1（plan 是**拒绝**不是询问）。
+
+   > ⚠️ **实施期订正（2026-12-08，critic B1）**：初稿只写了"`--yolo` 显式放行"，
+   > 实现第一版据此做成 **`--yolo ⇒ return true`**（无条件放行）—— 那会同时绕过
+   > **ADR-0004 §7 的危险度底线**（`force_approval_always`，如 `shell/exec` / `fs/write`）
+   > 与 **ADR-0092 §D1/§后果 1 的外部来源底线**（MCP 在 yolo 档**仍要逐次批**）。
+   > ⇒ 修正后的语义：**`--yolo` 只放行 `force_approval_always == false` 的工具**；
+   > 有底线的（含全部 MCP）仍走 `ask`，拿不到答复即拒。
+   > 判据 = `needs_floor_approval(meta)`（只看 `approval.force_approval_always`，
+   > **不**看 `exposure` —— ADR-0092 §D2）。
+   > 守卫：`tests/test_approval_transport.cpp` 的 `AC-6: yolo skips only tools WITHOUT a
+   > safety floor`（4 个 SECTION，负向对照实测 2 用例 / 3 断言变红）。
+   > ⚠️ 放开外部工具的真·逃生口在 ADR-0092 §D5 里叫 **`--approve-mcp`**，不是 `--yolo`。
 2. **独立 transport**：审批不碰 `STDIN_FILENO`。demo 的形态：
    - 交互模式（stdin 是 TTY 且 `enable_input_thread` 开）⇒ 用**独立 fd**（`/dev/tty` 打开）
      或在同一 stdin 上做**多路复用**（审批请求走 bus + 输入线程识别前缀）—— 二选一，
@@ -145,6 +177,12 @@ clone 一个仓库就得到一份"请信任本项目"的文件。这是本 chang
    > 由**类型**保证（回调不读任何 fd、不 sleep），不靠单个 demo 实现自觉。
 3. **无交互通道 ⇒ 立即失败**：审批回调检测"这个 transport 能否拿到答复"（不是猜 TTY），
    拿不到就**立刻**返回 `false`，**不进 300s 等待**。判据用 wall-clock 上界（AC-8）。
+
+   > ⚠️ **实施期订正（2026-12-08，critic S3）**：初稿把"有界等待"完全推给 `ask` 的自觉，
+   > 而 demo 的 `/dev/tty` 读是**无界**的（有 TTY 但人不答时比 300s 更久）。
+   > ⇒ `ApprovalAskFn` 增加 `int timeout_ms` 参数，翻译层**下传**它当**等待上界**
+   > （demo 用 `poll(2)` 封顶，超时按 `nullopt` ⇒ 拒绝）。
+   > 这样"最长等待"只有一个来源，实现不会自己发明一个更长的等待。
 
 ⚠️ **不做的**：不改 `ToolCoordinator` 的审批锁结构（`coordinator_backend.cpp:94-112` 的
 head-of-line blocking 是 ADR-0092 §D4 登记的已知面，本 change 不修）。

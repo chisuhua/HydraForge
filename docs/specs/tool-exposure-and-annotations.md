@@ -52,10 +52,17 @@
 
 | 字段 | 含义 | 消费方 |
 |---|---|---|
-| `read_only` | 不改变外部状态 | 审批门（可据此免批）+ `tool.execution.start` 审计 payload |
+| `read_only` | 不改变外部状态 | 审批门（**仅对宿主自有工具**可据此免批 —— 见下方路径限定）+ `tool.execution.start` 审计 payload |
 | `destructive` | 可能删除 / 覆盖 | 审批门（应据此收紧） |
 | `idempotent` | 重复执行结果相同 | 安全重试判定 |
 | `open_world` | 与外部世界交互（副作用不可控） | 审批门 |
+
+⚠️ **`read_only` 免批的路径限定**（ADR-0092 §D1/§D2）：`read_only` **不得**让**外部来源**的工具
+免批 —— 外部工具的审批判据只有一条：`force_approval_always`（MCP 注册的
+`ApprovalPolicy{true,true,false,true}` 第 4 位恒 `true`）⇒ 即使 `read_only` 也**必须**问。
+"`readOnlyHint=true` ⇒ 免批"是被 ADR-0092 选项对比**明确否决**的写法
+（`execution_policy.h:107` 的旧注释亦须按此读）。对**宿主自有**工具，免批来自策略
+（`AgentModePolicy::can_skip`：`category == ReadOnly && !force_approval_always`）。
 
 **下发范围**：**不**下发到 provider —— OpenAI / DeepSeek 的 tools schema 无对应字段，
 下发会 400。

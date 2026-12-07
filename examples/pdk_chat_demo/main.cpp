@@ -294,6 +294,9 @@ int main(int argc, char* argv[]) {
     // 1. 解析配置
     // ============================================================
     hydraforge::pdk::ChatConfig config;
+    // 项目根（信任判定的锚点）。**必须在 main 作用域声明**：后面的插件加载要用它判
+    // 「这个 .so 是不是项目级」（未信任 ⇒ 项目级 .so 不加载）。
+    std::optional<fs::path> project_root;
     try {
         config = hydraforge::pdk::ChatConfig::from_json("config.json");
         if (!cli_options.provider.empty()) config.agent.provider = cli_options.provider;
@@ -319,42 +322,60 @@ int main(int argc, char* argv[]) {
         // 判定顺序：CLI 显式 → 已存决策（$HOME/.hydraforge/trust.json）→ 交互询问
         //           （不可交互 ⇒ **不信任**，不挂起）。
         // ⚠️ 决策**不从项目内文件读** —— 那是被审对象自带通行证（design D4 硬约束 2）。
+        // `project_root` 已在 main 作用域声明（见「1. 解析配置」）——
+        // 后面的**插件加载**要用它判"这个 .so 是不是项目级"（未信任 ⇒ 不加载）。
         {
+            // ⚠️ `--trust` 的**字面量校验先于**项目根探测：
+            // 否则在无 `.git` 的目录里给非法值会被"顺手忽略"（两种处置口径）。
+            std::optional<agenticdsl::trust::Decision> cli_decision;
+            if (cli_options.trust == "trusted") {
+                cli_decision = agenticdsl::trust::Decision::kTrusted;
+            } else if (cli_options.trust == "untrusted") {
+                cli_decision = agenticdsl::trust::Decision::kUntrusted;
+            } else if (!cli_options.trust.empty()) {
+                // ⚠️ 非法字面量 ⇒ **fail-fast**，不静默当成"没给"。
+                // 静默忽略会让用户以为 `--trust yes` 生效了，实际走了默认不信任
+                // （或反之）—— 那是"以为生效"与"实际没生效"不一致，本仓一贯穿 fail-fast。
+                std::cerr << "[main] Error: --trust '" << cli_options.trust
+                          << "' is not one of trusted|untrusted" << std::endl;
+                return 1;
+            }
+
             const fs::path trust_work_dir =
                 config.agent.context_work_dir.empty() ? fs::current_path()
                                                       : fs::path(config.agent.context_work_dir);
-            const auto project_root = agenticdsl::trust::find_project_root(trust_work_dir);
+            project_root = agenticdsl::trust::find_project_root(trust_work_dir);
             if (!project_root.has_value()) {
                 // 无 .git ⇒ 失败即不信任（但项目级资源目录本来也不存在，行为等价）
                 config.agent.include_project_scope = false;
                 std::cerr << "[main] NOTE: no .git found above " << trust_work_dir.string()
                           << "; project-level skills/prompts/plugins are NOT loaded."
                           << std::endl;
-            } else {
-                std::optional<agenticdsl::trust::Decision> cli_decision;
-                if (cli_options.trust == "trusted") {
-                    cli_decision = agenticdsl::trust::Decision::kTrusted;
-                } else if (cli_options.trust == "untrusted") {
-                    cli_decision = agenticdsl::trust::Decision::kUntrusted;
-                } else if (!cli_options.trust.empty()) {
-                    // ⚠️ 非法字面量 ⇒ **fail-fast**，不静默当成"没给"。
-                    // 静默忽略会让用户以为 `--trust yes` 生效了，实际走了默认不信任
-                    // （或反之）—— 那是"以为生效"与"实际没生效"不一致，本仓一贯穿 fail-fast。
-                    std::cerr << "[main] Error: --trust '" << cli_options.trust
-                              << "' is not one of trusted|untrusted" << std::endl;
-                    return 1;
+                // ⚠️ `--trust trusted` 在这里**不可能生效**（没有项目可信任）⇒ 必须说出来。
+                // 静默忽略正是本 change 反复要消除的"以为生效其实没生效"。
+                if (cli_decision == agenticdsl::trust::Decision::kTrusted) {
+                    std::cerr << "[main] WARNING: --trust trusted has NO EFFECT here — "
+                                 "no project root (no .git) was found."
+                              << std::endl;
                 }
+            } else {
                 const bool interactive = ::isatty(STDIN_FILENO) != 0;
+                // 用局部变量记录"用户**真的答复过**"：询问回调返回 nullopt
+                // （/dev/tty 打不开 / 读失败）不是用户决策 ⇒ **不得持久化**
+                // （否则一次 transport 故障会变成永久的 untrusted，用户失去再确认机会）。
+                bool user_answered = false;
                 const auto decision = agenticdsl::trust::resolve_project_trust(
                     *project_root, cli_decision, interactive,
-                    [](const fs::path& root) {
+                    [&user_answered](const fs::path& root)
+                        -> std::optional<agenticdsl::trust::Decision> {
                         // 交互询问：**走 stderr + 独立读 /dev/tty**，不碰已被输入源占用的 stdin。
                         std::cerr << "[main] Trust this project? " << root.string()
                                   << "\n  [y] trust  [N] do not trust: " << std::flush;
                         std::ifstream tty("/dev/tty");
-                        if (!tty) return agenticdsl::trust::Decision::kUntrusted;
+                        if (!tty) return std::nullopt;  // 拿不到答复（不是"用户说 N"）
                         std::string answer;
-                        std::getline(tty, answer);
+                        if (!std::getline(tty, answer)) return std::nullopt;  // 同上
+                        user_answered = true;
                         return (!answer.empty() && (answer[0] == 'y' || answer[0] == 'Y'))
                                    ? agenticdsl::trust::Decision::kTrusted
                                    : agenticdsl::trust::Decision::kUntrusted;
@@ -367,8 +388,8 @@ int main(int argc, char* argv[]) {
                                  "are NOT loaded (AGENTS.md is still read — it is basic input)."
                               << std::endl;
                 }
-                // 持久化只发生在**用户显式决策**时（CLI 或交互回答），不自动写。
-                if (cli_decision.has_value() || interactive) {
+                // 持久化只发生在**用户显式决策**时（CLI 或**真的答了**的交互），不自动写。
+                if (cli_decision.has_value() || user_answered) {
                     agenticdsl::trust::save_decision(*project_root, decision);
                 }
             }
@@ -455,6 +476,10 @@ int main(int argc, char* argv[]) {
     hydraforge::PluginLoader loader;
     g_loader = &loader;
     guard.loader = &loader;
+    // Pi 4.3 / #60：库侧**自动发现**的项目级目录（`./plugins/`）受同一个信任判定控制。
+    // ⚠️ 这只影响 `get_search_paths()`（自动发现）；demo 实际加载走 `config.plugins[]`
+    //    的显式路径 ⇒ 那条路在下面的循环里**单独**门控（`is_path_within_project`）。
+    loader.set_include_project_scope(config.agent.include_project_scope);
     // ADR-0069 §8.1：hook registry 由宿主拥有（不是 loader、不是进程级单例）。
     // 同一个实例注入 loader（转发给插件）+ 每一个 ToolCoordinator（chat 后端 / engine）。
     // ⚠️ 声明在 loader **之后** ⇒ 先于 loader 析构（hook 是插件 .so 内的函数指针，
@@ -475,6 +500,27 @@ int main(int argc, char* argv[]) {
 
     for (const auto& plugin_cfg : config.plugins) {
         if (plugin_cfg.type == "so") {
+            // === Pi 4.3 / #60：**项目级** `.so` 受项目信任门控 ===
+            // demo 的插件来自 `config.json` 的 `plugins[]`（显式路径），不走
+            // `get_search_paths()` 的自动发现 ⇒ `set_include_project_scope` 管不到这里。
+            // 未信任时，**落在 `<root>/plugins/` 之内**的插件条目不加载（与 skills/prompts
+            // 同一条门控：clone 一个仓库不该让它的 `.so` 直接进宿主进程）。
+            //
+            // 门控范围（关键）= **`<root>/plugins/`**，不是整个项目根：
+            //   构建树（`build-*/pdk/**.so`）也在仓库里，但它**不是项目资源**，是开发产物
+            //   ⇒ 把范围读成"项目根之内"会让本仓自己的 demo 在未信任时丢掉全部 PDK 插件
+            //   （实测：`loop/run` 消失，demo 退 1）。
+            // 指向 `<root>/plugins/` **之外**的显式路径不受此门控 —— 那由插件加载器的
+            // 路径白名单/黑名单把关（见 `src/modules/plugin/plugin_loader.cpp`）。
+            const fs::path project_plugins_dir = project_root.has_value()
+                                                     ? (*project_root / "plugins")
+                                                     : fs::path{};
+            if (!config.agent.include_project_scope && !project_plugins_dir.empty() &&
+                agenticdsl::trust::is_path_within_project(plugin_cfg.path, project_plugins_dir)) {
+                std::cerr << "[main] NOTE: project plugin " << plugin_cfg.path
+                          << " NOT loaded (project is not trusted; see --trust)" << std::endl;
+                continue;
+            }
             try {
                 if (!fs::exists(plugin_cfg.path)) {
                     std::cerr << "[main] Plugin not found: " << plugin_cfg.path
@@ -808,15 +854,14 @@ int main(int argc, char* argv[]) {
         }
         if (report.tools_registered > 0) {
           std::cout << "[main] MCP tools registered: " << report.tools_registered << std::endl;
-          // ⚠️ 本 demo 给 CoordinatorBackend 注入的是**空审批门**（`ToolApprovalGate{}`），
-          // 而 MCP 工具一律 `kModelOnly`（硬约束 8b：那是审批门 fail-closed 的唯一凭证）
-          // ⇒ 这些工具今天在这条路径上**会被默认拒绝**。这里说清楚，
-          //   而不是让用户撞上一个查不到的「工具不存在」。
-          //   接交互式审批门属 D4（安全默认 + 危险工具审批）**未签批**范围 ⇒ 本 change 不动它。
-          std::cerr << "[main] NOTE: MCP tools require approval. This build wires no interactive "
-                       "approval gate: on the harness path (turn loop) the gate is empty, so calls "
-                       "are denied by design. Wiring an interactive gate belongs to D4, not signed "
-                       "off yet."
+          // Pi 4.3 / ADR-0092：审批门**已接线**（不再是空 gate）。
+          // MCP 工具一律 `kModelOnly` ⇒ 走 `CoordinatorBackend` 的 `gate_` 分支；
+          // 而它们的 `force_approval_always = true` ⇒ 即使 `--yolo` 也**仍然要问**
+          // （ADR-0092 §后果 1：「yolo 用户对 MCP 工具也要逐次批」）。
+          // headless（无 TTY / CI / 管道）拿不到答复 ⇒ **立即拒绝**（不是等 5 分钟）。
+          std::cerr << "[main] NOTE: MCP tools always require approval (even with --yolo). "
+                       "Without an interactive TTY (/dev/tty) they are denied immediately; "
+                       "this is by design (ADR-0092 D4)."
                     << std::endl;
           // critic S2 订正：**默认配置**（`enable_turn_loop=false`，见 chat_session.h:155）上，
           // 工具是在 legacy `loop/run` 的 **child engine** 里执行的，child registry 里没有宿主工具
@@ -863,25 +908,26 @@ int main(int argc, char* argv[]) {
     //    `tool.execution.*` 行会被 transcript 丢弃。
     {
         auto backend_policy = std::make_shared<agenticdsl::AgentModePolicy>();
-        // Pi 4.3 / ADR-0092 §D4：gate 与上面同一套语义
-        //   - `--yolo` ⇒ 放行；否则走 `/dev/tty`；拿不到答复 ⇒ 立即拒绝
-        //   - 传空 gate 时 `kModelOnly` 仍按 1.4b3 默认拒绝（这里是显式策略，不是空）
-        agenticdsl::ToolApprovalGate gate;
-        if (cli_options.yolo) {
-            gate = [](const agenticdsl::ToolCall&, const agenticdsl::ToolMetadata&) {
-                return true;
-            };
-        } else {
-            const auto ask = pdk_chat_demo::make_console_ask();
-            gate = [ask](const agenticdsl::ToolCall& call, const agenticdsl::ToolMetadata& meta) {
+        // Pi 4.3 / ADR-0092 §D1 + §D4：gate 与裸 ToolCoordinator 同一套语义
+        //   - 非 yolo ⇒ 走 `/dev/tty`；拿不到答复 ⇒ **立即拒绝**
+        //   - `--yolo` ⇒ **只**对没有安全底线的工具放行；有底线的（`force_approval_always`，
+        //     含**全部 MCP 工具**）仍然要问 —— ADR-0092 §D1 的 yolo 档写的是
+        //     「除 `force_approval_always` 全放行」，§后果 1 明写「yolo 用户对 MCP 工具也要逐次批」。
+        //     ⚠️ 早先的实现是 `--yolo ⇒ return true`，那会让 `--yolo` 同时绕过
+        //     ADR-0004 §7 的危险度底线与 ADR-0092 的外部来源底线（已修正）。
+        const auto ask = pdk_chat_demo::make_console_ask();
+        agenticdsl::ToolApprovalGate gate =
+            [ask, yolo = cli_options.yolo](const agenticdsl::ToolCall& call,
+                                           const agenticdsl::ToolMetadata& meta) {
+                if (yolo && !agenticdsl::needs_floor_approval(meta)) return true;
                 agenticdsl::ApprovalRequest req;
                 req.tool_name = call.name;
                 req.meta = meta;
                 req.preview.command_line = call.name;
-                const auto answer = ask(req);
+                // 与 `ApprovalCallback` 同一个上界来源（backend 内部也传 300000）。
+                const auto answer = ask(req, /*timeout_ms=*/300000);
                 return answer.value_or(false);  // 拿不到答复 ⇒ 拒绝
             };
-        }
         tool_backend = std::make_unique<agenticdsl::CoordinatorBackend>(
             engine->get_tool_registry(), std::move(backend_policy),
             /*gate=*/gate,
@@ -926,7 +972,8 @@ int main(int argc, char* argv[]) {
     //     ApprovalHandler / audit (ADR-0068) / hook (ADR-0069) 治理路径
     // ============================================================
     // Pi 4.3 / ADR-0092 §D4：审批不再恒 true。
-    //   - `--yolo` ⇒ 显式放行（逃生口）
+    //   - `--yolo` ⇒ **只**放行没有安全底线的工具；有底线的（`force_approval_always`，
+    //     含全部 MCP 工具）仍然要问（ADR-0092 §D1 / §后果 1）
     //   - 否则走**独立通道** `/dev/tty`；拿不到答复 ⇒ **立即拒绝**（不等 300s）
     //   - 绝不裸读 stdin（被 StdinInputSource 占着）
     const auto approval_cb =

@@ -150,7 +150,11 @@ class PluginLoader {
    * 宿主应按项目信任判定调用：未信任 ⇒ `false` ⇒ **项目目录不进搜索路径**，
    * 等价于该目录不存在（不是"加载后拒绝"）。
    *
-   * ⚠️ 必须在 `load_all` / `load_so` **之前**调用（路径在枚举时确定）。
+   * ⚠️ 本开关**只影响自动发现**（`get_search_paths()` 里的 `./plugins/` 条目）。
+   *    它**不**拦截 `load_so(path)` —— 那条路径走 `apply_path_whitelist`，与信任判定无关。
+   *    ⇒ 宿主若用**显式路径**加载项目内插件（如 demo 的 `config.json` `plugins[]`），
+   *    MUST 自己在调用前判「该路径是否落在项目根之内」（见 `common/trust/project_trust.h`
+   *    的 `is_path_within_project`）。
    * 用户级 `~/.hydraforge/plugins/` 与系统目录**不受**此开关影响
    * （用户自己的目录 = 已隐含信任；系统目录属部署方）。
    */

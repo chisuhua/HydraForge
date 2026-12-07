@@ -170,9 +170,32 @@ Decision resolve_project_trust(const std::filesystem::path& project_root,
   if (auto saved = load_saved_decision(project_root); saved.has_value()) return *saved;
 
   // ③ 询问 —— 但**只在可交互时**；否则不信任（不挂起、不猜）
-  if (interactive && ask) return ask(project_root);
+  //    回调返回 `nullopt` = 拿不到答复 ⇒ 同样不信任（安全语义一致；
+  //    但调用方可据 `nullopt` 决定**不落盘** —— 环境故障不是用户决策）。
+  if (interactive && ask) {
+    if (const auto answer = ask(project_root); answer.has_value()) return *answer;
+  }
 
   return Decision::kUntrusted;
+}
+
+bool is_path_within_project(const std::filesystem::path& candidate,
+                            const std::filesystem::path& project_root) {
+  if (candidate.empty() || project_root.empty()) return false;
+  std::error_code ec;
+  const auto canon_candidate = std::filesystem::weakly_canonical(candidate, ec);
+  if (ec) return false;
+  const auto canon_root = std::filesystem::weakly_canonical(project_root, ec);
+  if (ec) return false;
+
+  // 逐段比较（不用字符串前缀 —— `/repo2` 不能算作 `/repo` 之内；
+  // `/repo/plugins/x.so` 的 `/` 前导也挡住了 `..` 退出的情形）。
+  auto c = canon_candidate.begin();
+  for (auto r = canon_root.begin(); r != canon_root.end(); ++r, ++c) {
+    if (c == canon_candidate.end()) return false;  // root 比 candidate 长 ⇒ 不可能在内
+    if (*c != *r) return false;
+  }
+  return true;  // candidate == root，或 root 是其真前缀（按路径段）
 }
 
 }  // namespace trust

@@ -140,7 +140,7 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 |------|----------|----------|
 | `<project_root>/.hydraforge/skills/**` | `pdk/chat_session/src/request_assembly.cpp` 的 `discover_skills` | `SkillDiscoveryOptions::include_project_scope` |
 | `<project_root>/.hydraforge/prompts/**` | 同文件 `discover_prompt_templates` | `PromptTemplateOptions::include_project_scope` |
-| `<project_root>/plugins/*.so` | `src/modules/plugin/plugin_loader.cpp` 的 `get_search_paths()` | `PluginLoader::set_include_project_scope(bool)` |
+| `<project_root>/plugins/*.so` | ① 自动发现：`plugin_loader.cpp` 的 `get_search_paths()`；② 宿主显式路径：如 demo 的 `config.json` `plugins[]` → `load_so()` | ① `PluginLoader::set_include_project_scope(bool)`（只影响自动发现）；② 宿主调用 `trust::is_path_within_project()` 自行跳过 |
 
 `project_root` = 自工作目录向上**最近**含 `.git` 的目录 —— 与 §二 的上下文文件发现
 **同一口径**（不引入第二套"项目根"定义）。
@@ -161,8 +161,11 @@ MUST NOT 挂起等待输入。
 持久化落点 = **用户级** `$HOME/.hydraforge/trust.json`：
 
 ```json
-{ "projects": { "<项目根的规范化绝对路径>": { "decision": "trusted" } } }
+{ "version": 1,
+  "projects": { "<项目根的规范化绝对路径>": { "decision": "trusted", "at": "<ISO-8601 UTC>" } } }
 ```
+
+读取侧只认 `decision`（**忽略** `at`）⇒ 旧文件（无 `at`）仍可读。
 
 **为什么必须是用户级**：落点若在项目内（`<root>/.hydraforge/trust.json`、`.git/` 内、
 或任何随仓库分发的文件），则 `git clone` 下来的仓库**自带通行证** ——
@@ -187,11 +190,19 @@ MUST NOT 挂起等待输入。
 共用会让用户聊天输入与审批答复互相吞食。
 
 **拿不到答复 ⇒ 立即拒绝**（`src/common/policy/approval_transport.{h,cpp}`：
-`ask` 返回 `nullopt` ⇒ 拒绝，且回调**忽略 300000ms 的默认超时**）。
-判据是"该 transport 能否拿到答复"，不是"等够时间" ⇒ **headless（`--print` / 管道 / CI）
-下需审批的工具会被拒**，这是**预期行为**。
+`ask` 返回 `nullopt` ⇒ 拒绝）。翻译层**自己不 sleep、不等待** —— 它把 `timeout_ms`
+**下传**给 transport 当**等待上界**（demo 的 `/dev/tty` 用 `poll(2)` 封顶），
+超时按 `nullopt` 处理。判据是"该 transport 能否拿到答复"，不是"等够时间"
+⇒ **headless（`--print` / 管道 / CI）下需审批的工具会被拒**，这是**预期行为**。
 
-逃生口 = `--yolo`（**默认关**）：显式放行所有需审批的工具。
+逃生口 = `--yolo`（**默认关**）：**只**放行**没有安全底线**的工具（`force_approval_always == false`）。
+
+⚠️ **`--yolo` 不绕过两条底线**（ADR-0092 §D1 / §后果 1）：
+- **危险度底线**（ADR-0004 §7）：`shell/exec`、`fs/write` 等 `force_approval_always = true`
+  的工具，开了 `--yolo` **仍然要问**；
+- **外部来源底线**：MCP 工具的 `ApprovalPolicy` 第 4 位（`force_approval_always`）恒 `true`
+  ⇒ **`--yolo` 下也要逐次批**（ADR-0092 明文：「逃生口只有『不用 MCP』或『配 server 白名单』」）。
+  未来若要放开外部工具，ADR-0092 §D5 指定的开关名是 `--approve-mcp`，**不是** `--yolo`。
 
 > ⚠️ **审批 ≠ 信任**：两者是**两道独立的门**。信任决定"项目里的代码能不能进进程"；
 > 审批决定"某个具体工具调用要不要人点头"。`--yolo` 只放开后者，**不放宽前者**。

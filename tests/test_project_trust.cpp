@@ -270,7 +270,7 @@ TEST_CASE("project trust: asking is a callback, not a stdin read", "[trust][d3]"
     int asked = 0;
     const auto decision = resolve_project_trust(
         root, std::nullopt, /*interactive=*/true,
-        [&asked](const fs::path&) {
+        [&asked](const fs::path&) -> std::optional<Decision> {
           ++asked;
           return Decision::kTrusted;
         });
@@ -281,7 +281,7 @@ TEST_CASE("project trust: asking is a callback, not a stdin read", "[trust][d3]"
   SECTION("交互但回调返回 untrusted ⇒ untrusted") {
     const auto decision = resolve_project_trust(
         root, std::nullopt, /*interactive=*/true,
-        [](const fs::path&) { return Decision::kUntrusted; });
+        [](const fs::path&) -> std::optional<Decision> { return Decision::kUntrusted; });
     REQUIRE(decision == Decision::kUntrusted);
   }
 
@@ -289,7 +289,7 @@ TEST_CASE("project trust: asking is a callback, not a stdin read", "[trust][d3]"
     int asked = 0;
     const auto decision = resolve_project_trust(
         root, std::nullopt, /*interactive=*/false,
-        [&asked](const fs::path&) {
+        [&asked](const fs::path&) -> std::optional<Decision> {
           ++asked;
           return Decision::kTrusted;
         });
@@ -301,11 +301,64 @@ TEST_CASE("project trust: asking is a callback, not a stdin read", "[trust][d3]"
     int asked = 0;
     const auto decision = resolve_project_trust(
         root, Decision::kUntrusted, /*interactive=*/true,
-        [&asked](const fs::path&) {
+        [&asked](const fs::path&) -> std::optional<Decision> {
           ++asked;
           return Decision::kTrusted;
         });
     REQUIRE(asked == 0);
     REQUIRE(decision == Decision::kUntrusted);
+  }
+
+  SECTION("回调返回 nullopt（transport 拿不到答复）⇒ untrusted（**不是**用户说 N）") {
+    // 判据：安全语义与"用户答 N"一致（都是 untrusted），但调用方据 nullopt
+    // 决定**不落盘** —— 一次 /dev/tty 故障不该变成永久的 untrusted。
+    // 「不落盘」这一半在 `test_pdk_chat_session_trust_cli.cpp` 侧无法直接覆盖，
+    // 由 main.cpp 的 `user_answered` 标志承担；这里锁住**语义**这一半。
+    const auto decision = resolve_project_trust(
+        root, std::nullopt, /*interactive=*/true,
+        [](const fs::path&) -> std::optional<Decision> { return std::nullopt; });
+    REQUIRE(decision == Decision::kUntrusted);
+  }
+}
+
+// ==================== ⑤ 路径归属（项目级插件门控的判据） ====================
+
+TEST_CASE("project trust: is_path_within_project uses canonical segments",
+          "[trust][plugin-gate]") {
+  TempDir tmp;
+  const fs::path root = tmp.make_dir("repo/.git").parent_path();
+  tmp.make_dir("repo/plugins");
+  tmp.make_dir("repo2/plugins");
+
+  SECTION("项目内的相对路径 ⇒ true") {
+    REQUIRE(agenticdsl::trust::is_path_within_project(root / "plugins" / "x.so", root));
+  }
+
+  SECTION("项目根自身 ⇒ true") {
+    REQUIRE(agenticdsl::trust::is_path_within_project(root, root));
+  }
+
+  SECTION("**同前缀的兄弟目录** ⇒ false（`/repo2` 不算在 `/repo` 之内）") {
+    REQUIRE_FALSE(
+        agenticdsl::trust::is_path_within_project(tmp.path() / "repo2" / "plugins" / "x.so", root));
+  }
+
+  SECTION("用 `..` 逃出项目根 ⇒ false") {
+    REQUIRE_FALSE(
+        agenticdsl::trust::is_path_within_project(root / ".." / "outside" / "x.so", root));
+  }
+
+  SECTION("绝对路径在项目内 ⇒ true") {
+    REQUIRE(agenticdsl::trust::is_path_within_project(fs::absolute(root / "plugins" / "x.so"), root));
+  }
+
+  SECTION("空路径 ⇒ false（保守）") {
+    REQUIRE_FALSE(agenticdsl::trust::is_path_within_project({}, root));
+    REQUIRE_FALSE(agenticdsl::trust::is_path_within_project(root / "plugins" / "x.so", {}));
+  }
+
+  SECTION("项目外路径 ⇒ false") {
+    const fs::path outside = tmp.make_dir("elsewhere");
+    REQUIRE_FALSE(agenticdsl::trust::is_path_within_project(outside / "x.so", root));
   }
 }
