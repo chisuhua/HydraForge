@@ -618,3 +618,48 @@ TEST_CASE("MCP register: naming failures are reported and that tool is not regis
   const auto before = fx.registry.call_tool("mcp__fs__clash", {});
   CHECK(before.value("ok", false));
 }
+
+// ===== ADR-0092 §Verification A5/A6：来源判据 + approval 编码（作者 2026-12-07 裁决后）=====
+//
+// 作者裁决（2026-12-07）：**来源判据改用 `meta.domain` 前缀 `mcp:`**，
+// `force_approval_always` 回归「危险度」单一语义、**不再**承载「来源不可信」。
+//
+// 这条裁决同时消解了一个真实冲突：若要求把 approval 设成 `{true,true,true,true}`
+// 来表达「外部工具」，那个编码与 ADR-0004 §7 的 `ToolPermission::Deny` 映射**逐位相同**
+// （`adr-0004-toolregistry-security.md:825`，✅ Approved）⇒ 「硬拒绝」与「来源不可信」
+// 在编码上不可区分。改用 domain 之后 approval 保持 `{true,true,false,true}`，
+// 与 Deny 的 `{true,true,true,true}` 明确不同。
+//
+// 这两条是 ADR-0092 的 A5/A6 判据；改动它们说明该 ADR 的 §D1 矩阵需要重写。
+
+TEST_CASE("MCP metadata: provenance is carried by domain, not by force_approval_always (ADR-0092 A5/A6)",
+          "[mcp][registry][adr0092]") {
+  mcp::McpToolDef def;
+  def.name = "probe";
+  def.input_schema = json{{"type", "object"}};
+
+  SECTION("A5: 来源判据 = domain 前缀 `mcp:`") {
+    const auto meta = mcp::build_mcp_tool_metadata(probe_config(), def, "mcp__fs__probe");
+    REQUIRE(meta.domain.rfind("mcp:", 0) == 0);          // 前缀是 `mcp:`
+    CHECK(meta.domain == "mcp:fs");                       // = "mcp:" + server 名
+    // 这是**唯一**的「该工具来自外部 server」的可机判标识。
+    CHECK(meta.name.rfind("mcp__", 0) == 0);              // 名字也可判（双保险）
+  }
+
+  SECTION("A6: approval 编码 = {true,true,false,true}，与 ADR-0004 的 Deny 编码不同") {
+    const auto meta = mcp::build_mcp_tool_metadata(probe_config(), def, "mcp__fs__probe");
+    // 逐字段断言（不是整体相等 —— 整体相等在字段顺序变化时会给出误导性 diff）
+    CHECK(meta.approval.requires_approval_in_plan);
+    CHECK(meta.approval.requires_approval_in_agent);
+    CHECK_FALSE(meta.approval.requires_approval_in_yolo);   // ⚠️ false：靠 force 位兜底
+    CHECK(meta.approval.force_approval_always);
+
+    // 与 ADR-0004 §7 的 Deny 编码（`{true,true,true,true}`，见
+    // `adr-0004-toolregistry-security.md:825`）的差：**第 3 位不同**。
+    // ⚠️ 若有人把这里改成 true，本断言会红 —— 那正是「用 Deny 编码表达来源不可信」的回归，
+    //    会让「硬拒绝」与「外部来源」在元数据上不可区分（作者 2026-12-07 裁决要避免的）。
+    struct { bool plan, agent, yolo, force; } deny_encoding{true, true, true, true};
+    CHECK(meta.approval.requires_approval_in_yolo != deny_encoding.yolo);
+    CHECK(meta.approval.force_approval_always == deny_encoding.force);  // 这一位相同
+  }
+}

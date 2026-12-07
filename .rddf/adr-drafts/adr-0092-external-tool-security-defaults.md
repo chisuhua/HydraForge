@@ -1,6 +1,7 @@
-# ADR-0092（草案 v3，待签批）：外部工具的审批判据归属
+# ADR-0092：外部工具的审批判据归属
 
-> **本文件是 ADR 输入稿，不是已生效的决策记录。** 落 `docs/adr/` 属 architect 产出位。
+> **状态**：作者 2026-12-07 签批为 ✅ Approved；本文仍是 `.rddf/adr-drafts/` 下的
+> 待迁移稿（落 `docs/adr/` 属 architect 产出位）。
 > 审查留痕与修订史在 `.rddf/reviews/adr-0092-*.md`（**不进本文正文**）。
 
 ---
@@ -9,10 +10,10 @@
 
 | 项 | 值 |
 |---|---|
-| Status | **Draft（待签批；签批后取值见附.2.3）** |
+| Status | **✅ Approved**（**作者 2026-12-07 签批**；三个裁决点见 §附.1） |
 | Date | 2026-12-07 |
 | Author | HydraForge（草案由 build/general 会话产出，签批人 = 作者） |
-| Parent | 取代 7 处既有表述，清单见 §D3 |
+| Parent | 取代 6 处既有表述 + 1 处登记（不复用 Deny 编码），清单见 §D3 |
 | 关联 change | `backlog: coding-agent-session-ux-trust`（4.3）+ `backlog: coding-agent-mcp-client`（4.4）—— 未立项，AC 编号待 planner 补 |
 | 影响 baseline | #60 #61 #64（4.3）/ #42 项目级那段（4.4） |
 
@@ -78,9 +79,16 @@
   `ApprovalPolicy{true, true, false, true}` —— `requires_approval_in_yolo = false`；
   之所以仍问，只因为 `YoloModePolicy::requires_approval` **根本不读该字段**（只读 `force`）。
   ⇒ D1 的保证是**实现耦合**的；第三方按 ADR-0004 §7 契约读字段实现策略，会在 yolo 放行 MCP。
-- **`force_approval_always` 被三重复用**（ADR-0004 的危险度底线 / `:824-825` 的 `Deny` 映射 /
-  本 ADR 的"来源不可信"）。**不变量：MCP 工具的这个位 MUST NOT 被任何消费者读作
-  deny 或危险度等级**。是否改用 `meta.domain`（已是 `mcp:<server>`）作来源判据 —— **附.2.1，未决**。
+- **来源判据 = `meta.domain` 前缀 `mcp:`（作者 2026-12-07 裁决）**。`force_approval_always`
+  **回归「危险度」单一语义**，MUST NOT 承载"来源不可信"。
+  该位在 ADR-0004 里已被用两次（危险度底线 `:813-814` / `Deny` 映射 `:824-825` 注「所有模式拒绝」），
+  本 ADR **不再叠第三层** —— 否则「硬拒绝」与「外部来源」在元数据上不可区分。
+  当前 `mcp_registry.cpp:82` 已写 `meta.domain = "mcp:" + config.name`；
+  守卫 = `test_mcp_tool_registry.cpp` 的 `ADR-0092 A5/A6` 用例（**本 ADR 配套新增**）。
+- **approval 编码保持 `{true, true, false, true}`**（`mcp_registry.cpp:91` 现状）。
+  ⚠️ 关键：**不得**为了"表达来源"把它改成 `{true,true,true,true}` —— 那是
+  ADR-0004 §7 `ToolPermission::Deny` 的映射（`adr-0004-toolregistry-security.md:825`，✅ Approved）
+  ⇒ 两种语义会撞在同一编码上。作者裁决改用 domain 后，这条冲突**自然消解**。
 
 ### D2 `exposure` MUST NOT 承担审批语义；允许集合是**有解除条件的过渡约束**
 
@@ -91,6 +99,14 @@
 **过渡约束**（有解除条件）：解耦完成前，MCP server 级 `exposure` 允许集合维持
 **`model_only` / `hidden`**；当前由 `mcp_types.cpp:11-29`（加载期可读拒绝）+
 `mcp_registry.cpp:95-105`（运行期兜底）双重强制。
+
+**`hidden` 留在允许集合（本 ADR 的裁决，2026-12-07）** —— 理由是它是**可见性**轴上有意义的取值，
+不是安全取值：
+- **保留理由**：`hidden` 唯一的合法用途是「不让模型看见」（不进声明集、不可枚举）。
+  删掉它就等于宣称"外部工具必须对模型可见"，那与 `model_only` 的语义重叠、且丢掉一个真实需求。
+- **代价必须接受**：它在执行面上**不提供任何审批属性** —— 见 §后果 3 与配套守卫
+  （`tests/test_hidden_exposure_boundary.cpp` 的 A2/A4：两条路径上都**会被执行**）。
+- ⇒ **读法**：`hidden` = "模型看不见"；**不等于**"更安全"。允许集合里的两个值都**不**携带审批语义。
 
 **解除条件**（两条**都**满足后可放开 `direct`/`deferred`，**不需改本 ADR**，只改实现与 spec delta）：
 1. **策略实现不读 `exposure`** —— 当前 `ExposureAwarePolicy`（`coordinator_backend.cpp:43-73`）
@@ -103,7 +119,7 @@
 被限制的是**配置作者（用户本人）**的能力 —— 这直接影响 4.4（项目级配置的信任边界谈的是
 "谁能写这份配置"，与"不可信 server"不是同一个威胁模型）。
 
-### D3 生效路径限定 + 取代清单（7 处）
+### D3 生效路径限定 + 取代清单（6 取代 + 1 登记）
 
 **限定**：「审批门生效」这条结论**只在路径 1 成立**；路径 2 由 `approval_gate` 单独承担；
 路径 3 与"无 coordinator"**不成立**。判据 = `test_mcp_tool_registry.cpp:331` 的
@@ -117,7 +133,7 @@
 | 4 | 同 `tasks.md:58`（8c） | 标 **[冲突待裁]**、要求停下交回作者 | **本 ADR 就是那个裁决** ⇒ 标「已由 ADR-0092 裁定」 |
 | 5 | 同 `specs/.../spec.md:91-95` | 「MCP 工具 … 与宿主自有工具**同权**受治理（声明集、**审批**、…）」**无路径限定** | **降级**：`同权` 只在路径 1/2 成立；路径 3 是**已知缺口**（ADR-0073:167 已登记） |
 | 6 | 同 `spec.md:125-130` | Scenario「工具受审批门约束 / 审批被拒 **MUST NOT** 执行」**无路径限定** | 同上 |
-| 7 | `docs/adr/adr-0004-toolregistry-security.md:808-827`（§7） | `Deny → {true,true,true,true}` 及 `force_approval_always` = 危险度底线 | **D1 的禁令改变了同一编码的语义** ⇒ ADR-0004 §7 MUST 加注「该编码不唯一标识危险度；来源判据见 ADR-0092」（**不改变 ADR-0004 的决策**，只加消歧注） |
+| 7 | `docs/adr/adr-0004-toolregistry-security.md:808-827`（§7） | `Deny → {true,true,true,true}`；`force_approval_always` = 危险度底线 | **登记，不取代、不改其决策**：作者裁决改用 `meta.domain` 后，MCP 的 approval 保持 `{true,true,false,true}` ⇒ **不与 Deny 编码相撞**，故不需要消歧注。仅在 `docs/active-status.md` 记一句「ADR-0092 不复用 Deny 编码」 |
 
 **spec delta 的形态（写死，不留白）**：`openspec/specs/` 下**没有** `phase4-mcp-client` 基线
 （`git ls-files openspec/specs | grep -ci mcp` = 0）⇒ 对上述 #5/#6 的降级 MUST 写成
@@ -215,53 +231,46 @@
       （⚠️ 该开关**当前不存在**，全仓 `yolo` 只出现在字段赋值与测试里）。
 - [ ] **B4** 审批走独立 interaction transport，不裸读 stdin（D4 前提 1）。
 - [ ] **B5** 无交互通道时**立即**失败，不挂起（D4 前提 2）。
-- [ ] **B6** §D3 的 **7 项取代义务**全部落地（可逐项核对）：
+- [ ] **B6** §D3 的 **6 项取代义务 + 1 项登记**全部落地（可逐项核对）：
       - `design.md:168` / `:125` / `tasks.md:57`(8b) / `:58`(8c) 的降级说明写进 **4.3 change 的 design**
       - `spec.md:91-95` / `:125-130` 的降级写成 **4.3 change 的 `## ADDED Requirements`**（**不得** `## MODIFIED`）
-      - ADR-0004 §7 的消歧注落盘（`docs/adr/adr-0004-*.md` 加注，不改其决策）
-      - `docs/active-status.md` 登记 7 项取代关系（可核对：`grep -c "ADR-0092" docs/active-status.md` ≥ 1）
-- [ ] **B7** MCP 工具的 approval 编码由**显式四元组**钉住并由测试断言：
-      ```
-      目标（若附.2.1 选"允许来源语义"）：
-        ApprovalPolicy{ requires_approval_in_plan  = true,
-                        requires_approval_in_agent = true,
-                        requires_approval_in_yolo  = true,   // ← 当前为 false
-                        force_approval_always      = true }
-      ```
-      **可判定性说明（v2 的"逐格一致"是不可判的，此处订正）**：
-      §D1 的表格只有 plan/agent/yolo 三列，`force_approval_always` **无列可对**；
-      且 plan 列的"拒绝"由 `should_execute` 恒 false 产生，**不是** `requires_approval_in_plan`
-      的任何取值。⇒ 本项**只断言编码四元组**，并用 A1（`model_only` 被拒）承担"效果"侧。
-      ⚠️ **依赖附.2.1**：若裁决为"改用 `meta.domain` 作来源判据"，本四元组改写。
-      ⚠️ **现状差 1 格**：`mcp_registry.cpp:91` = `{true,true,false,true}`，且**无测试守卫**
-      （实测探针：第四字段改 `false` ⇒ `test_mcp_tool_registry` 仍 100% PASS）。
-      ⚠️ **该编码与 ADR-0004 的 `Deny` 映射（`:825`）逐位相同** ⇒ 必须同时满足 B6 的消歧注，
-      否则"来源不可信"与"硬拒绝"在编码上不可区分。
+      - **ADR-0004 §7 不需要加消歧注**（作者裁决改用 domain 后，approval 编码不再是 Deny 编码
+        ⇒ 冲突自然消解）；但须在 `docs/active-status.md` 记一句「ADR-0092 不复用 Deny 编码」
+      - `docs/active-status.md` 登记 6 项取代关系 + 1 项「不复用 Deny 编码」（可核对：`grep -c "ADR-0092" docs/active-status.md` ≥ 1）
+- [x] **A5** 来源判据 = `meta.domain` 前缀 `mcp:`（作者裁决后成为**当前成立**的判据）。
+      守卫：`test_mcp_tool_registry.cpp` 的 `ADR-0092 A5/A6` 用例 SECTION `A5:`。
+      **负向对照实测**：把 `meta.domain = "mcp:" + config.name` 改成 `config.name` ⇒ 1 例失败。
+- [x] **A6** approval 编码 = `{true,true,false,true}`，且**第 3 位必须与 ADR-0004 的 `Deny`
+      编码（`{true,true,true,true}`）不同** —— 否则「硬拒绝」与「外部来源」在元数据上不可区分。
+      守卫：同用例 SECTION `A6:`。
+      **负向对照实测**：把第 3 位改成 `true`（= 复用 Deny 编码）⇒ 2 条断言失败。
+      ⚠️ 这同时解掉了 v3 的 **B7**：原 B7 要求"四字段逐格一致"（不可判定 —— §D1 的表格只有
+      plan/agent/yolo 三列、且 plan 列的"拒绝"由 `should_execute` 产生而非该字段），
+      裁决改用 domain 后该要求**不再需要**，其效果侧由 A1（`model_only` 被拒）+ A5/A6 共同承担。
 
 ### 组 C｜失效条件（不是禁令，是"改了要回来重审"）
 
 - [ ] **C1** 若 `coordinator_backend.cpp` 的 `exposure` 分支被删除（D2 解耦完成）
       ⇒ D2 的**过渡约束**失效，但**决策**（exposure 不承担审批语义）仍成立；
       回归组 A 即可，**不需要**重新签批。
-- [ ] **C2** 若 `force_approval_always` 改用于承载"来源"语义（或改用 `meta.domain`）
-      ⇒ §D1 矩阵与 B7 的目标编码须同步更新。
+- [ ] **C2** 若将来**又把** `force_approval_always` 用于承载"来源"语义（本 ADR 已明令禁止）
+      ⇒ §D1 矩阵、A5/A6 须重审；且必须先解掉「`Deny` 编码复用」这个冲突。
 
 ---
 
 ## 附：裁决点与已知残留
 
-### 附.1 需作者裁决的三点（不代定；每点后是该裁决会改写的条目）
+### 附.1 三个裁决点（**作者 2026-12-07 已裁决**）
 
-1. **`force_approval_always` 是否允许承载「来源」语义**？
-   - 选"允许" ⇒ §D1 的不变量照旧，B7 的目标编码 `{true,true,true,true}` 成立，需同步 B6 的 ADR-0004 消歧注。
-   - 选"改用 `meta.domain`" ⇒ §D1 的矩阵说明、B7、C2 全部改写；`force` 位回归"危险度"单一语义。
-2. **`hidden` 是否留在允许集合**？
-   - 选"留" ⇒ 必须接受 A2/A4 两条"它会被放行"的回归守卫 + 后果 3 的明文。
-   - 选"删" ⇒ D2 的允许集合收为 `model_only` 单值，A2/A4 改为"hidden 被拒"（但那要改代码，与 D2 的实现改动为 0 冲突）。
-3. **签批后的 `Status`**（`docs/adr-management/STATUS-GLOSSARY.md` 口径）：
-   - `✅ Approved` = 已批准 + 代码已落地；`❌ Not Implemented` = 已批准但代码无对应实现。
-   - 本 ADR **没有生产代码改动**（唯一新增是配套守卫 `tests/test_hidden_exposure_boundary.cpp`），
-     而 A1/A3 当前成立、A2/A4 已有守卫 ⇒ 两种归类都有依据，需作者定。
+| # | 裁决 | 落地情况 |
+|---|---|---|
+| 1 | **来源判据改用 `meta.domain`**（前缀 `mcp:`）；`force_approval_always` 回归「危险度」单一语义 | ✅ 已写进 §D1；A5/A6 守卫已加（含两组负向对照） |
+| 2 | **`hidden` 留在允许集合**（本 ADR 自定，理由见 §D2） | ✅ 已写进 §D2；A2/A4 守卫钉住"它会被执行"这一事实 |
+| 3 | **签批后 `Status` = ✅ Approved** | ✅ 已写入元数据 |
+
+> 裁决 1 的**附带效果**：v3 的 B7（要求编码 `{true,true,true,true}`）**不再需要** ——
+> 那正是 ADR-0004 的 `Deny` 编码，会造成「硬拒绝」与「外部来源」不可区分。
+> 改用 domain 后 approval 保持 `{true,true,false,true}`，冲突自然消解。
 
 ### 附.2 已知残留（登记，不在本 ADR 修）
 
