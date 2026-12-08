@@ -164,11 +164,14 @@ std::vector<std::pair<std::string, nlohmann::json>> project_path(
       edits[target] = n.meta.contains("replacement") ? n.meta["replacement"]
                                                      : nlohmann::json(nullptr);
     } else if (t == "usage" || t == "model_change" || t == "session_meta" ||
-               t == "compaction" || t == "custom" || t == "custom_message") {
+               t == "compaction" || t == "custom" || t == "custom_message" ||
+               t == "thinking_level") {
       // 不进上下文（usage 计统计，其余为元数据）。
       // ⚠️ `custom` / `custom_message` 在 ADR-0079 v1.3 D18 的 entry 类型清单内
       // ⇒ 属**已知**类型（Pi #55 的扩展自定义状态落在这里）⇒ 静默跳过，
       //    不走「未知 type」告警分支（那分支是给版本错配 / 文件损坏用的）。
+      // ⚠️ `thinking_level`（Pi #17）同理：MUST 登记为**已知**类型
+      // ⇒ 否则每写一条就产生一条「未知 type」假告警。
       continue;
     } else {
       // 未知 type：跳过 + 告警（本仓刻意偏离 Pi 的静默 return []，见 D12 表末行）
@@ -742,6 +745,13 @@ std::string SessionManager::append_model_change_entry(const std::string& provide
   nlohmann::json meta{{"model", model}};
   if (!provider.empty()) meta["provider"] = provider;
   return append_typed_entry("model_change", std::move(meta), parent_id);
+}
+
+std::string SessionManager::append_thinking_level_entry(agenticdsl::ThinkingLevel level,
+                                                        const std::string& parent_id) {
+  // Pi #17 的第二半：思考级别变更落 entry。载荷用**可读名**（单一真源 `thinking_level_name`）。
+  nlohmann::json meta{{"thinking_level", std::string(agenticdsl::thinking_level_name(level))}};
+  return append_typed_entry("thinking_level", std::move(meta), parent_id);
 }
 
 std::string SessionManager::append_context_edit_entry(const std::string& target_id,

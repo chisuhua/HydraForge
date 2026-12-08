@@ -48,6 +48,14 @@ TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
   if (!request.model.empty()) {
     req.params.model = request.model;
   }
+  // Pi #17：思考级别的传播。⚠️ 用 `if (has_value)` 只在**显式请求**时覆盖 ——
+  //   语义与 `model` 的写法对齐（`if (!request.model.empty())`）。
+  //   ⚠️ 注：`req.params` 是**局部默认构造**的（`GenerationRequest() = default`），
+  //   **不**继承 provider 的 `config_` ⇒ 无条件赋值在「未设置」时等价于默认值。
+  //   但 `if (has_value)` 让「显式请求才覆盖」逐字可读，且对「将来改为继承配置」免疫。
+  if (request.thinking_level.has_value()) {
+    req.params.thinking_level = *request.thinking_level;
+  }
 
   try {
     auto result = provider_.generate(req, token);

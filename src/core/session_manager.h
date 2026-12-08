@@ -32,6 +32,8 @@
 
 #include "nlohmann/json.hpp"
 
+#include "agenticdsl/contract/model_catalog.h"  // ThinkingLevel（Pi #17 的 thinking_level entry）
+
 #include "common/utils/credential_scan.h"  // Pi 4.3 / #64: 落盘前凭证告警（只提示不改内容）
 
 namespace agenticdsl {
@@ -319,6 +321,17 @@ class SessionManager {
   std::string append_model_change_entry(const std::string& provider,
                                         const std::string& model,
                                         const std::string& parent_id = "");
+
+  /// @brief 追加 `thinking_level` entry（Pi #17 的第二半；不进上下文）
+  ///
+  /// 载荷 = **可读名**（`thinking_level_name(level)` 的结果，如 `"high"`）⇒ JSONL 人可读可 grep。
+  /// ⚠️ MUST 用 `thinking_level_name()`（`model_catalog.h` 的单一真源），MUST NOT 另写映射。
+  ///
+  /// @param level 思考级别
+  /// @param parent_id 父 entry id；空 = 取「文件序最后一条」
+  /// @return 新 entry 的 id
+  std::string append_thinking_level_entry(agenticdsl::ThinkingLevel level,
+                                          const std::string& parent_id = "");
 
   /// @brief 追加 `context_edit` entry（Pi #16）
   /// @param replacement 目标的新内容；`null` ⇒ 目标完全不进上下文

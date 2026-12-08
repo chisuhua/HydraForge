@@ -108,6 +108,7 @@
 #include <agenticdsl/contract/tool_approval.h>   // ToolApprovalGate（1.4b3）
 #include <agenticdsl/tools/tool_execution_backend.h>   // IToolExecutionBackend（#34）
 #include <agenticdsl/contract/illm_turn.h>   // harness turn 体的 provider 契约 (ADR-0090 §二.4)
+#include <agenticdsl/contract/model_catalog.h>   // ThinkingLevel（Pi #17）
 #include <agenticdsl/contract/resume_token.h>
 #include <agenticdsl/contract/timer_service.h>
 #include <agenticdsl/pdk/cancellation_registry.h>
@@ -147,6 +148,8 @@ struct AgentConfig {
     std::string loop_type = "react";
     std::string provider = "mock";
     std::string model = "test";
+    /// 思考级别（Pi #17；**空 = 不请求**）。见 `agenticdsl::TurnRequest::thinking_level`。
+    std::optional<agenticdsl::ThinkingLevel> thinking_level;
     std::string system_prompt;
     std::vector<std::string> tools;
     // === harness turn 体开关 (ADR-0090 §二.1 / §二.7 / §二.10) ===
@@ -388,6 +391,18 @@ public:
     /// 本方法改的是**实际生效的模型名**（下一轮 harness 请求就用它）并留下可审计的 entry。
     /// 未注入 SessionManager ⇒ 只改内存（不落 entry），返回 false。
     bool set_model(const std::string& model);
+
+    /// 运行期改**思考级别**并落一条 `thinking_level` entry（Pi #17 的第二半）。
+    ///
+    /// 与 `set_model()` 同型：改**实际生效**的级别（下一轮请求就用它）并留下可审计的 entry。
+    /// 两种返回值的语义（⚠️ 与 `set_model` 一致，**不可**用来判断「级别是否设置成功」）：
+    /// - `true`  ⇒ 级别已生效**且**落了一条 entry；
+    /// - `false` ⇒ **未落 entry**（未注入 SessionManager）—— 但级别**已在内存生效**。
+    ///
+    /// ⚠️ 本方法**不**校验「当前模型是否支持该级别」：级别目录在模型目录里、
+    /// ChatSession 层拿不到 ⇒ 宿主侧再写一份校验就是第二套判据。
+    /// 不被支持时由 provider 侧按既有口径**可读拒绝**（#45 的裁剪语义）。
+    bool set_thinking_level(agenticdsl::ThinkingLevel level);
 
     /// 历史中**已落盘**部分的 entry id（与 `history()` 按下标对齐；未落盘的尾巴不在其中）。
     /// Pi #16 的编辑入口靠它定位目标。

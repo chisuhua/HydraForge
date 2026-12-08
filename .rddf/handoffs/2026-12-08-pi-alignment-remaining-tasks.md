@@ -20,10 +20,10 @@ ls -d openspec/changes/*/ | grep -v archive | wc -l    # 期望：0（本批每�
 
 | 项 | 值 |
 |---|---|
-| 根 scope（**`build-test`**）`-LE must_realllm -j2 -E test_skill_interpreter` | **339/339** |
+| 根 scope（**`build-test`**）`-LE must_realllm -j2 -E test_skill_interpreter` | **340/340**（2026-12-09：+`caller_layer` 守卫 binary 1） |
 | examples 子 scope（**`build-test/examples/pdk_chat_demo/tests`**）`-LE must_realllm` | **51/51** |
 | `adr_lint` / `docs_drift_audit` / `gen-improvement-index --check` | ✓ / **0 DRIFT 0 WARNING** / ✓（101 份） |
-| 覆盖率（as-built §三.2） | **O1 60 / 加权 65.5/81 = 80.9%** ⇒ Phase 4 出口两门已达线 |
+| 覆盖率（as-built §三.2） | **O1 61 / 加权 66.0/81 = 81.5%**（2026-12-09：#17 🟡→✅）⇒ Phase 4 出口两门已达线 |
 
 ```bash
 # 对照组必须在这个目录跑（上面的数字按它实测）：
@@ -42,7 +42,7 @@ python3 tools/adr_lint.py && python3 tools/docs_drift_audit.py && python3 tools/
 完整依据见 [`docs/architecture/2026-12-08-pi-alignment-gap-review.md`](../../docs/architecture/2026-12-08-pi-alignment-gap-review.md)
 （21 条逐条核验 + 三档优先级 + 诚实边界）。**这里只放指针和易失事实，不重复 AC。**
 
-### A. `caller_layer` 缺失（**建议第一个做**，安全/正确性）
+### A. `caller_layer` 缺失（✅ **已闭合 2026-12-09**，`2026-12-08-fix-node-executor-caller-layer`）
 
 **问题**：`dispatch_to_tool` 只设 `call_count_this_session` / `target_path`，**从不设 `caller_layer`**
 ⇒ `ToolCoordinator::execute` 第一步 `parse_layer(ctx.caller_layer)` 对空串**抛 `invalid_argument`**
@@ -70,7 +70,7 @@ python3 tools/adr_lint.py && python3 tools/docs_drift_audit.py && python3 tools/
 - 选项 2：从 `ExecutionSession` / 节点元数据推导（更准，但没有现成来源）。
 ⚠️ 这是**语义选择**，不是纯实现 ⇒ 不确定时先问用户，不要默认选一个。
 
-### B. PDK 双仓同步（**10 分钟，建议第二个做**）
+### B. PDK 双仓同步（✅ **已做 2026-12-08**，但 D 又改了 2 个 contract 头 ⇒ **需再同步一次**，见 D 段）
 
 **事实**：`src/common/policy/execution_policy.h` 在 `scripts/sync-pdk.sh` 的
 **`PDK_HEADER_DEPS`**（`:49-52`，**不是** `PDK_CONTRACT_DEPS`）里 ⇒ 它会被同步到
@@ -87,26 +87,55 @@ PDK_SYNC_WORK_DIR=/workspace/main/hydraforge-pdk bash scripts/sync-pdk.sh
 2026-12-08 实测它是干净的（`git -C /workspace/main/hydraforge-pdk status --short` 为空），
 但**再确认一次**。
 
-### C. ADR-0092 的 B6（**纯文档核对，~0.2 天**）
+### C. ADR-0092 的 B6（✅ **已核完 2026-12-09**，`2026-12-08-adr-0092-b6-verification`）
 
 ADR-0092 §D3 的「6 项取代义务 + 1 项登记」逐条核对。指针：
 `docs/adr/adr-0092-external-tool-security-defaults.md` §D3 表 + §Verification 的 B6 行。
 附注：那是 **4.3 change 的 design/spec 文档面**（4.3 已归档）⇒ 需查
 `openspec/changes/archive/2026-12-07-phase4-session-ux-trust/` 内的文本。
 
-### D. Pi #17 思考级别落 entry（**投入产出比最高，~0.5 天**）
+### D. Pi #17 思考级别落 entry（✅ **已于 2026-12-09 闭合**）
 
-**现状**：`#45` 已把 thinking level 做进 provider（`model_catalog.h` + `request_options.h`），
-但**会话 entry 里没有它** —— `grep thinking_level src/core/session_manager.*` = **0**。
-⇒ 只差「像 `model_change` 那样 append 一个 entry」。
+**原描述**：`#45` 已把 thinking level 做进 provider（`model_catalog.h` + `request_options.h`），
+但会话 entry 里没有它 ⇒「只差『像 `model_change` 那样 append 一个 entry』」，估 **~0.5 天**。
 
-**陷阱**：#17 与 #45 是**同一个能力的两侧**（#45 能力侧 = ✅，只差 #17 持久化侧）——
-不要把 #17 当「重新实现 thinking level」做。
+**⚠️ 该描述已被 2026-12-09 的实施实测订正 —— 别照抄旧估计**：
 
-### E. Pi #35 `tool.execution.update`（~1 天）
+| 原假设 | 实测事实（2026-12-09） |
+|---|---|
+| 「只差 append 一个 entry」 | **今天没有任何运行期路径能改思考级别** ⇒ 只加 entry 是**无源之水**（记不了「变更」） |
+| 「~0.5 天」 | 真实范围 = **运行期 setter + 传播链 + entry**（6 个环节），且触及 **1 个 PDK contract 头**（`illm_turn.h`）⇒ **必须跑 PDK 双仓同步** |
+| 「thinking level 已在 provider 层做完」 | ⚠️ **只有一半对**：`LLMConfig::thinking_level` 字段存在、`resolve_request_options`（`cloud_adapter.cpp:363`）**能消费**它；但**没有任何一处设置过它** —— `llm_config.json` **没有** `thinking_level` 键、adapter 的 `effective` 只从 `config_` 覆盖 `provider`/`top_p`（**不含** `thinking_level`）⇒ **thinking level 此前根本无法被设置**（**#45 落地的是「机制」，不是「有人真的设它」**） |
+
+实测的 6 个缺口环节：`TurnRequest`（无字段）/ `TurnProviderAdapter`（只拷 `model`）/
+`HarnessConfig`+`AgentHarness`（无字段无 setter）/ `AgentConfig`+`ChatSession`（无字段无 setter）/
+`SessionManager`（无 entry）/ 投影类型表（`session_manager.cpp:166` 无 `thinking_level`）。
+
+**落地**（`2026-12-09-pi17-thinking-level-entry`）：
+`ChatSession::set_thinking_level()` → `AgentConfig` → `HarnessConfig` → `TurnRequest::thinking_level`
+→ `TurnProviderAdapter`（**`if (has_value)` 才覆盖**，不可无条件赋值）→ `params.thinking_level`
+→ 落一条 `thinking_level` entry（**可读名**载荷、不进上下文、登记为**已知**类型）。
+守卫 3 binary / 6 例；3 条负向对照实测变红后还原。
+
+**陷阱（仍然成立）**：#17 与 #45 是**同一个能力的两侧**（#45 能力侧 = ✅）——
+**不要**把 #17 当「重新实现 thinking level」做；本 change **不碰** #45 的任何语义
+（目录声明 / 请求携带 / 按模型裁剪的可读拒绝）。
+
+**覆盖率影响**：#17 🟡→✅ ⇒ **O1 60→61**、加权 **65.5→66.0/81 = 81.5%**
+（as-built §三.2 汇总表已加 2026-12-09 行）。
+
+### E. Pi #35 `tool.execution.update`（⚠️ **需作者裁决**，见该段末的实测补充）
 
 **现状**：`tool.execution.start` / `.end` 有，**`.update` 零命中**。Pi 用它承载流式部分输出。
 ⚠️ 与 #35 已闭合的部分（「每条必有 end」由 `ExecutionEndGuard` 保证）**不要重复做**。
+
+**⚠️ 2026-12-09 实测补充（E 的规模估计同样偏乐观）**：
+`IToolRegistry::call_tool` 返回**完整** json，**无流式接口**；工具层无
+`partial`/`progress`/`chunk` 概念；本仓的流式是 **LLM 响应**流式，**不是工具输出**流式
+⇒ **今天没有 `tool.execution.update` 的生产者** ⇒ 只加主题 = 死代码
+（同 #33/#41 口径）。⇒ E 需要**作者裁决**走哪条路：
+① 建流式工具输出生产者（触及 `IToolRegistry` ABI ⇒ 又一次 PDK 同步）；② 按 N/A 登记
+（**需明确推翻 2026-12-04 的订正**）。
 
 ### F. Pi #67 的说明（**没有独立任务**）
 
@@ -204,15 +233,15 @@ ADR-0092 **D6** 明文禁止在 `node_executor` 里另写审批判据。现行�
 再读 `docs/architecture/2026-12-08-pi-alignment-gap-review.md`（21 条逐条核验 + 三档优先级）。
 
 建议顺序（详见交接 §二）：
-A. `caller_layer` 缺失（安全/正确性；动手前先定「填什么值」——那是语义选择，不确定就问用户）
-B. PDK 双仓同步（10 分钟；跑前先 git status 确认独立仓干净）
-C. ADR-0092 B6 核对（纯文档）
-D. Pi #17 思考级别落 entry（投入产出比最高）
+A. ~~caller_layer 缺失~~ ✅ 已闭合（取值 "workflow"，作者 2026-12-09 裁定）
+B. ~~PDK 双仓同步~~ ✅ 已做（但 D 改了 contract 头 ⇒ 收尾时要再同步一次）
+C. ~~ADR-0092 B6 核对~~ ✅ 已核完
+D. ~~Pi #17 思考级别落 entry~~ ✅ 已闭合（2026-12-09）
 E. Pi #35 tool.execution.update
 （#67 无独立剩余 —— 它的 6 条缺项各有归属 #75/#76/#77/#78，见 §二.F）
 
 要点（勿凭记忆）：
-- 门禁都在 `build-test`：根 339/339、examples 51/51、adr_lint ✓、docs_drift 0/0、index ✓；
+- 门禁都在 `build-test`：根 340/340、examples 51/51、adr_lint ✓、docs_drift 0/0、index ✓；
   `build/` 已过期别用；
 - 新增 `tests/test_*.cpp` 必须重新 configure（GLOB 不增量）；examples 树无自动链接；
 - ADR-0092 组 B 的 B1/B2/B7 已 ship，只剩 B6 ⇒ 不要重做；

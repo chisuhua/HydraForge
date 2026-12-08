@@ -8,6 +8,7 @@
 #include <agenticdsl/contract/bus_event.h>
 #include <agenticdsl/contract/illm_turn.h>
 #include <agenticdsl/contract/inmemory_bus.h>
+#include <agenticdsl/contract/model_catalog.h>
 #include <agenticdsl/pdk/chat_session.h>
 #include <common/tools/registry.h>
 #include <core/session_manager.h>
@@ -327,6 +328,45 @@ TEST_CASE("set_model records a model_change entry and affects the next request",
     if (!m.is_object() || !m.contains("content") || !m["content"].is_string()) continue;
     REQUIRE(m["content"].get<std::string>() != "deepseek-chat");
   }
+}
+
+// ==================== Pi #17：思考级别变更落成 entry ====================
+
+TEST_CASE("set_thinking_level records a thinking_level entry and affects the next request",
+          "[compaction][chat][thinking-level][pi-17]") {
+  Fixture f;
+  REQUIRE(f.session->chat(big_text("a-")).success);
+  const auto before = f.mgr.load_jsonl().size();
+
+  REQUIRE(f.session->set_thinking_level(agenticdsl::ThinkingLevel::medium));
+
+  // ① 落 entry（类型 + 可读名载荷，不是整数字面量）
+  const auto loaded = f.mgr.load_jsonl();
+  REQUIRE(loaded.size() == before + 1);
+  REQUIRE(loaded.back().type == "thinking_level");
+  REQUIRE(loaded.back().meta["thinking_level"].get<std::string>() == "medium");
+
+  // ② 下一轮请求带该级别
+  REQUIRE(f.session->chat("hello").success);
+  REQUIRE(f.provider->requests.size() >= 1);
+  const auto& last_req = f.provider->requests.back();
+  REQUIRE(last_req.thinking_level.has_value());
+  REQUIRE(*last_req.thinking_level == agenticdsl::ThinkingLevel::medium);
+
+  // ③ thinking_level 不进上下文
+  for (const auto& m : f.session->history()) {
+    if (!m.is_object() || !m.contains("content") || !m["content"].is_string()) continue;
+    REQUIRE(m["content"].get<std::string>() != "medium");
+  }
+}
+
+TEST_CASE("no thinking level is requested until one is set",
+          "[compaction][chat][thinking-level][pi-17]") {
+  Fixture f;
+  REQUIRE(f.session->chat("hello").success);
+  REQUIRE(f.provider->requests.size() >= 1);
+  // 未设置 ⇒ 不请求（请求体逐字节不变）
+  REQUIRE_FALSE(f.provider->requests.back().thinking_level.has_value());
 }
 
 // ==================== Pi #16：context_edit ====================

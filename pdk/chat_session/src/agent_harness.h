@@ -21,6 +21,7 @@
 #include "agenticdsl/contract/iinteraction_bus.h"
 #include "agenticdsl/contract/illm_turn.h"
 #include "agenticdsl/contract/iextension_registry.h"
+#include "agenticdsl/contract/model_catalog.h"
 #include "agenticdsl/contract/tool_exposure_policy.h"
 #include "agenticdsl/contract/tool_approval.h"
 #include "agenticdsl/tools/tool_execution_backend.h"   // IToolExecutionBackend（#34）
@@ -59,6 +60,8 @@ struct HarnessConfig {
   bool fold_turns = true;           ///< §二.7：多 turn 折叠为一条 assistant 消息
   std::vector<std::string> tools;   ///< 工具活动集（点名；空 = 全部已注册工具）
   std::string model;                ///< 空 = 使用 provider 默认模型
+  /// 思考级别（Pi #17；**空 = 不请求**）。见 `TurnRequest::thinking_level`。
+  std::optional<agenticdsl::ThinkingLevel> thinking_level;
   /// 运行时暴露度策略（1.4b2，可为 nullptr）。
   std::shared_ptr<const agenticdsl::ToolExposurePolicy> exposure_policy;
   /// 审批门控（1.4b3）：`kModelOnly` 工具执行前必须过它；**空 ⇒ 默认拒绝**（安全默认）。
@@ -133,6 +136,16 @@ class AgentHarness {
 
   /// 运行期改模型（Pi #17：`model_change` entry 的落点是会话层，harness 只负责用它发请求）。
   void set_model(const std::string& model);
+
+  /// 运行期改思考级别（Pi #17；与 `set_model` 同型 —— harness 只负责用它发请求，
+  /// entry 的落点在会话层）。
+  ///
+  /// 传入 `std::nullopt` = **不请求**任何思考字段（= 回到「未设置」态）。
+  /// ⚠️ 这**不是**「回到 provider 侧配置」—— 本仓 provider 侧**没有** thinking_level 的
+  ///    配置来源（`config_.thinking_level` 零读点、provider 配置文件亦无该键）。
+  /// 本仓的公开入口 `ChatSession::set_thinking_level` 只接受具体级别（不提供「取消」），
+  /// 因为宿主侧尚无「查询当前生效级别」的来源可供对照。
+  void set_thinking_level(std::optional<agenticdsl::ThinkingLevel> level);
 
   /// 每次 provider 调用前的一次性额度检查（ADR-0090 §二.5）。
   ///

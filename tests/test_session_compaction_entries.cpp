@@ -18,6 +18,7 @@
 
 #include <core/compaction.h>
 #include <core/session_manager.h>
+#include <agenticdsl/contract/model_catalog.h>
 #include "test_helpers/mock_bus.h"
 
 namespace fs = std::filesystem;
@@ -363,6 +364,27 @@ TEST_CASE("branch_summary enters the new branch context as a user message",
   REQUIRE(proj[1]["role"].get<std::string>() == "user");
   REQUIRE(proj[1]["content"].get<std::string>().find("ABANDONED-BRANCH") != std::string::npos);
   REQUIRE(proj[2]["content"].get<std::string>() == "after-switch");
+}
+
+TEST_CASE("thinking_level entry does not enter the context and is a known type",
+          "[compaction][d12][pi-17][thinking-level]") {
+  // Pi #17：`thinking_level` MUST 是**已知**类型（不进「未知 type ⇒ 跳过 + 告警」分支）
+  // 且不进模型上下文（与 `model_change` / `usage` 同口径）。
+  TempDir tmp("thinklvl");
+  SessionManager mgr(tmp.path);
+  auto bus = std::make_shared<agenticdsl::test::MockBus>();
+  mgr.set_bus(bus);
+  mgr.open("s");
+  const auto m1 = append_msg(mgr, "", "user", "hello");
+  const auto tl = mgr.append_thinking_level_entry(agenticdsl::ThinkingLevel::high);
+  const auto m2 = append_msg(mgr, tl, "assistant", "world");
+
+  const auto proj = mgr.project_context(m2);
+  // 不进上下文
+  REQUIRE(contents(proj) == std::vector<std::string>{"hello", "world"});
+  // 已知类型 ⇒ **不**产生 unknown_type 告警
+  REQUIRE(bus->count("session.entry.unknown_type") == 0);
+  (void)m1;
 }
 
 TEST_CASE("unknown entry type is skipped and reported",

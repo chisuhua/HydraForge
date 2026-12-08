@@ -400,6 +400,7 @@ public:
             hcfg.fold_turns = agent_cfg.fold_turns;
             hcfg.tools = agent_cfg.tools;
             hcfg.model = agent_cfg.model;
+            hcfg.thinking_level = agent_cfg.thinking_level;   // Pi #17：思考级别随请求下发
             hcfg.exposure_policy = agent_cfg.exposure_policy;   // 1.4b2：运行时暴露度策略
             // Pi #57 残余：技能作用域 ⇒ 未列工具对模型不可见（复用 1.4 暴露度机制）。
             hcfg.skill_scope_resolver = [this](const std::string& tool_name,
@@ -1890,6 +1891,7 @@ std::size_t ChatSession::Impl::maybe_compact(const std::string& reason, bool for
         agenticdsl::TurnRequest treq;
         treq.messages = {agenticdsl::ChatMessage{"user", prompt}};
         treq.model = agent_cfg.model;
+        treq.thinking_level = agent_cfg.thinking_level;  // Pi #17：摘要请求同样带级别（对称于 model）
         const auto resp = turn_provider_->generate(treq, std::stop_token{});
         if (!resp.ok) {
             emit_compact_failed("summary_failed", tokens_before,
@@ -2004,6 +2006,18 @@ bool ChatSession::set_model(const std::string& model) {
     return true;
 }
 
+bool ChatSession::set_thinking_level(agenticdsl::ThinkingLevel level) {
+    // Pi #17 的第二半：思考级别变更落成 entry（与 `set_model` 同型）。
+    // ① 内存生效（会话配置）② 传给 harness（下一轮请求用）③ 落 entry。
+    impl_->agent_cfg.thinking_level = level;
+    if (impl_->harness_) impl_->harness_->set_thinking_level(level);
+    if (impl_->session_manager_ == nullptr) return false;  // 未落 entry，但级别已生效
+    const std::string id =
+        impl_->session_manager_->append_thinking_level_entry(level);
+    impl_->last_node_id_ = id;
+    return true;
+}
+
 bool ChatSession::edit_context(const std::string& entry_id,
                                std::optional<std::string> replacement) {
     if (impl_->session_manager_ == nullptr || entry_id.empty()) return false;
@@ -2046,6 +2060,7 @@ std::size_t ChatSession::switch_branch_with_summary(const std::string& branch_id
         agenticdsl::TurnRequest treq;
         treq.messages = {agenticdsl::ChatMessage{"user", prompt}};
         treq.model = impl_->agent_cfg.model;
+        treq.thinking_level = impl_->agent_cfg.thinking_level;  // Pi #17：摘要请求同样带级别
         const auto resp = impl_->turn_provider_->generate(treq, std::stop_token{});
         if (!resp.ok) {
             impl_->emit_compact_failed("summary_failed", 0, "switch_branch_with_summary");

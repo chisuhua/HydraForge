@@ -43,7 +43,7 @@
 
 | # | 条目 | 缺什么（已实跑核验） | 规模 |
 |---|---|---|---|
-| **17** | 思考级别落 entry | 只有 `model_change`；**`thinking_level` 在 session entry 里零命中**（grep `src/core/session_manager.*` = 0）。#45 已把能力做进 provider，只差「落 entry」 | ~0.5 天 |
+| **17** | 思考级别落 entry | ✅ **已闭合（2026-12-09，`2026-12-09-pi17-thinking-level-entry`）** | ⚠️ **本条的原描述有误，已订正**：不是「只差 append 一个 entry」—— 实测**今天没有任何运行期路径能改思考级别**（`TurnRequest` 无字段、adapter 只拷 `model`、`AgentConfig`/`HarnessConfig`/`SessionManager` 全无），⇒ 只加 entry 会是**无源之水**。真实范围 = **运行期 setter + 传播链 + entry**：`ChatSession::set_thinking_level` → `AgentConfig` → `HarnessConfig` → `TurnRequest::thinking_level` → `TurnProviderAdapter` → `params.thinking_level` → 落一条 `thinking_level` entry（可读名、不进上下文、已知类型）。守卫 3 binary / 6 例 | ✅ |
 | **33** | 暴露度分层 | `ToolExposure` 只有 4 档（`kDirect/kDeferred/kHidden/kModelOnly`），**缺 `codemode`**。⚠️ 而 #41 codemode 记为「范式差异不计分」⇒ **这条的缺档与 #41 同源**，做它等于补一个不计分的范式 ⇒ **建议不做**（除非作者改判 #41） | — |
 | **35** | 工具生命周期 start/**update**/end | `tool.execution.start`/`.end` 有；**`.update` 零命中**。Pi 用它承载流式部分输出 | ~1 天 |
 | **52** | 扩展模型 4 面 | tool/command/provider 三面 ✅；**UI 面零实现**（`ctx.ui` 等零命中）⇒ 与 #81 是同一件事 | 见 #81 |
@@ -142,7 +142,7 @@ Phase 4.3 遗留的「`host_callback_` 分支从未跑过真实 turn loop」已�
 
 | 序 | 项 | 规模 | 说明 |
 |---|---|---|---|
-| **D** | **#17 思考级别落 entry** | ~0.5 天 | #45 的能力已在 provider 层做完，只差 append 一个 entry。**投入产出比最高** |
+| **D** | **#17 思考级别落 entry** | ✅ **已闭合（2026-12-09）** | 见下（原估「~0.5 天 / 只差 append 一个 entry」**偏乐观**，实测真实范围见 D 段说明） |
 | **E** | **#35 `tool.execution.update`** | ~1 天 | 已有 start/end 与事件设施，补中间态 |
 | ~~F~~ | ~~#67 剩余 2 条~~ | — | **撤销**：那 2 条属 #78 / #77（inventory §三.2），#67 无独立剩余 |
 

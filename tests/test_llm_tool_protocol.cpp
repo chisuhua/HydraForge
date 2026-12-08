@@ -24,6 +24,7 @@
 #include "agenticdsl/tools/tool_activity_set.h"
 #include "agenticdsl/tools/tool_call_executor.h"
 #include "agenticdsl/contract/inmemory_bus.h"
+#include "agenticdsl/contract/model_catalog.h"
 
 #include <atomic>
 #include <mutex>
@@ -551,6 +552,42 @@ TEST_CASE("TurnProviderAdapter forwards messages/tools and maps tool_calls + usa
   REQUIRE(resp.usage.completion_tokens == 30);
   REQUIRE_FALSE(resp.usage.estimated);
   REQUIRE(resp.usage.cost_usd == 0.0);  // 金额记在 BudgetController，不在本契约
+}
+
+TEST_CASE("TurnProviderAdapter forwards the thinking level and leaves it unset otherwise",
+          "[llm][tool-protocol][turn-contract][pi-17]") {
+  // Pi #17：思考级别的**传播**环节。`TurnRequest` 携带 → `GenerationRequest::params` 消费
+  // （provider 侧 `resolve_request_options` 读的就是 `in.params.thinking_level`）。
+  TurnRecordingProvider provider;
+  agenticdsl::TurnProviderAdapter adapter(provider);
+
+  SECTION("显式设置 ⇒ params 带上该级别") {
+    agenticdsl::TurnRequest req;
+    req.messages = {agenticdsl::ChatMessage{"user", "hi"}};
+    req.thinking_level = agenticdsl::ThinkingLevel::high;
+
+    auto resp = adapter.generate(req, {});
+    REQUIRE(resp.ok);
+    REQUIRE(provider.call_count == 1);
+    REQUIRE(provider.last_request.params.thinking_level.has_value());
+    REQUIRE(*provider.last_request.params.thinking_level ==
+            agenticdsl::ThinkingLevel::high);
+  }
+
+  SECTION("未设置 ⇒ params 不带级别（不请求）") {
+    agenticdsl::TurnRequest req;
+    req.messages = {agenticdsl::ChatMessage{"user", "hi"}};
+
+    auto resp = adapter.generate(req, {});
+    REQUIRE(resp.ok);
+    REQUIRE(provider.call_count == 1);
+    REQUIRE_FALSE(provider.last_request.params.thinking_level.has_value());
+  }
+  // ⚠️ **没有**「覆盖 provider 侧既有配置」这一条：实测本仓 provider 侧
+  //    **没有** thinking_level 的配置路径（`config_.thinking_level` 零读点、
+  //    `llm_config.json` 无该键、adapter 的 `effective` 只从 `config_` 覆盖
+  //    `provider`/`top_p`）⇒ 那个 GIVEN **不可构造** ⇒ 该断言是重言式。
+  //    （critic 2026-12-09 指出：把适配器改成无条件赋值后本文件仍全绿 ⇒ 无判别力。）
 }
 
 TEST_CASE("TurnProviderAdapter reports failures as ok=false without throwing",

@@ -247,6 +247,10 @@ void AgentHarness::set_pending_snapshot(std::function<std::vector<std::string>()
 
 void AgentHarness::set_model(const std::string& model) { config_.model = model; }
 
+void AgentHarness::set_thinking_level(std::optional<agenticdsl::ThinkingLevel> level) {
+  config_.thinking_level = level;
+}
+
 void AgentHarness::set_turn_boundary_hook(
     std::function<std::optional<std::vector<agenticdsl::ChatMessage>>(std::size_t)> hook) {
   turn_boundary_hook_ = std::move(hook);
@@ -464,6 +468,8 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       }
     }
     req.model = config_.model;
+    // Pi #17：思考级别随请求下发（空 = 不请求）。
+    req.thinking_level = config_.thinking_level;
 
     // Pi #53：请求组装完成（门控）+ `transform_context`（上下文修剪）。
     //

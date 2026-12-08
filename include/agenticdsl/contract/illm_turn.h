@@ -12,8 +12,10 @@
 #pragma once
 
 #include "agenticdsl/contract/llm_protocol.h"
+#include "agenticdsl/contract/model_catalog.h"
 
 #include <cstdint>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -25,6 +27,16 @@ struct TurnRequest {
   std::vector<ChatMessage> messages;  // 必须非空（含 system/user/assistant/tool 的完整对话）
   std::vector<ToolSpec> tools;        // 空 = 不下发 tools 字段（= 旧行为）
   std::string model;                  // 空 = 使用 provider 默认模型
+  /// 思考级别（Pi #17；**空 = 不请求**）。
+  ///
+  /// ⚠️ MUST 用 `optional` 而非裸值：裸值没有「未设置」态 ⇒ 会被迫给一个默认级别
+  /// ⇒ 每次请求都带级别 ⇒ 改变既有请求体，且可能撞上 provider 侧的
+  /// 「该模型不支持此级别」可读拒绝（#45 的裁剪语义）。
+  /// 空 = **不请求**（不下发任何思考字段）；有值 = 本次请求**显式指定**。
+  /// ⚠️ **空 ≠ 「沿用 provider 侧配置」**：本仓 provider 侧**没有** thinking_level 的
+  ///    配置来源（`config_.thinking_level` 零读点、provider 配置文件亦无该键）
+  ///    ⇒ 「空」就是**完全不请求**。（此契约在 `PDK_CONTRACT_DEPS` 里 ⇒ 已发布到独立仓。）
+  std::optional<ThinkingLevel> thinking_level;
 };
 
 /// 一次 turn 的用量。

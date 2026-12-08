@@ -743,6 +743,7 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-07，+ #63 🟡→✅，见下复算）** | **56** | **12** | **11** | **2** | **62.0/81 = 76.5%** |
 | **现状（2026-12-07，+ Phase 4.3 的 #60/#61/#64 ❌→✅）** | **59** | **12** | **8** | **2** | **65.0/81 = 80.2%** |
 | **现状（2026-12-08，+ Phase 4.4 的 #42 🟡→✅）** | **60** | **11** | **8** | **2** | **65.5/81 = 80.9%** |
+| **现状（2026-12-09，+ #17 🟡→✅：思考级别变更落 entry）** | **61** | **10** | **8** | **2** | **66.0/81 = 81.5%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -843,6 +844,8 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 > **5 无对象 + 6 未实现**（未实现者与 #75/#76 同源）。
 > ⇒ **现状 = 49 ✅ / 15 🟡 / 15 ❌ / 2 ⚠ = 56.5/81 = 69.8%**，**O1 = 49**。
 > ⚠️ 这是**口径修正**（此前把「本仓未实现」按「不适用」计入 ✅），不是能力退化。
+> ⚠️ **2026-12-09 更新**：上面点名的 5 条里，**#17 已闭合**（思考级别 entry 落地 ⇒ 🟡→✅）
+> ⇒ 现状 **61 ✅ / 10 🟡 / 8 ❌ / 2 ⚠ = 66.0/81 = 81.5%**，**O1 = 61**（见 §三.2 汇总表最后一行）。
 > ⚠️ K 组**未排期**（roadmap §六「K 组」段）：K2/K3 部分已由 Phase 3 的 CLI/RPC 面顺带覆盖。
 > ⚠️ **Phase 3 出口结论不变**（加权 78.9% ≥ 75% ✓；O1 53 ≥ 53 ✓）—— 分母变化不改变两个门禁的判定。
 > ⚠️ 全库可计上限 = **76/81 = 93.8%**（不采用 3 + ⚠ 2 ⇒ 81−5）；Phase 4 的**剩余 11 条**全 ✅ ⇒
@@ -914,7 +917,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 14 | append-only JSONL 树，entry 有 id/parentId | ✅ | **✅** | `src/core/session_manager.h` | 基线已 ✅（无工作项） |
 | 15 | 上下文仅由 active branch 重建 | ✅ | **✅** | `build_context_entries()` + `test_session_build_context` | 基线已 ✅（无工作项） |
 | 16 | `context_edit`：改未来上下文 | ❌ | **✅** | §二.5（只改投影，INV-3）+ `edit_context()` | — |
-| 17 | 模型/思考级别变更落 entry | 🟡 | **🟡** | §二.5（`set_model()` → `model_change` entry） | **2026-12-04 订正**：只有 `model_change`，全库 **`thinking_level` 零命中** ⇒ 思考级别 entry 缺（与 #45 同一缺口；原按「无对象」记 ✅，现按「未实现」计） |
+| 17 | 模型/思考级别变更落 entry | 🟡 | **✅** | §二.5（`set_model()` → `model_change` entry）+ `set_thinking_level()` → `thinking_level` entry（**2026-12-09**） | **2026-12-09 闭合**：思考级别**运行期可设**（`ChatSession::set_thinking_level` → `AgentConfig` → `HarnessConfig` → `TurnRequest::thinking_level` → `TurnProviderAdapter` → `params.thinking_level`）**且**落一条 `thinking_level` entry（可读名载荷、不进上下文、登记为已知类型）。守卫：`test_pdk_chat_session_compaction`（2 例）+ `test_session_compaction_entries`（1 例）+ `test_llm_tool_protocol`（3 例）。⚠️ 原按「无对象」记 ✅、2026-12-04 改记未实现 ⇒ 现按**已实现**记 ✅ |
 | 18 | 「不进上下文但计统计」的 usage entry | ❌ | **✅** | §二.4（`append_usage_entry()` + 2026-12-02 生产写入方）+ `test_usage_entry_persistence` | — |
 | 19 | 阈值：`contextTokens > contextWindow - reserveTokens` | 🟡 | **✅** | `chat_session.cpp:1772`（显式覆盖优先，否则 contextWindow − reserve）+ `model_catalog.h:131` | — |
 | 20 | 三处检查点（工具批次后 / 新 prompt 前 / run 后溢出恢复） | 🟡 | **✅** | §二.4（chat 两处 + turn 边界 + `finish_reason=length` 恢复） | — |
@@ -1078,7 +1081,6 @@ elicitation 主题、legacy HTTP+SSE transport、GET 监听 / DELETE 终止、�
 
 | 条目 | 状态 | 缺什么 | 证据 |
 |------|------|--------|------|
-| **#17** 模型/思考级别变更落 entry | 🟡 | 只有 `model_change`；**思考级别 entry 缺** | 全库 `thinking_level` 零命中 |
 | **#33** 暴露度分层 | 🟡 | **4/5 档**，缺 `codemode` 档 | `execution_policy.h:81` 只有 direct/deferred/hidden/model-only |
 | **#35** 工具生命周期 start/update/end | 🟡 | 缺 **`update`** | `tool.execution.start`/`.end` 各 4 处；`update` 零命中 |
 | **#52** 扩展模型（含 UI） | 🟡 | **UI 面零实现**（tool/command/provider 三面 ✅） | `ctx.ui` / `registerMessageRenderer` 等零命中 |
@@ -1111,6 +1113,7 @@ elicitation 主题、legacy HTTP+SSE transport、GET 监听 / DELETE 终止、�
 | 压缩阈值未接进 chat 主路径 | **✅ 已关闭（2026-12-01，2.2）** | 2.2 把阈值接进了 chat 主路径（两处检查点：新 prompt 前 / 每轮 provider 调用前），并复用 2.0 的 `compaction_threshold_tokens()` / `ContextCompactorImpl(model_id, ...)`（**未另起一套阈值**）。见 §二.4 |
 | `ModelInfo` 不携带 `max_output` / 价格 | **Phase 4 / 4.2 模型元数据与路由** | L1 适配器遇这两个字段只能留 0（未知）；2.0 用静态表兜底 |
 | 技能注入 / prompt 模板展开 / `context_edit` / model 变更 entry | **✅ 已关闭（2026-12-01，2.1 尾巴）** | #11 技能注入（只给 `name`/`description`/`location`，全文按需读）、#12 prompt 模板展开（`$ARGUMENTS`，在 user message 构造**之前**）、#16 `context_edit`（只改投影）、#17 `model_change` entry —— 四项全部落地。见 §二.5 |
+| **#17 的第二半：思考级别变更落 entry** | **✅ 已关闭（2026-12-09）** | #17 的定义是「模型**/思考级别**变更落 entry」两半：`model_change` 半边 2026-12-01 落地，**思考级别半边 2026-12-09 落地** —— `ChatSession::set_thinking_level()` 运行期可设（`AgentConfig` → `HarnessConfig` → `TurnRequest::thinking_level` → `TurnProviderAdapter` → `params.thinking_level`）**且**落一条 `thinking_level` entry（可读名载荷、不进上下文、登记为已知类型）。守卫 `test_pdk_chat_session_compaction` / `test_session_compaction_entries` / `test_llm_tool_protocol`。⚠️ 宿主侧**不**校验「模型是否支持该级别」⇒ 由 provider 侧按 #45 的口径可读拒绝 |
 | 真实 LLM 的 ctest case ≥ 2 | ~~环境 / 出口剩余项~~ **✅ 已关闭（2026-12-01）** | 见 §三.1：`HYDRAFORGE_REAL_LLM_PROVIDER`（qwen 显式 opt-in）+ 2 个 `must_realllm` case。⚠ 仍存在：examples 树的 frozen helper 不认该 override ⇒ 那 4 个 `test_e2e_real_llm*` 在只有 DashScope 的机器上仍会因 DeepSeek 402 失败（环境问题，另行处理） |
 
 ---
