@@ -97,9 +97,11 @@ Phase 4.3 遗留的「`host_callback_` 分支从未跑过真实 turn loop」已�
 `list_metadata()`），无策略路径按 D6 落地为 `FailClosedReadonlyPolicy`。组 B 现只剩 **B6**
 （属 4.3 change 的文档面，未核）。
 
-### 3.4 ⚠️ 一个**既有**缺陷（本轮登记，未修）
+### 3.4 ✅ 一个**既有**缺陷（**已于 2026-12-08 修复**）
 
-`dispatch_to_tool` **从不设 `tool_ctx.caller_layer`**（HEAD 版本 grep = 0），而
+> **以下段落描述的是「修复前」的状态**（保留原文以便追溯当时的事实）。
+
+**（修复前）** `dispatch_to_tool` **从不设 `tool_ctx.caller_layer`**（当时的 HEAD 版本 grep = 0），而
 `ToolCoordinator::execute` 第一步就是 `parse_layer(ctx.caller_layer)` ⇒ 空串抛异常 ⇒
 **DSL 路径走 coordinator 分支时恒失败**（返回 `ErrorCode::Unknown`，且在 layer check
 就返回，到不了审批判定）。
@@ -107,7 +109,15 @@ Phase 4.3 遗留的「`host_callback_` 分支从未跑过真实 turn loop」已�
 - **影响面**：只有「DSL `tool_call` 节点 + 注入了 `ToolCoordinator`」的组合。
   `DSLEngine` 恒注入 `ApprovalHandler`（走另一分支，不受影响）⇒ **生产两处 host 都不踩**。
 - **但**：这是「DSL 路径 + 裸 coordinator」的**功能不可用**，且会让该路径的审批守卫
-  无法验证（本轮 B2 因此改用 `approval_handler` 分支）。
+  无法验证（那一轮的 B2 因此改用 `approval_handler` 分支）。
+
+> **✅ 已修复（2026-12-08，`2026-12-08-fix-node-executor-caller-layer`）**：
+> 生产侧补 `tool_ctx.caller_layer = "workflow"`（**不**放松 `parse_layer` —— 那是消费侧放松，
+> 会丢掉 fail-closed）。⇒ 该路径从「恒失败」变回「按设计工作」；
+> B2 的 **coordinator 分支守卫**已补上（`test_dispatch_metadata_from_registry` 新增用例
+> + 专属守卫 `test_node_executor_caller_layer` 3 cases / 13 断言，含
+> 「`caller_layer` 的值 = `workflow`」与「审批门真的被触达」两条断言）。
+> ⚠️ **元数据来源**（`7868cf99`）与**`caller_layer`**（本批）是两件事，前者早于后者。
 
 ---
 

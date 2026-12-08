@@ -140,6 +140,24 @@
 > （`main.cpp` 的 `gate` + `host_callback` 均**非空**，走 `console_approval.h` 的
 > `make_demo_approval_gate` / `make_demo_host_callback`）；路径 3 的缺口**未变**
 > （命令侧仍现造元数据、`node_executor` 仍现造元数据）。⇒ 本表「路径 3 不成立」的结论**保持有效**。
+>
+> **现状订正（2026-12-08，晚于上一条 —— 上一条的两处「仍现造元数据」已过期）**：
+> `7868cf99`（B1/B2/B7）已把**两侧**的元数据来源都改成**真查注册表**
+> （命令侧 `lookup_tool_metadata()`；`node_executor` `list_metadata()`）⇒
+> **元数据丢失**这条缺口**已闭合**。**本批（2026-12-08）另修**一个**独立既有缺陷**
+> （⚠️ **不是** `7868cf99` 修的 —— `git show 7868cf99:src/modules/executor/node_executor.cpp
+> | grep -c caller_layer` = 0）：
+> `dispatch_to_tool` 从不设 `caller_layer` ⇒ 走 `ToolCoordinator` 分支时恒
+> `ErrorCode::Unknown`（**在审批判定之前**）⇒ 「DSL `tool_call` + 裸 coordinator」这条路径
+> 恒不可用（`2026-12-08-fix-node-executor-caller-layer`，生产侧补 `caller_layer = "workflow"`）。
+>
+> ⇒ **本表「路径 3 不成立」的结论仍然保持有效，但理由已换**：
+> 不再是「元数据丢失」，而是**裸 `ToolCoordinator` 没有 exposure 分支**
+> （`tool_coordinator.h:75-77` 的构造只收一个 `ApprovalCallback`；
+> `coordinator_backend.cpp:106-111` 才有 `exposure != kModelOnly ⇒ host_callback_` 的分支）
+> ⇒ `kModelOnly` 的 MCP 工具在路径 3 上**不产生** fail-closed
+> （守卫：`test_mcp_tool_registry.cpp` 的 `MCP governance boundary` 用例）。
+> 解除条件见 §D2。
 
 | # | 被取代/降级的文本 | 内容 | 处理 |
 |---|---|---|---|
@@ -351,7 +369,16 @@ D6 不是「该调用已被完全治理」的凭证。
       registry` 用例）
 - [x] **B2** 路径 3（`node_executor`）同上；且无策略分支按 **D6** 执行（D6 已裁，非「一律拒绝」）。✅ 2026-12-08
       （落地：`dispatch_to_tool` 从 `list_metadata()` 取 meta，查不到即拒；守卫
-      `test_dispatch_metadata_from_registry` 的 B2 用例，走 `approval_handler_` 分支）
+      `test_dispatch_metadata_from_registry` 的 B2 用例）
+      ✅ **2026-12-08 补齐第二条分支**（`2026-12-08-fix-node-executor-caller-layer`）：
+      此前守卫**只走 `approval_handler_` 分支**（coordinator 分支当时根本走不通 ——
+      `dispatch_to_tool` 从不设 `caller_layer` ⇒ `ToolCoordinator::execute` 的 Step 1
+      `parse_layer("")` 抛异常 ⇒ 恒返回 `ErrorCode::Unknown`，**在审批判定之前**，
+      工具从未被执行）。该缺陷已修（生产侧补 `caller_layer = "workflow"`）⇒
+      现在 B2 的守卫**两条分支都有**：`test_dispatch_metadata_from_registry` 的
+      `B2: dispatch sees registry approval metadata on the coordinator path too`；
+      另有专属守卫 `test_node_executor_caller_layer`（3 cases / 13 断言，
+      含「`caller_layer` 的值 = `workflow`」与「审批门真的被触达」两条断言）。
 - [x] **B3** 审批回调不恒 `true`；`--yolo` 显式逃生口。✅ 2026-12-08（原记「开关不存在」**已过期**）
 - [x] **B4** 审批走独立 transport，不裸读 stdin（D4 前提 1）。✅ 2026-12-08
 - [x] **B5** 无交互通道时**立即**失败，不挂起（D4 前提 2）。✅ 2026-12-08

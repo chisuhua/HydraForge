@@ -16,6 +16,7 @@
 #include "common/policy/agent_mode_policy.h"
 #include "common/policy/approval_handler.h"
 #include "common/tools/registry.h"
+#include "common/tools/tool_coordinator.h"
 
 #include <nlohmann/json.hpp>
 
@@ -84,6 +85,74 @@ TEST_CASE("B2: dispatch sees registry approval metadata (force_approval_always)"
   // ② 注册表说「ReadOnly 且 agent 档免批」⇒ can_skip 命中 ⇒ 放行
   //    （若 meta 是现造的 Execute + agent 默认 true，这一条会红）
   CHECK_NOTHROW(executor.dispatch_to_tool_for_test("probe/readonly_noapproval", "/main/probe", {}, {}));
+  CHECK(invoked == 1);
+}
+
+TEST_CASE("B2: dispatch sees registry approval metadata on the coordinator path too",
+          "[adr-0092][b2][node-executor][caller-layer]") {
+  // B2 的**第二条分支**：走 `ToolCoordinator`（不是 `approval_handler_`）。
+  // 这条分支此前**无守卫** —— 因为 `dispatch_to_tool` 从不设 `caller_layer`
+  // ⇒ `ToolCoordinator::execute` 的 Step 1 `parse_layer("")` 抛异常
+  // ⇒ 恒返回 `ErrorCode::Unknown`，工具从未被执行。
+  // 修复见 `openspec/changes/2026-12-08-fix-node-executor-caller-layer/`。
+  agenticdsl::ToolRegistry registry;
+  int invoked = 0;
+
+  // ① 注册表说「ReadOnly + agent 档免批」⇒ 放行（证明 meta 来自注册表）
+  registry.register_tool(
+      "probe/readonly_noapproval",
+      [&] {
+        auto m = make_meta("probe/readonly_noapproval", agenticdsl::ToolCategory::ReadOnly);
+        m.approval.requires_approval_in_agent = false;
+        return m;
+      }(),
+      [&invoked](const std::unordered_map<std::string, std::string>&) {
+        ++invoked;
+        return nlohmann::json{{"ok", true}};
+      });
+
+  // ② 注册表说「force_approval_always」⇒ 被拦（若 meta 是现造的，这条会假绿）
+  registry.register_tool(
+      "probe/floor", make_meta("probe/floor", agenticdsl::ToolCategory::WriteFile,
+                                /*force_approval_always=*/true),
+      [&invoked](const std::unordered_map<std::string, std::string>&) {
+        ++invoked;
+        return nlohmann::json{{"ok", true}};
+      });
+
+  auto policy = std::make_shared<agenticdsl::AgentModePolicy>();
+  int approval_calls = 0;
+  agenticdsl::ToolCoordinator coordinator(
+      registry, policy,
+      [&approval_calls](const agenticdsl::ApprovalRequest&, int) {
+        ++approval_calls;
+        return false;  // 恒拒绝
+      });
+
+  agenticdsl::NodeExecutor executor(registry, nullptr);
+  executor.set_tool_coordinator(&coordinator);
+
+  agenticdsl::Context ctx;
+  // ① 免批 ⇒ 放行
+  {
+    auto [res, _c] =
+        executor.dispatch_to_tool_for_test("probe/readonly_noapproval", "/main/probe", {}, {});
+    CHECK(res.ok == true);
+  }
+  CHECK(invoked == 1);
+  // ② 有底线 ⇒ 审批被问 + 工具未执行。
+  // ⚠️ coordinator 分支与 `approval_handler_` 分支的**拒绝形态不同**：
+  //    coordinator 返回 `ToolResult{ok=false, error_code=PermissionDenied}`（不抛），
+  //    `approval_handler_` 分支才 `throw std::runtime_error`。
+  //    ⇒ 这里 MUST 断言返回值，**不可**照抄上面那条分支的 `CHECK_THROWS`。
+  {
+    auto [res, _c] =
+        executor.dispatch_to_tool_for_test("probe/floor", "/main/probe", {}, {});
+    CHECK(res.ok == false);
+    REQUIRE(res.error_code.has_value());
+    CHECK(*res.error_code == agenticdsl::ErrorCode::PermissionDenied);
+  }
+  CHECK(approval_calls == 1);
   CHECK(invoked == 1);
 }
 

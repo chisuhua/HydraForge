@@ -548,6 +548,16 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   ToolCallContext tool_ctx;
   tool_ctx.call_count_this_session = tool_call_count_++;
   tool_ctx.target_path = node_path;
+  // 调用方层级 = **L2 workflow 编排层**（ADR-0004 五层模型）：DSL 引擎本身就是 workflow 层。
+  // ⚠️ MUST NOT 留空 —— `ToolCoordinator::execute` 的第一步是 `parse_layer(ctx.caller_layer)`
+  //    （`layer_profile.cpp:32`），空串抛 `std::invalid_argument` ⇒ 被 catch 成
+  //    `ErrorCode::Unknown` **在审批判定之前**返回 ⇒ 工具根本不会被执行。
+  // 取值与全仓另外 5 处构造 `ToolCallContext` 的调用点同口径（commands ×3 / rpc_handler /
+  // CoordinatorBackend 默认参数，都是 `"workflow"`）。
+  // ⚠️ MUST NOT 改成 "thinking"（L3 只许 ReadOnly ⇒ 会挡住合法的 DSL 写文件类 tool_call），
+  //    也 MUST NOT 为此去放松 `parse_layer`（那会把「忘填」与「显式填 workflow」混为一谈，
+  //    并丢掉 fail-closed）。见 openspec/changes/2026-12-08-fix-node-executor-caller-layer/。
+  tool_ctx.caller_layer = "workflow";
 
   ToolResult tool_result;
   const auto t0 = std::chrono::steady_clock::now();
