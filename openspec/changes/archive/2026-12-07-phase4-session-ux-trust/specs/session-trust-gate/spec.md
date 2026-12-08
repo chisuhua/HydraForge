@@ -143,6 +143,21 @@ ADR-0092 §D1/§后果 1 的**外部来源底线**（MCP 在 yolo 档仍须逐�
 `phase4-mcp-client/specs/phase4-mcp-client/spec.md:91-95` 与 `:125-130` 的原文
 **无路径限定** ⇒ 此处收窄到真实成立的路径上。）
 
+> **⚠️ 只改注释的可追溯注记（2026-12-08，`2026-12-08-adr-0092-b6-verification`）**：
+> 本 Requirement 的**结论未变**（路径 1/2 成立、路径 3 = 已知缺口），但**缺口的理由换过一次**：
+> - 「路径 3 的**元数据**是现场构造的」这一前提**已过期** —— `7868cf99`（ADR-0092 B1/B2）
+>   把两侧都改成**真查注册表**（命令侧 `lookup_tool_metadata()`；`node_executor` `list_metadata()`）。
+> - `2026-12-08-fix-node-executor-caller-layer` 另修掉路径 3 上 `caller_layer` 缺失导致
+>   **审批判定到不了**的问题 ⇒ 路径 3 现在**能**走到审批门。
+> - ⇒ 路径 3 剩下的**真实缺口**是：**裸 `ToolCoordinator` 没有 exposure 分支**
+>   （`tool_coordinator.h:75-77` vs `coordinator_backend.cpp:106-111`）
+>   ⇒ `kModelOnly` 的 MCP 工具在路径 3 上**不产生** fail-closed
+>   （守卫 `test_mcp_tool_registry.cpp` 的 `MCP governance boundary`）。
+>
+> **权威表述以 `docs/adr/adr-0092-external-tool-security-defaults.md` §D3 的「现状订正」
+> 与 `docs/active-status.md` §ADR-0092 取代关系登记为准**（ADR-0092 §D3 末段：
+> 「取代关系只在本 ADR 与 active-status 的状态索引里成立」）。
+
 「MCP 工具与宿主自有工具**同权**受治理（声明集、参数校验、**审批**、hook、审计、输出截断）」与
 「审批被拒 **MUST NOT** 执行」这两条断言，MUST NOT 被表述为在**全部路径**上成立 ——
 它们只在**路径 1**（`CoordinatorBackend`）与**路径 2**（`execute_tool_calls` 无 backend）上成立。
@@ -157,6 +172,12 @@ ADR-0092 §D1/§后果 1 的**外部来源底线**（MCP 在 yolo 档仍须逐�
 - AND MUST NOT 执行工具
 
 #### Scenario: 路径 3 的元数据缺口被记录而非声称已同权
+
+> **⚠️ 只改注释的可追溯注记（2026-12-08）**：本 Scenario 的 **GIVEN 里「元数据是现场构造的」
+> 这一前提已过期**（`7868cf99` 已改为真查注册表）⇒ 「已知缺口」这件事仍然成立，
+> 但缺口**内容**已换成「裸 coordinator 无 exposure 分支 ⇒ `kModelOnly` 不 fail-closed」
+> （见上方 Requirement 的注记 + ADR-0092 §D3「现状订正」）。
+> **本 Scenario 的判定意图（路径 3 MUST 被记录为已知缺口、而非被声称已同权）保持不变。**
 
 - GIVEN 执行走路径 3（裸 `ToolCoordinator`），其策略拿到的元数据是**现场构造**的
 - WHEN 评估「MCP 工具与宿主自有工具同权受治理（含审批）」这一断言

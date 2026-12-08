@@ -25,7 +25,7 @@
 | Date | 2026-12-07（**D6 增量：2026-12-08**） |
 | Author | HydraForge（草案由 build/general 会话产出，签批人 = 作者） |
 | Parent | 取代 6 处既有表述 + 1 处登记（不复用 Deny 编码），清单见 §D3 |
-| 关联 change | `backlog: coding-agent-session-ux-trust`（4.3，**已归档**）+ `backlog: coding-agent-mcp-client`（4.4，**已归档**）—— **B1/B2/B6/B7 待新 change**（B6 部分未核，见 §Verification 组 B），AC 编号待 planner 补 |
+| 关联 change | `backlog: coding-agent-session-ux-trust`（4.3，**已归档**）+ `backlog: coding-agent-mcp-client`（4.4，**已归档**）—— 组 B 的落地 change：`2026-12-08-adr-0092-group-b-implementation`（**B1/B2/B3/B4/B5/B7**）+ `2026-12-08-fix-node-executor-caller-layer`（**B2 的 coordinator 分支守卫**）+ `2026-12-08-adr-0092-b6-verification`（**B6**）。⚠️ **B6 已于 2026-12-08 核对完毕**（见 §Verification 组 B 的 B6 行）；**§D2 的解除条件仍未满足** |
 | 影响 baseline | #60 #61 #64（4.3）/ #42 项目级那段（4.4） |
 
 ---
@@ -382,9 +382,27 @@ D6 不是「该调用已被完全治理」的凭证。
 - [x] **B3** 审批回调不恒 `true`；`--yolo` 显式逃生口。✅ 2026-12-08（原记「开关不存在」**已过期**）
 - [x] **B4** 审批走独立 transport，不裸读 stdin（D4 前提 1）。✅ 2026-12-08
 - [x] **B5** 无交互通道时**立即**失败，不挂起（D4 前提 2）。✅ 2026-12-08
-- [ ] **B6** §D3 的 **6 项取代义务 + 1 项登记**全部落地（逐项清单见 ADR §D3 表）。
-      ⚠️ **本轮未核**（属 4.3 change 的 design/spec 文档面）⇒ 记账为「部分/未核」，
-      不得读成「已确认未做」。取证见裁定文档 §一 B6 行。
+- [x] **B6** §D3 的 **6 项取代义务 + 1 项登记**全部落地（逐项清单见 ADR §D3 表）。
+      ✅ **2026-12-08 已核**（`2026-12-08-adr-0092-b6-verification`）。
+      取证（**逐项打开归档文件按行号实测**，非照抄本 ADR 的引用）：
+      | # | 被取代原文（归档 `2026-12-05-phase4-mcp-client`） | 原文实测 | 现行结论（`docs/active-status.md` §ADR-0092 表） |
+      |---|---|---|---|
+      | 1 | `design.md:168`「审批默认档位 … **属实现选择**」 | ✅ 存在 | 表 #1 行：⛔ 该归类**失效** |
+      | 2 | `design.md:125`「`exposure` **复用 1.4 四档**」 | ✅ 存在 | 表 #2 行：⛔ **降级**为 `model_only`/`hidden` |
+      | 3 | `tasks.md:57`（8b）「审批门生效的凭证 = `exposure == kModelOnly`」 | ✅ 存在 | 表 #3 行：⛔ **被否定** |
+      | 4 | `tasks.md:58`（8c）标 **[冲突待裁]** | ✅ 存在 | 表 #4 行：✅ **已由本 ADR 裁定** |
+      | 5 | `spec.md:91-95`「…**同权**受治理（…**审批**…）」无路径限定 | ✅ 存在 | 表 #5 行：⛔ **降级**（落地 = 4.3 的 `## ADDED Requirements`） |
+      | 6 | `spec.md:125-130`「审批被拒 MUST NOT 执行」无路径限定 | ✅ 存在 | 表 #6 行：⛔ 同上收窄 |
+      | 登记 | ADR-0004 §7 `Deny` 编码 | ✅ `adr-0004:825` | 「不复用 `Deny` 编码」段 + 守卫 `test_mcp_tool_registry.cpp` 的 `ADR-0092 A5/A6` |
+      另核 §D3 的**两条形态约束**：① spec delta 形态 —— `git ls-files openspec/specs | grep -ci mcp` = **0`
+      （无基线）⇒ 落地 MUST 是 `## ADDED Requirements`，实测 4.3 的 spec 头**确实是** ADDED；
+      ② 「归档正文不动」—— `git log -- openspec/changes/archive/2026-12-05-phase4-mcp-client/`
+      = **1 个 commit**（只有归档那一个）⇒ 未被事后改动。
+      ⚠️ **核对中订正了 3 处过期表述**（结论不变，依据换了）：§D3 的「现状订正」+
+      `docs/active-status.md` 表 #5 行 ⇒ 「路径 3 的已知缺口」不再是「元数据现场构造」
+      （`7868cf99` 已修），而是**裸 `ToolCoordinator` 没有 exposure 分支** ⇒ `kModelOnly` 的
+      MCP 工具在路径 3 上不 fail-closed（守卫 `test_mcp_tool_registry.cpp` 的
+      `MCP governance boundary`）⇒ §D2 的解除条件**仍未满足**。
 - [x] **B7**（v4 新增，✅ 2026-12-08）无策略路径按 **D6** 的闭合判定执行；守卫须含**双向**用例
       （放行格 + 四个拒绝格各 ≥1）。⚠️ 放行格样本须先确认存在（无样本 ⇒ 回来重审 D6）
       另须覆盖 D6 的两条 MUST：**未初始化 `category`**（如 `ToolMetadata meta;`）MUST 落 row 5 拒绝；

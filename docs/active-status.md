@@ -1007,7 +1007,7 @@ TimerService contract 层抽象在 3 种线程模型 (PDK plugin / fork+exec / s
 | 2 | 同 `design.md:125`「`exposure` **复用 1.4 四档**」 | ⛔ **降级**为「过渡期允许集合 = `model_only` / `hidden`」，其余可读拒绝；解除条件见 ADR-0092 §D2 |
 | 3 | 同 `tasks.md:57`（8b）「审批门生效的凭证 = `exposure == kModelOnly`」 | ⛔ **被否定** —— `exposure` MUST NOT 承担审批语义；"凭证"改指**路径 1 的实现细节**，不是通用契约 |
 | 4 | 同 `tasks.md:58`（8c）标 **[冲突待裁]** | ✅ **已由 ADR-0092 裁定**（§D2 的过渡约束 + 裁决 2 保留 `hidden`），该冲突不再挂起 |
-| 5 | 同 `spec.md:91-95`「MCP 工具与宿主自有工具**同权**受治理（声明集、**审批**、…）」**无路径限定** | ⛔ **降级** —— 「同权」只在**路径 1/2** 成立；路径 3 / 无 coordinator 直调 = **已知缺口**（ADR-0073:167）。落地 = `2026-12-07-phase4-session-ux-trust` 的 **`## ADDED Requirements`**（**不是** `## MODIFIED` —— 本仓无 `phase4-mcp-client` 生效 spec 基线） |
+| 5 | 同 `spec.md:91-95`「MCP 工具与宿主自有工具**同权**受治理（声明集、**审批**、…）」**无路径限定** | ⛔ **降级** —— 「同权」只在**路径 1/2** 成立；路径 3 / 无 coordinator 直调 = **已知缺口**（ADR-0073:167）。落地 = `2026-12-07-phase4-session-ux-trust` 的 **`## ADDED Requirements`**（**不是** `## MODIFIED` —— 本仓无 `phase4-mcp-client` 生效 spec 基线）。⚠️ **缺口理由已于 2026-12-08 换过一次**（结论不变）：路径 3 的**元数据来源**已修（`7868cf99`：命令侧 `lookup_tool_metadata()`、`node_executor` `list_metadata()`）⇒ 不再是「元数据丢失」；剩下的真实缺口是**裸 `ToolCoordinator` 没有 exposure 分支**（`tool_coordinator.h:75-77` vs `coordinator_backend.cpp:106-111`）⇒ `kModelOnly` 的 MCP 工具在路径 3 上**不产生** fail-closed（守卫 `test_mcp_tool_registry.cpp` 的 `MCP governance boundary`）。另 `2026-12-08-fix-node-executor-caller-layer` 修掉了路径 3 上 `caller_layer` 缺失导致审批判定**到不了**的问题 ⇒ 路径 3 现在**能**走到审批门（但 `kModelOnly` 的 fail-closed 仍不成立） |
 | 6 | 同 `spec.md:125-130`「工具受审批门约束 / 审批被拒 **MUST NOT** 执行」**无路径限定** | ⛔ 同上收窄（路径限定与 #5 相同） |
 
 **1 项登记（不取代、不改其决策）**：
