@@ -5,10 +5,15 @@
 **主题**: 会话树命令收尾 + 审批接主路径 + 项目信任 + 安全边界声明
 **Baseline items**: #60 #61 #63 #64
 
-## Status: 🟡 PARTIAL（2026-12-07：**#64 凭证最小化已落地**（落点 = 已存在的两个落盘面，
-非新造导出面）；**#63 三句声明经复核已全齐 ⇒ ✅**（裁定：不在根 README 重复）；
-**#60/#61 已开独立 OpenSpec change** `openspec/changes/2026-12-07-phase4-session-ux-trust/`
-（D4 门禁已于同日由 ADR-0092 解除；`openspec validate --strict` valid；待 24h cooling-off））
+## Status: ✅ SHIPPED（2026-12-08 归档）—— OpenSpec change `2026-12-07-phase4-session-ux-trust/`
+已落地并 `git mv` 至 `openspec/changes/archive/2026-12-07-phase4-session-ux-trust/`（5 文件 R100）。
+四条 baseline **全部 ✅**：#60 项目信任门控 / #61 决策顺序 + 持久化（`src/common/trust/`）·
+#64 凭证最小化（落点选 **(a)**：只扫已存在的落盘面，**不新造导出面**；只告警不改 payload）·
+#63 三句声明经复核已全齐 ⇒ ✅（作者裁定：**不在根 README 重复**）。
+覆盖口径见 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §三（唯一权威）：
+加权 65.0/81 = **80.2%** / O1 **59**。
+⚠️ **本 change 未做**（登记不修，理由在 tasks.md / 审稿报告）：`trust.json` 的 `0600`+`fsync`、
+`plugins[]` 的 `type=skill` 门控口径、`--yolo` 的真 turn-loop e2e（`enable_turn_loop` 默认 false）。
 
 ## Why
 

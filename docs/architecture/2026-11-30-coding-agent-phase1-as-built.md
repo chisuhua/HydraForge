@@ -740,6 +740,8 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-04 二次口径变更：+K 组 #72–#81，且 5 条 ✅→🟡）** | **49** | **15** | **15** | **2** | **56.5/81 = 69.8%** |
 | **现状（2026-12-05，+ Phase 4.2 的 #13/#45/#46/#47/#48/#50）** | **55** | **12** | **12** | **2** | **61.0/81 = 75.3%** |
 | **现状（2026-12-05，+ Phase 4.1 的 #42 ❌→🟡，只完成全局部分）** | **55** | **13** | **11** | **2** | **61.5/81 = 75.9%** |
+| **现状（2026-12-07，+ #63 🟡→✅，见下复算）** | **56** | **12** | **11** | **2** | **62.0/81 = 76.5%** |
+| **现状（2026-12-07，+ Phase 4.3 的 #60/#61/#64 ❌→✅）** | **59** | **12** | **8** | **2** | **65.0/81 = 80.2%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -954,11 +956,11 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 57 | Agent Skills 规范（frontmatter，按需全文） | 🟡 | **✅** | §二.14（四键）+ §二.23（技能作用域 ⇒ 未列工具对模型不可见） | — |
 | 58 | prompt 模板规范（`$1`/`$@`/默认值/引号） | ❌ | **✅** | §二.17（`prompt_template.h`）+ `test_prompt_template`（10 例） | — |
 | 59 | packages（npm/git/本地，版本钉住） | ❌ | **❌（不采用）** | objective §七 非目标表 + baseline §五 | **明确不采用**（非目标） |
-| 60 | 项目信任门控资源加载 | ❌ | **❌** | 零信任判定（`docs/security.md:45` 自述「当前实现根本不存在 trust 概念」） | Phase 4.3 `coding-agent-session-ux-trust` |
-| 61 | 信任决策顺序 + 持久化 | ❌ | **❌** | 无 CLI 询问点、无决策落盘（`~/.hydraforge/` 下无信任记录） | Phase 4.3 |
+| 60 | 项目信任门控资源加载 | ❌ | **✅**（2026-12-07，Phase 4.3） | `src/common/trust/project_trust.{h,cpp}`：`find_project_root`（逐级向上找 `.git` / `.hydraforge` 等标记）+ `resolve_project_trust`；**未信任 ⇒ 不加载** `.hydraforge/{skills,prompts}` 与 `<root>/plugins/*.so`（自动发现走 `PluginLoader::set_include_project_scope`，显式 `plugins[]` 走 `is_path_within_project` —— 两条路径都接，只接一条会漏） | 守卫 `tests/test_project_trust.cpp` |
+| 61 | 信任决策顺序 + 持久化 | ❌ | **✅**（2026-12-07，Phase 4.3） | 顺序 = `--trust` → 已存决策 `~/.hydraforge/trust.json` → 交互询问（**无 TTY ⇒ 立即拒绝**，不挂起）；落盘记录含 `at`（ISO-8601；读侧忽略该键 ⇒ 旧文件仍可读）；**非法 `--trust` 值 main 侧 exit 1**（不静默当「没给」） | 守卫 `tests/test_project_trust.cpp`（含负向对照） |
 | 62 | 上下文文件不受 trust 门控 | ⚠ | **✅** | `docs/security.md:32-61`（§二 专章） | — |
-| 63 | 明确声明「无内置沙箱」 | 🟡 | **🟡**（2026-12-05 补第三句） | 声明**已存在且现已完整**：`docs/security.md` §一 = ①无内置沙箱 ②`SkillInterpreter` 是进程隔离非沙箱（seccomp 白名单**确有**，无 namespace/cgroup；2026-12-03 已订正原文反向表述） **③扩展与插件同进程同权限**（2026-12-05 补：`dlopen(RTLD_NOW\|RTLD_LOCAL)` 无 fork/namespace/seccomp/cgroup 包裹 ⇒ 一个恶意扩展 = 宿主全权；manifest 校验是**准入**不是**隔离**；`dlclose` 双析构前科引 `2026-12-03-fix-cancellation-registry-double-destruction`；并写明 **MCP server 在宿主外、但其内容进上下文属不可信输入**，注解只收紧） | **仍差**：基线原文期望该声明出现在**根 README**，而本仓从未有过根 README（仅 `docs/README.md`）⇒ 属**位置性决策**，交作者定；不自行新建仓库级文件。 | Phase 4.3（第三句已补 ⇒ 待作者裁 README 后即可复评 ✅） |
-| 64 | 凭证最小化（导出 / 分享警告） | ❌ | **❌** | **无导出面**（RPC 23 个 method 无 export；`export_html` 判 N/A）⇒ 无处可加警告 | Phase 4.3 |
+| 63 | 明确声明「无内置沙箱」 | 🟡 | **✅**（2026-12-07；三句已全 + 作者裁定位置） | 声明**已存在且现已完整**：`docs/security.md` §一 = ①无内置沙箱 ②`SkillInterpreter` 是进程隔离非沙箱（seccomp 白名单**确有**，无 namespace/cgroup；2026-12-03 已订正原文反向表述） **③扩展与插件同进程同权限**（2026-12-05 补：`dlopen(RTLD_NOW\|RTLD_LOCAL)` 无 fork/namespace/seccomp/cgroup 包裹 ⇒ 一个恶意扩展 = 宿主全权；manifest 校验是**准入**不是**隔离**；`dlclose` 双析构前科引 `2026-12-03-fix-cancellation-registry-double-destruction`；并写明 **MCP server 在宿主外、但其内容进上下文属不可信输入**，注解只收紧） | **已闭合**：作者 2026-12-07 裁定 —— 三句已在 `docs/security.md`（`:11` / `:30` / `:62`）⇒ **不在根 README 重复**（本仓从未有根 README，不新造仓库级文件）。 | Phase 4.3 ✅ |
+| 64 | 凭证最小化（导出 / 分享警告） | ❌ | **✅**（2026-12-07，Phase 4.3，落点选 **(a)**） | 只扫**已存在的落盘面**，**不新造导出面**：`src/common/utils/credential_scan.{h,cpp}`（`sk-` / GitHub token / 私钥形态；**只告警不改 payload** ⇒ 落盘内容逐字节不变）+ `SessionManager::set_credential_warning_stream` 接线 2 处（JSONL 写入、`export_branch_from`）；同类只报一次、告警**不回显凭证本体** | 守卫 `tests/test_credential_scan.cpp` + `tests/test_session_manager_credential_warning.cpp` |
 | 65 | 所有接口共用同一 agent/session 机制 | 🟡 | **✅** | §二.7（print / json / rpc / sdk 共用 `ChatSession`） | — |
 | 66 | JSON 事件流（严格 JSONL，delta-only） | ❌ | **✅** | §二.7（`--mode json`） | — |
 | 67 | RPC 命令面（33 命令，id 关联） | ❌ | **🟡** | **22 实做 / 5 无对象 / 6 未实现**（`docs/research/2026-12-03-pi-rpc-command-inventory.md`）；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 9 定向） | **作者 2026-12-03 裁定记 🟡**；**2026-12-04 按作者裁定拆分 N/A**：6 条「未实现」= `set_auto_compaction` `set_auto_retry` `abort_retry` `bash` `abort_bash` `export_html`（其中 bash/export 分别由 #76 / #75 承载）；5 条「无对象」= `set_thinking_level` `cycle_thinking_level` `get_available_thinking_levels` `set_steering_mode` `set_follow_up_mode` |
@@ -1013,18 +1015,36 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 ⚠️ **2026-12-04 分母两次变更**：新增 #71（70→71）→ 新增 K 组 #72–#81（71→**81**）。
 ⚠️ **Phase 3 出口的两个门禁判定不变**（出口按当时 53/53 判，已由作者 2026-12-03 确认）。）
 
+**复算（2026-12-07，Phase 4.3 落地后，分母 81）**：
+✅ = **59**（上一条的 56 + **#60 #61 #64**）·
+🟡 = **12**（#17 #33 #35 **#42** #52 #53 #67 + #72 #73 #74 #77 #78 —— **#63 已不在 🟡**）·
+❌ = **8**（#26 #49 #59 + **#75 #76 #79 #80 #81**）· ⚠ = 2（#29 #41）
+⇒ **加权 = 59 + 12×0.5 = 65.0/81 = 80.2%**，**O1 = 59**。
+（变化 = 4.3 的 #60 #61 #64 三条 ❌→✅：O1 56→59，加权 76.5%→80.2%。
+**加权 ≥80% 达线；O1 ≥60 还差 1** ⇒ Phase 4 出口**未达成**，卡在 **#42 的项目级部分（4.4）**：
+4.4 落地 ⇒ #42 🟡→✅ ⇒ **O1 60 / 65.5/81 = 80.9%** ⇒ 两个门同时达线。
+⚠️ 4.3 的 #63 早在 2026-12-07 已单独翻 ✅（`9c3286be`），本行只是把它并入同一复算；**不重复计分**：
+O1 59 = 56（含 #63）+ 3（#60/#61/#64）。）
+⚠️ **4.3 落地带来的三个行为变更**（不是回归，见 `openspec/changes/archive/2026-12-07-phase4-session-ux-trust/`）：
+① 未信任项目的 `.hydraforge/{skills,prompts}` 与 `<root>/plugins/*.so` **默认不加载**；
+② headless（无 TTY）下需审批的工具**立即拒绝**（不再是挂 300s）；
+③ `--yolo` **只**跳过 `force_approval_always == false` 的工具（危险度底线与 MCP 仍要批）。
+
 ## 四、已知缺口清单（按归属）
 
-### 四.1 当前未达成条目（**26 条**，2026-12-05 Phase 4.1 落地后）
+### 四.1 当前未达成条目（**22 条**，2026-12-07 Phase 4.3 落地后）
 
 > **权威状态**：§三.2 逐条矩阵（81 行）｜ **归属**：roadmap §9.1 条目→提案映射。
-> **口径**：🟡 **13** 条（部分具备）+ ❌ **11** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）⇒ **总数仍 26**（#42 只是从 ❌ 挪进 🟡，不是关闭）。
+> **口径**：🟡 **12** 条（部分具备）+ ❌ **8** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）⇒ **总数 22**。
 > **2026-12-04 二次口径变更**：+5 条 ✅→🟡（#17 #33 #35 #52 #53）+ 10 条 K 组（#72–#81）。
 > **已关闭（2026-12-04）**：**#71 会话树 UX** ⇒ ✅（命令语义三处对齐 Pi；交互式选择器与 CLI `--fork` 仍留 `session-tree-tui`）。
 > **已关闭（2026-12-05，Phase 4.2）**：**#13 多模态**（图片 content block + 字节上限 + 请求序列化；
 > 不缩放/不校验像素是**显式边界**）、**#45 思考级别**、**#46 按级别采样**、**#47 虚拟模型路由**
 > （含 demo 经 `model_router/*` **工具**接线）、**#48 物理模型可观测**（五跳 + 折叠路径）、
 > **#50 路由状态持久化**（usage entry 的 `meta.routing`）。
+> **已关闭（2026-12-07，Phase 4.3）**：**#60 项目信任门控** / **#61 决策顺序 + 持久化**（`src/common/trust/`）、
+> **#64 凭证最小化**（落点选 **(a)** 只扫已存在的落盘面，不新造导出面）、**#63 无内置沙箱声明**
+> （三句已在 `docs/security.md`，作者裁定**不在根 README 重复**）。
 
 | 条目 | 状态 | 缺什么 | 归属（提案 / Phase） |
 |------|------|--------|-------------------|
@@ -1034,10 +1054,6 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | **#42** MCP client | 🟡 | **全局部分已落地**（2026-12-05 Phase 4.1）：stdio + Streamable HTTP 两种 transport、JSON-RPC 握手/版本协商、`tools/list`（含分页/游标去重/页数上限）、`mcp__<server>__<tool>` 命名、注册进宿主 `IToolRegistry`、`~/.hydraforge/mcp.json`。**缺**：项目级 `.hydraforge/mcp.json` ⇒ 属 **4.4**（依赖 #60/#61 的项目信任，被 D4 门禁挡住）；另 resources/prompts/sampling/elicitation 与 legacy SSE 是**显式不做** | `coding-agent-mcp-client` · 4.1 已 ship（全局）+ **4.4 待做**（项目级，依赖 #60/#61） |
 | **#49** 缓存友好 | ❌（**不采用**） | —— | **不采用**（provider 侧 prompt-cache 协议面） |
 | **#59** packages | ❌（**不采用**） | —— | **不采用**（objective §七 非目标） |
-| **#60** 项目信任门控 | ❌ | 资源加载前的信任判定 + 拒绝即不加载 | `coding-agent-session-ux-trust` · 4.3 |
-| **#61** 信任决策顺序 + 持久化 | ❌ | 决策顺序（CLI → 已存决策 → ask）+ 落盘位置 | `coding-agent-session-ux-trust` · 4.3 |
-| **#63** 明确声明「无内置沙箱」 | 🟡 | 声明已有（`docs/security.md`）但缺「扩展同进程同权限」第三句 + 无根 README | `coding-agent-session-ux-trust` · 4.3（补第三句后复评） |
-| **#64** 凭证最小化 | ❌ | 无导出面 ⇒ 无「导出/分享前扫描 `sk-`/token/私钥形态串并警告」落点 | `coding-agent-session-ux-trust` · 4.3 |
 | **#67** RPC 命令面 | 🟡 | 22/33 实做；11 条显式 N/A（无数据模型/机制） | `coding-agent-interfaces`（3.1b 已 ship）；**作者 2026-12-03 裁定记 🟡** |
 
 #### 四.1a 2026-12-04 二次口径变更新增的 15 条
