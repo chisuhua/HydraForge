@@ -155,9 +155,15 @@ assistant 文本**只以 `message_update` 的 `delta` 出现**（只带增量，
 10. **项目级 MCP 配置受信任门控** —— `<项目根>/.hydraforge/mcp.json` 只在**项目被信任**时加载
     （与陷阱 7 同一个决策）；未信任时该文件**被忽略并告警**
     （`[main] project MCP config exists but project is NOT trusted; IGNORED: ...`）。
-    合并规则：**同名 server 由项目级整条覆盖**全局的；异名并集。
+    合并规则：**同名 server 由项目级整条覆盖**全局的；异名并集；被取代的名字会**点名打印**
+    （`[main] project MCP config overrides global server '<name>'`）—— 项目级一条
+    `enabled:false` 就能停用你全局配的 server，所以这条诊断要看。
     ⚠️ `command` 必须是**路径**（`posix_spawn` 不查 `PATH` ⇒ 裸命令名如 `npx` 会失败）；
     项目级里的相对路径按**项目根**解析（`cwd` 缺省 = 项目根）。
+    ⚠️ **项目级与全局的相对 `command` 基准不同**：项目级锚定**项目根**（与 `cwd` 无关）；
+    全局的相对 `command` 由 `execve` 按 **chdir 之后的 cwd** 解析 ⇒ 同一段 JSON
+    （`{"command":"bin/srv","cwd":"sub"}`）从全局搬到项目级会指向**不同的可执行文件**。
+    ⚠️ 项目级配置**在仓库内** ⇒ 别把 `headers` / `env` 里的凭证写进去（会随 clone 分发）。
     详见 [`../security.md` §四](../security.md)。
 
 ---

@@ -29,6 +29,11 @@
 - **备选与为什么否掉**：
   - *同名可读拒绝*：最保守，但用户想用项目配置却因与全局同名被拒 ⇒ 体验差，且仍要定义"谁生效"。
   - *命名空间隔离*（项目名加前缀）：零冲突，但**破坏 4.1 已 ship 的工具名契约**（工具名是公开面）。
+- **覆盖 MUST 可见**（critic SHOULD_FIX 1）：合并 MUST 报告**哪些 base server 被 overlay 整条取代**
+  ⇒ 宿主对每个被取代的名字打一行可读诊断。
+  **为什么必须**：项目级一条 `"enabled": false` 就能让用户全局配的 server **静默消失**；
+  而「用户级被项目级顶掉了」与「用户级本来就没配」在输出上无法区分 ⇒ 违反本仓反复援引的
+  「以为生效」与「实际没生效」必须可区分。
 
 ## D3 相对路径基准（作者裁决 2026-12-08）
 
@@ -47,6 +52,18 @@
   ⇒ 失败仍由 spawn 报出可读原因。
   ⚠️ 附带发现（4.1 的头注释示例 `"command": "npx"` 与实际行为不符）⇒ **登记不修**，本 change 不夹带。
 - **归一发生在加载期**（解析后立刻归一进 `McpConfig`）⇒ **transport 层零改动**。
+
+⚠️ **相对 `command` 的解析基准在全局与项目级之间不同**（**实测复核**，2026-12-08）：
+glibc 的 `posix_spawn` 先执行 file actions（`addchdir_np`）**再** `execve`
+⇒ **全局**配置的相对 `command` 由 **execve 按 chdir 之后的 cwd** 解析（= `cwd` 或宿主 cwd）；
+而**项目级**的相对 `command` 在加载期就被归一成**绝对**路径（锚定项目根）⇒ **与 `cwd` 无关**。
+
+复核探针（`/tmp/opencode/spawnprobe/probe.c`）：`addchdir_np("<root>/sub")` + `path="bin/srv"`
+⇒ 子进程实际执行的是 `<root>/sub/bin/srv` ⇒ **相对 path 按 chdir 后的 cwd 解析**（已证实）。
+
+⇒ 后果（**必须让用户知道**）：同一段 JSON（`{"command":"bin/srv","cwd":"sub"}`）从全局搬到项目级
+会指向**不同的可执行文件**（全局 `<宿主cwd>/sub/bin/srv` vs 项目级 `<root>/bin/srv`），**且没有告警**。
+本批**不**为此加诊断（超出 scope），但口径 MUST 写进 spec 与 CLI 指南（critic SHOULD_FIX 2）。
 
 ## D4 未信任 ⇒ 不加载 + 告警（且**不解析**）
 

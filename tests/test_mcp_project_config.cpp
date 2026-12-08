@@ -214,6 +214,50 @@ TEST_CASE("merge: different names -> union, ordered lexicographically",
   CHECK(merged2.servers[1].name == "fs");
 }
 
+// 被 overlay 整条取代的 server 名 MUST 可见（critic SHOULD_FIX 1）：
+// 否则「用户级被项目级顶掉」与「用户级本来就没配」在输出上无法区分。
+TEST_CASE("merge reports which global servers the project entry replaced",
+          "[mcp][project-config][ac1][diagnostic]") {
+  mcp::McpConfig global;
+  for (const char* name : {"fs", "api", "keep"}) {
+    mcp::McpServerConfig s;
+    s.name = name;
+    s.command = std::string("global-") + name;
+    global.servers.push_back(s);
+  }
+
+  mcp::McpConfig project;
+  mcp::McpServerConfig fs;
+  fs.name = "fs";
+  fs.command = "project-fs";
+  fs.enabled = false;  // 项目级把用户级的 server 停用
+  project.servers.push_back(fs);
+  mcp::McpServerConfig api;
+  api.name = "api";
+  api.command = "project-api";
+  project.servers.push_back(api);
+  mcp::McpServerConfig extra;
+  extra.name = "extra";
+  extra.command = "project-extra";
+  project.servers.push_back(extra);
+
+  std::vector<std::string> overridden;
+  const auto merged = mcp::merge_mcp_configs(global, project, &overridden);
+  // 被取代的正好两个（"keep" 没被碰；"extra" 是新增不是取代）。
+  REQUIRE(overridden.size() == 2);
+  CHECK(overridden[0] == "api");
+  CHECK(overridden[1] == "fs");
+  // 结果里 fs 被项目级整条取代（含 enabled=false）。
+  const auto* merged_fs = find_server(merged, "fs");
+  REQUIRE(merged_fs != nullptr);
+  CHECK(merged_fs->command == "project-fs");
+  CHECK_FALSE(merged_fs->enabled);
+  // 没被取代的仍在。
+  const auto* keep = find_server(merged, "keep");
+  REQUIRE(keep != nullptr);
+  CHECK(keep->command == "global-keep");
+}
+
 // AC：项目级与全局共享同一套字段约束（exposure 越界 ⇒ 整份可读拒绝）。
 TEST_CASE("project MCP config rejects out-of-range exposure like the global one",
           "[mcp][project-config][ac-constraints]") {

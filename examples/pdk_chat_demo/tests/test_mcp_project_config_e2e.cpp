@@ -184,6 +184,102 @@ TEST_CASE("project MCP config takes effect when the project IS trusted",
   CHECK(log.find("initialize") != std::string::npos);
 }
 
+// AC-6：项目级配置损坏 ⇒ **只降级项目级**（全局配置照常生效）。
+// （critic SHOULD_FIX 3：这条 AC 原先**没有任何用例** ⇒ 回归时不会红。）
+TEST_CASE("broken project MCP config only degrades the project layer", "[mcp][project-config][e2e][ac6]") {
+  const std::string server = fake_server_binary();
+  REQUIRE(std::filesystem::exists(server));
+
+  TempDirGuard tmp("broken-project");
+  const auto home = tmp.dir() / "home";
+  tmp.make_dir(home / ".hydraforge");
+  const auto log_path = tmp.dir() / "server.log";
+
+  // 全局配置：**合法**且含一个真 server（⇒ 它必须照常起来）。
+  std::ostringstream global_json;
+  global_json << "{\n  \"version\": 1,\n  \"servers\": {\n    \"globalsrv\": {\n"
+              << "      \"type\": \"stdio\",\n"
+              << "      \"command\": \"" << server << "\",\n"
+              << "      \"args\": [\"--echo\", \"--log\", \"" << log_path.string() << "\"],\n"
+              << "      \"timeout\": 5\n    }\n  }\n}\n";
+  {
+    std::ofstream out(home / ".hydraforge" / "mcp.json");
+    out << global_json.str();
+  }
+
+  // 项目级配置：**损坏**（非法 JSON）。
+  const auto root = tmp.dir() / "proj";
+  tmp.make_dir(root / ".git");
+  tmp.make_dir(root / ".hydraforge");
+  tmp.write(root / ".hydraforge" / "mcp.json", "{ this is not json ");
+  tmp.write(root / "config.json", R"({
+    "schema_version": "1.0",
+    "app_id": "pdk_chat_demo_project_mcp_e2e",
+    "providers": { "mock": { "models": { "test": { "model": "mock-llm-v1" } } } },
+    "agent": { "provider": "mock", "model": "test", "max_turns": 1, "timeout_ms": 5000 }
+  })");
+
+  const auto run = run_demo(root, home, "--trust=trusted");
+  INFO("demo output:\n" << run.output);
+
+  // 项目级坏 ⇒ 响亮告警（不静默忽略）。
+  CHECK(run.output.find("project MCP config ignored") != std::string::npos);
+  // **全局照常**（这才是「只降级项目级」的可观测形态）。
+  CHECK(run.output.find("MCP server ready: globalsrv") != std::string::npos);
+  // 且全局那个 server 真被拉起（server 侧原始字节有 initialize）。
+  REQUIRE(tmp.exists(log_path));
+  CHECK(tmp.read(log_path).find("initialize") != std::string::npos);
+}
+
+// critic SHOULD_FIX 1：同名覆盖 MUST **可见** —— 否则「用户级的 server 被项目级顶掉了」
+// 与「用户级本来就没配」在输出上无法区分（项目级一条 enabled:false 就能静默停用用户级的 server）。
+TEST_CASE("a project entry replacing a global server is visible in the output",
+          "[mcp][project-config][e2e][diagnostic]") {
+  const std::string server = fake_server_binary();
+  REQUIRE(std::filesystem::exists(server));
+
+  TempDirGuard tmp("override");
+  const auto home = tmp.dir() / "home";
+  tmp.make_dir(home / ".hydraforge");
+  const auto log_path = tmp.dir() / "server.log";
+
+  // 全局：server `fs`（enabled ⇒ 会被拉起）。
+  {
+    std::ostringstream global_json;
+    global_json << "{\n  \"version\": 1,\n  \"servers\": {\n    \"fs\": {\n"
+                << "      \"type\": \"stdio\",\n"
+                << "      \"command\": \"" << server << "\",\n"
+                << "      \"args\": [\"--echo\", \"--log\", \"" << log_path.string() << "\"],\n"
+                << "      \"timeout\": 5\n    }\n  }\n}\n";
+    std::ofstream out(home / ".hydraforge" / "mcp.json");
+    out << global_json.str();
+  }
+
+  // 项目级：同名 `fs`，但 `enabled: false` ⇒ 整条覆盖 ⇒ 全局那个被停用。
+  const auto root = tmp.dir() / "proj";
+  tmp.make_dir(root / ".git");
+  tmp.make_dir(root / ".hydraforge");
+  tmp.write(root / ".hydraforge" / "mcp.json", R"({
+    "version": 1,
+    "servers": { "fs": { "type": "stdio", "command": "/bin/true", "enabled": false } }
+  })");
+  tmp.write(root / "config.json", R"({
+    "schema_version": "1.0",
+    "app_id": "pdk_chat_demo_project_mcp_e2e",
+    "providers": { "mock": { "models": { "test": { "model": "mock-llm-v1" } } } },
+    "agent": { "provider": "mock", "model": "test", "max_turns": 1, "timeout_ms": 5000 }
+  })");
+
+  const auto run = run_demo(root, home, "--trust=trusted");
+  INFO("demo output:\n" << run.output);
+
+  // 覆盖**可见**：点名被取代的 server。
+  CHECK(run.output.find("overrides global server 'fs'") != std::string::npos);
+  // 覆盖**生效**：全局那个 server 没有被拉起（被项目级整条停用）。
+  CHECK(run.output.find("MCP server ready: fs") == std::string::npos);
+  CHECK_FALSE(tmp.exists(log_path));
+}
+
 // AC-7：宿主 MUST 复用**同一次**信任决策（不二次询问 / 不二次落盘）。
 //
 // 为什么用**源码级**守卫而不是行为断言：

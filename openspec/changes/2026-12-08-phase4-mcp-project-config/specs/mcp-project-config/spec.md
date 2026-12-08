@@ -19,7 +19,8 @@
 - GIVEN 一个不含 `.git` 的目录
 - WHEN 宿主尝试加载项目级配置
 - THEN MUST NOT 加载任何项目级配置
-- AND MUST NOT 产生告警（没有可谈的项目级配置）
+- AND MUST NOT 产生与**项目级 MCP 配置**相关的告警（没有可谈的项目级配置；
+  宿主关于"找不到项目根"的其他 NOTE 不受此条约束）
 
 ### Requirement: 项目级配置 MUST 受项目信任门控
 
@@ -90,6 +91,14 @@
 - WHEN 合并两次
 - THEN 两次结果的 server 顺序 MUST 相同，且按名字典序
 
+#### Scenario: 被取代的 server MUST 可见
+
+- GIVEN 全局配置含 server `fs`
+- AND 项目级配置含同名 server `fs`
+- WHEN 宿主合并并装配
+- THEN 输出 MUST 含一条点名 `fs` 的诊断，说明该 server 被项目级**整条取代**
+- AND 该诊断 MUST 使「用户级被项目级取代」与「用户级本来就没配」在输出上**可区分**
+
 ### Requirement: 项目级配置里的相对路径 MUST 按项目根解析
 
 项目级配置中，stdio server 的 `command`（含路径分隔符且非绝对路径）与 `cwd`
@@ -113,6 +122,16 @@
 - GIVEN 项目级配置含 `cwd: "/abs/dir"` 与 `command: "/abs/bin/srv"`
 - WHEN 加载项目级配置
 - THEN 两者 MUST 保持原值
+
+#### Scenario: 项目级相对 command 锚定项目根（与 cwd 无关）
+
+- GIVEN 项目级配置含 `command: "bin/srv"` 与 `cwd: "sub"`
+- WHEN 加载项目级配置
+- THEN 该 `command` MUST 解析为 `<项目根>/bin/srv`
+- AND MUST NOT 随 `cwd` 改变（项目级口径：**command 锚定项目根，cwd 只作用于 server 的工作目录**）
+- ⚠️ **与全局口径不同**：全局配置的相对 `command` 由 `execve` 按 **chdir 之后的 cwd** 解析
+  （glibc `posix_spawn` 先执行 `addchdir_np` 再 `execve`）⇒ 同一段 JSON 从全局搬到项目级
+  可能指向**不同的可执行文件**。
 
 #### Scenario: 全局配置不受影响
 

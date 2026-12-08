@@ -300,6 +300,8 @@ int main(int argc, char* argv[]) {
     // Pi 4.4：项目**是否被信任**（与 `include_project_scope` **不**混用 —— 后者是
     // 「资源发现范围」的开关，语义不是「信任」）。由 4.3 的**同一次**信任决策填；
     // 4.4 的项目级 MCP 配置只读它 ⇒ 一次启动至多一次询问 / 一次落盘（design D6）。
+    // ⚠️ 本变量与 `config.agent.include_project_scope` 当前**同源**（同一个决策表达式）
+    //    ⇒ **改一处必须改另一处**；但语义不同（"信任" vs "资源发现范围"）⇒ 不共用一个变量。
     bool project_trusted = false;
     try {
         config = hydraforge::pdk::ChatConfig::from_json("config.json");
@@ -868,9 +870,18 @@ int main(int argc, char* argv[]) {
             std::cerr << "[main] project MCP config ignored: " << project_load.error << std::endl;
           } else if (project_load.file_exists) {
             // 同名 server ⇒ 项目级**整条**覆盖（design D2）；异名 ⇒ 并集。
-            effective = agenticdsl::mcp::merge_mcp_configs(effective, project_load.config);
+            // ⚠️ 被取代的 server 名必须**可见**（critic SHOULD_FIX 1）：
+            //    「用户级的 server 被项目级顶掉了」与「用户级本来就没配」在输出上
+            //    必须可区分 —— 否则用户级配置被项目级静默停用（enabled:false）不可察。
+            std::vector<std::string> overridden;
+            effective = agenticdsl::mcp::merge_mcp_configs(effective, project_load.config,
+                                                           &overridden);
             std::cout << "[main] project MCP config loaded: " << project_path
                       << " (project trusted)" << std::endl;
+            for (const auto& name : overridden) {
+              std::cerr << "[main] project MCP config overrides global server '" << name
+                        << "' (whole entry replaced)" << std::endl;
+            }
           }
         } else {
           // 未信任 ⇒ **不加载**，而且**不解析**（被审对象没有资格产生错误信息；

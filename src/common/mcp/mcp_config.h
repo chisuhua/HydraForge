@@ -68,13 +68,22 @@ McpConfigLoadResult parse_mcp_config(const nlohmann::json& root, const std::stri
 /// 文件不存在 ⇒ ok=true + file_exists=false（零影响）；解析失败 ⇒ ok=false + 可读原因。
 ///
 /// ⚠️ 本函数**不**做任何信任判断 —— 「能不能加载」是宿主的权限边界（design D1）。
+/// ⚠️ **失败契约**：`ok == false` 时 `config` **不保证为空**（解析器逐个 push、出错早返回 ⇒
+///    可能含**部分**已解析项），且失败路径**不做**相对路径归一
+///    ⇒ 调用方 MUST **先判 `ok`** 再用 `config`（critic NIT 3）。
 McpConfigLoadResult load_project_mcp_config_file(const std::filesystem::path& project_root);
 
 /// 合并全局 + 项目级配置（4.4 / design D2）：
 /// **同名 server ⇒ overlay 整条替换 base**（不是字段级 merge）；
 /// 异名 ⇒ 并集；输出按 server 名字典序（确定性）。
 /// 纯函数（无 IO、无全局状态）。
-McpConfig merge_mcp_configs(const McpConfig& base, const McpConfig& overlay);
+///
+/// @param overridden 若非空 ⇒ 填入「**被 overlay 整条取代**」的 base server 名（名字典序）。
+///        宿主据此打印可读诊断 —— 「用户级的 server 被项目级顶掉了」必须**可见**
+///        （否则无法区分「用户级被项目级取代」与「用户级本来就没配」；
+///         本仓反复援引的原则：「以为生效」与「实际没生效」必须可区分）。
+McpConfig merge_mcp_configs(const McpConfig& base, const McpConfig& overlay,
+                             std::vector<std::string>* overridden = nullptr);
 
 }  // namespace mcp
 }  // namespace agenticdsl

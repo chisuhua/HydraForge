@@ -57,9 +57,9 @@ TDD 5 步：**RED（写测试并确认真失败）→ GREEN（最小实现）→
 
 ## T5 审稿（归档前）
 
-- [ ] **T5.1** 组装 critic 上下文（7 字段；`review_profile: plan, build`）⇒ 审**本 change 的增量**。
-- [ ] **T5.2** BLOCKER 全处置；SHOULD_FIX 记 notes 或当批处置。
-- [ ] **T5.3** 审稿结论落 `.rddf/reviews/2026-12-08-phase4-mcp-project-config-arch-review.md`。
+- [x] **T5.1** 组装 critic 上下文（7 字段；`review_profile: plan, build`）⇒ 审**本 change 的增量**。
+- [x] **T5.2** BLOCKER 全处置；SHOULD_FIX 记 notes 或当批处置。
+- [x] **T5.3** 审稿结论落 `.rddf/reviews/2026-12-08-phase4-mcp-project-config-arch-review.md`。
 
 ## T6 收口与归档
 
@@ -94,6 +94,17 @@ TDD 5 步：**RED（写测试并确认真失败）→ GREEN（最小实现）→
 - **负向对照**：把门控改成「未信任也加载」⇒ 未信任用例 **3 断言红**。
 - **AC-7 源码级守卫**：`trust::resolve_project_trust(` 的**调用点必须恰好 1 处**
   （行为断言在非交互环境恒无判别力 ⇒ 源码级计数才有判别力）。
+
+### T5 critic 第 1 轮（APPROVE_WITH_CONDITIONS / mergeable: yes / **0 BLOCKER**）
+
+- **4 项 SHOULD_FIX + 3 项 NITS 当批全处置**（逐条处置见
+  `.rddf/reviews/2026-12-08-phase4-mcp-project-config-arch-review.md`）：
+  S1 覆盖**可见**（合并出参 + 宿主诊断 + spec Requirement + 2 条新守卫）·
+  S2 `command`/`cwd` 基准差异（**先做 glibc 顺序探针复核** ⇒ critic 机制描述成立 ⇒ 文档化）·
+  S3 AC-6 补 e2e · S4 凭证面写入 §四 · N1 spec 措辞收窄 · N2 真源同源注释 · N3 失败契约写进头文件。
+- **无 BLOCKER ⇒ 不触发复审**（评审预算规则）。
+- 处置过程中**真抓到 1 个 bug**：`std::filesystem::path` 的 `operator<<` 带引号
+  （`std::quoted`）⇒ 把 path 直接塞进 JSON ⇒ 配置非法 ⇒ **由新写的 e2e 抓红**（已修 + 加注释）。
 
 ### T4 门禁（实测）
 

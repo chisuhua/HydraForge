@@ -287,12 +287,15 @@ McpConfigLoadResult load_mcp_config_file(const std::string& path) {
 McpConfigLoadResult load_project_mcp_config_file(const std::filesystem::path& project_root) {
   McpConfigLoadResult result = load_mcp_config_file(project_mcp_config_path(project_root));
   // ⚠️ 只在**加载成功**时归一：文件不存在（零影响）或解析失败（可读拒绝）都不该被"修正"。
+  // ⚠️ 失败路径**不**归一，且 `config` **不保证为空**（解析器逐个 push，出错早返回 ⇒
+  //    可能含**部分**已解析项）⇒ 调用方 MUST 先判 `ok` 再用 `config`。
   if (!result.ok || !result.file_exists) return result;
   resolve_project_relative_paths(result.config, project_root);
   return result;
 }
 
-McpConfig merge_mcp_configs(const McpConfig& base, const McpConfig& overlay) {
+McpConfig merge_mcp_configs(const McpConfig& base, const McpConfig& overlay,
+                             std::vector<std::string>* overridden) {
   McpConfig merged = base;
   for (const auto& incoming : overlay.servers) {
     bool replaced = false;
@@ -302,6 +305,9 @@ McpConfig merge_mcp_configs(const McpConfig& base, const McpConfig& overlay) {
       // —— 否则「半继承」既不可测也不可解释（design D2）。
       existing = incoming;
       replaced = true;
+      // 被取代的名字必须**可见**（宿主据此打诊断）⇒ 否则「用户级的 server 被项目级
+      // 顶掉了」与「用户级本来就没配」在输出上无法区分（critic SHOULD_FIX 1）。
+      if (overridden != nullptr) overridden->push_back(incoming.name);
       break;
     }
     if (!replaced) merged.servers.push_back(incoming);
@@ -309,6 +315,9 @@ McpConfig merge_mcp_configs(const McpConfig& base, const McpConfig& overlay) {
   // 确定性：按 server 名字典序（与 4.1 的「解析顺序 = 键的字典序」同口径）。
   std::sort(merged.servers.begin(), merged.servers.end(),
             [](const McpServerConfig& a, const McpServerConfig& b) { return a.name < b.name; });
+  if (overridden != nullptr) {
+    std::sort(overridden->begin(), overridden->end());
+  }
   return merged;
 }
 
