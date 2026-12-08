@@ -84,7 +84,10 @@ struct ToolMetadata {
   std::string name; // 例如 "code::edit_file"
   std::string description; //工具用途描述
   std::string domain; //工具所属域，例如 "code"
-  ToolCategory category; // 安全分类
+  // fail-safe 默认（ADR-0092 D6 的 MUST）：默认值 MUST NOT 是 ReadOnly ——
+  // 无策略路径的判定（FailClosedReadOnlyPolicy）直接比较本字段，未初始化值会让
+  // 「读未定义内存做安全判定」。取 Execute ⇒ 未填时落进 D6 的拒绝格。
+  ToolCategory category = ToolCategory::Execute; // 安全分类
   LayerProfile min_layer; //最低调用层级
   ApprovalPolicy approval; // 三模式审批策略
 

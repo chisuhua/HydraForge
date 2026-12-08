@@ -28,10 +28,13 @@ hydraforge::pdk::CommandSpec make_fork_command_spec() {
     if (node_id.empty()) {
       node_id = g_session_manager->get_branch_leaf(g_session_manager->current_branch());
     }
-    agenticdsl::ToolMetadata meta;
-    meta.name = "session/fork";
-    meta.description = "fork a NEW SESSION from a node (Pi semantics)";
-    meta.domain = "plugin";
+    // ADR-0092 B1 / D1.2：审批判据 MUST 来自**注册表**，不得在调用点现造。
+    // 查不到 ⇒ 拒绝执行（此前会用现造的残缺 meta 继续走判定，直到 call_tool 才失败）。
+    const auto meta_opt = lookup_tool_metadata("session/fork");
+    if (!meta_opt.has_value()) {
+      return "error: tool 'session/fork' has no registry metadata (refusing to execute)";
+    }
+    const auto& meta = *meta_opt;
     tctx.session_id = tctx.session_id.empty() ? "main" : tctx.session_id;
     tctx.caller_layer = "workflow";
     const auto r = g_command_coordinator->execute(meta, tctx, {{"node_id", node_id}});

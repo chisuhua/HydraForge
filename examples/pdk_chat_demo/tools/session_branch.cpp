@@ -24,7 +24,8 @@
 
 namespace pdk_chat_demo {
 
-void register_session_branch_tool(agenticdsl::IToolRegistry& registry) {
+// ADR-0092 B1 的单一真源（注册与命令侧共用同一份，不各造一份）。
+agenticdsl::ToolMetadata session_branch_metadata() {
   agenticdsl::ToolMetadata meta;
   meta.name = "session/new_branch";
   meta.description = "Create a new branch inside the current session";
@@ -35,6 +36,11 @@ void register_session_branch_tool(agenticdsl::IToolRegistry& registry) {
   meta.approval.requires_approval_in_yolo = false;
   meta.approval.force_approval_always = false;
   meta.allowed_layers = {agenticdsl::LayerProfile::Workflow};
+  return meta;
+}
+
+void register_session_branch_tool(agenticdsl::IToolRegistry& registry) {
+  const agenticdsl::ToolMetadata meta = session_branch_metadata();
 
   registry.register_tool_function(meta.name, meta,
     [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {

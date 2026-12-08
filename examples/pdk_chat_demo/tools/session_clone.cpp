@@ -20,7 +20,8 @@
 
 namespace pdk_chat_demo {
 
-void register_session_clone_tool(agenticdsl::IToolRegistry& registry) {
+// ADR-0092 B1 的单一真源（注册与命令侧共用同一份，不各造一份）。
+agenticdsl::ToolMetadata session_clone_metadata() {
   agenticdsl::ToolMetadata meta;
   meta.name = "session/clone";
   meta.description = "Clone ONE branch of the current session into a new session file";
@@ -31,6 +32,11 @@ void register_session_clone_tool(agenticdsl::IToolRegistry& registry) {
   meta.approval.requires_approval_in_yolo = false;
   meta.approval.force_approval_always = false;
   meta.allowed_layers = {agenticdsl::LayerProfile::Workflow};
+  return meta;
+}
+
+void register_session_clone_tool(agenticdsl::IToolRegistry& registry) {
+  const agenticdsl::ToolMetadata meta = session_clone_metadata();
 
   registry.register_tool_function(meta.name, meta,
     [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {

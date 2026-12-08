@@ -1066,6 +1066,8 @@ int main(int argc, char* argv[]) {
     // Pi #71：`/fork` = 新会话（Pi 语义）⇒ 会话内开分支另起 `session/branch`（名字不重叠）。
     pdk_chat_demo::register_session_branch_tool(engine->get_tool_registry());
     pdk_chat_demo::register_session_clone_tool(engine->get_tool_registry());
+    // ADR-0092 B1：命令侧取**注册元数据**的唯一入口（必须在上面注册之后注入）。
+    pdk_chat_demo::g_command_tool_registry = &engine->get_tool_registry();
 
     command_registry.register_command(pdk_chat_demo::make_help_command_spec());
     command_registry.register_command(pdk_chat_demo::make_compact_command_spec());

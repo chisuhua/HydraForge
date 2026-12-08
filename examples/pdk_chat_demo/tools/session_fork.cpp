@@ -22,7 +22,9 @@
 
 namespace pdk_chat_demo {
 
-void register_session_fork_tool(agenticdsl::IToolRegistry& registry) {
+// ADR-0092 B1 的单一真源：注册与命令侧 MUST 用**同一份**元数据。
+// （命令 handler 没有 registry 句柄；把这份定义为函数 ⇒ 两侧共用，不各造一份。）
+agenticdsl::ToolMetadata session_fork_metadata() {
   agenticdsl::ToolMetadata meta;
   meta.name = "session/fork";
   meta.description = "Fork a new SESSION from a node (Pi semantics); the current session is unchanged";
@@ -33,6 +35,11 @@ void register_session_fork_tool(agenticdsl::IToolRegistry& registry) {
   meta.approval.requires_approval_in_yolo = false;
   meta.approval.force_approval_always = false;
   meta.allowed_layers = {agenticdsl::LayerProfile::Workflow};
+  return meta;
+}
+
+void register_session_fork_tool(agenticdsl::IToolRegistry& registry) {
+  const agenticdsl::ToolMetadata meta = session_fork_metadata();
 
   registry.register_tool_function(meta.name, meta,
     [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {

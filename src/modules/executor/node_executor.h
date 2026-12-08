@@ -142,6 +142,17 @@ private:
         const std::string& tool_name, const std::string& node_path,
         const std::unordered_map<std::string, std::string>& args,
         std::stop_token token = {});
+
+public:
+    // 工具分发入口（审计可见性）：`src/` 内部头，不是 `include/agenticdsl/` 的契约面。
+    // 供 ADR-0092 组 B 的守卫直接驱动「元数据来源 + 无策略路径判定」两条路径。
+    // 生产调用方仍只有 `execute_tool_call`（两条分支共用它）。
+    std::pair<ToolResult, Context> dispatch_to_tool_for_test(
+        const std::string& tool_name, const std::string& node_path,
+        const std::unordered_map<std::string, std::string>& args,
+        std::stop_token token = {}) {
+      return dispatch_to_tool(tool_name, node_path, args, token);
+    }
 };
 
 } // namespace agenticdsl

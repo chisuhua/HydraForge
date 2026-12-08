@@ -166,6 +166,8 @@ TEST_CASE("/tree /fork /clone commands are registered", "[session-tree]") {
   ApprovalCallback cb = make_test_auto_callback(true);
   ToolCoordinator coord(registry, policy, cb);
   pdk_chat_demo::g_command_coordinator = &coord;
+  // ADR-0092 B1：命令侧真查注册表 ⇒ 测试必须像宿主一样注入它。
+  pdk_chat_demo::g_command_tool_registry = &registry;
   CommandRegistry reg(&coord);
 
   REQUIRE(reg.register_command(pdk_chat_demo::make_tree_command_spec()));
@@ -179,6 +181,7 @@ TEST_CASE("/tree /fork /clone commands are registered", "[session-tree]") {
   REQUIRE(help.find("/branch") != std::string::npos);
   REQUIRE(help.find("/clone") != std::string::npos);
   pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_command_tool_registry = nullptr;
   pdk_chat_demo::g_session_manager = nullptr;
 }
 
@@ -369,6 +372,8 @@ TEST_CASE("/fork creates a NEW session and leaves the current session unchanged"
   ApprovalCallback cb = make_test_auto_callback(true);
   ToolCoordinator coord(registry, policy, cb);
   pdk_chat_demo::g_command_coordinator = &coord;
+  // ADR-0092 B1：命令侧真查注册表 ⇒ 测试必须像宿主一样注入它。
+  pdk_chat_demo::g_command_tool_registry = &registry;
   CommandRegistry reg(&coord);
   REQUIRE(reg.register_command(pdk_chat_demo::make_fork_command_spec()));
 
@@ -394,6 +399,7 @@ TEST_CASE("/fork creates a NEW session and leaves the current session unchanged"
   // 根节点 parent 置空 ⇒ 新会话自洽（不引用原会话里的 entry）。
   REQUIRE(exported[0].value("parent_id", std::string{}).empty());
   pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_command_tool_registry = nullptr;
 }
 
 TEST_CASE("/branch creates a branch inside the CURRENT session",
@@ -406,6 +412,8 @@ TEST_CASE("/branch creates a branch inside the CURRENT session",
   ApprovalCallback cb = make_test_auto_callback(true);
   ToolCoordinator coord(registry, policy, cb);
   pdk_chat_demo::g_command_coordinator = &coord;
+  // ADR-0092 B1：命令侧真查注册表 ⇒ 测试必须像宿主一样注入它。
+  pdk_chat_demo::g_command_tool_registry = &registry;
   CommandRegistry reg(&coord);
   REQUIRE(reg.register_command(pdk_chat_demo::make_branch_command_spec()));
 
@@ -429,6 +437,7 @@ TEST_CASE("/branch creates a branch inside the CURRENT session",
   const size_t files_after = count_files(fx.dir);
   REQUIRE(files_after == files_before);
   pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_command_tool_registry = nullptr;
 }
 
 TEST_CASE("/fork and /branch are distinct commands", "[session-tree][pi71]") {
@@ -443,6 +452,8 @@ TEST_CASE("/fork and /branch are distinct commands", "[session-tree][pi71]") {
   ApprovalCallback cb = make_test_auto_callback(true);
   ToolCoordinator coord(registry, policy, cb);
   pdk_chat_demo::g_command_coordinator = &coord;
+  // ADR-0092 B1：命令侧真查注册表 ⇒ 测试必须像宿主一样注入它。
+  pdk_chat_demo::g_command_tool_registry = &registry;
   CommandRegistry reg(&coord);
   REQUIRE(reg.register_command(pdk_chat_demo::make_fork_command_spec()));
   REQUIRE(reg.register_command(pdk_chat_demo::make_branch_command_spec()));
@@ -455,6 +466,7 @@ TEST_CASE("/fork and /branch are distinct commands", "[session-tree][pi71]") {
   REQUIRE(pdk_chat_demo::make_branch_command_spec().description.find("branch") !=
           std::string::npos);
   pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_command_tool_registry = nullptr;
   pdk_chat_demo::g_session_manager = nullptr;
 }
 
@@ -492,6 +504,8 @@ TEST_CASE("/clone exports ONLY the active branch into the new session file",
   ApprovalCallback cb = make_test_auto_callback(true);
   ToolCoordinator coord(registry, policy, cb);
   pdk_chat_demo::g_command_coordinator = &coord;
+  // ADR-0092 B1：命令侧真查注册表 ⇒ 测试必须像宿主一样注入它。
+  pdk_chat_demo::g_command_tool_registry = &registry;
   CommandRegistry reg(&coord);
   REQUIRE(reg.register_command(pdk_chat_demo::make_clone_command_spec()));
 
@@ -503,6 +517,7 @@ TEST_CASE("/clone exports ONLY the active branch into the new session file",
   pdk_chat_demo::g_current_command_input = "/clone";
   const auto out = pdk_chat_demo::make_clone_command_spec().handler(tctx);
   pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_command_tool_registry = nullptr;
 
   REQUIRE(out.find("error") == std::string::npos);
   REQUIRE(out.find("Cloned branch " + fx.fork_branch_id) != std::string::npos);
@@ -552,4 +567,57 @@ TEST_CASE("/clone refuses to overwrite an existing session file",
   REQUIRE(fs::file_size(main_file) == before);
   // 原会话文件内容仍可解析（没被截断/半写）。
   REQUIRE(read_session_entries(main_file).size() >= 3);
+}
+
+// ADR-0092 B1 / D1.2：元数据 MUST 来自注册表；**查不到 ⇒ 拒绝执行**。
+// 这是 BLOCKER-1 的第三子句 —— 此前会用现造的残缺 meta 继续走判定，直到 call_tool 才失败。
+TEST_CASE("B1: command-side refuses when the tool is not in the registry",
+          "[session-tree][adr-0092][b1]") {
+  TreeFixture fx("b1-no-registry-meta");
+  ToolRegistry registry;  // ⚠️ 故意**不**注册 session/fork
+  auto policy = std::make_shared<AgentModePolicy>();
+  ToolCoordinator coord(registry, policy, make_test_auto_callback(true));
+  pdk_chat_demo::g_command_coordinator = &coord;
+  pdk_chat_demo::g_command_tool_registry = &registry;  // 注入了，但表里没有该工具
+
+  agenticdsl::ToolCallContext tctx;
+  pdk_chat_demo::g_current_command_input = "/fork";
+  const auto out = pdk_chat_demo::make_fork_command_spec().handler(tctx);
+
+  CHECK(out.find("error") != std::string::npos);
+  CHECK(out.find("session/fork") != std::string::npos);   // 点名该工具（可读）
+  CHECK(out.find("registry metadata") != std::string::npos);
+
+  pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_command_tool_registry = nullptr;
+  pdk_chat_demo::g_session_manager = nullptr;
+}
+
+// ADR-0092 B1：三个命令的「查不到注册元数据 ⇒ 拒绝」都必须成立（spec 覆盖三个命令）。
+TEST_CASE("B1: branch/clone also refuse when the tool is not in the registry",
+          "[session-tree][adr-0092][b1]") {
+  TreeFixture fx("b1-no-registry-branch-clone");
+  ToolRegistry registry;  // 故意都不注册
+  auto policy = std::make_shared<AgentModePolicy>();
+  ToolCoordinator coord(registry, policy, make_test_auto_callback(true));
+  pdk_chat_demo::g_command_coordinator = &coord;
+  pdk_chat_demo::g_command_tool_registry = &registry;
+
+  agenticdsl::ToolCallContext tctx;
+  {
+    pdk_chat_demo::g_current_command_input = "/branch";
+    const auto out = pdk_chat_demo::make_branch_command_spec().handler(tctx);
+    CHECK(out.find("session/new_branch") != std::string::npos);
+    CHECK(out.find("registry metadata") != std::string::npos);
+  }
+  {
+    pdk_chat_demo::g_current_command_input = "/clone";
+    const auto out = pdk_chat_demo::make_clone_command_spec().handler(tctx);
+    CHECK(out.find("session/clone") != std::string::npos);
+    CHECK(out.find("registry metadata") != std::string::npos);
+  }
+
+  pdk_chat_demo::g_command_coordinator = nullptr;
+  pdk_chat_demo::g_command_tool_registry = nullptr;
+  pdk_chat_demo::g_session_manager = nullptr;
 }

@@ -11,16 +11,16 @@
 
 | # | 验收项 | 状态 | 取证 |
 |---|---|---|---|
-| B1 | 路径 3（`fork/clone/branch` 命令）传**注册元数据** | ❌ **未做** | `fork_command.cpp:31-34` 现造 `meta`，只填 `name`/`description`/`domain`，**不填** `category`/`approval`/`exposure`。而 `session/fork` 等**确在** `ToolRegistry`（`tools/session_fork.cpp:25-32` 用 `register_tool_function` 注册，`main.cpp:1065-1068` 调用）⇒ 「拿注册元数据」在构造上**可行** |
-| B2 | 路径 3（`node_executor`）同上 + `:564-568` 按 D6 执行 | ❌ **未做** | `node_executor.cpp:528-530` 现造 `ToolMetadata{name, category=Execute}`，丢掉 `approval`/`exposure`/`domain`。执行器持有 `tool_registry_`（`node_executor.h:94`）且 `:301` 已在用 `list_metadata()` ⇒ 可直接查 |
+| B1 | 路径 3（`fork/clone/branch` 命令）传**注册元数据** | ✅ **2026-12-08 成立** | 命令侧经 `lookup_tool_metadata()` 真查 `list_metadata()`；查不到 ⇒ 返回可读 error 并拒绝。守卫 `test_session_tree_commands`（含 `B1: command-side refuses when the tool is not in the registry`）。⚠️ 首版用「注册时那份副本」，被 critic BLOCKER-1 判为「仍是调用点构造 + 查不到无从拒绝」⇒ 改为真查 |
+| B2 | 路径 3（`node_executor`）同上 + 无策略分支按 D6 | ✅ **2026-12-08 成立** | `dispatch_to_tool` 从 `list_metadata()` 取 meta，查不到即抛错拒绝；无策略分支用 `FailClosedReadonlyPolicy` + `ApprovalHandler`。守卫 `test_dispatch_metadata_from_registry`（4 cases / 8 断言）。⚠️ 该守卫走 `approval_handler_` 分支 —— coordinator 分支因既有的 `caller_layer` 缺失恒失败（见 §四） |
 | B3 | 审批回调不恒 `true`；`--yolo` 逃生口 | ✅ **已成立** | 4.3 落地：`cli_options.yolo`；`console_approval.h` 的 `make_demo_approval_gate` / `make_demo_host_callback`；`main.cpp:972/984/1029` |
 | B4 | 审批走独立 transport，不裸读 stdin | ✅ **已成立** | `console_approval.h` 用 `/dev/tty` + `poll(2)`；守卫 `tests/test_approval_transport.cpp` |
 | B5 | 无交互通道立即失败，不挂起 | ✅ **已成立** | `make_approval_callback` 对 `nullopt` 立即拒绝、不 sleep；守卫 `examples/pdk_chat_demo/tests/test_yolo_turn_loop_e2e.cpp`（6 cases / 35 断言，2026-12-08 ship） |
 | B6 | §D3 的 6 项取代 + 1 项登记 | ⚠️ **部分**（属 4.3 change 文档面，本轮未核） | 逐项核对入口见 ADR §D3 表 |
-| B7 | 无策略路径按 D6 分级（本修订新增） | ❌ **未做** | 见 §二 |
+| B7 | 无策略路径按 D6 分级 | ✅ **2026-12-08 成立** | `FailClosedReadonlyPolicy`（`src/common/policy/`）；守卫 `test_fail_closed_readonly_policy`（7 cases / 19 断言）+ `test_dispatch_metadata_from_registry`（4 cases / 8 断言）。三条负向对照实测变红 |
 
-> **ADR 状态口径**：「组 A 成立 / 组 B 未满足」这一**有意区分**不变 —— B1/B2/B7 未做
-> **不**使 ADR 不可签；它们是 4.3/4.4 之后的**独立实施 change** 的验收面。
+> **ADR 状态口径**：截至 2026-12-08，组 A 全成立、组 B 只剩 **B6（部分/未核）**。
+> B6 属 4.3 change 的文档面（design / spec 的降级文字），不是代码缺口。
 
 ---
 

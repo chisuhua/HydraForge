@@ -23,6 +23,8 @@
 
 // C4 Sprint 14 (ADR-0031 P3-P4, Oracle ses_0ed4408faffeLv8VfrC0s5PzW7): ToolCoordinator
 #include "common/tools/tool_coordinator.h"
+#include "common/policy/fail_closed_readonly_policy.h"  // ADR-0092 D6: 无策略路径判定
+#include "common/policy/approval_handler.h"  // ADR-0092 D6: 默认策略的判定入口
 
 namespace agenticdsl {
 
@@ -525,9 +527,23 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     const std::string& tool_name, const std::string& node_path,
     const std::unordered_map<std::string, std::string>& args,
     std::stop_token token) {
+  // ADR-0092 D1.2 / B2：元数据 MUST 来自注册表，**不得**在调用点现造。
+  // 现造会丢掉 `approval` / `exposure` / `domain` ⇒ 策略看到的是一个「无审批声明」的工具。
   ToolMetadata meta;
-  meta.name = tool_name;
-  meta.category = ToolCategory::Execute;
+  bool found_meta = false;
+  for (const auto& [n, m] : tool_registry_.list_metadata()) {
+    if (n == tool_name) {
+      meta = m;
+      found_meta = true;
+      break;
+    }
+  }
+  if (!found_meta) {
+    // 查不到 ⇒ 拒绝（D1.2 字面口径，不设旁路）。
+    throw std::runtime_error("Tool '" + tool_name +
+                             "' has no registry metadata (refusing to execute) at node: " +
+                             node_path);
+  }
 
   ToolCallContext tool_ctx;
   tool_ctx.call_count_this_session = tool_call_count_++;
@@ -562,6 +578,22 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     tool_result = (raw_result.is_object() && raw_result.contains("ok") && raw_result["ok"].is_boolean())
         ? ToolResult::from_json(raw_result) : ToolResult::success(raw_result);
   } else {
+    // ADR-0092 D6 / B7：无 coordinator 且无 approval_handler ⇒ 按 D6 的**默认策略**判定。
+    // ⚠️ 必须走 `IExecutionPolicy`（`FailClosedReadonlyPolicy`），MUST NOT 在此另写 if/else 判据
+    //    （D6 的硬约束：避免出现第三处审批判据）。
+    // 该 handler 的 callback 恒拒绝 ⇒ 「需审批」的工具在这里一律 fail-closed。
+    static const auto kFallbackPolicy = std::make_shared<FailClosedReadonlyPolicy>();
+    ApprovalHandler fallback_handler(kFallbackPolicy, /*callback=*/{}, /*default_timeout_ms=*/0);
+
+    ToolPreview preview;
+    preview.command_line = tool_name;
+    preview.risk_summary = "Tool: " + tool_name + " at " + node_path;
+    if (!fallback_handler.process_request(meta, tool_ctx, preview)) {
+      throw std::runtime_error("Tool '" + tool_name +
+                               "' denied by ADR-0092 D6 (no approval channel) at node: " +
+                               node_path);
+    }
+
     nlohmann::json raw_result = tool_registry_.call_tool(tool_name, args);
     tool_result = (raw_result.is_object() && raw_result.contains("ok") && raw_result["ok"].is_boolean())
         ? ToolResult::from_json(raw_result) : ToolResult::success(raw_result);

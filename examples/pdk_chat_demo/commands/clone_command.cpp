@@ -27,10 +27,12 @@ hydraforge::pdk::CommandSpec make_clone_command_spec() {
     if (branch_id.empty()) {
       branch_id = g_session_manager->current_branch();
     }
-    agenticdsl::ToolMetadata meta;
-    meta.name = "session/clone";
-    meta.description = "clone the active branch into a new session file";
-    meta.domain = "plugin";
+    // ADR-0092 B1 / D1.2：审批判据 MUST 来自**注册表**，不得在调用点现造。
+    const auto meta_opt = lookup_tool_metadata("session/clone");
+    if (!meta_opt.has_value()) {
+      return "error: tool 'session/clone' has no registry metadata (refusing to execute)";
+    }
+    const auto& meta = *meta_opt;
     tctx.session_id = tctx.session_id.empty() ? "main" : tctx.session_id;
     tctx.caller_layer = "workflow";
     const auto r = g_command_coordinator->execute(meta, tctx, {{"branch_id", branch_id}});

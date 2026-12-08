@@ -41,10 +41,12 @@ hydraforge::pdk::CommandSpec make_branch_command_spec() {
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
     std::ostringstream ss;
     ss << "branch-" << now;
-    agenticdsl::ToolMetadata meta;
-    meta.name = "session/new_branch";
-    meta.description = "create a new branch inside the current session";
-    meta.domain = "plugin";
+    // ADR-0092 B1 / D1.2：审批判据 MUST 来自**注册表**，不得在调用点现造。
+    const auto meta_opt = lookup_tool_metadata("session/new_branch");
+    if (!meta_opt.has_value()) {
+      return "error: tool 'session/new_branch' has no registry metadata (refusing to execute)";
+    }
+    const auto& meta = *meta_opt;
     tctx.session_id = tctx.session_id.empty() ? "main" : tctx.session_id;
     tctx.caller_layer = "workflow";
     auto r = g_command_coordinator->execute(meta, tctx,

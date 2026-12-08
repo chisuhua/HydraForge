@@ -11,8 +11,8 @@
 > 留痕见 `.rddf/reviews/adr-0092-v4-review.md`。
 >
 > ⚠️ **"已批准" ≠ "已落地"**：§Verification 组 A 当前成立（守卫已落，见 A1–A6）。
-> 组 B 是原 4.3 / 4.4 的验收面：**B3/B4/B5 已于 2026-12-08 成立**（见各条）；
-> **B1/B2/B7 仍未成立**；**B6 部分/未核**（属 4.3 文档面，见该条）。这个区分是**有意**的 —— 不要把"组 B 未满足"
+> 组 B 是原 4.3 / 4.4 的验收面：**B1/B2/B3/B4/B5/B7 已于 2026-12-08 成立**（见各条）；
+> **B6 部分/未核**（属 4.3 文档面，见该条）。这个区分是**有意**的 —— 不要把"B6 未核"
 > 读成"ADR 不可签"或"组 A 可以松"。
 
 ---
@@ -344,20 +344,27 @@ D6 不是「该调用已被完全治理」的凭证。
 ### 组 B｜**签批后必须满足**（原 4.3/4.4 的验收面；剩余项待**新 change**，见元数据；**逐条取证见**
 `docs/architecture/2026-12-08-adr-0092-group-b-implementation-disposition.md` §一）
 
-- [ ] **B1** 路径 3（`fork/clone/branch` 命令）改传**注册元数据**；拿不到则拒绝执行。
-      （现状：命令侧现造 `meta`，不填 `category`/`approval`；`session/*` **确在** `ToolRegistry` ⇒ 可行）
-- [ ] **B2** 路径 3（`node_executor`）同上；且无策略分支按 **D6** 执行（D6 已裁，非「一律拒绝」）。
-      （现状：`node_executor.cpp:528-530` 现造 `meta`，丢掉 `approval`/`exposure`/`domain`）
+- [x] **B1** 路径 3（`fork/clone/branch` 命令）改传**注册元数据**；拿不到则拒绝执行。✅ 2026-12-08
+      （落地：命令侧经 `lookup_tool_metadata()` **真查注册表**；查不到 ⇒ 返回可读 error 并拒绝。
+      注册与查表共用 `session_*_metadata()` 单一真源。守卫
+      `test_session_tree_commands`，含 `B1: command-side refuses when the tool is not in the
+      registry` 用例）
+- [x] **B2** 路径 3（`node_executor`）同上；且无策略分支按 **D6** 执行（D6 已裁，非「一律拒绝」）。✅ 2026-12-08
+      （落地：`dispatch_to_tool` 从 `list_metadata()` 取 meta，查不到即拒；守卫
+      `test_dispatch_metadata_from_registry` 的 B2 用例，走 `approval_handler_` 分支）
 - [x] **B3** 审批回调不恒 `true`；`--yolo` 显式逃生口。✅ 2026-12-08（原记「开关不存在」**已过期**）
 - [x] **B4** 审批走独立 transport，不裸读 stdin（D4 前提 1）。✅ 2026-12-08
 - [x] **B5** 无交互通道时**立即**失败，不挂起（D4 前提 2）。✅ 2026-12-08
 - [ ] **B6** §D3 的 **6 项取代义务 + 1 项登记**全部落地（逐项清单见 ADR §D3 表）。
       ⚠️ **本轮未核**（属 4.3 change 的 design/spec 文档面）⇒ 记账为「部分/未核」，
       不得读成「已确认未做」。取证见裁定文档 §一 B6 行。
-- [ ] **B7**（v4 新增）无策略路径按 **D6** 的闭合判定执行；守卫须含**双向**用例
+- [x] **B7**（v4 新增，✅ 2026-12-08）无策略路径按 **D6** 的闭合判定执行；守卫须含**双向**用例
       （放行格 + 四个拒绝格各 ≥1）。⚠️ 放行格样本须先确认存在（无样本 ⇒ 回来重审 D6）
       另须覆盖 D6 的两条 MUST：**未初始化 `category`**（如 `ToolMetadata meta;`）MUST 落 row 5 拒绝；
       **注册面** MUST 拒绝或补齐未初始化的 `category`。
+      落地：`FailClosedReadonlyPolicy`（`src/common/policy/`）+ `ToolCategory` fail-safe 默认
+      （`execution_policy.h`）；守卫 `test_fail_closed_readonly_policy`（7 cases / 19 断言）+
+      `test_dispatch_metadata_from_registry`（4 cases / 8 断言）。
 
 ### 组 C｜失效条件（不是禁令，是"改了要回来重审"）
 
