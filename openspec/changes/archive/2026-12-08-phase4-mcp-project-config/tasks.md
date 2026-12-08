@@ -63,12 +63,13 @@ TDD 5 步：**RED（写测试并确认真失败）→ GREEN（最小实现）→
 
 ## T6 收口与归档
 
-- [ ] **T6.1** 覆盖率登录（**as-built 是唯一权威**）：#42 🟡→✅ ⇒ **O1 60 / 65.5/81 = 80.9%**
+- [x] **T6.1** 覆盖率登录（**as-built 是唯一权威**）：#42 🟡→✅ ⇒ **O1 60 / 65.5/81 = 80.9%**
       ⇒ Phase 4 出口两门（≥80% / O1 ≥60）同时达线；同步 roadmap §六/§十 + `docs/active-status.md`。
-- [ ] **T6.2** improvement `coding-agent-mcp-client` 🟡 PARTIAL → ✅ SHIPPED（索引重生成）。
-- [ ] **T6.3** 归档：`git mv` 到 `openspec/changes/archive/2026-12-08-phase4-mcp-project-config/`
+- [x] **T6.2** improvement `coding-agent-mcp-client` 🟡 PARTIAL → ✅ SHIPPED（索引重生成）。
+- [x] **T6.3** 归档：`git mv` 到 `openspec/changes/archive/2026-12-08-phase4-mcp-project-config/`
       + `git add -f` **单目录**（不 `git add -f openspec/changes/archive` ⇒ 会卷入历史未跟踪文件）。
-- [ ] **T6.4** commit（含 `[Reverse Indicator]` 五字段）；**push 前问用户**。
+- [x] **T6.4** commit（含 `[Reverse Indicator]` 五字段）；**push 前问用户**。
+  ⇒ 归档路径：`openspec/changes/archive/2026-12-08-phase4-mcp-project-config/`（5 文件 R100）。
 
 ## 执行记录（2026-12-08）
 

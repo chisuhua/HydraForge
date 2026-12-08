@@ -5,7 +5,30 @@
 **主题**: MCP client（stdio + Streamable HTTP），工具进入统一工具管道
 **Baseline items**: #42（全局配置；项目级配置在 4.4，依赖项目信任）
 
-## Status: 🟡 PARTIAL
+## Status: ✅ SHIPPED（2026-12-08 全部收口）
+
+**Baseline #42 = ✅**（两段都落地并归档）：
+- **全局段**（Phase 4.1，`archive/2026-12-05-phase4-mcp-client/`）：`~/.hydraforge/mcp.json`
+  + 两种 transport + 握手/版本协商（只认 `2025-11-25`）+ `tools/list`（分页/游标去重/页数上限）
+  + `mcp__<server>__<tool>` 命名 + 注册进宿主 `IToolRegistry` + 启动期并发拉取 + 全局预算；
+- **项目级段**（Phase 4.4，`archive/2026-12-08-phase4-mcp-project-config/`）：
+  `<项目根>/.hydraforge/mcp.json` —— **仅在项目被信任时加载**（复用 4.3 的**同一次**决策）；
+  合并 = **同名项目级整条覆盖** + 异名并集 + 被取代的名字**点名打印**；
+  项目级相对 `command` / `cwd` 按**项目根**解析；未信任 ⇒ 不加载也不解析 + 响亮告警；
+  项目级损坏 ⇒ 只降级项目级。
+
+⇒ 覆盖率：**65.5/81 = 80.9% / O1 60**（as-built §三，唯一权威）⇒ **Phase 4 出口两门同时达线**。
+
+**守卫**：`test_mcp_config` / `test_mcp_protocol` / `test_mcp_stdio_transport` / `test_mcp_http_transport`
+/ `test_mcp_tool_registry` / `test_mcp_tool_call` / `test_mcp_startup_concurrency` / `test_mcp_host_e2e`
+（4.1 的 8 binary）+ `test_mcp_project_config`（core 8 cases）+ `test_mcp_project_config_e2e`
+（真进程 5 cases）；负向对照 5 条实测变红（同名不覆盖 / `cwd` 缺省 / `command` 不归一 /
+未信任也加载 / 覆盖诊断去掉）。critic 第 1 轮 **APPROVE_WITH_CONDITIONS / 0 BLOCKER**，
+4 SHOULD_FIX + 3 NITS 当批全处置（报告 `.rddf/reviews/2026-12-08-phase4-mcp-project-config-arch-review.md`）。
+
+⚠️ **仍未做**（属提案自带的**显式不做清单**，不影响 #42 判定）：resources / prompts / sampling /
+elicitation 主题、legacy HTTP+SSE transport、GET 监听 / DELETE 终止、「可信 server」标记、
+资源工具（`list_mcp_resources` / `read_mcp_resource`）。
 
 ## Why
 
