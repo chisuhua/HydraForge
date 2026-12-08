@@ -917,9 +917,10 @@ int main(int argc, char* argv[]) {
           // critic S2 订正：**默认配置**（`enable_turn_loop=false`，见 chat_session.h:155）上，
           // 工具是在 legacy `loop/run` 的 **child engine** 里执行的，child registry 里没有宿主工具
           // ⇒ 失败原因是「工具未注册」，**不是**「审批被拒」。归因写错会把用户引去查审批配置。
-          std::cerr << "[main] NOTE: with --turn-loop off (the default), MCP tool calls fail as "
-                       "\"tool not registered\" inside the legacy loop path — that is a legacy "
-                       "child-engine registry limitation, not an approval denial."
+          // ⚠️ 真实开关是 `config.json` 的 `agent.enable_turn_loop`（demo **没有** `--turn-loop` flag）。
+          std::cerr << "[main] NOTE: with the turn loop off (the default: agent.enable_turn_loop=false), "
+                       "MCP tool calls fail as \"tool not registered\" inside the legacy loop path — "
+                       "that is a legacy child-engine registry limitation, not an approval denial."
                     << std::endl;
           // critic S5 订正：404 重握手后**工具集可能变**，机制与守卫都在（resync/
           // take_pending_resync），但**本 demo 从不调用它们**（自动重注册会在工作线程里
@@ -968,17 +969,7 @@ int main(int argc, char* argv[]) {
         //     ADR-0004 §7 的危险度底线与 ADR-0092 的外部来源底线（已修正）。
         const auto ask = pdk_chat_demo::make_console_ask();
         agenticdsl::ToolApprovalGate gate =
-            [ask, yolo = cli_options.yolo](const agenticdsl::ToolCall& call,
-                                           const agenticdsl::ToolMetadata& meta) {
-                if (yolo && !agenticdsl::needs_floor_approval(meta)) return true;
-                agenticdsl::ApprovalRequest req;
-                req.tool_name = call.name;
-                req.meta = meta;
-                req.preview.command_line = call.name;
-                // 与 `ApprovalCallback` 同一个上界来源（backend 内部也传 300000）。
-                const auto answer = ask(req, /*timeout_ms=*/300000);
-                return answer.value_or(false);  // 拿不到答复 ⇒ 拒绝
-            };
+            pdk_chat_demo::make_demo_approval_gate(cli_options.yolo, ask);
         tool_backend = std::make_unique<agenticdsl::CoordinatorBackend>(
             engine->get_tool_registry(), std::move(backend_policy),
             /*gate=*/gate,
@@ -990,7 +981,7 @@ int main(int argc, char* argv[]) {
             // **永不询问**（ADR-0092 §D2 已把它登记为缺口）。
             // 本 change 一并接上，语义与上面的 `gate` 一致：
             //   yolo 只跳过无底线工具；有底线的仍问；拿不到答复即拒。
-            /*host_callback=*/agenticdsl::make_approval_callback(cli_options.yolo, ask));
+            /*host_callback=*/pdk_chat_demo::make_demo_host_callback(cli_options.yolo, ask));
         // ADR-0069 §8.1：chat 主路径的 coordinator 在 backend 内部，外部不可达 ⇒
         // 必须经这个入口注入宿主 registry，否则 chat 路径永远没有 hook（治理倒置）。
         tool_backend->set_hook_registry(host_hook_registry.get());
@@ -1035,7 +1026,7 @@ int main(int argc, char* argv[]) {
     //   - 否则走**独立通道** `/dev/tty`；拿不到答复 ⇒ **立即拒绝**（不等 300s）
     //   - 绝不裸读 stdin（被 StdinInputSource 占着）
     const auto approval_cb =
-        agenticdsl::make_approval_callback(cli_options.yolo, pdk_chat_demo::make_console_ask());
+        pdk_chat_demo::make_demo_host_callback(cli_options.yolo, pdk_chat_demo::make_console_ask());
     auto coordinator = std::make_unique<agenticdsl::ToolCoordinator>(
         engine->get_tool_registry(),
         std::make_shared<agenticdsl::AgentModePolicy>(),

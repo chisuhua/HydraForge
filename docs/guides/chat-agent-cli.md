@@ -152,6 +152,12 @@ assistant 文本**只以 `message_update` 的 `delta` 出现**（只带增量，
 9. **`--yolo` 不是"全放行"** —— 它只跳过**没有安全底线**的工具。`force_approval_always = true`
    的（`shell/exec` / `fs/write`，以及**全部 MCP 工具**）开了 `--yolo` **仍然要问**
    （ADR-0092 §D1 / §后果 1）。详见 [`../security.md` §四](../security.md)。
+   ⚠️ **在 demo 的默认工具集（`config.json` 的 `agent.tools`）上，`--yolo` 没有可观测作用面**：
+   白名单里需要审批的 `fs/write` / `shell/exec` 都带底线，`fs/read` 从不询问，
+   `code_review/run` 在 `ToolRegistry` 里没有生产注册点 ⇒ 默认配置下开不开 `--yolo` 行为一致。
+   它的作用面只在「需审批但无底线」（`requires_approval_in_agent=true, force=false`）的工具上
+   可见（这类工具不在白名单，但**在注册表里** ⇒ 打开 turn loop 后可按名调用，那时才可观测）；
+   行为矩阵由 `test_yolo_turn_loop_e2e` 用合成探针工具固定。
 10. **项目级 MCP 配置受信任门控** —— `<项目根>/.hydraforge/mcp.json` 只在**项目被信任**时加载
     （与陷阱 7 同一个决策）；未信任时该文件**被忽略并告警**
     （`[main] project MCP config exists but project is NOT trusted; IGNORED: ...`）。

@@ -21,14 +21,17 @@
 // 最后修改日期：2026-12-08
 #pragma once
 
+#include <functional>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <fcntl.h>
 #include <poll.h>
 #include <unistd.h>
 
+#include "agenticdsl/contract/tool_approval.h"   // ToolApprovalGate
 #include "common/policy/approval_transport.h"
 
 namespace pdk_chat_demo {
@@ -90,6 +93,41 @@ inline agenticdsl::ApprovalAskFn make_console_ask(std::ostream* out = &std::cerr
     if (line.empty()) return false;        // 用户回车 = 明确拒绝
     return line[0] == 'y' || line[0] == 'Y';
   };
+}
+
+/// 构造 demo 的 `kModelOnly` 审批门（`ToolApprovalGate`）。
+///
+/// 语义（与 Phase 4.3 抽取前 `main.cpp` 里的 `gate` lambda **逐字一致**）：
+///   - `yolo && !needs_floor_approval(meta)` ⇒ 直接放行（不询问）；
+///   - 否则构造 `ApprovalRequest` 并交给 `ask`；`nullopt`（拿不到答复）⇒ **拒绝**。
+///
+/// 生产（`main.cpp`）与 e2e 测试**共用**本函数 ⇒ 测试跑的是 demo 的真接线，不是复制品。
+///
+/// 实现直接**委托** `make_approval_callback`（而不是再写一份 yolo/floor 判定）：
+/// 两条分支（`gate_` 与 `host_callback_`）的判定逻辑因此只有一个真源 ——
+/// 两处若各写一份，任何一边漂移都会让「底线不被 `--yolo` 绕过」只在一半路径上成立。
+/// 门控只多一次 `ApprovalRequest` 的构造（把模型给的调用塞进 preview），不引入语义差异。
+inline agenticdsl::ToolApprovalGate make_demo_approval_gate(bool yolo,
+                                                            agenticdsl::ApprovalAskFn ask) {
+  auto callback = agenticdsl::make_approval_callback(yolo, std::move(ask));
+  return [callback = std::move(callback)](const agenticdsl::ToolCall& call,
+                                          const agenticdsl::ToolMetadata& meta) {
+    agenticdsl::ApprovalRequest req;
+    req.tool_name = call.name;
+    req.meta = meta;
+    req.preview.command_line = call.name;
+    // 与 `ApprovalCallback` 同一个上界来源（backend 内部也传 300000）。
+    return callback(req, /*timeout_ms=*/300000);
+  };
+}
+
+/// 构造 demo 的**非** `kModelOnly` 工具的审批回调（`CoordinatorBackend::host_callback`）。
+///
+/// 直接委托 `make_approval_callback`：同一份「`yolo && !force_approval_always` 才放行，
+/// 否则询问；拿不到答复即拒」语义。生产与 e2e 共用本函数。
+inline agenticdsl::ApprovalCallback make_demo_host_callback(bool yolo,
+                                                            agenticdsl::ApprovalAskFn ask) {
+  return agenticdsl::make_approval_callback(yolo, std::move(ask));
 }
 
 }  // namespace pdk_chat_demo

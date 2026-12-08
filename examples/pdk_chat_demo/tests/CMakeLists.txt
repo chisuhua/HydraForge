@@ -1603,6 +1603,41 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+# test_yolo_turn_loop_e2e - `--yolo` / `host_callback_` 的真 turn-loop e2e（证据补齐）。
+# 用真实产品件：MockLLMProvider::enqueue_tool_calls + TurnProviderAdapter + AgentHarness +
+# CoordinatorBackend + AgentModePolicy + demo 的真接线（console_approval.h）。
+# ⚠️ 本树没有自动链接逻辑 ⇒ add_executable / target_link_libraries / add_test 必须显式写。
+# ⚠️ 新增本文件后必须**重新 configure**（examples 树同样靠显式登记，非 GLOB）。
+add_executable(test_yolo_turn_loop_e2e
+    test_yolo_turn_loop_e2e.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_yolo_turn_loop_e2e PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    pdk_chat_session
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_yolo_turn_loop_e2e PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..            # console_approval.h
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/pdk/chat_session/src  # agent_harness.h
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_yolo_turn_loop_e2e PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+)
+add_test(
+    NAME test_yolo_turn_loop_e2e
+    COMMAND test_yolo_turn_loop_e2e
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
 # test_mcp_project_config_e2e - Phase 4.4 T2.1: 项目级 `.hydraforge/mcp.json` 的**信任门控**。
 # 真进程 e2e（信任决策 + MCP 装配都在 main.cpp 里 ⇒ 库层测不到 ⇒ 必须起真进程）。
 # ⚠️ fixture 仍在 core 树（build_root()/tests/mcp_fake_server）⇒ 必须 add_dependencies。

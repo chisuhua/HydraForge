@@ -244,6 +244,37 @@ MUST NOT 挂起等待输入。
   ⇒ **`--yolo` 下也要逐次批**（ADR-0092 明文：「逃生口只有『不用 MCP』或『配 server 白名单』」）。
   未来若要放开外部工具，ADR-0092 §D5 指定的开关名是 `--approve-mcp`，**不是** `--yolo`。
 
+⚠️ **`--yolo` 在 demo 的默认工具集上"无可观测作用面"**（2026-12-08，结论按工具**元数据分类**推出，
+不是由 e2e 覆盖那四个工具本身）：
+
+`config.json` 的 `agent.tools` 白名单是 `fs/read` / `fs/write` / `shell/exec` / `code_review/run`：
+- `fs/write` / `shell/exec`：**带底线**（`force_approval_always = true`）⇒ 开了 `--yolo` 仍要问；
+- `fs/read`：ReadOnly（两审批标志皆 false）⇒ 从不询问；
+- `code_review/run`：**工具名**，全仓无生产注册点（它只是 `skills/code-review/SKILL.md` 的
+  `activation_events` 与 `skill_interpreter.h` 的 `allowed_tools` 里的名字）⇒ 不在 `ToolRegistry`
+  ⇒ 打开 turn loop 时 harness 的 strict 预检会直接报 `ToolNotRegistered`。
+
+⇒ **在默认配置（turn loop 关闭）下，开不开 `--yolo` 的行为完全一致**（要问的仍然要问）。
+
+`--yolo` 的**作用面**只在「`requires_approval_in_agent = true` 且 `force_approval_always = false`」
+的工具上可见：这类工具在 `--yolo` 下**跳过询问直接放行**。它们**不在**白名单里
+（活反例：`budget/alerts` —— `pdk/budget_agent/src/pdk_entry.cpp`，以及 `loop/*` 系列 6 个），
+但 ⚠️ **它们确实在宿主注册表里**：demo **不消费** `plugins[].lifecycle`（只解析、无读取方）⇒
+插件一律 eager 加载。⇒ 一旦打开 turn loop，这些工具**可以按名调用**（白名单只约束
+**声明集**，不约束**按名执行**；`kDirect` 且已注册 ⇒ `tool_call_executor` 不会拒），
+那时 `--yolo` 就有可观测作用了。
+
+⇒ **不要指望 `--yolo` 在当前默认配置下"解锁"任何东西**；它的价值在于「把无底线工具加进
+白名单 / 按名调用时不再逐次打断」。下面那 5 行矩阵由
+
+```
+ctest --test-dir build-test/examples/pdk_chat_demo/tests -R test_yolo_turn_loop_e2e
+```
+
+固定（底线 × yolo 关/开、无底线 × yolo 关/开、ReadOnly）。它用的是**合成探针工具**
+（按类别构造元数据），断言的是**被问次数**与**工具是否真执行**——不是对白名单里那四个
+工具本身的覆盖。
+
 > ⚠️ **审批 ≠ 信任**：两者是**两道独立的门**。信任决定"项目里的代码能不能进进程"；
 > 审批决定"某个具体工具调用要不要人点头"。`--yolo` 只放开后者，**不放宽前者**。
 > 事实依据见 ADR-0092 §D1/D4 与本仓 `docs/specs/tool-exposure-and-annotations.md`。
