@@ -47,9 +47,13 @@ TDD 5 步：**RED（写用例并确认真失败）→ GREEN（最小实现）→
 
 - [x] **T6.1** 增量 critic（7 字段；`review_profile: plan, build`）；BLOCKER 全处置。
 - [x] **T6.2** 审稿结论落 `.rddf/reviews/2026-12-08-yolo-turn-loop-e2e-arch-review.md`。
-- [ ] **T6.3** 覆盖率不动（不涉及 baseline 条目）。
-- [ ] **T6.4** 归档：`git mv` + `git add -f` **单目录**；commit（含 `[Reverse Indicator]` 五字段）；
+- [x] **T6.3** 覆盖率不动（不涉及 baseline 条目）。
+      ⇒ 已核实：`docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` 的覆盖表
+      （第 745 行 `60 ✅ / 65.5/81 = 80.9%`）不涉及本 change 的任何 baseline 条目；
+      `--yolo` / `host_callback_` 的接线已在 4.3 记入 #60/#61；本 change 只补证据 ⇒ **O1 60 / 80.9% 不变**。
+- [x] **T6.4** 归档：`git mv` + `git add -f` **单目录**；commit（含 `[Reverse Indicator]` 五字段）；
       **push 前问用户**。
+      ⇒ commit `73349796`；归档见下一次提交。
 
 ## 执行记录
 
