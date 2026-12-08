@@ -69,7 +69,7 @@
 
 ## 三、本次审查**新发现**的两件事（as-built 未记录）
 
-### 3.1 ⚠️ PDK 独立仓已过期（**这是本轮改动引入的，应尽快处理**）
+### 3.1 ✅ PDK 独立仓已过期（**已于 2026-12-08 同步关闭**）
 
 `src/common/policy/execution_policy.h` 在 `scripts/sync-pdk.sh` 的 **`PDK_HEADER_DEPS`**
 （不是 `PDK_CONTRACT_DEPS`）里 ⇒ 它**会被同步**到独立仓
@@ -84,6 +84,13 @@
 - **修法**：`bash scripts/sync-pdk.sh`（需 SSH key）。⚠️ 独立仓是 `git add -A` 发布 ⇒
   跑之前确认该目录无本地改动。
 - **判定**：不阻塞主仓，但**属于「发布面与源码不一致」**，应在本轮或下一轮清掉。
+
+> **✅ 已清掉（2026-12-08）**：`PDK_SYNC_WORK_DIR=/workspace/main/hydraforge-pdk bash scripts/sync-pdk.sh`
+> ⇒ 跑前确认独立仓干净（`git status --short` 空）⇒ 同步 17/17 contract 头 +
+> `execution_policy.h`（唯一变更文件）⇒ commit `e88e402` + **已 push**（`5fe116e..e88e402 main -> main`）
+> ⇒ 独立仓 standalone 构建 + `ctest`（3/3，31 断言）+ 两个 example 全过
+> ⇒ **实测 `diff` 发布副本 vs 主仓 = 完全一致** ⇒ 「发布面与源码不一致」这条缺口关闭。
+> ⚠️ `git add -A` 本次只扫到 1 个变更文件 ⇒ **没有把无关内容发布出去**。
 
 ### 3.2 ✅ `--yolo` / `host_callback_` 的证据缺口已关闭（本轮已 ship）
 
