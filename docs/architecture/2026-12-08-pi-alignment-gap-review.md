@@ -48,7 +48,7 @@
 | **35** | 工具生命周期 start/**update**/end | `tool.execution.start`/`.end` 有；**`.update` 零命中**。Pi 用它承载流式部分输出 | ~1 天 |
 | **52** | 扩展模型 4 面 | tool/command/provider 三面 ✅；**UI 面零实现**（`ctx.ui` 等零命中）⇒ 与 #81 是同一件事 | 见 #81 |
 | **53** | 完整生命周期事件面 | 缺 `session_before_tree` / `session_tree` / `session_compact` / `session_compact_failed` / `session_info_changed` / `user_bash` / `agent_settled`（**逐条 grep 均为 0**）。⚠️ `tool_search` 是 #40 的**工具名**、不是事件主题 ⇒ as-built 口径正确 | ~2 天 |
-| **67** | RPC 命令面 33 条 | **22 实做 / 5 无对象 / 6 未实现**。6 条缺：`set_auto_compaction` `set_auto_retry` `abort_retry` `bash` `abort_bash` `export_html`（其中 bash→#76、export→#75）⇒ **独立可补的只有 2 条**（`set_auto_compaction` / `set_auto_retry`），另 4 条挂在 #75/#76 | ~0.5 天 |
+| **67** | RPC 命令面 33 条 | **22 实做 / 5 无对象 / 6 未实现**。⚠️ 按 inventory §三.2 的权威拆分，那 6 条**各有归属**：`bash`/`abort_bash`→**#76**、`export_html`→**#75**、`set_auto_compaction`→**#78**、`set_auto_retry`/`abort_retry`→**#77** ⇒ **#67 有效分母 = 27，实做 22/27**，**没有独立可补的剩余命令** | 并入 K 组，不单列 |
 | **72** | 斜杠命令面 | **实测 8 条**（`/help /compact /model /tree /fork /branch /clone /cancel`）；Pi 26 条覆盖 5 ⇒ 缺 21。`/trust` 与 `/mcp` 的依赖**已解除**（4.1/4.3 已 ship） | ~3 天 |
 | **73** | CLI 参数面 | HF 14 项；缺 24 项。`--model`/`--thinking` 的依赖（4.2）**已解除** | ~2 天 |
 | **74** | 会话管理命令 | RPC 有 3 条；缺 `/import`（保留 id+cwd）、删除入口、会话版本迁移 | ~1 天 |
@@ -127,7 +127,7 @@ Phase 4.3 遗留的「`host_callback_` 分支从未跑过真实 turn loop」已�
 |---|---|---|---|
 | **D** | **#17 思考级别落 entry** | ~0.5 天 | #45 的能力已在 provider 层做完，只差 append 一个 entry。**投入产出比最高** |
 | **E** | **#35 `tool.execution.update`** | ~1 天 | 已有 start/end 与事件设施，补中间态 |
-| **F** | **#67 剩余 2 条**（`set_auto_compaction` / `set_auto_retry`） | ~0.5 天 | 纯 RPC 命令面，独立可补 |
+| ~~F~~ | ~~#67 剩余 2 条~~ | — | **撤销**：那 2 条属 #78 / #77（inventory §三.2），#67 无独立剩余 |
 
 ### 优先级 3（**UX / 命令面，K 组**，可延后）
 
