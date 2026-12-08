@@ -1603,6 +1603,44 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+# test_mcp_project_config_e2e - Phase 4.4 T2.1: 项目级 `.hydraforge/mcp.json` 的**信任门控**。
+# 真进程 e2e（信任决策 + MCP 装配都在 main.cpp 里 ⇒ 库层测不到 ⇒ 必须起真进程）。
+# ⚠️ fixture 仍在 core 树（build_root()/tests/mcp_fake_server）⇒ 必须 add_dependencies。
+# ⚠️ 隔离 HOME（测试里做）⇒ `--trust=trusted` 的落盘不进真实 home。
+add_executable(test_mcp_project_config_e2e
+    test_mcp_project_config_e2e.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_mcp_project_config_e2e PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_mcp_project_config_e2e PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../tests
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_mcp_project_config_e2e PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+    HYDRAFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+    HYDRAFORGE_BUILD_DIR="${PROJECT_BINARY_DIR}"
+    PDK_CHAT_DEMO_PATH="${PROJECT_BINARY_DIR}/examples/pdk_chat_demo/pdk_chat_demo"
+)
+add_dependencies(test_mcp_project_config_e2e mcp_fake_server)
+add_test(
+    NAME test_mcp_project_config_e2e
+    COMMAND test_mcp_project_config_e2e
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(test_mcp_project_config_e2e PROPERTIES TIMEOUT 120)
+
 # Pi 对齐 4.3 / #64：`--mode json` 协议输出面的凭证告警（落点 (a)）
 add_executable(test_json_credential_warning
     test_json_credential_warning.cpp

@@ -58,6 +58,8 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 信任级别等同 `AGENTS.md`（见 §二）：MUST NOT 因为 server「说了可以」就放行审批或放宽暴露度。
 工具注解按此原则**只用于收紧、不用于放松**（`src/common/mcp/mcp_registry.cpp` 的 D4.4 落地：
 缺失 `destructiveHint` / `openWorldHint` 一律按 `true`，注解类型不符也按「没给」处理）。
+⚠️ **谁能定义 server 是另一道门**（Pi 4.4）：**项目级** `.hydraforge/mcp.json` 只在
+**项目被信任**时加载 ⇒ 信任一个项目 = 允许它定义以宿主权限运行的外部 server（见 §四）。
 
 **想要真正的隔离**：当前实现**不提供**。可选路径是把高危扩展改造成
 `SkillInterpreter` 式的子进程（有 seccomp 白名单，仍无 namespace/cgroup），
@@ -132,7 +134,7 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 
 ## 四、项目信任门控（Pi 4.3 / #60 #61）
 
-### 受控对象（**只有这三类**）
+### 受控对象（**四类**）
 
 项目里的**可执行内容**默认**不加载**。判定入口 = `src/common/trust/project_trust.{h,cpp}`。
 
@@ -141,6 +143,7 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 | `<project_root>/.hydraforge/skills/**` | `pdk/chat_session/src/request_assembly.cpp` 的 `discover_skills` | `SkillDiscoveryOptions::include_project_scope` |
 | `<project_root>/.hydraforge/prompts/**` | 同文件 `discover_prompt_templates` | `PromptTemplateOptions::include_project_scope` |
 | `<project_root>/plugins/*.so` | ① 自动发现：`plugin_loader.cpp` 的 `get_search_paths()`；② 宿主显式路径：如 demo 的 `config.json` `plugins[]` → `load_so()` | ① `PluginLoader::set_include_project_scope(bool)`（只影响自动发现）；② 宿主调用 `trust::is_path_within_project()` 自行跳过 |
+| `<project_root>/.hydraforge/mcp.json` | `src/common/mcp/mcp_config.cpp` 的 `load_project_mcp_config_file`（**4.4**） | **信任决策本身**（宿主的 `project_trusted`）：未信任 ⇒ **不加载，且不解析** |
 
 `project_root` = 自工作目录向上**最近**含 `.git` 的目录 —— 与 §二 的上下文文件发现
 **同一口径**（不引入第二套"项目根"定义）。
@@ -182,6 +185,27 @@ MUST NOT 挂起等待输入。
 | 库侧 | `AgentConfig::include_project_scope`（**默认 `true`** = 既有行为） | 门控由宿主显式接线；**不是**"库悄悄改默认值" |
 | 配置文件 | `config.json` 的 `agent.include_project_scope`（**库侧**配置解析读取，`chat_session.cpp:157`，缺省 `true`） | ⚠️ **不是信任来源** —— 项目内的配置文件是被审对象；它只提供「宿主显式**关闭**项目级发现」的通道。**生产入口（demo）用信任判定无条件覆写该值** ⇒ demo 里这个键**完全无效** |
 | 命令行 | `--trust trusted` / `--trust untrusted` | 显式覆盖；**非法字面量 fail-fast**（退出码 1），不静默当成"没给" |
+
+### 项目级 MCP 配置（Pi 4.4 / #42 的项目级部分）
+
+| 面 | 事实 |
+|---|---|
+| 路径 | `<项目根>/.hydraforge/mcp.json`（`project_root` 口径与上表同源） |
+| 门控 | **信任决策本身**（§四上文那一次）：未信任 ⇒ **不加载**，且**不解析** |
+| 合并 | 全局 `~/.hydraforge/mcp.json` + 项目级：**同名 server 由项目级整条覆盖**；异名并集 |
+| 相对路径 | 项目级里的相对 `command` / `cwd` 按**项目根**解析；**全局配置语义不变** |
+
+**威胁模型**（ADR-0092 §归因订正：项目级配置的信任边界 = "**谁能写这份配置**"，
+与"server 是否可信"不是同一个问题）：
+
+- **信任一个项目 ⇒ 允许它定义的 MCP server 以宿主权限运行**（stdio = `posix_spawn`
+  起一个任意程序；http = 宿主向该端点发请求，并把返回内容当工具结果）。
+  这与 §一 的「扩展与插件同进程同权限」是**同一量级**的授权 ⇒ **信任不是"小权限"**。
+- **未信任 ⇒ 该文件被忽略并告警**（点名路径）；**不是**"加载但过滤字段"，
+  也**不是**静默跳过 —— 静默会让用户以为自己的 server 生效了。
+- 项目级配置与用户级配置**共享同一套字段约束**（`exposure` 只允许 `model_only` / `hidden`，
+  同一解析器）⇒ 项目配置**写不出**用户配置写不出的字段。
+- 项目级配置损坏 ⇒ **只降级项目级**（全局配置照常生效），并给出可读告警。
 
 ### 审批：无交互通道 ⇒ 立即拒绝（不是"等 5 分钟"）
 

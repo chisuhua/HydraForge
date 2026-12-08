@@ -1,10 +1,12 @@
 // src/common/mcp/mcp_config.cpp
-// 功能描述：`$HOME/.hydraforge/mcp.json` 的加载与校验（4.1 只做全局配置）。
+// 功能描述：`$HOME/.hydraforge/mcp.json` 的加载与校验（4.1 全局配置）
+//          + **项目级** `<项目根>/.hydraforge/mcp.json`（4.4：路径 / 相对路径归一 / 合并）。
 //          形态先例：src/common/tools/tool_exposure_policy_file.cpp。
-// 作者：Phase 4.1 T1.2
-// 最后修改日期：2026-12-05
+// 作者：Phase 4.1 T1.2 · Phase 4.4 T1.2
+// 最后修改日期：2026-12-08
 #include "common/mcp/mcp_config.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -171,6 +173,39 @@ bool parse_server(const std::string& origin, const std::string& name, const nloh
 
 std::string default_mcp_config_path() { return env_home_path("mcp.json"); }
 
+std::string project_mcp_config_path(const std::filesystem::path& project_root) {
+  return (project_root / ".hydraforge" / "mcp.json").string();
+}
+
+namespace {
+// 相对路径归一（**只**用于项目级配置；全局配置不经过它 —— 见 design D3 / tasks T1.3）。
+//
+// 为什么在**加载期**归一而不是在 transport 里解析：
+//   transport 拿到的是绝对路径 ⇒ transport 层零改动 ⇒ 4.1 的行为逐字节不变。
+// 规则（design D3 表）：
+//   command —— 含 '/' 且非绝对 ⇒ 相对项目根；**裸名**原样不动
+//              （`posix_spawn` 不查 PATH ⇒ 裸名必然失败；不静默改写，
+//                否则「以为生效」与「实际没生效」又不一致了）。
+//   cwd —— 缺省 ⇒ 项目根（项目级 server 默认在项目里跑 ⇒ 配置自包含）；
+//          相对 ⇒ 相对项目根；绝对 ⇒ 原样。
+void resolve_project_relative_paths(McpConfig& config,
+                                    const std::filesystem::path& project_root) {
+  for (auto& server : config.servers) {
+    if (server.transport != McpTransportKind::kStdio) continue;  // http 无路径概念
+    if (!server.command.empty() &&
+        server.command.find('/') != std::string::npos &&
+        !std::filesystem::path(server.command).is_absolute()) {
+      server.command = (project_root / server.command).lexically_normal().string();
+    }
+    if (server.cwd.empty()) {
+      server.cwd = project_root.string();
+    } else if (!std::filesystem::path(server.cwd).is_absolute()) {
+      server.cwd = (project_root / server.cwd).lexically_normal().string();
+    }
+  }
+}
+}  // namespace
+
 McpConfigLoadResult parse_mcp_config(const nlohmann::json& root, const std::string& origin) {
   McpConfigLoadResult out;
   const std::string at = origin.empty() ? std::string("mcp.json") : origin;
@@ -247,6 +282,34 @@ McpConfigLoadResult load_mcp_config_file(const std::string& path) {
   McpConfigLoadResult parsed = parse_mcp_config(root, path);
   parsed.file_exists = true;
   return parsed;
+}
+
+McpConfigLoadResult load_project_mcp_config_file(const std::filesystem::path& project_root) {
+  McpConfigLoadResult result = load_mcp_config_file(project_mcp_config_path(project_root));
+  // ⚠️ 只在**加载成功**时归一：文件不存在（零影响）或解析失败（可读拒绝）都不该被"修正"。
+  if (!result.ok || !result.file_exists) return result;
+  resolve_project_relative_paths(result.config, project_root);
+  return result;
+}
+
+McpConfig merge_mcp_configs(const McpConfig& base, const McpConfig& overlay) {
+  McpConfig merged = base;
+  for (const auto& incoming : overlay.servers) {
+    bool replaced = false;
+    for (auto& existing : merged.servers) {
+      if (existing.name != incoming.name) continue;
+      // 整条替换（**不是**字段级 merge）：项目级没写的字段不继承全局的
+      // —— 否则「半继承」既不可测也不可解释（design D2）。
+      existing = incoming;
+      replaced = true;
+      break;
+    }
+    if (!replaced) merged.servers.push_back(incoming);
+  }
+  // 确定性：按 server 名字典序（与 4.1 的「解析顺序 = 键的字典序」同口径）。
+  std::sort(merged.servers.begin(), merged.servers.end(),
+            [](const McpServerConfig& a, const McpServerConfig& b) { return a.name < b.name; });
+  return merged;
 }
 
 }  // namespace mcp

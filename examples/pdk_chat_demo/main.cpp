@@ -297,6 +297,10 @@ int main(int argc, char* argv[]) {
     // 项目根（信任判定的锚点）。**必须在 main 作用域声明**：后面的插件加载要用它判
     // 「这个 .so 是不是项目级」（未信任 ⇒ 项目级 .so 不加载）。
     std::optional<fs::path> project_root;
+    // Pi 4.4：项目**是否被信任**（与 `include_project_scope` **不**混用 —— 后者是
+    // 「资源发现范围」的开关，语义不是「信任」）。由 4.3 的**同一次**信任决策填；
+    // 4.4 的项目级 MCP 配置只读它 ⇒ 一次启动至多一次询问 / 一次落盘（design D6）。
+    bool project_trusted = false;
     try {
         config = hydraforge::pdk::ChatConfig::from_json("config.json");
         if (!cli_options.provider.empty()) config.agent.provider = cli_options.provider;
@@ -382,6 +386,9 @@ int main(int argc, char* argv[]) {
                     });
                 config.agent.include_project_scope =
                     (decision == agenticdsl::trust::Decision::kTrusted);
+                // Pi 4.4：把**同一次**决策的结果带给后面的 MCP 装配段
+                // ⇒ 不重跑 resolve_project_trust（否则用户被问两次）。
+                project_trusted = (decision == agenticdsl::trust::Decision::kTrusted);
                 if (!config.agent.include_project_scope) {
                     std::cerr << "[main] NOTE: project " << project_root->string()
                               << " is NOT trusted; project-level skills/prompts/plugins "
@@ -838,13 +845,46 @@ int main(int argc, char* argv[]) {
     // 未配置 / 无 server ⇒ 零影响：不 spawn、不注册、不报错（硬约束 13）。
     agenticdsl::mcp::McpManager host_mcp;
     {
+      // ===== Pi 4.4 / #42：全局配置 + （可信项目的）项目级配置 =====
+      agenticdsl::mcp::McpConfig effective;
       auto mcp_load = agenticdsl::mcp::load_mcp_config_file(
           agenticdsl::mcp::default_mcp_config_path());
       if (!mcp_load.ok) {
         // 配置损坏**不**阻断启动，但必须响亮：静默忽略会让用户以为自己的 server 生效了。
         std::cerr << "[main] MCP config ignored: " << mcp_load.error << std::endl;
-      } else if (!mcp_load.config.servers.empty()) {
-        auto report = host_mcp.start(engine->get_tool_registry(), mcp_load.config, 8000);
+      } else {
+        effective = mcp_load.config;
+      }
+      // 项目级：`<项目根>/.hydraforge/mcp.json`。
+      // ⚠️ **不重跑信任判定** —— 用 4.3 的同一次决策（`project_trusted`）⇒ 一次启动
+      //    至多一次询问 / 一次落盘（design D6）。
+      if (project_root.has_value()) {
+        const std::string project_path =
+            agenticdsl::mcp::project_mcp_config_path(*project_root);
+        if (project_trusted) {
+          auto project_load = agenticdsl::mcp::load_project_mcp_config_file(*project_root);
+          if (!project_load.ok) {
+            // 项目级坏 ⇒ **只降级项目级**（全局照常）；不静默忽略（design D5）。
+            std::cerr << "[main] project MCP config ignored: " << project_load.error << std::endl;
+          } else if (project_load.file_exists) {
+            // 同名 server ⇒ 项目级**整条**覆盖（design D2）；异名 ⇒ 并集。
+            effective = agenticdsl::mcp::merge_mcp_configs(effective, project_load.config);
+            std::cout << "[main] project MCP config loaded: " << project_path
+                      << " (project trusted)" << std::endl;
+          }
+        } else {
+          // 未信任 ⇒ **不加载**，而且**不解析**（被审对象没有资格产生错误信息；
+          // 也不能用一个坏 JSON 刷用户的 stderr —— design D4）。
+          std::error_code fs_ec;
+          if (std::filesystem::exists(project_path, fs_ec) && !fs_ec) {
+            std::cerr << "[main] project MCP config exists but project is NOT trusted; "
+                         "IGNORED: "
+                      << project_path << std::endl;
+          }
+        }
+      }
+      if (!effective.servers.empty()) {
+        auto report = host_mcp.start(engine->get_tool_registry(), effective, 8000);
         for (const auto& name : report.ready) {
           std::cout << "[main] MCP server ready: " << name << std::endl;
         }

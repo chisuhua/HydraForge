@@ -152,6 +152,13 @@ assistant 文本**只以 `message_update` 的 `delta` 出现**（只带增量，
 9. **`--yolo` 不是"全放行"** —— 它只跳过**没有安全底线**的工具。`force_approval_always = true`
    的（`shell/exec` / `fs/write`，以及**全部 MCP 工具**）开了 `--yolo` **仍然要问**
    （ADR-0092 §D1 / §后果 1）。详见 [`../security.md` §四](../security.md)。
+10. **项目级 MCP 配置受信任门控** —— `<项目根>/.hydraforge/mcp.json` 只在**项目被信任**时加载
+    （与陷阱 7 同一个决策）；未信任时该文件**被忽略并告警**
+    （`[main] project MCP config exists but project is NOT trusted; IGNORED: ...`）。
+    合并规则：**同名 server 由项目级整条覆盖**全局的；异名并集。
+    ⚠️ `command` 必须是**路径**（`posix_spawn` 不查 `PATH` ⇒ 裸命令名如 `npx` 会失败）；
+    项目级里的相对路径按**项目根**解析（`cwd` 缺省 = 项目根）。
+    详见 [`../security.md` §四](../security.md)。
 
 ---
 
