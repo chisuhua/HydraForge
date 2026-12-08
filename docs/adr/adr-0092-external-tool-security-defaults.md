@@ -7,9 +7,12 @@
 > **签批依据**：D1/D2/D3 的决策内容经 oracle（`ses_db0990ef8ffeIux0OWd9qyESxD`，REJECT → 9 条
 > 全部采纳）与 critic（`ses_db08cbfabffefrSYsBYi5lvIdB`，REJECT → 4 BLOCKER 全部处置）两轮审查。
 > 审稿留痕见 `.rddf/reviews/adr-0092-{oracle,critic}-review.md`。
+> **v4 增补（D6，2026-12-08）** 另经 oracle（REJECT → 4 处实质缺陷全部修正）+ critic 两轮，
+> 留痕见 `.rddf/reviews/adr-0092-v4-review.md`。
 >
-> ⚠️ **"已批准" ≠ "已落地"**：§Verification 组 A 当前成立（守卫已落，见 A1–A6），
-> 组 B 是 4.3 / 4.4 的验收面（今天全部不成立）。这个区分是**有意**的 —— 不要把"组 B 未满足"
+> ⚠️ **"已批准" ≠ "已落地"**：§Verification 组 A 当前成立（守卫已落，见 A1–A6）。
+> 组 B 是原 4.3 / 4.4 的验收面：**B3/B4/B5 已于 2026-12-08 成立**（见各条）；
+> **B1/B2/B7 仍未成立**；**B6 部分/未核**（属 4.3 文档面，见该条）。这个区分是**有意**的 —— 不要把"组 B 未满足"
 > 读成"ADR 不可签"或"组 A 可以松"。
 
 ---
@@ -18,11 +21,11 @@
 
 | 项 | 值 |
 |---|---|
-| Status | **✅ Approved**（**作者 2026-12-07 签批**；三个裁决点见 §附.1） |
-| Date | 2026-12-07 |
+| Status | **✅ Approved**（D1/D2/D3 由**作者 2026-12-07** 签批；**D6 由作者 2026-12-08** 增补签批。两个时点分别记录，见 §附.3） |
+| Date | 2026-12-07（**D6 增量：2026-12-08**） |
 | Author | HydraForge（草案由 build/general 会话产出，签批人 = 作者） |
 | Parent | 取代 6 处既有表述 + 1 处登记（不复用 Deny 编码），清单见 §D3 |
-| 关联 change | `backlog: coding-agent-session-ux-trust`（4.3）+ `backlog: coding-agent-mcp-client`（4.4）—— 未立项，AC 编号待 planner 补 |
+| 关联 change | `backlog: coding-agent-session-ux-trust`（4.3，**已归档**）+ `backlog: coding-agent-mcp-client`（4.4，**已归档**）—— **B1/B2/B6/B7 待新 change**（B6 部分未核，见 §Verification 组 B），AC 编号待 planner 补 |
 | 影响 baseline | #60 #61 #64（4.3）/ #42 项目级那段（4.4） |
 
 ---
@@ -133,6 +136,11 @@
 路径 3 与"无 coordinator"**不成立**。判据 = `test_mcp_tool_registry.cpp:331` 的
 `MCP governance boundary` 两 SECTION（**引用，不重写**）。
 
+> **现状订正（2026-12-08，本修订）**：路径 1 的装配已在 4.3 落地
+> （`main.cpp` 的 `gate` + `host_callback` 均**非空**，走 `console_approval.h` 的
+> `make_demo_approval_gate` / `make_demo_host_callback`）；路径 3 的缺口**未变**
+> （命令侧仍现造元数据、`node_executor` 仍现造元数据）。⇒ 本表「路径 3 不成立」的结论**保持有效**。
+
 | # | 被取代/降级的文本 | 内容 | 处理 |
 |---|---|---|---|
 | 1 | 归档 `phase4-mcp-client/design.md:168` | 「审批默认档位 … **属实现选择**」 | **升为架构决策** ⇒ 该归类自签批起失效 |
@@ -171,6 +179,81 @@
 |---|---|---|---|
 | D1 的 fail-closed（要求路径 3 传注册元数据） | 路径 3 上出现**无法获得元数据**的合法场景（例如某宿主在注册表之外动态造工具），导致功能回归且无替代 | ① 先恢复"不传元数据也放行"的旧行为（1 行）；② 保留**告警**；③ 在 4.3 的 change 里重新设计元数据传递 | 已 ship 的 spec 降级文字（#5/#6）**不**随之回滚 —— 它们陈述的是当前事实 |
 | D4 前提 2（无交互通道即拒） | 真实使用中 MCP 工具在 CI / `--print` 下完全不可用且用户要求放行 | ① 加显式开关（`--approve-mcp`）默认关；② 保留 fail-closed 默认 | 「审批不得裸读 stdin」不回滚（那是资源冲突，不是策略选择） |
+| **D6 的「无策略路径按来源分级」**（本修订新增） | 出现**不可信来源但不带 `mcp:` 前缀**的工具（三条注册面 ③ 自签 `domain`），或 `ReadOnly` 自述被证明不可靠 | ① **收紧为 D1.2 字面「一律拒绝」**（改 1 处判定）；② 保留告警；③ 重新设计来源判据（引入注册来源证明）。⚠️ 收紧会打破直接构造执行器的既有测试（`test_executor.cpp:52` 等）⇒ 需同步注入策略 | **外部来源 / 底线 / `kModelOnly` / 非 ReadOnly 的拒绝侧不回滚** |
+
+### D6 无策略路径（无 coordinator / 无 approval_handler）的判定口径
+
+**背景（本修订新增，2026-12-08）**：D1.2 只规定「拿不到注册元数据 ⇒ 拒绝」，
+**没有**规定「拿得到元数据、却没有 `IExecutionPolicy` 实例」时怎么办
+（`node_executor.cpp:564-568` 的直调分支即此格；执行器持有 `IToolRegistry&` ⇒ 元数据可查）。
+**可达性**：本仓 in-house host 都到不了该分支 —— `DSLEngine` 恒注入 `ApprovalHandler`
+（`engine.cpp:110/463`），demo 注入 `ToolCoordinator`（`main.cpp:1037`），
+直接用调度器的宿主也走 `scheduler_cfg.approval_handler`（`topo_scheduler.h:42` 默认 `nullptr`
++ `topo_scheduler.cpp:38` 非空才注入 ⇒ **只有显式不传时才落进本分支**）
+⇒ D6 实际约束的是**测试 / 直接嵌入执行器的宿主**，不是「线上已全路径受治」的凭证。
+完整取证见 `docs/architecture/2026-12-08-adr-0092-group-b-implementation-disposition.md`。
+
+**决策（作者 2026-12-08 裁定）**：无策略路径上，执行前 MUST 按**注册元数据**做闭合判定；
+判定依据只用注册表里的字段，MUST NOT 由调用点现造。**按下表自上而下取首个命中，无命中即拒绝**：
+
+| # | 条件（注册元数据） | 结论 |
+|---|---|---|
+| 1 | `meta.domain` 以 `mcp:` 开头（外部来源，D1 的 A5 判据） | **拒绝** |
+| 2 | `meta.approval.force_approval_always == true`（危险度底线，ADR-0004 §7） | **拒绝** |
+| 3 | `meta.exposure == kModelOnly`（模型可见但执行前需授权，ADR-0091 §2.5） | **拒绝** |
+| 4 | `meta.category == ReadOnly` **且** `!force_approval_always` **且** `domain` 非 `mcp:` **且** `exposure` 非 `kModelOnly` | **放行** |
+| 5 | 其余**一律**（含 `WriteFile` / `StateModify` / 未知 category、`kHidden`、以及任何未列出的组合） | **拒绝**（默认兜底） |
+
+⚠️ **不放行 `kHidden`**：`kHidden` 的常规闸口在 `node_executor.cpp:300-309`，但**同文件的
+stream 分支（`:267-276`）缺这道闸口** ⇒ 若 D6 把 `kHidden` 归进放行格，stream 路径会新开
+一个执行口子。D6 因此明确把它归入 row 5。
+
+**为什么 row 4 与有策略路径不冲突**：`ApprovalHandler::process_request` 的判定顺序是
+`should_execute` → `can_skip` → `requires_approval`（`approval_handler.cpp:41-53`），而
+`AgentModePolicy::can_skip = (category == ReadOnly && !force_approval_always)`
+（`agent_mode_policy.cpp:19-20`）⇒ **在 agent 档（引擎默认档）**上「ReadOnly 且无底线」本来就直接放行。
+row 4 与该结论**同宽**（另多两道收紧：非 `mcp:`、非 `kModelOnly`）。
+
+⚠️ **档位限定（必须与上一句一起读）**：
+- **agent 档**（`engine.cpp:109` 的默认）：与 `can_skip` 同宽 ✓
+- **yolo 档**：`YoloModePolicy` 除 `force` 外全放行 ⇒ row 4 **更严**（yolo 连非 ReadOnly 也放行）
+- **plan 档**：`PlanModePolicy::should_execute` **恒 `false`**（`plan_mode_policy.h:20,36`）⇒ 该档下
+  ReadOnly 是**拒绝**。无策略路径**没有 mode 输入** ⇒ **不承载** plan 档的 `should_execute` 否决，
+  即 D6 在 plan 语义下比有策略路径**宽松** —— 这是本决策的**已知代价**，因为它保护的是
+  「无策略路径」，而该路径本来就不存在「档位」这个概念。
+
+> ⚠️ **与 D1.1 的边界（防「第三处审批判据」）**：D1.1 说「要不要人工批准**只由**
+> `IExecutionPolicy::requires_approval` 决定」。D6 不构成第三处判据 —— 实施 MUST 把本表落地为
+> **一个默认 `IExecutionPolicy`（fail-closed）或与之逐格等价的形式**，MUST NOT 在
+> `node_executor` 里另写一套审批分支。
+>
+> ⚠️ **与 D3 的边界（防「解冻 spec 降级」）**：D3 的路径限定与 #5/#6 的 spec 降级**不因 D6 解冻** ——
+> 那两处说的是「**审批门生效**」（要问人的路径），而 D6 管的是「**没人可问**」的路径（从不询问，
+> 只判放不放行）。二者不是同一命题。
+
+**前提（D6 成立的必要条件，不是括号里的假设）**：`domain` / `category` / `approval` 这些
+自述字段**只能由可信方写入**。当前**至少三条注册面**能写它们：
+① 宿主代码 `engine.register_tool`；② PDK 插件 `pdk_register_tools`（独立 `.so`，另有独立仓）；
+③ **`IExtensionRegistry::register_extension_tool`**（`extension_registry.cpp:220-233`
+把调用方自带的 `ToolMetadata` **原样**转给 `register_tool_function` ⇒ **自签**）。
+⇒ 在③上 D6 等价于「自签 ReadOnly 即免批」。**该前提不成立时 D6 MUST 退回 D1.2 的字面拒绝**。
+
+⚠️ **字段必须已初始化（MUST，不是建议）**：`ToolMetadata::category` **无默认初始化**
+（`execution_policy.h:87`，同结构其余字段都有）⇒ `ToolMetadata meta;`（如
+`fork_command.cpp:31`）会留下**未定义值**，而 D6 row 4 直接比较 `meta.category == ReadOnly`
+⇒ 那就是「读未定义内存做安全判定」。实施 change MUST：
+① 给 `ToolCategory` 加 fail-safe 默认（取非 `ReadOnly` 的值，落进 row 5 拒绝）；
+② 注册面 MUST 拒绝或补齐未初始化的 `category`。
+
+
+⚠️ **不变量**：本决策 MUST NOT 被读成「无策略路径可以放行外部或危险工具」。
+`mcp:` 来源、`force_approval_always`、`kModelOnly`、非 ReadOnly 分类**一律拒绝**。
+
+⚠️ **范围限定**：D6 **只**回答「要不要问人」。layer 门禁 / schema 校验 / 审计 / 事件
+在该路径上**仍然缺**（见 `adr-0073-tool-json-schema-contract.md:167`）——
+D6 不是「该调用已被完全治理」的凭证。
+
+
 
 ---
 
@@ -184,6 +267,10 @@
 | D. 引入 server 级 `trusted` 标记 | ⏸ 暂不 | 理由不是"新概念多"，而是**信任声明的传播模型未定**（谁能写配置、项目级配置的信任边界属 4.3/4.4） |
 | E. 放开 `direct`/`deferred`（不先解耦） | ❌ 否决 | 会落进 `!= kModelOnly` 分支的缺省放行 ⇒ 绕过审批门 |
 | F. 保留路径现状、只写限定声明 | ❌ 否决 | 已 ship 的 spec 是无路径限定的 MUST ⇒ ADR 有责任降级它，而不是让两条矛盾的权威文本共存 |
+| **G. 无策略路径字面「一律拒绝」（D1.2 的字面读法）** | ❌ 否决（本修订） | 会让**直接构造 `NodeExecutor`** 的既有用例（`test_executor.cpp:52` / `test_stream_runtime.cpp` / `test_engine_bus_integration.cpp`，工具元数据均内部 `ReadOnly`）在 `tool_call` 节点直接失败 ⇒ 功能回归而非安全改进；且 D1.2 的触发条件「**拿不到**元数据」在这里不成立（执行器持有注册表）。⚠️ 经 `DSLEngine` 的用例（`test_no_llm` / `test_basic` / `test_scheduler`）**不受影响**——它们恒有 `ApprovalHandler`（`engine.cpp:110/463`） |
+| **H. 无策略路径按注册元数据做闭合判定（D6）** | ✅ **采纳（本修订）** | row 4（ReadOnly + 非 `mcp:` + 非 `kModelOnly` + 非 force）与 agent 档的 `can_skip` **同宽** ⇒ 不引入「无策略更宽松」（plan 档除外，已作为已知代价写明）；row 1–3 + row 5 兜底覆盖外部来源 / 底线 / `kModelOnly` / 非 ReadOnly |
+| I. 无策略路径加显式开关（如 engine 级 flag）默认放行 | ❌ 否决 | 多一个安全面，且需同时回答「默认值 fail-safe」问题（AGENTS.md 模式 #5）；D6 不需要开关即可满足两种场景 |
+| **J. 放行格改「可信 domain 白名单」（如仅 `builtin` / 已知宿主域）** | ❌ 否决（本修订） | 更窄、更直接，但**打断自造 domain 的测试与嵌入方**（`test_executor.cpp` 等用 `domain="test"`，`session/*` 甚至不设 domain）⇒ 需要维护一份可信域名单，而名单本身又成为新的漂移面。**代价权衡**：D6 选 denylist（只排除 `mcp:`）并**用「自述字段只由可信方写」这个前提兜底**；前提失守 ⇒ 按 D5 回滚行退回 D1.2 字面拒绝。⚠️ 该取舍的代价是「`domain` 在自签面上可伪造」——已写进 §后果 7 |
 
 ---
 
@@ -208,6 +295,19 @@
 6. **两个 approval 字段是死的**：`requires_approval_in_plan` / `requires_approval_in_yolo`
    在两个策略实现里都不被读（`plan_mode_policy.cpp:12-13`、`yolo_mode_policy.cpp:13`）
    ⇒ D1 的"三档"结论有一部分建在不被消费的字段上（附.3 登记）。
+7. **D6 的放行格依赖「自述字段可信」这个前提，而本仓已有自签注册面**：放行判据全建立在
+   `domain` / `category` / `approval` 上。三条注册面里，③ `IExtensionRegistry::register_extension_tool`
+   （`extension_registry.cpp:220-233`）把**调用方自带的 `ToolMetadata` 原样**转给注册表 ⇒
+   **自签**。在该面上 D6 等价于「自签 ReadOnly 即免批」。
+   ⇒ 这是**有条件的**安全结论：前提（自述字段只由可信方写）不成立时 MUST 退回 D1.2 字面拒绝。
+8. **D6 分级与 `kHidden` 是两条独立判据，不得互相顶替**：`kHidden` 的闸口在
+   `node_executor.cpp:300-309`（常规分支），而**同一文件的 stream 分支（`:267-276`）只有
+   `has_tool` 检查、缺 `kHidden` 闸口** ⇒ hidden 工具在 stream 路径上可被执行。
+   **这是既有缺陷，不是 D6 引入的**；D6 因此**不**把 `kHidden` 归进放行格（归 row 5 默认拒绝），
+   且实施 B7 时 **MUST NOT** 把「D6 放行格」当成 hidden 的补充闸口 —— stream 分支的缺口须单独修。
+9. **D6 的实际约束面比听起来小**：本仓两个 in-house host 都到不了 `:564-568`
+   （`DSLEngine` 恒注入 `ApprovalHandler`、demo 注入 `ToolCoordinator`）⇒ D6 今天约束的是
+   **测试与直接嵌入执行器的宿主**。它防的是「未来新增 host 忘了接策略」，不是修一个线上洞。
 
 ---
 
@@ -229,22 +329,6 @@
       守卫：同文件 `A4:` SECTION + 其后的**对照 SECTION**（启用 `is_model_hidden` 谓词后
       同一工具被拒 ⇒ 证明"执行"是**谓词未启用**的结果，不是 hidden 的本质）。
       **本文件 1 用例 / 3 SECTION / 6 断言，实测全绿。**
-
-### 组 B｜**签批后必须满足**（4.3/4.4 的验收面；今天全部不成立）
-
-- [ ] **B1** 路径 3（`fork_command.cpp:31-37` 及 clone/branch）改传**注册元数据**；拿不到则拒绝执行。
-- [ ] **B2** 路径 3（`node_executor.cpp:528-530`）同上；且 `:564-568` 的"无 coordinator 直调"
-      改为 fail-closed（**无替代分支**，见 D1.2）。
-- [ ] **B3** `main.cpp:849-853` 的审批回调**不再恒 `true``；配 `--yolo` 显式逃生口
-      （⚠️ 该开关**当前不存在**，全仓 `yolo` 只出现在字段赋值与测试里）。
-- [ ] **B4** 审批走独立 interaction transport，不裸读 stdin（D4 前提 1）。
-- [ ] **B5** 无交互通道时**立即**失败，不挂起（D4 前提 2）。
-- [ ] **B6** §D3 的 **6 项取代义务 + 1 项登记**全部落地（可逐项核对）：
-      - `design.md:168` / `:125` / `tasks.md:57`(8b) / `:58`(8c) 的降级说明写进 **4.3 change 的 design**
-      - `spec.md:91-95` / `:125-130` 的降级写成 **4.3 change 的 `## ADDED Requirements`**（**不得** `## MODIFIED`）
-      - **ADR-0004 §7 不需要加消歧注**（作者裁决改用 domain 后，approval 编码不再是 Deny 编码
-        ⇒ 冲突自然消解）；但须在 `docs/active-status.md` 记一句「ADR-0092 不复用 Deny 编码」
-      - `docs/active-status.md` 登记 6 项取代关系 + 1 项「不复用 Deny 编码」（可核对：`grep -c "ADR-0092" docs/active-status.md` ≥ 1）
 - [x] **A5** 来源判据 = `meta.domain` 前缀 `mcp:`（作者裁决后成为**当前成立**的判据）。
       守卫：`test_mcp_tool_registry.cpp` 的 `ADR-0092 A5/A6` 用例 SECTION `A5:`。
       **负向对照实测**：把 `meta.domain = "mcp:" + config.name` 改成 `config.name` ⇒ 1 例失败。
@@ -252,9 +336,28 @@
       编码（`{true,true,true,true}`）不同** —— 否则「硬拒绝」与「外部来源」在元数据上不可区分。
       守卫：同用例 SECTION `A6:`。
       **负向对照实测**：把第 3 位改成 `true`（= 复用 Deny 编码）⇒ 2 条断言失败。
-      ⚠️ 这同时解掉了 v3 的 **B7**：原 B7 要求"四字段逐格一致"（不可判定 —— §D1 的表格只有
+      ⚠️ 这同时解掉了 **v3-B7（已解除）**：原 v3-B7 要求"四字段逐格一致"（不可判定 —— §D1 的表格只有
       plan/agent/yolo 三列、且 plan 列的"拒绝"由 `should_execute` 产生而非该字段），
       裁决改用 domain 后该要求**不再需要**，其效果侧由 A1（`model_only` 被拒）+ A5/A6 共同承担。
+      （⚠️ 与 v4 新增的 **B7** 同名但**无关**：v4-B7 是「无策略路径按 D6 执行」。）
+
+### 组 B｜**签批后必须满足**（原 4.3/4.4 的验收面；剩余项待**新 change**，见元数据；**逐条取证见**
+`docs/architecture/2026-12-08-adr-0092-group-b-implementation-disposition.md` §一）
+
+- [ ] **B1** 路径 3（`fork/clone/branch` 命令）改传**注册元数据**；拿不到则拒绝执行。
+      （现状：命令侧现造 `meta`，不填 `category`/`approval`；`session/*` **确在** `ToolRegistry` ⇒ 可行）
+- [ ] **B2** 路径 3（`node_executor`）同上；且无策略分支按 **D6** 执行（D6 已裁，非「一律拒绝」）。
+      （现状：`node_executor.cpp:528-530` 现造 `meta`，丢掉 `approval`/`exposure`/`domain`）
+- [x] **B3** 审批回调不恒 `true`；`--yolo` 显式逃生口。✅ 2026-12-08（原记「开关不存在」**已过期**）
+- [x] **B4** 审批走独立 transport，不裸读 stdin（D4 前提 1）。✅ 2026-12-08
+- [x] **B5** 无交互通道时**立即**失败，不挂起（D4 前提 2）。✅ 2026-12-08
+- [ ] **B6** §D3 的 **6 项取代义务 + 1 项登记**全部落地（逐项清单见 ADR §D3 表）。
+      ⚠️ **本轮未核**（属 4.3 change 的 design/spec 文档面）⇒ 记账为「部分/未核」，
+      不得读成「已确认未做」。取证见裁定文档 §一 B6 行。
+- [ ] **B7**（v4 新增）无策略路径按 **D6** 的闭合判定执行；守卫须含**双向**用例
+      （放行格 + 四个拒绝格各 ≥1）。⚠️ 放行格样本须先确认存在（无样本 ⇒ 回来重审 D6）
+      另须覆盖 D6 的两条 MUST：**未初始化 `category`**（如 `ToolMetadata meta;`）MUST 落 row 5 拒绝；
+      **注册面** MUST 拒绝或补齐未初始化的 `category`。
 
 ### 组 C｜失效条件（不是禁令，是"改了要回来重审"）
 
@@ -276,14 +379,30 @@
 | 2 | **`hidden` 留在允许集合**（本 ADR 自定，理由见 §D2） | ✅ 已写进 §D2；A2/A4 守卫钉住"它会被执行"这一事实 |
 | 3 | **签批后 `Status` = ✅ Approved** | ✅ 已写入元数据 |
 
-> 裁决 1 的**附带效果**：v3 的 B7（要求编码 `{true,true,true,true}`）**不再需要** ——
+> 裁决 1 的**附带效果**：**v3-B7（已解除）**（要求编码 `{true,true,true,true}`）**不再需要** ——
 > 那正是 ADR-0004 的 `Deny` 编码，会造成「硬拒绝」与「外部来源」不可区分。
 > 改用 domain 后 approval 保持 `{true,true,false,true}`，冲突自然消解。
 
 ### 附.2 已知残留（登记，不在本 ADR 修）
-
 - `requires_approval_in_plan` / `requires_approval_in_yolo` 两个字段**无消费者**。
 - `plan_mode_policy.h:21` 注释「ReadOnly 也需要审批以显示计划」与实现相反
   （`can_skip` 返回 false，但 `requires_approval` 对 ReadOnly 返回 false）。
   **ADR 采信实现行为；该注释待订正** —— 别留"照注释改代码就违规"的暗雷。
 - `execution_policy.h:107` 的 `read_only` 注释「可用于免审批判定」与 D1 冲突 ⇒ 须显式取代。
+
+### 附.3 v4 修订记录（2026-12-08）
+
+**改动（不改变 D1–D5 的任何既有决策）**：新增 **D6** + 选项表 G/H/I + D5 回滚行；
+订正 §元数据（拆两个签批时点）、§D3（现状）、组 B（B1–B5 落点/状态、**B3/B4/B5 标 ✅**、新增 B7）。
+
+**新增 D6 的依据**：作者 2026-12-08 裁定（`question` 选项 = 「按来源分级」）；实施前核查发现
+D1.2 只覆盖「拿不到元数据」，未覆盖「有元数据、无策略」这一格。
+
+**审稿**：oracle `ses_dab9e36d8ffe5Gh5r1YZuB9i0O`（REJECT → 4 处实质缺陷全部修正）+
+critic 复审。逐条缺陷与处置见
+`docs/architecture/2026-12-08-adr-0092-group-b-implementation-disposition.md` §2.3
+与评审报告 `.rddf/reviews/adr-0092-v4-review.md`（过程记录不进本文）。
+
+**⚠️ 修订的边界（防误读）**：v4 **没有**放宽任何安全结论 ——
+外部来源（`mcp:`）/ 危险度底线（`force_approval_always`）/ `kModelOnly` / 非 `ReadOnly` 分类
+在**所有**路径上仍一律 fail-closed；D6 只是把「无策略路径」从「未定义」变成「闭合判定 + 默认拒绝」。
