@@ -14,8 +14,8 @@
 | ❌ Not Implemented | Not Implemented | ADR 已批准但代码无对应实现 | ADR-0002, ADR-0010-0018 |
 | ⛔ Superseded | Superseded | 被新 ADR 替代 | ADR-0006（被 ADR-0020 替代）, ADR-0036（被 ADR-0045 替代, 2026-07-08 软归档） |
 | 🔍 Proposed | Proposed | 仅是提案，未到实施阶段 | ADR-0030, ADR-0035, ADR-0038-0044, ADR-0045, ADR-0046 |
-| 📋 Reserved | Reserved | 编号预留，无内容 | (无活跃 ADR，未来用于占位) |
-| 📋 Audit | Audit | 审计补充文档 | 11 个 `adr-*-impl-scope.md` (0001/0003/0005/0007/0008/0019/0020/0022/0023/0033 + 0004 合并行) 专用 (与 `docs-code-drift-audit` 配套使用) |
+| 📋 Reserved | Reserved | 编号预留，无内容 | 编号占位；另用于 2 份早期审计补充文档（`adr-0002-impl-scope-audit.md` / `adr-0004-impl-scope-audit.md`） |
+| 📋 Audit | Audit | 审计补充文档 | **所有** `adr-*-impl-scope*.md` / `adr-*-audit.md` 审计文档（实测 **32** 个，2026-12-09；与 `docs-code-drift-audit` 配套使用）。⚠️ 本行原写「11 个 + 具体编号清单」，与实测不符 ⇒ 已改为「按文件名模式」表述，避免再逐个数（计数以 `tools/doc_metrics.py` / `tools/adr_relationships.py` 实测为准；两者一致性由 `tools/check_adr_status_parity.py` 机判） |
 
 > **已归档 ADR 排除说明** (2026-07-10 同步, docs-cleanup-phase-3 followup): 上表仅含 `docs/adr/` 活跃 ADR + `docs/adr/plugin/` 候选 ADR。已 `git mv` 至 `docs/archive/adr/` 的 ADR (含 ADR-0010~0018 系列、ADR-0030 V1、ADR-0032、ADR-0036 hybrid-kernel 等) **不**列入本表，其状态以各自归档文件 `## 状态` 字段为准。例如 ADR-0032 (`docs/archive/adr/adr-0032-cost-collector.md`) 当前状态为 ✅ Approved (2026-06-30 状态提升)，不再列为 ❌ Not Implemented。
 

@@ -39,6 +39,12 @@ def _candidate_paths(adr_dir: Path) -> list[Path]:
 # ADR 文件名模式：adr-NNNN-name.md
 ADR_PATTERN = re.compile(r"^adr-(\d{4})-.*\.md$")
 
+# 状态章节标题（**精确**匹配 `## 状态` / `## Status`，不匹配 `## 状态变更` 等衍生标题）
+_STATUS_HEADING = re.compile(r"^##\s+(?:状态|Status)\s*$")
+
+# 文件头状态字段：`**状态**: …` / `状态: …` / `**Status**: …`
+_STATUS_FIELD = re.compile(r"^\s*(?:>\s*)?\*{0,2}\s*(?:状态|Status)\s*\*{0,2}\s*[:：]")
+
 # 状态行识别模式：匹配 emoji+英文 形式（容忍可选加粗 `**...**`）
 # 例: **✅ Approved**、✅ Approved、**🟡 Partial (2026-06-08)**、🟡 **Partial**、✅ **Approved**
 #
@@ -53,19 +59,21 @@ ADR_PATTERN = re.compile(r"^adr-(\d{4})-.*\.md$")
 #    逐分支保留 emoji↔状态词一一对应 ⇒ 不产生非法标签。
 #    修复后真修正的 ADR（实测全量 before/after 状态列 diff）：adr-0072 / adr-0086 / adr-0088。
 #
-# ⚠️ **已知与 tools/adr_lint.py 的既有不一致**（2026-12-09 登记，非本 patch 引入）：
-#    本式**无** `📋\s*Audit` 分支（adr_lint 有）⇒ 36 个 `*-impl-scope*.md` 审计文档里，
-#    自身 `## 状态` 段首行声明 `📋 Audit` 的有 **32 个**（实测 2026-12-09）：
-#    它们在本索引里被解析成其**父 ADR** 的状态（第二行「✅ Approved (audit 后保持)」才是父 ADR 状态）
-#    或 `Unknown`（如 adr-0082）⇒ 加上该分支会**恰好改动 32 行**索引。
-#    其余 4 个：`📋 Reserved` 2 个 + `🟡 Partial` 2 个（这两类不受 `📋 Audit` 分支影响）。
-#    ⇒ 「索引列 = 文件自身状态」与 `STATUS-GLOSSARY.md:18` 只列 **11 个** `📋 Audit` 两处口径
-#    都需要重新裁决（实测 32 ≠ 11）⇒ **独立工单**跟进（`.rddf/improvements/adr-index-audit-status-alignment.md`），
-#    不在本 patch 修（避免与 ADR-0072 漂移订正混在一起；注释不算工单，故建了该文件）。
+# ⚠️ **与 tools/adr_lint.py 的分支集合现已逐分支等价**（2026-12-09，
+#    change `2026-12-09-adr-index-audit-status-alignment` 补齐 `📋\s*Audit` 分支）。
+#    此前本式缺该分支 ⇒ 36 个 `*-impl-scope*.md` 审计文档里，自身 `## 状态` 段首行声明
+#    `📋 Audit` 的 **31 个**（实测 2026-12-09）会被解析成其**父 ADR** 的状态
+#    （第二行「✅ Approved (audit 后保持)」才是父 ADR 状态）⇒ 索引谎报审计文档为 Approved。
+#    另 2 个（`adr-0073-impl-scope-audit.md` / `adr-0082-…-impl-scope.md`）首行写的是
+#    **白名单外**的 `📋 Partial`，靠状态章节**后续行**的 `📋 Audit` 命中（既有语义：章节内首个可识别状态行）。
+#    它们首行标签本身不合规，修它属改 ADR 正文 ⇒ 不在本工具口径统一的范围。
+#    ⇒ 索引状态列合计改动 **32 行**（31 + 2）。
+#    ⚠️ 两工具的**扫描集合**仍不同（本工具含 impl-scope 文档、adr_lint 排除）—— 这是有意的，
+#    不是口径冲突；可机判的对拍见 `tools/check_adr_status_parity.py`。
 STATUS_PATTERN = re.compile(
     r"\*{0,2}\s*"
     r"(?:✅\s*\**\s*Approved|🟡\s*\**\s*Partial|❌\s*\**\s*Not\s*Implemented"
-    r"|⛔\s*\**\s*Superseded|🔍\s*\**\s*Proposed|📋\s*\**\s*Reserved)"
+    r"|⛔\s*\**\s*Superseded|🔍\s*\**\s*Proposed|📋\s*\**\s*Reserved|📋\s*\**\s*Audit)"
     r"\s*\*{0,2}",
     re.IGNORECASE,
 )
@@ -85,7 +93,12 @@ SUPERSEDES_PATTERN = re.compile(
 )
 
 # 状态行内日期：(YYYY-MM-DD)，通常在 emoji 状态后括号内
-DATE_IN_STATUS = re.compile(r"\((\d{4}-\d{2}-\d{2})\)")
+# ⚠️ 2026-12-09：原式要求日期后**紧跟** `)`（`\((\d{4}-\d{2}-\d{2})\)`），
+#    但状态行常写成 `(2026-09-02 — 翻牌依据：…)`（日期后是空格 + 破折号 + 说明）
+#    ⇒ 匹配不到 ⇒ 日期回退到「首个含状态关键词且带 `(YYYY-MM-DD)` 的行」，取到**别的行**的日期
+#    （实例：ADR-0072 取到 D4 行的 2026-09-03，真正翻牌日是状态行的 2026-09-02）。
+#    放宽为「只要求左括号 + 日期 + 其后不是数字」⇒ 注释性状态行也能命中。
+DATE_IN_STATUS = re.compile(r"\((\d{4}-\d{2}-\d{2})(?!\d)")
 
 # 文件头部 frontmatter 日期（如 "Date: 2026-05-28"），作为状态行无日期时的回退
 DATE_FRONT_MATTER = re.compile(r"(?:date|日期)\s*[:：]\s*(\d{4}-\d{2}-\d{2})", re.IGNORECASE)
@@ -116,12 +129,17 @@ def parse_adr(path: Path) -> dict | None:
                 title = title[len(prefix):].strip()
             break
 
-    # 2. 状态：定位 `## 状态` 章节，扫描后续非空行直到下一个二级标题
+    # 2. 状态：定位 `## 状态` / `## Status` **章节标题本身**（精确匹配，
+    #    不匹配 `## 状态变更` 这类别的章节），扫描后续非空行直到下一个二级标题。
+    #    ⚠️ 2026-12-09：原用 `startswith("## 状态")` ⇒ `## 状态变更`（历史列表）也被当成状态章节
+    #    （ADR-0085 的该列表首行是过期的「当前: 🔍 Proposed」，而文件头 `**状态**:` 与
+    #    tracking 注记都写 ✅ Approved ⇒ 索引与 `tools/doc_metrics.py` 不一致）。
     status = "Unknown"
     in_status = False
-    for line in lines:
+    status_line_idx: int | None = None
+    for idx, line in enumerate(lines):
         stripped = line.strip()
-        if stripped.startswith("## 状态") or stripped.startswith("## Status"):
+        if _STATUS_HEADING.match(stripped):
             in_status = True
             continue
         if in_status:
@@ -137,16 +155,36 @@ def parse_adr(path: Path) -> dict | None:
                 #    `docs/adr-management/STATUS-GLOSSARY.md:6` 明确要求
                 #    「relationships.md 必须使用本词汇表中的标签」⇒ 必须归一化干净。
                 status = re.sub(r"\*+", "", sm.group(0)).strip()
+                status_line_idx = idx
                 break
 
-    # 3. 日期：优先取状态行括号内的日期；否则取文件 frontmatter 日期
-    date = "Unknown"
-    for line in lines:
-        if STATUS_PATTERN.search(line):
-            dm = DATE_IN_STATUS.search(line)
-            if dm:
-                date = dm.group(1)
+    # 2b. 回退：没有 `## 状态` 章节时，取文件头的 `**状态**:` / `状态:` 字段。
+    #     ⚠️ 只作为**回退**：impl-scope 审计文档的头部字段写的是**父 ADR** 的状态
+    #     （`> **状态**: ✅ Approved (audit 后保持)`），它们有自己的 `## 状态` 章节（`📋 Audit`）
+    #     ⇒ 必须先走章节。
+    if status == "Unknown":
+        for idx, line in enumerate(lines[:40]):
+            if _STATUS_FIELD.match(line):
+                sm = STATUS_PATTERN.search(line)
+                if sm:
+                    status = re.sub(r"\*+", "", sm.group(0)).strip()
+                    status_line_idx = idx
                 break
+
+    # 3. 日期：优先取**状态行**括号内的日期（status_line_idx），
+    #    其次取「首个含状态关键词且带日期」的行，最后回退文件 frontmatter 日期。
+    #    ⚠️ 2026-12-09：加入 status_line_idx 优先，避免正文先出现
+    #    `✅ Approved (YYYY-MM-DD)` 之类的叙述把日期抢走。
+    date = "Unknown"
+    candidates = [status_line_idx] if status_line_idx is not None else []
+    for i, line in enumerate(lines):
+        if i not in candidates and STATUS_PATTERN.search(line):
+            candidates.append(i)
+    for i in candidates:
+        dm = DATE_IN_STATUS.search(lines[i])
+        if dm:
+            date = dm.group(1)
+            break
     if date == "Unknown":
         fm = DATE_FRONT_MATTER.search(text)
         if fm:
@@ -277,7 +315,10 @@ def render_markdown(adrs: list[dict]) -> str:
     # === 第四节：按状态统计 ===
     lines.append("## 四、按状态统计")
     lines.append("")
-    # 规范化状态标签到 6 个标准状态之一
+    # 规范化状态标签到标准状态之一
+    # ⚠️ 2026-12-09：补 `📋 Audit`（否则 31 个审计文档在汇总表里被算成 ❓ Unknown）。
+    #    顺序有讲究：`Reserved` 在前、`Audit` 在后 —— 两者同 emoji，
+    #    按关键词包含判定时 `📋 Reserved` 不会误命中 `Audit` 行（反之亦然）。
     canonical_order = [
         ("✅ Approved", "Approved"),
         ("🟡 Partial", "Partial"),
@@ -285,6 +326,7 @@ def render_markdown(adrs: list[dict]) -> str:
         ("⛔ Superseded", "Superseded"),
         ("🔍 Proposed", "Proposed"),
         ("📋 Reserved", "Reserved"),
+        ("📋 Audit", "Audit"),
     ]
     status_counts: dict[str, int] = {label: 0 for label, _ in canonical_order}
     status_counts["❓ Unknown"] = 0

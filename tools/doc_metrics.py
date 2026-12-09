@@ -27,13 +27,18 @@ ADR_DIR = REPO_ROOT / "docs" / "adr"
 BUILD_DIR = REPO_ROOT / "build"
 
 # 状态标签 → (匹配正则, 显示名)
+# ⚠️ 2026-12-09：原式为**字面** `✅ Approved`，不容忍 `**` ⇒ ADR 里的
+#    `🟡 **Partial**` / `✅ **Approved**` 写法匹配不到，被归到错误状态（进而污染
+#    `docs/active-status.md` 的 ADR 计数口径）。改为逐分支容忍 `\**`（与
+#    `tools/adr_lint.py` / `tools/adr_relationships.py` 同一形态：
+#    **逐分支**加，不要用「emoji 组 × 状态词组」的合并式 —— 合并式会造出白名单外标签）。
 STATUS_PATTERNS = [
-    (re.compile(r"✅ Approved"), "✅ Approved"),
-    (re.compile(r"🟡 Partial"), "🟡 Partial"),
-    (re.compile(r"🔍 Proposed"), "🔍 Proposed"),
-    (re.compile(r"❌ Not Implemented"), "❌ Not Implemented"),
-    (re.compile(r"⛔ Superseded"), "⛔ Superseded"),
-    (re.compile(r"📦 Archived"), "📦 Archived"),
+    (re.compile(r"✅\s*\**\s*Approved"), "✅ Approved"),
+    (re.compile(r"🟡\s*\**\s*Partial"), "🟡 Partial"),
+    (re.compile(r"🔍\s*\**\s*Proposed"), "🔍 Proposed"),
+    (re.compile(r"❌\s*\**\s*Not\s*Implemented"), "❌ Not Implemented"),
+    (re.compile(r"⛔\s*\**\s*Superseded"), "⛔ Superseded"),
+    (re.compile(r"📦\s*\**\s*Archived"), "📦 Archived"),
 ]
 
 # impl-scope 审计文档不参与 ADR 状态计数 (与 adr-implementation-status-gap-analysis.md 口径一致)

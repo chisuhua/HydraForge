@@ -461,6 +461,14 @@ add_test(NAME housekeeping_improvement_index
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/gen-improvement-index.py --check
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# change 2026-12-09-adr-index-audit-status-alignment：
+# 同一批 ADR 的状态被 adr_relationships.py / doc_metrics.py / adr_lint.py 各自解析，
+# 历史上三份正则不同 ⇒ relationships.md 与 active-status.md 的计数互相矛盾。
+# 判据：逐文件状态对拍（非 impl-scope 部分）+ 7 标签白名单 + 两侧扫描集大小对账。
+add_test(NAME housekeeping_adr_status_parity
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_adr_status_parity.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # ─────────────────────────────────────────────────────────────
 # Phase 0.7 — 示例冒烟：examples/agent_loop 必须可运行（退出码 0）。
 # 背景: 该示例曾因未解 CostTrackingDecorator 而必然失败（无测试发现）。

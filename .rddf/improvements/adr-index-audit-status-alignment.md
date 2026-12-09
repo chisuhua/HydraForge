@@ -4,7 +4,27 @@
 **阶段**: 治理 / 文档工具 | **分类**: doc-tooling | **类型**: fix
 **主题**: ADR 状态索引的三处口径互相矛盾 —— `📋 Audit` 分支缺失、日期列取错行、`doc_metrics.py` 不容忍 `**`
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-09，change `2026-12-09-adr-index-audit-status-alignment` 归档）
+
+**裁决**：索引列 = **文件自身状态**（选项 a，作者 2026-12-09 拍板）。
+
+**实施结果（含与提案的三处实测偏差）**：
+- 缺口 1：`adr_relationships.py` 补 `📋\s*\**\s*Audit` 分支 ⇒ 与 `adr_lint.py` **逐分支等价**；
+  `relationships.md` 状态列 **32 行**改为 `📋 Audit`（提案估 32 ✅）。⚠️ 实测其中
+  **2 行来自审计文档状态章节的第二行**（`adr-0073` / `adr-0082` 首行写的是白名单外的 `📋 Partial`）——
+  它们的**首行标签本身不合规**，修它属改 ADR 正文，未做（已写进 change 的 Out of Scope）。
+- 缺口 1 附带（提案未列）：状态章节标题由 `startswith("## 状态")` 改**精确匹配** ——
+  原式把 **`## 状态变更`** 也当状态章节，ADR-0085 因此被索引成 `🔍 Proposed`（文件头与 tracking 注记都是 ✅ Approved）；
+  `relationships.md` 的「按状态统计」表补 `📋 Audit` 行（否则 32 份被算成 `❓ Unknown`）。
+- 缺口 2：`DATE_IN_STATUS` 放宽 + **状态行自身日期优先** ⇒ 日期列变化 **59 行**（提案估 58），
+  已逐行复核：53 行 `Unknown`→具体日期，6 行为既有日期被修正（ADR-0019 impl-scope / 0021 / 0068 / **0072 = 2026-09-02** / 0073 / 0075）。
+- 缺口 3：`doc_metrics.py` 6 条模式逐分支容忍 `\**` ⇒ `✅ Approved 64→65`、`🟡 Partial 10→11`、`🔍 Proposed 13→11`
+  （ADR-0088 `✅ **Approved**`、ADR-0072 `🟡 **Partial**` 此前被记成 🔍 Proposed）。
+- **新增机判守卫** `tools/check_adr_status_parity.py`（ctest `housekeeping_adr_status_parity`）：
+  逐文件对拍 75 份 / 0 不一致 + 7 标签白名单 + 两侧扫描集对账；两次负向对照实测变红并还原。
+- ⚠️ **`active-status.md` 里没有「过渡态说明」可删**（提案 §What Changes 第 4 条假定它存在）——
+  实测只有计数本身是错的；已改为工具实测值并写明「变化来自工具修正、不是 ADR 变更」。
+
 
 ## Why
 
