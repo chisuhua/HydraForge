@@ -40,7 +40,7 @@ nodes:
       engine_id: ""
       status: "error: {{ error }}"
     output_keys: ["engine_id", "status"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出
   - id: success_output
@@ -49,7 +49,7 @@ nodes:
       engine_id: "{{ engine_id }}"
       status: "ok"
     output_keys: ["engine_id", "status"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 

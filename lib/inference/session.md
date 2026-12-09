@@ -38,7 +38,7 @@ nodes:
       session_id: ""
       status: "error: {{ error }}"
     output_keys: ["session_id", "status"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出
   - id: success_output
@@ -47,7 +47,7 @@ nodes:
       session_id: "{{ session_id }}"
       status: "ok"
     output_keys: ["session_id", "status"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 

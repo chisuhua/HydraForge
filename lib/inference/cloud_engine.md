@@ -40,7 +40,7 @@ nodes:
       provider: ""
       model: ""
     output_keys: ["status", "provider", "model"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出 (PLACEHOLDER — 实施后从底层 plugin 读取)
   - id: success_output
@@ -50,7 +50,7 @@ nodes:
       provider: "{{ provider | default(inputs.provider) }}"
       model: "{{ model | default(inputs.model) }}"
     output_keys: ["status", "provider", "model"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 

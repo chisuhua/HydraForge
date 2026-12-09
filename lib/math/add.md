@@ -20,7 +20,7 @@ nodes:
     assign:
       sum: "{{ result.result }}"
     output_keys: ["sum"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 
@@ -28,4 +28,4 @@ nodes:
 - 路径为 `/lib/math/add` → 自动识别为标准库
 - 声明 `signature` 和空 `permissions`
 - 使用内置 `calculate` 工具
-- 以 `/end_soft` 结束（软终止，不中断主流程）
+- 以 `/__system__/end_soft` 结束（软终止，不中断主流程）

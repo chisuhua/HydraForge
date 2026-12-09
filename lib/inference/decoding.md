@@ -40,7 +40,7 @@ nodes:
       active_sampler: ""
       unsupported_warning: ""
     output_keys: ["status", "active_sampler", "unsupported_warning"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出
   - id: success_output
@@ -50,7 +50,7 @@ nodes:
       active_sampler: "{{ active_sampler | default(inputs.sampler) }}"
       unsupported_warning: "{{ unsupported_warning | default('') }}"
     output_keys: ["status", "active_sampler", "unsupported_warning"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 

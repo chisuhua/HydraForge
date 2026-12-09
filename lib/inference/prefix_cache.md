@@ -36,7 +36,7 @@ nodes:
       status: "error: {{ error }}"
       active_patterns: 0
     output_keys: ["status", "active_patterns"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出
   - id: success_output
@@ -45,7 +45,7 @@ nodes:
       status: "{{ status | default('ok') }}"
       active_patterns: "{{ active_patterns | default(0) }}"
     output_keys: ["status", "active_patterns"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 

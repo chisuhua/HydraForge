@@ -37,7 +37,7 @@ nodes:
       active_policy: ""
       current_size_gb: 0.0
     output_keys: ["status", "active_policy", "current_size_gb"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出
   - id: success_output
@@ -47,7 +47,7 @@ nodes:
       active_policy: "{{ active_policy | default(inputs.evict_policy) }}"
       current_size_gb: "{{ current_size_gb | default(0.0) }}"
     output_keys: ["status", "active_policy", "current_size_gb"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 

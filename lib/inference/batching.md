@@ -38,7 +38,7 @@ nodes:
       request_id: 0
       result: "error: not_yet_implemented — C15 schema-only ship, BatchingQueue 接口推迟到第二个推理后端出现时"
     output_keys: ["request_id", "result"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出 (PLACEHOLDER 路径)
   - id: success_output
@@ -47,7 +47,7 @@ nodes:
       request_id: "{{ request_id | default(0) }}"
       result: "{{ result | default('') }}"
     output_keys: ["request_id", "result"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 

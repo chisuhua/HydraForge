@@ -6,7 +6,41 @@
 **主题**: `lib/**/*.md` 的 `next: ["/end_soft"]` 指向不存在的路径（真实路径是 `/__system__/end_soft`）
 **Baseline items**: （无；DSL 标准库资产正确性）
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（2026-12-09：方案 A 已落地 —— 9 文件 / 17 处 `next` 与 1 处散文已改为 `/__system__/end_soft`；守卫扩面 / 引用完整性校验 / 文档 / 加载用例仍未做）
+
+## 决策与实施记录（2026-12-09）
+
+**用户裁决：方案 A**（改路径，不加别名）。
+
+**已落地**（机械替换 + 实测）：
+
+| 项 | 结果 |
+|---|---|
+| `next: ["/end_soft"]` → `next: ["/__system__/end_soft"]` | **17 处**（9 文件，每文件 1–2 处） |
+| 散文 `` `/end_soft` `` → `` `/__system__/end_soft` `` | **1 处**（`lib/math/add.md:31`） |
+| 残留检查 | `grep -rn '"/end_soft"' lib/` = **0**；`grep '/end_soft'` 除 `/__system__/end_soft` 外 = **0** |
+| 新路径处数 | `grep -rn '"/__system__/end_soft"' lib/` = **17** |
+
+**修复前后实测**（探针 `/tmp/opencode/probe/libdsl_probe.cpp`；把 `lib/math/add.md` 的路径
+`/lib/math/add` 改写为 `/main` 后执行，因为 `from_markdown` 要求 `/main` 子图）：
+
+| | 结果 |
+|---|---|
+| 修复前 | `THROW: Next node not found: /end_soft` |
+| 修复后 | 该错误**消失**；进到下一层 `Node execution failed: Template render error: variable 'inputs.b' not found`（无 `inputs` 跑模块的预期失败） |
+
+⇒ 本缺陷（`next` 指向不存在路径）已消除；剩下的失败与路径无关。
+
+**仍未做（本提案保持 PARTIAL）**：
+
+1. 守卫扩面（`tools/check_dsl_schema.sh` 只扫 `*.agent.md`，覆盖 3/48 文件）；
+2. 引用完整性校验（`next`/`on_failure` 目标必须存在于本文档或 `/__system__/*`）；
+3. `docs/specs/dsl.md` 的系统节点路径约定；
+4. 真实加载用例（当前只有解析级覆盖）。
+
+**为什么没同批做**：本次用户授权的范围是「改 17 处」。上述 4 项是一个独立可验收的批次
+（守卫 + 负向对照 + 文档 + 测试），需另行立项；**不静默扩大范围**。
+
 
 ## Why
 

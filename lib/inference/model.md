@@ -41,7 +41,7 @@ nodes:
       model_id: ""
       status: "error: {{ error }}"
     output_keys: ["model_id", "status"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 
   # 节点4: 成功输出
   - id: success_output
@@ -50,7 +50,7 @@ nodes:
       model_id: "{{ model_id }}"
       status: "ok"
     output_keys: ["model_id", "status"]
-    next: ["/end_soft"]
+    next: ["/__system__/end_soft"]
 # --- END AgenticDSL ---
 ```
 
