@@ -70,6 +70,7 @@
 | [control-plane-eval-c2-alignment](control-plane-eval-c2-alignment.md) | ✅ SHIPPED (2026-09-03, Sprint 25 Change #2) | P0 | post-6c | scripts/control-plane-eval.py C2 脚本与决策树对齐;--relaxed 模式;保住复评机制信号价值 |
 | [dsl-runtime-semantics-defects](dsl-runtime-semantics-defects.md) | ✅ SHIPPED (2026-11-28，两处缺陷均已修 + known-defect 已翻转) | 🟠 P1（DSL 语义缺陷，非阻塞 Phase 1 开工） | pi-alignment Phase 0.7 产出（不占路线图工时；与 `dsl-test-first-harness` 同批发现） | 两处「规格/契约说支持、实现静默失效」的 DSL 运行时缺陷 |
 | [dsl-test-first-harness](dsl-test-first-harness.md) | ✅ SHIPPED (2026-11-27，Phase 0.7 测试门已建；见文末「实施记录」的验证与偏差) | 🔴 P0（Phase 1 之前的测试门） | pi-alignment Phase 0.7（Phase 0 决策之后、Phase 1 实施之前） | 先把 DSL 运行时语义与被证伪的缺陷固化为「可自动翻转」的测试矩阵，再改实现 |
+| [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | ✅ SHIPPED（2026-12-09，change `2026-12-09-fix-dsl-assert-jump-target` 归档） | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [fix-httplib-ssl-macro-odr](fix-httplib-ssl-macro-odr.md) | ✅ SHIPPED (2026-11-28：宏改为全局编译定义 + 守卫脚本 + 云 adapter 回归用例) | 🟠 P1 | 非路线图（构建正确性修复） | `CPPHTTPLIB_OPENSSL_SUPPORT` 只在单个 TU 内定义 ⇒ httplib inline 符号 ODR 违例（含 SIGSEGV 复现） |
 | [fix-loop-agent-bypass](fix-loop-agent-bypass.md) | ✅ SHIPPED (2026-08-03) | P0 | wave-1 | canonical topic registry；Evidence Gate准备 |
 | [fix-markdown-parser-yaml](fix-markdown-parser-yaml.md) | ✅ SHIPPED (2026-08-05, Wave 2 P1) | P1 | wave-2 | Schema校验基础；YAML frontmatter解析 |
@@ -114,7 +115,6 @@
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
 | [add-improve-format-conflict](add-improve-format-conflict.md) | 🔴 OPEN | 🟠 P2（工具链/governance：`add-improve` 的 HARD-GATE 在本仓**结构性不可满足**） | pi-alignment 之后 / governance | `add-improve` skill 的 Phase-2 门禁（frontmatter + 7 段 + roadmap 主题）与本仓 104 份提案约定互斥 |
 | [adr-index-audit-status-alignment](adr-index-audit-status-alignment.md) | 🔴 OPEN | 🟢 P2 | 治理 / 文档工具 | ADR 状态索引的三处口径互相矛盾 —— `📋 Audit` 分支缺失、日期列取错行、`doc_metrics.py` 不容忍 `**` |
-| [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN（2026-12-09 治理：6 项里 **4 项已完成**，剩余 **2 项 + 1 条规则成文**） | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
 | [tool-execution-update-streaming](tool-execution-update-streaming.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 4 后（E 组） | 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者 |
 | [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
@@ -145,7 +145,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 105 份** — SHIPPED 56 · PARTIAL-SHIPPED 2 · PARTIAL 15 · OPEN 5 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 105 份** — SHIPPED 57 · PARTIAL-SHIPPED 2 · PARTIAL 15 · OPEN 4 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

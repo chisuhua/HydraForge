@@ -5,7 +5,12 @@
 **主题**: `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义
 **Baseline items**: （无；DSL 运行时正确性）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-09，change `2026-12-09-fix-dsl-assert-jump-target` 归档）
+
+**实施结果**：四层缺陷全部修复（层 1 目标裁剪 / 层 3 条件边 / 层 2 短路语义 / 层 4 通过侧对称），
+生效契约 `openspec/specs/dsl-assert-jump/spec.md`（6 Requirement / 8 Scenario），
+守卫 `test_dsl_semantics` 的 `[jump]` **14 例 / 66 断言**；两轮 critic 共 4 BLOCKER 全闭。
+**遗留**：并行路径（`execute_dag_loop`）的短路语义未定义（design D11）；fork/动态图与 jump 组合未覆盖。
 
 ## Why
 
