@@ -113,6 +113,7 @@
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
 | [adr-index-audit-status-alignment](adr-index-audit-status-alignment.md) | 🔴 OPEN | 🟢 P2 | 治理 / 文档工具 | ADR 状态索引的三处口径互相矛盾 —— `📋 Audit` 分支缺失、日期列取错行、`doc_metrics.py` 不容忍 `**` |
 | [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
+| [fix-lib-dsl-end-soft-path](fix-lib-dsl-end-soft-path.md) | 🔴 OPEN | 🟢 P2（潜伏缺陷：当前无运行时影响，但标准库文件全部不可执行） | pi-alignment 之后 / dsl-runtime | `lib/**/*.md` 的 `next: ["/end_soft"]` 指向不存在的路径（真实路径是 `/__system__/end_soft`） |
 | [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN（2026-12-09 治理：6 项里 **4 项已完成**，剩余 **2 项 + 1 条规则成文**） | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
 | [tool-execution-update-streaming](tool-execution-update-streaming.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 4 后（E 组） | 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者 |
 | [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
@@ -143,7 +144,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 103 份** — SHIPPED 56 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 4 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 104 份** — SHIPPED 56 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 5 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
