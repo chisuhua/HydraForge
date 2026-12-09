@@ -469,6 +469,18 @@ add_test(NAME housekeeping_adr_status_parity
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_adr_status_parity.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# change 2026-12-09-adr-0072-d1-scope-closure：
+# ADR-0072 v1.1 amendment D1 的**文本层**守卫。
+# ① tool_result.h 无指针式所有权成员 ② 无 ToolStreamHandle ③ apply_post_hooks 签名未变
+# ④ ADR-0072 §D1 含「不采用」且 amendment 指针有效 ⑤ ADR-0060 每处 stream_handle 带否定词
+# ⑥ 旧事件名每次出现带取代标记 ⑦ §影响范围 旧路径带订正标记 ⑧ ADR-0068 payload 栏含 session_id
+# ⑨ dsl.md 写明「当前流式路径不执行任何 redaction」
+# ⚠️ 语义层（可拷贝 + 拷贝独立 + JSON round-trip）在 tests/test_tool_result_value_semantics.cpp。
+# 突变体自检（≥4 种 + 空变异对照）由 scripts/check-adr0072-d1-scope.sh --self-test 手动跑（会改文件）。
+add_test(NAME housekeeping_adr0072_d1_scope
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-adr0072-d1-scope.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # ─────────────────────────────────────────────────────────────
 # Phase 0.7 — 示例冒烟：examples/agent_loop 必须可运行（退出码 0）。
 # 背景: 该示例曾因未解 CostTrackingDecorator 而必然失败（无测试发现）。

@@ -570,7 +570,14 @@ NOT_IMPLEMENTED_PATTERN = re.compile(
 #   它在 ADR 正文里只有 1 处裸反引号引用（另一处带参数签名），达不到「≥2 次」候选门槛
 #   ⇒ 本就不会被提取；若将来被提取，它恰是「§决策 7 转 Approved 条件未满足」的真实信号，
 #   不应被静默。
-NON_IMPLEMENTED_SYMBOLS = {"EXTERNAL_DRIVEN_LOOP", "HarnessConfig"}
+NON_IMPLEMENTED_SYMBOLS = {
+    "EXTERNAL_DRIVEN_LOOP",
+    "HarnessConfig",
+    # 17 头发布面清单的**名字**（sync-pdk.sh 里的 shell 数组名），不是 C++ 类。
+    # ADR-0072 v1.1 amendment D1 理由 4 提到它 ⇒ 若不加进本集合，Scenario 4 的
+    # 「类提取」会把它当成待实现的类并报 drift（实测 2026-12-09）。
+    "PDK_CONTRACT_DEPS",
+}
 
 
 def extract_classes_from_adr(text: str) -> List[str]:
