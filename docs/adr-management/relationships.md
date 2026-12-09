@@ -88,7 +88,7 @@
 | adr-0070 | PDK Plugin 命令/快捷键注册 (DECLARE_COMMAND) | 🟡 Partial | Unknown |  |
 | adr-0071 | ADR-0071 LLM-native AgenticDSL Architecture 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0071 | LLM-native AgenticDSL 架构 (LLM as DSL Author) | ✅ Approved | 2026-08-02 |  |
-| adr-0072 | DSL 节点扩展 (stream: / $var / declarative style / backend:) | 🔍 Proposed | 2026-09-03 |  |
+| adr-0072 | DSL 节点扩展 (stream: / $var / declarative style / backend:) | 🟡 Partial | 2026-09-04 |  |
 | adr-0073 | ADR-0073 实现范围审计 (Implementation Scope Audit) | 🟡 Partial | 2026-08-13 |  |
 | adr-0073 | ADR-0073 Tool JSON Schema Contract 实施范围审计 | 🟡 Partial | Unknown |  |
 | adr-0073 | Tool JSON Schema 契约 (JSON Schema 2020-12) | ✅ Approved | 2026-08-02 |  |
@@ -114,9 +114,9 @@
 | adr-0084 | Mutation Governance 契约 (变异治理 / 授权契约) | ✅ Approved | 2026-08-26 |  |
 | adr-0085 | Cross-Cutting Pattern PDK (横切功能 PDK 模式) | 🔍 Proposed | Unknown |  |
 | adr-0086 | ADR-0086 Credit Assignment Contract 实施范围审计 | 🔍 Proposed | Unknown |  |
-| adr-0086 | 信用分配契约 (Credit Assignment Contract) | 🔍 Proposed | Unknown |  |
+| adr-0086 | 信用分配契约 (Credit Assignment Contract) | ✅ Approved | Unknown |  |
 | adr-0087 | Cloud Adapter Threading Model (多线程SIGSEGV 根因修复路径) | ✅ Approved | Unknown |  |
-| adr-0088 | H→D→M Transition Guard 架构 — MetaRSI-v1 关键规则强制 | 🔍 Proposed | Unknown |  |
+| adr-0088 | H→D→M Transition Guard 架构 — MetaRSI-v1 关键规则强制 | ✅ Approved | Unknown |  |
 | adr-0089 | ADR-0089 v1.3 amendment: Loop Phase Consolidation to Shared C++ Helpers | 🔍 Proposed | Unknown |  |
 | adr-0089 | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (Single-Dev Path) | ✅ Approved | Unknown |  |
 | adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | 🟡 Partial | Unknown |  |
@@ -284,11 +284,11 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 79 |
-| 🟡 Partial | 14 |
+| ✅ Approved | 81 |
+| 🟡 Partial | 15 |
 | ❌ Not Implemented | 2 |
 | ⛔ Superseded | 1 |
-| 🔍 Proposed | 12 |
+| 🔍 Proposed | 9 |
 | 📋 Reserved | 2 |
 | ❓ Unknown | 1 |
 

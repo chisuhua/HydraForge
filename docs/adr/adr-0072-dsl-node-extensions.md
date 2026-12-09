@@ -3,11 +3,14 @@
 ## 状态
 
 🟡 **Partial** (2026-09-02 — 翻牌依据：D3 `declarative style` + D5 `双语法共存期基础设施` 在 ADR 仍 🔍 Proposed 时 ship，违反 [STATUS-GLOSSARY.md](../../adr-management/STATUS-GLOSSARY.md) "Proposed = 未到实施阶段" 定义；按本项目治理惯例 [ADR-0073 增量翻牌路径](./adr-0073-tool-json-schema-contract.md) 由 🔍 Proposed → 🟡 Partial；D1 `stream:true` + D4 `backend:` 字段未实施，D2 `$var` 因 Evidence Gate = Conditional 未触发维持 N/A)
+**⚠️ 2026-12-09 订正**：上段是 **2026-09-02 翻牌时点**的记录（当时 D1 / D4 确实未 ship），
+**当前各决策的实施状态以下表为准** —— D4 已于 2026-09-03 ship、D1 为「契约+实现 ship 但**生产未接线**」
+（见下表 D1 行与 §附录 A）。整体 Status 维持 `🟡 Partial` 不变。
 
 **翻牌时点状态分类**：
 | 决策 | 节点/字段 | 当前状态 | 备注 |
 |------|----------|:---:|------|
-| **D1** | `stream: true` 扩展到所有 tool_call/dsl_call (shell_exec 留 W5) | ✅ **阶段 A + 阶段 B ship** | 阶段 A (2026-09-03 commit `c61a6d0`): parser 字段透传. 阶段 B (2026-09-04): IStreamHandle L1 契约层 + BufferedStreamHandle/CallbackStreamHandle 参考实现 + NodeExecutor `set_stream_sink()` 注入点 + 2 类节点 (tool_call/dsl_call) V1 切片回放. shell_exec NodeType 不存在 (per `node.h:22-34` NodeType 枚举), W5 parser 提案交付 |
+| **D1** | `stream: true` 扩展到所有 tool_call/dsl_call (shell_exec 留 W5) | 🟡 **Partial（契约+实现 ship，生产未接线）** | 阶段 A (2026-09-03 commit `c61a6d0`): parser 字段透传. 阶段 B (2026-09-04): IStreamHandle L1 契约层 + BufferedStreamHandle/CallbackStreamHandle 参考实现 + NodeExecutor `set_stream_sink()` 注入点 + 2 类节点 (tool_call/dsl_call) V1 切片回放. shell_exec NodeType 不存在 (per `node.h:22-34` NodeType 枚举) —— W5 交付的是 D4 `backend:` parser, **未新增** shell_exec NodeType. ⚠️ **2026-12-09 订正**：① **生产零接线**（`set_stream_sink` 生产侧零调用 ⇒ `stream: true` 在真实运行里只打 WARN 后照常同步执行）② 语义是**完成后切片回放**、非实时（`utf8_chunks` 更把整份输出全量物化）③ 本 ADR §D1「实施」清单里 **4 项 ❌ 未实现**（`ToolResult.stream_handle`〔推/拉方向相反〕/ `tool.execution.stream.chunk` 事件 / ToolCoordinator post-hook 收 stream 事件 / 「复用 `ILLMProvider::generate_stream()`」未复用）+ **4 项 ⚠️ 载体或机制不同**（`ToolCall` 字段载体〔ADR 引用的头文件不存在〕/ `stream_handle` 路径与命名 / `stream_chunk_size`〔实际固定 64〕/ 3 处分流少 `shell.exec` 一类 + 背压机制）④ 生产接线与实时化已独立立项（`.rddf/improvements/tool-execution-update-streaming.md`）。逐项核对见 §附录 A |
 | **D2** | `$var` 替代 `{{ }}` | ⏸ N/A | 触发条件 parse-valid < 85%；[2026-09-02 Evidence Gate 决议 = Conditional](../../audits/2026-09-02-evidence-gate-v1.md) (mock 88.24% ∈ [85,90)) → 未触发 |
 | **D3** | `declarative style` (`exec:` 语法糖) | ✅ **已 ship** | `src/modules/parser/declarative_style.{h,cpp}` (C6: ADR-0072 D3 标注) + `markdown_parser.cpp:164,198` 集成钩子 + `tests/test_dsl_extensions.cpp` |
 | **D4** | `backend:` 字段 | ✅ **已 ship (2026-09-03)** | `src/modules/parser/node_factory.cpp:37-47` (backend 提取 + `env:`→`env_vars:` 别名 + 并存时 `env_vars:` 优先) + `tests/test_dsl_extensions.cpp:410-509` W5 测试 (backend/docker + backward-compat) + `docs/specs/dsl.md:1548-1553` REQ-W5-001. ADR-0075 D4 backend_policy.h 已 ship + DSL 解析器对接闭环. OpenSpec archive: `2026-09-03-adr-0072-d4-backend-parser/`. 翻牌依据: dual-agent 调研 (2026-10-14) 独立验证. **ADR 维持 🟡 Partial** (D1/D4 ship 仅达到 §3.A 必补门槛, 仍需 Evidence Gate 真实 3 模型重测) |
@@ -22,7 +25,9 @@
 - 测试覆盖：`tests/test_dsl_extensions.cpp`（per ADR-0072 C6 spec "test_dsl_extensions 4 cases"）
 - 治理异常文档化：D3/D5 实施先于 ADR 翻牌（per single-dev mode 治理允许）
 
-**翻牌后保留 Proposed 属性的部分**：D1（强制必补）/ D4（强制必补）未 ship，ADR 维持 🟡 Partial 而非 ✅ Approved；后续 Evidence Gate 真实 3 模型重测（Sprint 25+ carry-over）若 FAIL 触发 D2，则 D5 双语法共存期需要 6 个月双语法过渡。
+**翻牌后保留 Proposed 属性的部分**（2026-09-02 翻牌时点记录）：D1（强制必补）/ D4（强制必补）当时未 ship，ADR 维持 🟡 Partial 而非 ✅ Approved；后续 Evidence Gate 真实 3 模型重测（Sprint 25+ carry-over）若 FAIL 触发 D2，则 D5 双语法共存期需要 6 个月双语法过渡。
+**⚠️ 2026-12-09 订正**：D4 已于 2026-09-03 ship（见上表 D4 行）；D1 见上表 D1 行（生产未接线）。
+ADR 维持 `🟡 Partial` 的原因**不变** —— D1 仍未完整落地 + Evidence Gate 真实 3 模型重测未做。
 
 ## 领域
 
@@ -137,10 +142,10 @@ ADR-0071 §决策 D3 列出 5 个 LLM-native 必需的 DSL 节点/字段扩展�
 - `src/modules/executor/node_executor.cpp` — tool_call / shell.exec / dsl_call 3 处分流逻辑
 - ToolCoordinator execute 流支持 stream response (post-hook 收到 stream 事件)
 
-**LLM 训练数据价值**:
+**⚠️ as-built 订正（2026-12-09）**：上面的「实施」清单是**决策原文（as-designed）**，
+实际落地与它**不一致** —— 逐项核对（4 项 ❌ 未实现 + 4 项 ⚠️ 载体/机制不同）、
+治理漂移（生产未接线）与 **YIELD 节点区分**见 **[附录 A — D1 as-built 订正](#附录-a--d1-as-built-订正2026-12-09-实测)**。
 
-- stream callback 触发 `tool.execution.stream.chunk` 事件 (ADR-0068 衔接)
-- 训练数据采集粒度提升: 一次性输出 → 流式 chunk 序列, 用于学习"何时停止"
 
 ### D2. `$var` 替代 `{{ }}` — Evidence Gate 条件性触发
 
@@ -524,9 +529,64 @@ DSL 解析器 MUST 支持以下语法 (v3.11):
 - **D1+D4+D2+D3+D5 全 ship + D6 维持 OFF** 时: ADR-0072 状态从 🟡 Partial → ✅ Approved
 - **DSL v3.11 ship 时**: spec 同步升级; Wave 3 Evidence Gate 复测
 
+## 附录 A — D1 as-built 订正（2026-12-09 实测）
+
+**本附录记录 §D1 决策「实施」清单（as-designed）与实际落地（as-built）的逐项差异。**
+放在附录而非 §D1 正文，是按 `prompts/build.md` §architect 产出形态契约的
+「Decision 章禁自长」（Decision 内推导子节 ≤ 40 行）+「正文三层分离」
+（推导与证据外移，正文只留决策 + 指针）。逐项核对每行都有可复跑的命令证据：
+
+| ADR D1 承诺 | as-built 实际 | 判定 |
+|---|---|---|
+| `ToolCall` 增加 `stream` + `stream_chunk_size`（default 1024） | `stream` 落在 `Node::metadata["stream"]`（parser 透传）。⚠️ ADR 引用的 `include/agenticdsl/types/tool_call.h` **文件根本不存在**；`ToolCallNode` 在 `src/core/types/node.h:149-161`，字段只有 `tool_name` / `arguments` / `output_keys`（**无** stream 相关字段）。**无** `stream_chunk_size`（`grep -rn stream_chunk_size src/ include/` = 0）；切片固定 `kStreamChunkSize = 64`（`node_executor.h:117`，非 1024） | ⚠️ 载体与取值均不同 |
+| `src/common/llm/stream_handle.h/cpp` — IStreamHandle 接口 + ToolStreamHandle | 实际在 `include/agenticdsl/contract/i_stream_handle.h`（**contract 层**，5 虚函数）+ `src/common/runtime/stream_handle.{h,cpp}`（`BufferedStreamHandle` / `CallbackStreamHandle` 两个参考实现，**无** `ToolStreamHandle`，`grep -rn ToolStreamHandle` = 0） | ⚠️ 路径/命名不同 |
+| `ToolResult.stream_handle`（调用方**拉**；handle 随结果返回） | **未实现**（`grep -rn stream_handle src/core/types/tool_result.h include/agenticdsl/contract/*.h` = 0）；实际是 `NodeExecutor::set_stream_sink()` **注入点**（生产者**推**），且是 **raw pointer 无所有权**（UAF 契约写在 `node_executor.h:83-90`）⇒ 不只是「推 vs 拉」，**生命周期方向也相反** | ❌ **方向相反** |
+| 3 处分流逻辑（tool_call / shell.exec / dsl_call） | 只有 **2 类**（tool_call / dsl_call）；`shell.exec` **NodeType 不存在**（`node.h:22-34` 枚举无此项） | ⚠️ 少 1 类 |
+| `tool.execution.stream.chunk` 事件（ADR-0068 衔接） | **未实现**（全仓 0 命中） | ❌ 未实现 |
+| 背压：`IInteractionBus` event-driven（Phase 2 ADR-0030 V2 衔接） | `CallbackStreamHandle` **进程内**有界队列（capacity=32）+ CV 阻塞，**不经 bus**；且阻塞点是 `cv_full_`（`stream_handle.h:61`）⇒ **生产者在满队列上会阻塞**，与 ADR 的「event-driven 不阻塞」语义相反 | ⚠️ 机制不同 |
+| ToolCoordinator execute 流支持 stream response（post-hook 收到 stream 事件） | **未实现**（`grep stream src/common/tools/tool_coordinator.*` 只命中 `ostringstream`） | ❌ 未实现 |
+| 流式协议 #1「回调接口**复用 `ILLMProvider::generate_stream()` 模式**」 | **完全没复用**：`execute_dsl_node` 走 `tool_registry_.call_llm_tool`（`node_executor.cpp:145` / `:208`），`execute_tool_call` 走 `dispatch_to_tool`（`:277`），`generate_stream` **只出现在 `execute_yield`**（`:725`）⇒ **这一条才是「为什么不可能实时」的根因**（比「回放」二字更有解释力） | ❌ 未实现 |
+
+**另有一条治理漂移**：D1 标 ✅（"阶段 A + 阶段 B ship"），但**生产侧从未接线** ——
+`set_stream_sink` 在 `src/` `include/` `pdk/` `examples/` 里**零调用**（仅 `tests/` 调用），
+`BufferedStreamHandle` / `CallbackStreamHandle` 在生产侧**零实例化**，
+`src/core/engine.h` **零** stream 概念。
+⇒ 真实运行里 DSL 写 `stream: true` 会命中 `node_executor.cpp:135` 的
+`LOG_WARN("stream:true ignored: no sink registered for node: ...")`，然后**照常同步执行**。
+⇒ 且**当前不存在任何合法公开路径注入 sink** —— `set_stream_sink` 只在 `src/` 内部头
+（`src/modules/executor/node_executor.h:91`），`DSLEngine` **不暴露** `NodeExecutor`
+⇒ 即便第三方插件想接线也接不上。
+
+**⚠️ 勿与 YIELD 节点混淆（重要）**：本节所说的「未接线 / 非实时」**仅指 `stream: true` 这条路径**。
+引擎的 **token 级流式是真实在产的** —— `YIELD` 节点（`YieldMode::NEXT` / `CONTINUE`）
+在 `node_executor.cpp:715-750` 直接调 `llm_provider_->generate_stream(req, token)`
+（用例见 `tests/test_dsl_semantics.cpp` 的 YIELD 场景）。
+⇒ **YIELD 与 D1 的 `stream: true` 是两个不同原语**，D1 讲的是「**调用类节点**（tool_call / dsl_call）
+的输出流式」，YIELD 讲的是「LLM 生成的 token 流」。
+**D1 未落地 ≠ 引擎没有流式**（避免下一轮出现「ADR 说没流式，可 YIELD 明明有」的无谓回环）。
+
+⇒ **D1 的实际状态 = 🟡 Partial**：contract 层 `IStreamHandle`（5 虚函数）+ 2 个参考实现
++ `set_stream_sink()` 注入点 + 2 类节点的 V1 切片回放
++ `tests/test_stream_runtime.cpp`（**实测 2026-12-09：19 cases / 75 assertions 全绿**；
+原文档记的「15 PASS / 4 集成测试已知限制待 follow-up」为 2026-09-04 当时的快照，**已过时**）
++ `utf8_chunks` UTF-8 安全切片 **已 ship**（⚠️ 但它返回 `std::vector<std::string>`，**全量物化**
+⇒ 回放前整份输出又被复制一遍，更硬地证明「非实时」）；
+但**生产未接线** + **语义为回放非实时** + 上表 **4 项 ❌** 未实现。
+⇒ **接线与「实时化」的后续工作已独立立项**：
+`.rddf/improvements/tool-execution-update-streaming.md`（含 Pi #35 `tool.execution.update` 的生产者）。
+⇒ **本 ADR 不改 D1 决策本身**（决策仍是「所有调用类节点支持流式输出」）。
+
+**LLM 训练数据价值**:
+
+- stream callback 触发 `tool.execution.stream.chunk` 事件 (ADR-0068 衔接)
+- 训练数据采集粒度提升: 一次性输出 → 流式 chunk 序列, 用于学习"何时停止"
+
 ---
 
 *文档版本: v1.1*
 *创建日期: 2026-08-03*
 *作者: HydraForge 架构组*
 *状态: 🟡 Partial (2026-09-02 翻牌 — D3+D5 已 ship per `from-roadmap-phase-6c-execution-dsl`, D1+D4 待实施, D2 因 Evidence Gate = Conditional 未触发维持 N/A, D6 per ADR-0071 §3.C 维持 OFF; 治理异常"实施先于翻牌"已文档化于头部状态行)*
+> ⚠️ **2026-12-09 订正**：上面这行是 **2026-09-02 翻牌时点**的原始记录，**其中「D4 待实施」已过时**（D4 于 2026-09-03 ship，见 §状态 表的 D4 行）。
+> **D1 与 D2/D6 的当前状态以 §状态 表为准**（D1 = 🟡 Partial「契约+实现 ship，生产未接线」，逐项见 §附录 A）。
+> 整体 Status 仍为 `🟡 Partial`，翻牌依据不变。**§状态 表是状态的唯一真源，本节 footer 仅作历史留痕。**

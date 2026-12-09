@@ -94,10 +94,18 @@ DEPRECATED_STATUS_WORDS = [
 ADR_PATTERN = re.compile(r"^adr-(\d{4})-.*\.md$")
 
 # 状态行识别模式：匹配加粗+emoji+英文 形式
-# 例: **✅ Approved**、**🟡 Partial (2026-06-08)**、**📋 Audit**
+# 例: **✅ Approved**、**🟡 Partial (2026-06-08)**、**📋 Audit**、🟡 **Partial**、✅ **Approved**
+#
+# ⚠️ 2026-12-09 修复（与 tools/adr_relationships.py 同源同改，保证两个工具解析结果一致）：
+#    原式只容忍 emoji **前**与状态词 **后** 的 `**`，漏掉「emoji 与状态词之间」也有 `**` 的写法
+#    （`🟡 **Partial**` / `✅ **Approved**`）⇒ 该形态失配后继续匹配到正文 prose 里的关键词。
+#    必须**逐分支**加 `\**`（不能用「emoji 组 × 状态词组」的合并式）——
+#    合并式会造出 `📋 Partial` 这类白名单外标签（adr-0073 / adr-0082 会中招）。
+#    本式保留本文件独有的 `📋\s*Audit` 分支（7 标签白名单之一）。
 STATUS_PATTERN = re.compile(
     r"\*{0,2}\s*"
-    r"(?:✅\s*Approved|🟡\s*Partial|❌\s*Not\s*Implemented|⛔\s*Superseded|🔍\s*Proposed|📋\s*Reserved|📋\s*Audit)"
+    r"(?:✅\s*\**\s*Approved|🟡\s*\**\s*Partial|❌\s*\**\s*Not\s*Implemented"
+    r"|⛔\s*\**\s*Superseded|🔍\s*\**\s*Proposed|📋\s*\**\s*Reserved|📋\s*\**\s*Audit)"
     r"\s*\*{0,2}",
     re.IGNORECASE,
 )

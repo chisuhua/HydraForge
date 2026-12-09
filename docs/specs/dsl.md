@@ -708,6 +708,16 @@ stop_src.request_stop();
 
 ### 5.5.4 dsl_call 流式模式
 
+> ⚠️ **现状澄清（2026-12-09）**：`stream: true` 的**运行时**行为以 [REQ-W4-001-B](#req-w4-001-b-运行时流式执行语义-阶段-b-2026-09-04-ship) 为准 ——
+> 它要求 **`stream_sink_` 已注入**；未注入时执行器**只打一条 warning 并照常走同步路径**
+> （`node_executor.cpp:135` `LOG_WARN("stream:true ignored: no sink registered for node: ...")`）。
+> 且阶段 B 的 **V1 语义 = 节点同步执行完成后切片回放**（post-hoc pseudo-streaming），**不是**真流式。
+> ⚠️ **生产侧目前无任何 `set_stream_sink()` 调用** ⇒ 该字段在真实运行里**尚未接线**
+> （实测：`set_stream_sink` 在 `src/` `include/` `pdk/` `examples/` 零调用，仅 `tests/` 调用；
+> `src/core/engine.h` 零 stream 概念）⇒ 详见 [ADR-0072 D1 as-built 订正块](../adr/adr-0072-dsl-node-extensions.md)；
+> 接线 + 真流式 + `tool.execution.update` 生产者已独立立项
+> （`.rddf/improvements/tool-execution-update-streaming.md`）。
+
 `dsl_call` 支持流式输出，通过 `stream: true` 字段启用：
 
 ```yaml
@@ -722,13 +732,23 @@ stream: true              # 启用流式输出
 next: "/main/process"
 ```
 
-**执行器行为**：
+**执行器行为**（⚠️ 下列 4 条是**设计意图（as-designed）**；as-built 见下方对照）：
+
 - 调用 `ILLMProvider::generate_stream()` 而非 `generate()`
 - 每个 token 实时写入 `output_keys[0]` 对应的上下文字段
 - 支持 `std::stop_token` 取消
 - 流式模式下 Trace 输出包含 `streamed_tokens` 计数
 
-**取消机制**：
+**as-built 对照（2026-12-09 实测）**：
+
+| 设计意图（as-designed） | as-built 实际 | 判定 |
+|---|---|---|
+| 调用 `generate_stream()` 而非 `generate()` | `execute_dsl_node` 走 `tool_registry_.call_llm_tool(...)`（`node_executor.cpp:145` / `:208`）；`generate_stream` **只出现在 `execute_yield`**（`:725`）⇒ **dsl_call 从不调 `generate_stream`** | ❌ 未实现 |
+| 每个 token 实时写入 `output_keys[0]` | 实际是**整段赋值**（`:168` / `:236`），再对整份结果切片回放 | ❌ 未实现（V1 = 完成后回放） |
+| 支持 `std::stop_token` 取消 | `IStreamHandle::next(token)` 契约支持（`i_stream_handle.h:31`），`tests/test_stream_runtime.cpp` 类别 E 覆盖 | ✅ 已实现（契约层） |
+| Trace 输出包含 `streamed_tokens` 计数 | `grep -rn streamed_tokens src/ include/` = **0 命中** ⇒ **不存在** | ❌ 未实现 |
+
+**取消机制**（⚠️ 同上，设计意图）：
 - Ctrl+C 或超时触发 `stop_source.request_stop()`
 - `IGenerationStream::next()` 检测到 `token.stop_requested()` 时立即返回 `std::nullopt`
 - 执行器清理资源并跳转到 `on_error`（若定义）
@@ -1487,6 +1507,10 @@ class MockLLMProvider : public ILLMProvider {
 3. DSL 中 `dsl_call` / `generate_subgraph` 节点无需 `llm_tool_name`，直接使用注入的 provider
 4. 执行器（`NodeExecutor` 持有 `ILLMProvider*`）通过 `ILLMProvider::generate_stream()` 调用，
    通过 `IGenerationStream::error()` 获取错误
+   ⚠️ **现状订正（2026-12-09 实测）**：`generate_stream` 目前**仅 `YIELD` 节点**在用
+   （`node_executor.cpp:725`）；`dsl_call` 走 `tool_registry_.call_llm_tool(...)`
+   （`:145` / `:208`），`generate_subgraph` 走 `llm_provider_->generate(...)`（`:407` 起）
+   ⇒ 本条描述的是**目标形态**，非当前调用事实（逐项对照见 §5.5.4 as-built 表）
 
 **向后兼容路径**：旧式 `engine->register_llm_tool(name, tool)` + `ILLMTool::generate(prompt, LLMParams)` 
 仍可工作（`llm_tool.h` / `llama_tool.h` 保留），但**新增代码应使用 `set_llm_provider`**。
@@ -1604,5 +1628,5 @@ class MockLLMProvider : public ILLMProvider {
   - 缺省 / false / 字符串 / 数字 / null → 同步路径 (向后兼容, 既有 100+ 测试零回归)
 - **契约层**: `include/agenticdsl/contract/i_stream_handle.h` (5 虚函数: 3 consumer pull + 2 producer push/close)
 - **参考实现**: `src/common/runtime/stream_handle.{h,cpp}` (`BufferedStreamHandle` pull + `CallbackStreamHandle` push+pull, RAII 析构顺序)
-- **验证**: `tests/test_stream_runtime.cpp` (5 类 TEST_CASE / 19 cases, 15 PASS, 4 集成测试已知限制待 follow-up)
+- **验证**: `tests/test_stream_runtime.cpp` (5 类 TEST_CASE / 19 cases — ⚠️ **2026-12-09 实测：19 cases / 75 assertions 全绿**；原文记的「15 PASS, 4 集成测试已知限制待 follow-up」是 2026-09-04 当时的快照，**已过时**)
 - **状态**: ✅ 已实现阶段 B (2026-09-04, Sprint 26 W4 阶段 B) — ADR-0072 D1 实施度从 1/6 升至 2/6

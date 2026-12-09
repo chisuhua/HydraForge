@@ -40,10 +40,32 @@ def _candidate_paths(adr_dir: Path) -> list[Path]:
 ADR_PATTERN = re.compile(r"^adr-(\d{4})-.*\.md$")
 
 # 状态行识别模式：匹配 emoji+英文 形式（容忍可选加粗 `**...**`）
-# 例: **✅ Approved**、✅ Approved、**🟡 Partial (2026-06-08)**
+# 例: **✅ Approved**、✅ Approved、**🟡 Partial (2026-06-08)**、🟡 **Partial**、✅ **Approved**
+#
+# ⚠️ 2026-12-09 修复：原式只容忍 emoji **前**与状态词 **后** 的 `**`，
+#    漏掉「emoji 与状态词之间」也有 `**` 的写法（`🟡 **Partial**` / `✅ **Approved**`）
+#    ⇒ 该形态失配后，正则会继续匹配到正文 prose 里的关键词
+#    （实测 ADR-0072 的状态行 prose 里有「仍 🔍 Proposed 时 ship」⇒ 被误判成 🔍 Proposed）。
+#    ⚠️ 必须**逐分支**加 `\**`（不能用「emoji 组 × 状态词组」的合并式）：
+#    合并式会造出 `📋 Partial` 这类**白名单外**标签
+#    （实测会命中 adr-0073 / adr-0082 的 `**📋 Partial (证据基础…)**` 行），
+#    而 `📋 Partial` 不在 7 标签白名单（见 tools/adr_lint.py 与 docs/adr-management/STATUS-GLOSSARY.md）。
+#    逐分支保留 emoji↔状态词一一对应 ⇒ 不产生非法标签。
+#    修复后真修正的 ADR（实测全量 before/after 状态列 diff）：adr-0072 / adr-0086 / adr-0088。
+#
+# ⚠️ **已知与 tools/adr_lint.py 的既有不一致**（2026-12-09 登记，非本 patch 引入）：
+#    本式**无** `📋\s*Audit` 分支（adr_lint 有）⇒ 36 个 `*-impl-scope*.md` 审计文档里，
+#    自身 `## 状态` 段首行声明 `📋 Audit` 的有 **32 个**（实测 2026-12-09）：
+#    它们在本索引里被解析成其**父 ADR** 的状态（第二行「✅ Approved (audit 后保持)」才是父 ADR 状态）
+#    或 `Unknown`（如 adr-0082）⇒ 加上该分支会**恰好改动 32 行**索引。
+#    其余 4 个：`📋 Reserved` 2 个 + `🟡 Partial` 2 个（这两类不受 `📋 Audit` 分支影响）。
+#    ⇒ 「索引列 = 文件自身状态」与 `STATUS-GLOSSARY.md:18` 只列 **11 个** `📋 Audit` 两处口径
+#    都需要重新裁决（实测 32 ≠ 11）⇒ **独立工单**跟进（`.rddf/improvements/adr-index-audit-status-alignment.md`），
+#    不在本 patch 修（避免与 ADR-0072 漂移订正混在一起；注释不算工单，故建了该文件）。
 STATUS_PATTERN = re.compile(
     r"\*{0,2}\s*"
-    r"(?:✅\s*Approved|🟡\s*Partial|❌\s*Not\s*Implemented|⛔\s*Superseded|🔍\s*Proposed|📋\s*Reserved)"
+    r"(?:✅\s*\**\s*Approved|🟡\s*\**\s*Partial|❌\s*\**\s*Not\s*Implemented"
+    r"|⛔\s*\**\s*Superseded|🔍\s*\**\s*Proposed|📋\s*\**\s*Reserved)"
     r"\s*\*{0,2}",
     re.IGNORECASE,
 )
@@ -108,7 +130,13 @@ def parse_adr(path: Path) -> dict | None:
                 break
             sm = STATUS_PATTERN.search(line)
             if sm:
-                status = sm.group(0).strip().strip("*").strip()
+                # 归一化：删掉**所有** `*`（不只是两端）。
+                # ⚠️ 2026-12-09：原为 `.strip().strip("*").strip()` ⇒ 只剥两端，
+                #    遇到 `🟡 **Partial**` 这种「emoji 与状态词之间也有 `**`」的写法会留下
+                #    未闭合的 `🟡 **Partial`（emoji 与词之间那个 `*` 剥不掉）。
+                #    `docs/adr-management/STATUS-GLOSSARY.md:6` 明确要求
+                #    「relationships.md 必须使用本词汇表中的标签」⇒ 必须归一化干净。
+                status = re.sub(r"\*+", "", sm.group(0)).strip()
                 break
 
     # 3. 日期：优先取状态行括号内的日期；否则取文件 frontmatter 日期
