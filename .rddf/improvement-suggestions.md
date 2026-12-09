@@ -90,6 +90,7 @@
 | [session-manager-jsonl](session-manager-jsonl.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-2 | PDK开发者指南 |
 | [session-tree-commands](session-tree-commands.md) | ✅ SHIPPED（2026-12-04，change `2026-12-04-phase4-session-tree-ux` 归档） | P2 | wave-1 | PlanExecute循环 |
 | [tf-integration-coverage](tf-integration-coverage.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | default | canonical topic registry |
+| [tool-registry-read-safety](tool-registry-read-safety.md) | ✅ SHIPPED（2026-12-07 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN` 是状态漂移，非未实施） | 🟠 P1（核心类潜在 UB + 解锁两项已登记缺口；**不是**在跑的 bug，故非 P0） | 工程债 / 并发契约 | `ToolRegistry` 读路径无锁 ⇒ 每轮声明集构建与运行期增删工具冲突 |
 | [wave-3-phase-2-d4-lora-pipeline](wave-3-phase-2-d4-lora-pipeline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 |  |  |
 | [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 6/6 项完成 + E2E 12 cases 全绿；仅剩长链性能的定量记录与第二阶段） | 🟠 P1（D1/D2 缺陷修复）/ 🟢 P2（协议与产品化） | post-pi-alignment（不进 13 周主计划；D1/D2 可提前） | 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点 |
 | [l2-release-metrics-real-llm-drop-ratio](l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL-SHIPPED (2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
@@ -112,7 +113,6 @@
 | [h-d-m-transition-guard](h-d-m-transition-guard.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
 | [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
 | [tool-execution-update-streaming](tool-execution-update-streaming.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 4 后（E 组） | 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者 |
-| [tool-registry-read-safety](tool-registry-read-safety.md) | 🔴 OPEN | 🟠 P1（核心类潜在 UB + 解锁两项已登记缺口；**不是**在跑的 bug，故非 P0） | 工程债 / 并发契约 | `ToolRegistry` 读路径无锁 ⇒ 每轮声明集构建与运行期增删工具冲突 |
 | [wave-3-finetune-base-model](wave-3-finetune-base-model.md) | 🔴 OPEN (2026-10-15 audit verification, Wave 3 cooling-off 中) |  |  |  |
 | [session-tree-tui](session-tree-tui.md) | ⛔ BLOCKED by session-tree-commands (2026-10-15 audit verification) | P2 | wave-2 | PlanExecute循环 |
 | [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
@@ -143,7 +143,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 103 份** — SHIPPED 52 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 7 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 103 份** — SHIPPED 53 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 6 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

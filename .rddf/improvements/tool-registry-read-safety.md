@@ -4,7 +4,29 @@
 **阶段**: 工程债 / 并发契约 | **分类**: agent-runtime | **类型**: refactor（内部实现 + 契约文本）
 **主题**: `ToolRegistry` 读路径无锁 ⇒ 每轮声明集构建与运行期增删工具冲突
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-07 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN` 是状态漂移，非未实施）
+
+## 落地记录（验真 2026-12-09）
+
+**证据链**（逐条可 `git show` 复核）：
+
+| 环节 | commit | 内容 |
+|---|---|---|
+| 立项 | `9176a1a3` (2026-12-05) | `openspec/changes/2026-12-05-tool-registry-read-safety/` 建立 |
+| 并发证伪守卫 + 取证 | `ec23a450` (2026-12-05) | Phase 4.1 遗留 7 立项 T1 完成 |
+| **COW 实现** | `212ae563` (2026-12-07) | `ToolRegistry` 函数工具面改 COW 不可变快照（Phase 2–5） |
+| oracle→critic 审查落盘 | `5b536b87` (2026-12-07) | R-1 口径改写 / R-2 不采用裁定 / spec 基线缺口 |
+| Pattern #15 沉淀 | `597edc53` (2026-12-07) | `AGENTS.md` 沉淀「COW 不可变快照 = 读多写少共享表的默认解法」 |
+| 归档前 critic 增量审 | `65ea8e92` (2026-12-07) | design 同步偏差 + R3 声明的机械守卫 |
+| **归档** | `5a8ea710` (2026-12-07) | 5 文件完整（`git ls-files` 可验），T6.3 收口 |
+
+**归档 tasks 完成度**：24 个 `- [x]` + **1 个 `- [ ]`**（仅 `T6.6 commit 带 [Reverse Indicator] 五字段 ⇒ push 等作者确认` —— 该条是「等作者确认」的流程项，非未完成实现；对应 commit 已落地）。
+
+**验收结果**（`AGENTS.md` §Recent Changes 2026-12-07 记录）：TSan **112 race → 0**、ASan `heap-use-after-free` → **0**、普通构建 7/24 SIGSEGV → 0；817 断言全过；**三个突变体全红**（M1 读侧不持锁 → 391 race / M2 写者就地改快照 → 64 race / M3 调用前释放快照引用 → ASan UAF）证明守卫非空断言。
+
+⇒ **本提案无剩余工作**。剩余的两项「未纳入保证」是**显式边界**而非缺口：
+`llm_tools_` / `cost_callback_` 不在函数工具面的并发保证内；`has_tool`→`call_tool` 不保证跨调用原子性
+（以 `call_tool` 结果为准）—— 见 `src/common/tools/registry.h` 的边界说明。
 
 ## Why
 
