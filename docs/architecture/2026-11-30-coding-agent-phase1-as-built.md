@@ -49,7 +49,7 @@
 | 32 | 注册集合 ≠ 声明集合；活动集可变 | 🟡 | **✅** | 声明集唯一入口 `tool_declarations.h::build_tool_declarations`；每轮重算 + 激活集 `agent_harness.cpp:269-272` | — |
 | 33 | 暴露度分层（direct/model-only/deferred/hidden） | ❌ | **✅** | `execution_policy.h:81`（4 档枚举）；`tool_declarations.h`（分档记账）；`tool_call_executor.h:96-120`（审批 + hidden 闸口） | — |
 | 34 | 参数 JSON Schema 校验 + 宽松强制转换 + 错误回模型 | 🟡 | **✅** | `src/common/tools/coordinator_backend.{h,cpp}`（`ToolCoordinator` 作为 chat 主路径执行后端，4 步 pipeline 生效）+ `IToolExecutionBackend` 接缝；`tests/test_coordinator_backend.cpp` 5 例 / 30 assertions | — |
-| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **✅** | start/end 两条路径都有（执行回路 + Coordinator 的 `ExecutionEndGuard`），且**覆盖全部退出路径**（校验/审批/layer 拒绝、异常） | **`update` = 不适用**：需要「长跑工具流式吐输出」的生产者，当前工具都是一次性返回 ⇒ 造主题只会是死代码（同 #41 口径） |
+| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **✅** | start/end 两条路径都有（执行回路 + Coordinator 的 `ExecutionEndGuard`），且**覆盖全部退出路径**（校验/审批/layer 拒绝、异常）；`update` 于 **2026-12-09** 落地（`tool.execution.update`：`ToolCoordinator` / 执行回路同源发射，payload `tool`/`chunk`/`seq` + `tool_call_id?`；`shell/exec` 是首个逐块生产者） | ⚠️ 原备注「`update` = 不适用」**已过期**：change `2026-12-09-tool-execution-update-streaming` 用 `ToolCallContext::stream_chunk`（R1，context 传参）造出了真实生产者；`update` **不进** session jsonl（ADR-0068 附录 A v2.2） |
 | 37 | 结果结构 content blocks + details + isError + usage + nestedCalls | 🟡 | **✅** | `src/core/types/tool_result.h`（末尾追加 `usage{tokens_in,tokens_out}` + `details`；`isError` 由 `ok`+`error_code` 表达）+ `tool_call_executor.h`（从工具 JSON 的 `usage`/`details` 键提升）；`tests/test_tool_result_chain.cpp` | 不采用 Anthropic 式 content blocks（OpenAI/DeepSeek 的 tool 消息只接受字符串）；嵌套清单由 `details` + `chain_id` 承载 |
 | 38 | 嵌套工具调用（链 ID、不写 transcript、usage 累加） | 🟡 | **✅** | `include/agenticdsl/tools/tool_chain.h`（thread-local `Scope`）+ `tool_call_executor.h`（顶层 `<session>:<tool_call_id>`，嵌套继承；用量经作用域析构向父帧合并）+ `node_executor.cpp:dispatch_to_tool`（链内继承父链）；`tests/test_tool_result_chain.cpp` | — |
 | 39 | 输出截断契约（行/字节上限 + 落盘路径） | 🟡 | **✅** | `include/agenticdsl/tools/tool_output_truncation.h`（50KB / 2000 行先到者，可配 + 落盘受 `PathPolicy` 约束）+ `execute_tool_calls(..., output_limit)`；`tests/test_tool_output_truncation.cpp` 7 例 / 34 assertions | — |
@@ -744,6 +744,7 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 | **现状（2026-12-07，+ Phase 4.3 的 #60/#61/#64 ❌→✅）** | **59** | **12** | **8** | **2** | **65.0/81 = 80.2%** |
 | **现状（2026-12-08，+ Phase 4.4 的 #42 🟡→✅）** | **60** | **11** | **8** | **2** | **65.5/81 = 80.9%** |
 | **现状（2026-12-09，+ #17 🟡→✅：思考级别变更落 entry）** | **61** | **10** | **8** | **2** | **66.0/81 = 81.5%** |
+| **现状（2026-12-09，+ #35 🟡→✅：`tool.execution.update` + 真流式）** | **62** | **9** | **8** | **2** | **66.5/81 = 82.1%** |
 
 
 > **2026-12-01 算术修正**：Phase 2.1 尾巴行此前记作 `45.0/70 = 64.3%`，与同一行的
@@ -844,8 +845,9 @@ TSan 定向 23/24（唯一失败 = `must_realllm` 真实 LLM 用例，环境余�
 > **5 无对象 + 6 未实现**（未实现者与 #75/#76 同源）。
 > ⇒ **现状 = 49 ✅ / 15 🟡 / 15 ❌ / 2 ⚠ = 56.5/81 = 69.8%**，**O1 = 49**。
 > ⚠️ 这是**口径修正**（此前把「本仓未实现」按「不适用」计入 ✅），不是能力退化。
-> ⚠️ **2026-12-09 更新**：上面点名的 5 条里，**#17 已闭合**（思考级别 entry 落地 ⇒ 🟡→✅）
-> ⇒ 现状 **61 ✅ / 10 🟡 / 8 ❌ / 2 ⚠ = 66.0/81 = 81.5%**，**O1 = 61**（见 §三.2 汇总表最后一行）。
+> ⚠️ **2026-12-09 更新**：上面点名的 5 条里，**#17 已闭合**（思考级别 entry 落地 ⇒ 🟡→✅）、
+> **#35 已闭合**（`tool.execution.update` + 真流式生产者 ⇒ 🟡→✅）
+> ⇒ 现状 **62 ✅ / 9 🟡 / 8 ❌ / 2 ⚠ = 66.5/81 = 82.1%**，**O1 = 62**（见 §三.2 汇总表最后一行）。
 > ⚠️ K 组**未排期**（roadmap §六「K 组」段）：K2/K3 部分已由 Phase 3 的 CLI/RPC 面顺带覆盖。
 > ⚠️ **Phase 3 出口结论不变**（加权 78.9% ≥ 75% ✓；O1 53 ≥ 53 ✓）—— 分母变化不改变两个门禁的判定。
 > ⚠️ 全库可计上限 = **76/81 = 93.8%**（不采用 3 + ⚠ 2 ⇒ 81−5）；Phase 4 的**剩余 11 条**全 ✅ ⇒
@@ -935,7 +937,7 @@ Phase 1 的 16 条里 **#18 已移出**（归 Phase 2/2.2）⇒ 现 15 条，**�
 | 32 | 注册集合 ≠ 声明集合；活动集可变 | 🟡 | **✅** | `tool_declarations.h::build_tool_declarations` + 每轮重算 + 激活集（`agent_harness.cpp:269-272`） | — |
 | 33 | 暴露度分层（direct/model-only/codemode/deferred/hidden） | ❌ | **🟡** | `execution_policy.h:81` = `kDirect`/`kDeferred`/`kHidden`/`kModelOnly` + `tool_declarations.h` 分档记账 | **2026-12-04 订正**：**4/5 档** —— 缺 `codemode` 档（与 #41 codemode ⚠ 同源；Pi 的 `codemode` 暴露 = 「只对 codemode 脚本可见，不向模型声明」） |
 | 34 | 参数 JSON Schema 校验 + 宽松强制转换 | 🟡 | **✅** | `coordinator_backend.{h,cpp}`（chat 主路径执行后端）+ `test_coordinator_backend`（5 例） | — |
-| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **🟡** | 执行回路 + `ExecutionEndGuard`（每条必有 end ✅） | **2026-12-04 订正**：`tool.execution.start` / `.end` 有，**`.update` 零命中**（Pi 用它承载流式部分输出）⇒ 2/3 段；原按「不适用」记 ✅ 现改记未实现 |
+| 35 | 工具生命周期 start/update/end，每条必有 end | 🟡 | **✅** | 执行回路 + `ExecutionEndGuard`（每条必有 end ✅）+ `tool.execution.update`（2026-12-09：`ToolCoordinator` / 执行回路同源发射；`shell/exec` 逐块推送） | **2026-12-09 闭合**：change `2026-12-09-tool-execution-update-streaming`；守卫 `test_tool_stream_update` 7 cases / 47 assertions（AC-3/7/9 加载真实 `libShellTools.so`）+ AC-4/AC-5 突变体探针。`update` **不进** session jsonl（ADR-0068 附录 A v2.2） |
 | 36 | 调用前可 block/改参，结果可改 | 🟡 | **✅** | §二.9（3.2a hook 通路）+ ADR-0091 §二.7.2 H1–H7（并发契约） | — |
 | 37 | 结果结构：content blocks + details + isError + usage | 🟡 | **✅** | `tool_result.h`（`usage`/`details` 末尾追加）+ `tool_call_executor.h` 提升 | 不采用 Anthropic content blocks |
 | 38 | 嵌套工具调用（链 ID / usage 累加） | 🟡 | **✅** | `tool_chain.h`（thread-local Scope）+ `test_tool_result_chain` | — |
@@ -1051,10 +1053,10 @@ elicitation 主题、legacy HTTP+SSE transport、GET 监听 / DELETE 终止、�
 
 ## 四、已知缺口清单（按归属）
 
-### 四.1 当前未达成条目（**21 条**，2026-12-08 Phase 4.4 落地后）
+### 四.1 当前未达成条目（**19 条**，2026-12-09 #17/#35 闭合后）
 
 > **权威状态**：§三.2 逐条矩阵（81 行）｜ **归属**：roadmap §9.1 条目→提案映射。
-> **口径**：🟡 **11** 条（部分具备）+ ❌ **8** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）⇒ **总数 21**。
+> **口径**：🟡 **9** 条（部分具备）+ ❌ **8** 条（缺失，其中 3 条**明确不采用**）+ ⚠ 2 条（范式差异 / 无机制，不计分）⇒ **总数 19**。
 > **2026-12-04 二次口径变更**：+5 条 ✅→🟡（#17 #33 #35 #52 #53）+ 10 条 K 组（#72–#81）。
 > **已关闭（2026-12-04）**：**#71 会话树 UX** ⇒ ✅（命令语义三处对齐 Pi；交互式选择器与 CLI `--fork` 仍留 `session-tree-tui`）。
 > **已关闭（2026-12-05，Phase 4.2）**：**#13 多模态**（图片 content block + 字节上限 + 请求序列化；
@@ -1066,6 +1068,8 @@ elicitation 主题、legacy HTTP+SSE transport、GET 监听 / DELETE 终止、�
 > （三句已在 `docs/security.md`，作者裁定**不在根 README 重复**）。
 
 > **已关闭（2026-12-08，Phase 4.4）**：**#42 MCP client**（4.1 全局段 + 4.4 项目级段；项目级**仅在信任后加载**，合并 = 同名整条覆盖 + 异名并集）。
+> **已关闭（2026-12-09）**：**#17 思考级别落 entry**（运行期 setter + 传播链 + entry）、
+> **#35 `tool.execution.update`**（工具增量通道 + 真流式生产者；`shell/exec` 逐块推送，事件不进会话投影）。
 | 条目 | 状态 | 缺什么 | 归属（提案 / Phase） |
 |------|------|--------|-------------------|
 | **#26** 超长单条双摘要 | ❌（**不采用**） | —— | **不采用**（baseline §三.1 / roadmap §9.2） |
@@ -1082,7 +1086,7 @@ elicitation 主题、legacy HTTP+SSE transport、GET 监听 / DELETE 终止、�
 | 条目 | 状态 | 缺什么 | 证据 |
 |------|------|--------|------|
 | **#33** 暴露度分层 | 🟡 | **4/5 档**，缺 `codemode` 档 | `execution_policy.h:81` 只有 direct/deferred/hidden/model-only |
-| **#35** 工具生命周期 start/update/end | 🟡 | 缺 **`update`** | `tool.execution.start`/`.end` 各 4 处；`update` 零命中 |
+| **#35** 工具生命周期 start/update/end | ✅ **已关闭（2026-12-09）** | — | `tool.execution.update` 落地（change `2026-12-09-tool-execution-update-streaming`）；守卫 `test_tool_stream_update` 7 例 / 47 assertions |
 | **#52** 扩展模型（含 UI） | 🟡 | **UI 面零实现**（tool/command/provider 三面 ✅） | `ctx.ui` / `registerMessageRenderer` 等零命中 |
 | **#53** 完整生命周期事件面 | 🟡 | 缺 `session_before_tree`/`session_tree`/`session_compact(_failed)`/`session_info_changed`/`tool_search`/`user_bash` 等 | 目录 15 主题 |
 
