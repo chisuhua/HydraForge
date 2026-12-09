@@ -31,6 +31,8 @@
    使 `"Jumping to: /main/end"` 解析出 `/main/end`。
 2. **层 3 — `on_failure` 是条件边**：不参与 `in_degree` 计数（否则 assert 通过时目标永远不可达），
    但**从初始 root seeding 中排除**（否则错误处理分支被无条件提前执行）。
+   **通过侧对称（实施时补，见 design D10）**：assert 通过时该分支 MUST 同样被短路并消费出边入度 ——
+   否则 `handler → merge` 形状的 `merge` 永不执行，且 `finalize` 会把 handler 误判未执行。
 3. **层 2 — 短路语义**：跳转时
    - 失败节点本身记为已执行（它确实运行过）；
    - 计算 `skipped_` = 未执行且**不可从跳转目标经 `next` 边到达**的节点；

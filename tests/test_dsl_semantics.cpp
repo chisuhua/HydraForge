@@ -131,8 +131,10 @@ TEST_CASE("max_nodes budget rejects the node that would exceed it", "[dsl-runtim
 
 // ── 控制流跳转 ──────────────────────────────────────────────────────────────
 TEST_CASE("assert on_failure jumps forward to the target",
-          "[dsl-runtime][jump]" KNOWN_DEFECT("assert-jump")) {
-  // 现状: 跳转目标带前导空格 → "Node not found"。修好后本用例会 unexpected pass。
+          "[dsl-runtime][jump]") {
+  // change 2026-12-09-fix-dsl-assert-jump-target 已修复（层 1 目标裁剪 / 层 2 短路 / 层 3 条件边），
+  // 原 known-defect 标记 `assert-jump` 已摘除 —— 本用例现在必须真正通过。
+  // （注意：此处不要写出宏调用字面量，否则 scripts/check-known-defects.py 会把它当成真标记。）
   auto md = graph(R"(
     - {id: start, type: start, next: ["/main/check"]}
     - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/end", next: ["/main/never"]}
@@ -489,6 +491,233 @@ TEST_CASE("assert on_failure with an unknown target fails readably", "[dsl-runti
   INFO("message: " << r.message);
   REQUIRE_FALSE(r.success);
   REQUIRE(r.message.find("/main/nope") != std::string::npos);
+  // 层 1 守卫（change 2026-12-09-fix-dsl-assert-jump-target）：
+  // 目标解析 MUST 裁掉 marker 之后的前导空格 ⇒ 错误信息是**单空格**形式。
+  // 修复前是 "Node not found in map:  /main/nope"（两个空格）。
+  REQUIRE(r.message.find("map: /main/nope") != std::string::npos);
+}
+
+// ── 跳转：短路分支的汇合点仍执行（层 2 细化 / design D5）──────────────────
+TEST_CASE("assert jump short-circuits its branch but the merge point still runs",
+          "[dsl-runtime][jump]") {
+  // check 失败 ⇒ 跳到 handler；b 分支被短路。merge 的入边来自 b 与 handler 两条，
+  // 若短路不消费 b→merge 的入度，merge 永远不执行（design D5 的失败点）。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/handler", next: ["/main/b"]}
+    - {id: b, type: assign, assign: {b: "1"}, next: ["/main/merge"]}
+    - {id: handler, type: assign, assign: {handled: "1"}, next: ["/main/merge"]}
+    - {id: merge, type: assign, assign: {joined: "1"}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/handler");
+  dsl::expect_trace_has(h, "/main/merge");
+  dsl::expect_trace_missing(h, "/main/b");
+}
+
+// ── `on_failure` 是条件边：assert 通过时目标不执行（层 3 / design D3）──────
+TEST_CASE("on_failure target does not run when the assert passes",
+          "[dsl-runtime][jump]") {
+  // 修复前：handler 只有 on_failure 一个"入边" ⇒ in_degree==0 ⇒ 被当根节点提前执行。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 1 }}", on_failure: "/main/handler", next: ["/main/ok"]}
+    - {id: ok, type: assign, assign: {ok: "1"}, next: ["/main/end"]}
+    - {id: handler, type: assign, assign: {handled: "1"}}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/ok");
+  dsl::expect_trace_missing(h, "/main/handler");
+}
+
+// ── 通过侧对称：assert 通过时 on_failure 分支指向的汇合点仍执行（design D10）──
+TEST_CASE("on_failure branch joins the merge point even when the assert passes",
+          "[dsl-runtime][jump]") {
+  // handler 只经 on_failure 可达 ⇒ assert 通过时它不执行，但它→merge 的入度必须被消费，
+  // 否则 merge 永远不执行（lib/inference/*.md 的 handle_error → end_soft 正是这个形状）。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 1 }}", on_failure: "/main/handler", next: ["/main/ok"]}
+    - {id: ok, type: assign, assign: {ok: "1"}, next: ["/main/merge"]}
+    - {id: handler, type: assign, assign: {handled: "1"}, next: ["/main/merge"]}
+    - {id: merge, type: assign, assign: {joined: "1"}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/ok");
+  dsl::expect_trace_has(h, "/main/merge");
+  dsl::expect_trace_missing(h, "/main/handler");
+}
+
+// ── 反向验证：跳转 MUST NOT 掩盖无关的真实断链（design D4 的边界）──────────
+TEST_CASE("a jump does not mask an unrelated cycle", "[dsl-runtime][jump]") {
+  // a↔b 是环（两者 in_degree 永不归零）⇒ 它们本就不会执行。
+  // 若短路集合取成「全图中不可达的节点」，这个环会被静默标成 skipped ⇒ 假 success。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/end", next: ["/main/never"]}
+    - {id: never, type: assign, assign: {never: "1"}}
+    - {id: a, type: assign, assign: {a: "1"}, next: ["/main/b"]}
+    - {id: b, type: assign, assign: {b: "1"}, next: ["/main/a"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "Unmet dependencies or cycles");
+  dsl::expect_unexecuted(r, {"/main/a", "/main/b"});
+}
+
+// ── 失败节点自身的出边也必须被释放（critic BLOCKER 1）────────────────────
+TEST_CASE("jump keeps the shared continuation of the failed node running",
+          "[dsl-runtime][jump]") {
+  // 标准错误恢复形状：校验失败 → 修复 → 继续走同一条后续链路。
+  // proceed 的入度来自 validate.next 与 repair.next 两条；跳转后 validate 那条边
+  // 若不释放，proceed 永远不 ready（假 Unmet）。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/validate"]}
+    - {id: validate, type: assert, condition: "{{ 0 }}", on_failure: "/main/repair", next: ["/main/proceed"]}
+    - {id: repair, type: assign, assign: {repaired: "1"}, next: ["/main/proceed"]}
+    - {id: proceed, type: assign, assign: {proceeded: "1"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/repair");
+  dsl::expect_trace_has(h, "/main/proceed");
+  dsl::expect_trace_has(h, "/main/end");
+}
+
+// ── 通过侧死分支的第二跳也必须被短路（critic BLOCKER 2）──────────────────
+TEST_CASE("on_failure branch beyond the first hop stays dead when the assert passes",
+          "[dsl-runtime][jump]") {
+  // handler → cleanup 的 cleanup 入度为 1（来自已死的 handler）。
+  // 若蔓延判据是「遇硬入边即停」，cleanup 会被 handler 的出边释放激活并真的执行
+  // （若是 tool_call / llm_call 就是真实副作用）。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 1 }}", on_failure: "/main/handler", next: ["/main/ok"]}
+    - {id: handler, type: assign, assign: {handled: "1"}, next: ["/main/cleanup"]}
+    - {id: cleanup, type: assign, assign: {cleaned: "1"}, next: ["/main/end"]}
+    - {id: ok, type: assign, assign: {ok: "1"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_missing(h, "/main/handler");
+  dsl::expect_trace_missing(h, "/main/cleanup");
+  dsl::expect_trace_has(h, "/main/end");
+}
+
+// ── 嵌套 on_failure：被短路 assert 的条件目标同样不可达（critic SHOULD_FIX 2）──
+TEST_CASE("nested on_failure target of a short-circuited assert is skipped",
+          "[dsl-runtime][jump]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/c1"]}
+    - {id: c1, type: assert, condition: "{{ 0 }}", on_failure: "/main/h1", next: ["/main/c2"]}
+    - {id: c2, type: assert, condition: "{{ 0 }}", on_failure: "/main/h2", next: ["/main/ok2"]}
+    - {id: h1, type: assign, assign: {h1: "1"}}
+    - {id: h2, type: assign, assign: {h2: "1"}}
+    - {id: ok2, type: assign, assign: {ok2: "1"}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/h1");
+  dsl::expect_trace_missing(h, "/main/c2");
+  dsl::expect_trace_missing(h, "/main/ok2");
+  dsl::expect_trace_missing(h, "/main/h2");
+}
+
+// ── 跳转放弃待跑队列中的兄弟节点，但不得报假 Unmet（critic SHOULD_FIX 2）──
+TEST_CASE("a jump abandons queued siblings without a false unmet error",
+          "[dsl-runtime][jump]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check", "/main/sibling"]}
+    - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/end", next: ["/main/never"]}
+    - {id: sibling, type: assign, assign: {sibling: "1"}}
+    - {id: never, type: assign, assign: {never: "1"}}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/end");
+  dsl::expect_trace_missing(h, "/main/sibling");
+  dsl::expect_trace_missing(h, "/main/never");
+}
+
+// ── 被放弃分支**内部**的环应被短路吞掉（窄定义的边界，防止被误判成 bug）──
+TEST_CASE("a cycle inside the abandoned branch is skipped", "[dsl-runtime][jump]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/end", next: ["/main/x"]}
+    - {id: x, type: assign, assign: {x: "1"}, next: ["/main/y"]}
+    - {id: y, type: assign, assign: {y: "1"}, next: ["/main/x"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/end");
+  dsl::expect_trace_missing(h, "/main/x");
+}
+
+// ── 死分支闭包 MUST NOT 吞掉跳转目标（critic 第 2 轮新 BLOCKER）────────────
+TEST_CASE("jump target is not absorbed by the dead-branch closure",
+          "[dsl-runtime][jump]") {
+  // check 失败跳 report；work 被短路。report 的入度来自 work ⇒ 满足「前驱全死」，
+  // 若闭包不排除「从跳转目标可达」的节点，report/end 会被判死并被派发守卫拦掉 ⇒
+  // 错误处理一次没跑，却仍返回 success（最隐蔽的失败形态）。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/check"]}
+    - {id: check, type: assert, condition: "{{ 0 }}", on_failure: "/main/report", next: ["/main/work"]}
+    - {id: work, type: assign, assign: {worked: "1"}, next: ["/main/report"]}
+    - {id: report, type: assign, assign: {reported: "1"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/report");
+  dsl::expect_trace_has(h, "/main/end");
+  dsl::expect_trace_missing(h, "/main/work");
+}
+
+// ── 死分支闭包 MUST NOT 吞掉被共享的跳转目标（嵌套 assert 共用 handler）──
+TEST_CASE("shared on_failure target stays live when an outer assert jumps to it",
+          "[dsl-runtime][jump]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/c1"]}
+    - {id: c1, type: assert, condition: "{{ 0 }}", on_failure: "/main/h1", next: ["/main/c2"]}
+    - {id: c2, type: assert, condition: "{{ 0 }}", on_failure: "/main/h1", next: ["/main/ok2"]}
+    - {id: h1, type: assign, assign: {h1: "1"}}
+    - {id: ok2, type: assign, assign: {ok2: "1"}}
+  )");
+  Harness h(md);
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/h1");
+  dsl::expect_trace_missing(h, "/main/c2");
+  dsl::expect_trace_missing(h, "/main/ok2");
 }
 
 // ── 引擎：append 后的图节点可执行 ───────────────────────────────────────────

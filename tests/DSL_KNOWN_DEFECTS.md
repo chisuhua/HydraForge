@@ -9,14 +9,16 @@
 
 ## 当前登记
 
+（当前无 —— 全部已修复；新增缺陷时在下方表格加行，并同步给用例加标记）
+
 | id | 用例 | 修复提案 | 翻转条件（缺陷消失的判据） |
 |----|------|----------|------------------------------|
-| `assert-jump` | `test_dsl_semantics.cpp` · "assert on_failure jumps forward to the target" | `fix-dsl-assert-jump-target` | 跳转目标解析去掉前导空格，且"被跳过节点"语义落地（`finalize` 不再报 Unmet） |
 
 ## 已修复（保留记录，不再打标）
 
 | id | 修复 | 证据 |
 |----|------|------|
+| `assert-jump` | `assert.on_failure` 跳转永久失效（三层：目标带前导空格 / 无短路语义 / `on_failure` 目标被当根节点提前执行） | change `2026-12-09-fix-dsl-assert-jump-target`：`process_jump` 裁剪目标空白 + 短路集合 `skipped_` 并消费出边入度 + `conditional_only_` 排除初始 seed；`finalize` 用 `all − (executed ∪ skipped)`。守卫：`test_dsl_semantics` 的 `[jump]` 6 例全绿（含 3 个新增用例） |
 | `D1` 就绪序 | 生成节点带 `next` 时动态图被主图 `/main/end` 抢先终止 → `Unmet dependencies` | `topo_scheduler.cpp`：`check_end_termination` 在**存在未执行 `/dynamic/**` 节点**时延后终止（排序不够：动态图内部节点在根之后入队）；`rebuild_dynamic_graph` 同时把新动态根排到队首 |
 | `D2` 动态 END | `/dynamic/**` 的硬 `end` 终止整个调度器 → 后续动态图不执行 | `topo_scheduler.cpp`：`check_end_termination` 对 `/dynamic/` 前缀节点不返回终止（只结束本图） |
 | `D3` 预算硬失败 | `max_subgraph_depth` 达上限直接 `Budget exceeded` 失败 | `execution_session.cpp`：该上限改为**优雅收尾**（`success=true` + `terminated_by_budget`）→ `run_main_loop` 直接返回 success（跳过 Unmet 检查）；`ExecutionResult` 增 `terminated_by_budget`（additive） |

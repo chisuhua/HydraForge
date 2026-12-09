@@ -132,6 +132,25 @@ void TopoScheduler::parse_node_wait_for_deps() {
             }
         }
     }
+
+    // change 2026-12-09-fix-dsl-assert-jump-target D3/D10:
+    //   `on_failure` 是**条件边** —— 错误处理分支只在 assert 失败时可达。
+    //   它 MUST NOT 计入 in_degree（否则 assert 通过时目标永远不可达），
+    //   但目标里「除 on_failure 外没有别的入边」的那些节点 MUST 被排除出初始 root seeding
+    //   （否则错误处理分支会被当根节点无条件提前执行 —— 层 3 的 bug）。
+    //   这批节点同时是 D10「assert 通过 ⇒ 死分支」的蔓延边界。
+    conditional_only_.clear();
+    std::set<NodePath> on_failure_targets;
+    for (const auto& node_ptr : all_nodes_) {
+        if (node_ptr->type != NodeType::ASSERT) continue;
+        const auto* assert_node = dynamic_cast<const AssertNode*>(node_ptr.get());
+        if (!assert_node || !assert_node->on_failure.has_value()) continue;
+        on_failure_targets.insert(assert_node->on_failure.value());
+    }
+    for (const auto& target : on_failure_targets) {
+        auto it = in_degree_.find(target);
+        if (it != in_degree_.end() && it->second == 0) conditional_only_.insert(target);
+    }
 }
 
 void TopoScheduler::collect_wait_for_deps(const nlohmann::json& wf, std::vector<NodePath>& deps) const {
@@ -164,9 +183,10 @@ void TopoScheduler::collect_wait_for_deps(const nlohmann::json& wf, std::vector<
 void TopoScheduler::seed_initial_ready_queue() {
     for (const auto& node_ptr : all_nodes_) {
         NodePath path = node_ptr->path;
-        if (in_degree_[path] == 0) {
-            ready_queue_.push(path);
-        }
+        if (in_degree_[path] != 0) continue;
+        // D3: `on_failure` 目标是条件边 —— MUST NOT 作为初始根节点被提前执行
+        if (conditional_only_.count(path) > 0) continue;
+        ready_queue_.push(path);
     }
     LOG_DEBUG("Initial ready queue size: " << ready_queue_.size());
 }
@@ -202,7 +222,8 @@ ExecutionResult TopoScheduler::run_main_loop(DagState& state, Context& context) 
         if (std::holds_alternative<ExecutionResult>(dispatch_result)) return std::get<ExecutionResult>(dispatch_result);
         if (std::holds_alternative<std::monostate>(dispatch_result)) break;
         auto& found = std::get<NodeLookupResult>(dispatch_result);
-        if (executed_.count(found.path) > 0) continue;
+        // 单趟语义：已执行 / 已被短路（控制流明确绕过）的节点都不再执行。
+        if (executed_.count(found.path) > 0 || skipped_.count(found.path) > 0) continue;
 
         bool can_execute = true;
         if (auto rw_err = resolve_dynamic_waits(found.node, found.path, context, can_execute); rw_err.has_value()) return *rw_err;
@@ -255,6 +276,17 @@ ExecutionResult TopoScheduler::run_main_loop(DagState& state, Context& context) 
         }
 
         context = std::move(session_result.new_context);
+
+        // change 2026-12-09-fix-dsl-assert-jump-target D10（通过侧对称）：
+        //   assert 通过 ⇒ `on_failure` 分支未被采用 ⇒ 把「仅经 on_failure 可达」的整条分支短路，
+        //   并消费其出边入度。否则 handler→merge 的 merge 永远不可达（`lib/inference/*.md`
+        //   的 handle_error → end_soft 正是这个形状），且 handler 会被 finalize 误判未执行。
+        if (found.node->type == NodeType::ASSERT) {
+            const auto* assert_node = dynamic_cast<const AssertNode*>(found.node);
+            if (assert_node && assert_node->on_failure.has_value()) {
+                skip_dead_on_failure_branch(assert_node->on_failure.value(), assert_node->next);
+            }
+        }
 
         // C12 §5.1: YIELD 暂停 — 序列化 DAG 状态, 写回 pending_yield_, 切换 SchedulerState
         auto pending_yield = session_.get_pending_yield();
@@ -713,9 +745,15 @@ ExecutionResult TopoScheduler::finalize_execution(DagState& state, const Context
         all_node_paths.insert(n->path);
     }
     std::set<NodePath> executed_sorted(executed_.begin(), executed_.end());
+    // D6: 被短路节点（控制流明确绕过）不算「未执行」；
+    //     未被跳转覆盖的未执行节点**仍然报错** —— 不掩盖真实断链。
+    std::set<NodePath> done;
+    std::set_union(executed_sorted.begin(), executed_sorted.end(),
+                   skipped_.begin(), skipped_.end(),
+                   std::inserter(done, done.begin()));
     std::set<NodePath> unexecuted;
     std::set_difference(all_node_paths.begin(), all_node_paths.end(),
-                        executed_sorted.begin(), executed_sorted.end(),
+                        done.begin(), done.end(),
                         std::inserter(unexecuted, unexecuted.begin()));
 
     if (!unexecuted.empty()) {
@@ -888,15 +926,187 @@ std::optional<ExecutionResult> TopoScheduler::handle_node_completion(
     return std::nullopt;
 }
 
+std::set<NodePath> TopoScheduler::reachable_from(const NodePath& start) const {
+    std::set<NodePath> seen;
+    std::vector<NodePath> stack{start};
+    while (!stack.empty()) {
+        NodePath current = stack.back();
+        stack.pop_back();
+        if (!seen.insert(current).second) continue;
+        auto it = node_map_.find(current);
+        if (it == node_map_.end()) continue;
+        for (const auto& next_path : it->second->next) stack.push_back(next_path);
+    }
+    return seen;
+}
+
+void TopoScheduler::release_out_edges(const NodePath& path) {
+    // 释放单节点的出边入度。对端已在 skipped_ 时跳过（它不会执行，入度无意义）。
+    auto it = node_map_.find(path);
+    if (it == node_map_.end()) return;
+    auto release = [this](const NodePath& dependent) {
+        if (skipped_.count(dependent) > 0) return;
+        auto deg = in_degree_.find(dependent);
+        if (deg == in_degree_.end()) return;
+        if (--deg->second == 0) ready_queue_.push(dependent);
+    };
+    for (const auto& next_path : it->second->next) release(next_path);
+    // 用 find 而非 operator[]：不为「从未作为 wait_for 源」的路径插空条目
+    if (auto wf = wait_for_dependents_.find(path); wf != wait_for_dependents_.end()) {
+        for (const auto& dependent : wf->second) release(dependent);
+    }
+}
+
+void TopoScheduler::mark_skipped(const std::set<NodePath>& nodes) {
+    if (nodes.empty()) return;
+    // 幂等：已 skipped 的节点不重复释放出边入度（否则会二次递减、饿死其它分支）。
+    std::vector<NodePath> fresh;
+    for (const auto& path : nodes) {
+        if (skipped_.insert(path).second) fresh.push_back(path);
+    }
+    for (const auto& path : fresh) release_out_edges(path);
+}
+
+void TopoScheduler::expand_dead_closure(std::set<NodePath>& dead,
+                                        const std::set<NodePath>& live) const {
+    // 死分支闭包：**所有硬入边来源都已死**的节点也死。
+    // 判据不能是「自身 in_degree == 0」—— 那只覆盖第一跳：
+    //   handler → cleanup → end 中 cleanup 的 in_degree 是 1（来自已死的 handler），
+    //   用「遇硬入边即停」会让 cleanup 被 handler 的出边释放激活并真的执行（副作用 + 上下文污染）。
+    // ⚠️ `live` 必须排除「从跳转目标可达」的节点：跳转目标的入度往往恰好只来自被短路节点
+    //    （check --on_failure--> report，且 work --> report），若不排除，目标会被判死、
+    //    再被派发守卫拦掉 ⇒ 错误处理一次没跑却返回 success。
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const auto& node_ptr : all_nodes_) {
+            const NodePath& path = node_ptr->path;
+            if (dead.count(path) > 0 || executed_.count(path) > 0 || skipped_.count(path) > 0) continue;
+            if (live.count(path) > 0) continue;  // 活节点永不判死
+            auto it = reverse_edges_.find(path);
+            if (it == reverse_edges_.end() || it->second.empty()) continue;  // 根 / 条件根不靠闭包判死
+            bool all_dead = true;
+            for (const auto& pred : it->second) {
+                if (dead.count(pred) > 0 || skipped_.count(pred) > 0) continue;
+                all_dead = false;
+                break;
+            }
+            if (all_dead) {
+                dead.insert(path);
+                changed = true;
+            }
+        }
+    }
+}
+
+void TopoScheduler::add_conditional_targets(std::set<NodePath>& dead,
+                                            const std::set<NodePath>& live) const {
+    // 已死的 assert 的 `on_failure` 目标也死（嵌套 on_failure：父 assert 被短路后，
+    // 子 assert 不会执行，它的错误处理分支同样不可达）。
+    // 只在目标「仅经 on_failure 可达」（conditional_only_）时判死 —— 有硬入边的目标可能被活路径激活；
+    // 且 MUST 排除活节点（同一个 handler 可能正是本次跳转的目标）。
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const auto& node_ptr : all_nodes_) {
+            if (dead.count(node_ptr->path) == 0) continue;
+            if (node_ptr->type != NodeType::ASSERT) continue;
+            const auto* assert_node = dynamic_cast<const AssertNode*>(node_ptr.get());
+            if (!assert_node || !assert_node->on_failure.has_value()) continue;
+            const NodePath& target = assert_node->on_failure.value();
+            if (dead.count(target) > 0 || executed_.count(target) > 0 || skipped_.count(target) > 0) continue;
+            if (live.count(target) > 0) continue;  // 活节点永不判死
+            if (conditional_only_.count(target) == 0) continue;
+            dead.insert(target);
+            changed = true;
+        }
+    }
+}
+
+void TopoScheduler::expand_dead_fixpoint(std::set<NodePath>& dead,
+                                         const std::set<NodePath>& live) const {
+    // 「条件目标」与「闭包」会互相扩展 ⇒ 交替到不动点。
+    // 用 size 变化判收敛（不设轮数硬上限：深度嵌套的 on_failure 链会欠扩展）。
+    bool changed = true;
+    while (changed) {
+        const size_t before = dead.size();
+        add_conditional_targets(dead, live);
+        expand_dead_closure(dead, live);
+        changed = dead.size() != before;
+    }
+}
+
+void TopoScheduler::skip_dead_on_failure_branch(const NodePath& root,
+                                               const std::vector<NodePath>& live_roots) {
+    // D10（通过侧对称）：assert 通过 ⇒ `on_failure` 分支未被采用 ⇒ 整条分支短路。
+    // 目标有硬入边 ⇒ 可能被正常路径激活，不短路（保守）。
+    if (conditional_only_.count(root) == 0) return;
+    // 活集合 = 从 assert 的 next 出发可达的节点（正常路径）—— 闭包不得吞掉它们。
+    std::set<NodePath> live;
+    for (const auto& next_path : live_roots) {
+        const std::set<NodePath> subtree = reachable_from(next_path);
+        live.insert(subtree.begin(), subtree.end());
+    }
+    if (live.count(root) > 0) return;  // 目标同时是正常路径节点 ⇒ 不是死分支
+    std::set<NodePath> dead{root};
+    expand_dead_fixpoint(dead, live);
+    mark_skipped(dead);
+}
+
 bool TopoScheduler::process_jump(const std::string& message, const NodePath& current_path) {
     static constexpr std::string_view kJumpMarker = "Jumping to:";
     size_t pos = message.find(kJumpMarker);
     if (pos == std::string::npos) return false;
     NodePath target = message.substr(pos + kJumpMarker.size());
+    // change 2026-12-09-fix-dsl-assert-jump-target D2: 裁剪 marker 之后的首尾空白。
+    // 消息是**人类可读文本**（node_executor 抛 "Assert failed. Jumping to: <path>"），
+    // 不能假设「冒号后恰好一个空格」—— 旧实现直接 substr 会得到 " /main/end"（前导空格），
+    // node_map_ 查不到 ⇒ 任何 on_failure 跳转都必然失败（层 1）。
+    const auto first = target.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return false;  // 只有空白 = 没有目标，按非跳转处理
+    const auto last = target.find_last_not_of(" \t\r\n");
+    target = target.substr(first, last - first + 1);
     LOG_DEBUG("Node " << current_path << " failed assert, jumping to " << target);
-    std::queue<NodePath> empty_queue;
-    ready_queue_.swap(empty_queue);
+
+    // D4 ①: 失败节点确实执行过，必须记入 executed_（否则 finalize 把它算未执行）。
+    executed_.insert(current_path);
+
+    // 跳转会清空待跑队列（既有行为）⇒ 队列里的兄弟节点也被放弃，必须先快照下来，
+    // 否则它们既没执行也没被短路 ⇒ finalize 报假 Unmet。
+    std::vector<NodePath> queued;
+    while (!ready_queue_.empty()) {
+        queued.push_back(ready_queue_.front());
+        ready_queue_.pop();
+    }
     ready_queue_.push(target);
+
+    // D4 ②③: 短路集合 = 「被放弃的部分」减去「从跳转目标仍可达的部分」。
+    //   被放弃部分 = 队列里的兄弟节点 ∪ 失败节点 `next` 之后（沿 next 可达）的分支。
+    //   ⚠️ MUST NOT 取「全图中不可达的节点」：那会把环 / 孤立组件也标成 skipped，
+    //      从而把真实断链（cycle / 断边）静默掩盖成 success。
+    const std::set<NodePath> reachable = reachable_from(target);
+    std::set<NodePath> dead;
+    auto consider = [&](const NodePath& path) {
+        if (path == target) return;
+        if (executed_.count(path) > 0 || skipped_.count(path) > 0) return;
+        if (reachable.count(path) > 0) return;
+        dead.insert(path);
+    };
+    for (const auto& path : queued) consider(path);
+    if (auto self_it = node_map_.find(current_path); self_it != node_map_.end()) {
+        for (const auto& next_path : self_it->second->next) {
+            for (const auto& path : reachable_from(next_path)) consider(path);
+        }
+    }
+    // 闭包 + 死 assert 的条件目标，交替到不动点（处理 handler→cleanup 这类第二跳 / 嵌套 on_failure）。
+    // ⚠️ 必须排除「从跳转目标可达」的活节点（live = reachable）：跳转目标的入度常常只来自
+    //    被短路节点，若不排除会被判死、再被派发守卫拦掉 ⇒ 错误处理一次没跑却返回 success。
+    expand_dead_fixpoint(dead, reachable);
+    mark_skipped(dead);
+
+    // 失败节点自身的出边入度也必须释放 —— 它不会再走 handle_node_completion，
+    // 否则 `validate --next--> proceed` 那条边永不消费 ⇒ proceed 永远不 ready（假 Unmet）。
+    release_out_edges(current_path);
     return true;
 }
 
@@ -931,6 +1141,12 @@ nlohmann::json TopoScheduler::serialize_dag_state() const {
     for (const auto& path : executed_) {
         j["executed"].push_back(path);
     }
+    // D8: 短路集合与 executed 同生命周期 —— 不进快照会让「跳转→YIELD→resume→finalize」
+    //     把被短路节点重新判成未执行（假 Unmet）。
+    j["skipped"] = nlohmann::json::array();
+    for (const auto& path : skipped_) {
+        j["skipped"].push_back(path);
+    }
     return j;
 }
 
@@ -952,6 +1168,12 @@ void TopoScheduler::restore_dag_state(const nlohmann::json& j) {
     if (j.contains("executed") && j["executed"].is_array()) {
         for (const auto& item : j["executed"]) {
             if (item.is_string()) executed_.insert(item.get<std::string>());
+        }
+    }
+    skipped_.clear();
+    if (j.contains("skipped") && j["skipped"].is_array()) {
+        for (const auto& item : j["skipped"]) {
+            if (item.is_string()) skipped_.insert(item.get<std::string>());
         }
     }
 }

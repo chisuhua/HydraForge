@@ -19,6 +19,7 @@
 #include <memory> // For unique_ptr<Node>
 #include <unordered_map>
 #include <unordered_set>
+#include <set>
 #include <queue>
 #include <optional>
 
@@ -93,6 +94,12 @@ private:
     std::unordered_map<NodePath, int> in_degree_;
     std::queue<NodePath> ready_queue_;
     std::unordered_set<NodePath> executed_;
+    // change 2026-12-09-fix-dsl-assert-jump-target：控制流明确绕过的节点。
+    // finalize 判定用 `all − (executed ∪ skipped)`；未覆盖的未执行节点仍报 Unmet（不掩盖真实断链）。
+    std::set<NodePath> skipped_;
+    // 「仅经 on_failure 可达」的节点（hard in_degree == 0 且是某 assert 的 on_failure 目标）。
+    // 它们 MUST NOT 作为初始根节点被 seed；assert 通过时整条分支被短路（design D3/D10）。
+    std::set<NodePath> conditional_only_;
     std::vector<NodePath> call_stack_;
     SchedulerState scheduler_state_ = SchedulerState::RUNNING;
     Context yielded_context_;
@@ -189,6 +196,16 @@ private:
         DagState& state, const NodeResult& result, Node* current_node, const NodePath& current_path);
     bool process_jump(const std::string& message, const NodePath& current_path);
     void update_successors(Node* current_node, const NodePath& current_path);
+    // change 2026-12-09-fix-dsl-assert-jump-target（design D4/D5/D10）：
+    //   跳转 = 分支短路。被短路节点记入 skipped_，其出边入度必须被消费，
+    //   否则汇合点（a→merge / b→merge）永远不可达。
+    std::set<NodePath> reachable_from(const NodePath& start) const;
+    void release_out_edges(const NodePath& path);
+    void expand_dead_closure(std::set<NodePath>& dead, const std::set<NodePath>& live) const;
+    void add_conditional_targets(std::set<NodePath>& dead, const std::set<NodePath>& live) const;
+    void expand_dead_fixpoint(std::set<NodePath>& dead, const std::set<NodePath>& live) const;
+    void mark_skipped(const std::set<NodePath>& nodes);
+    void skip_dead_on_failure_branch(const NodePath& root, const std::vector<NodePath>& live_roots);
 };
 
 } // namespace agenticdsl

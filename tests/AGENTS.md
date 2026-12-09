@@ -246,7 +246,16 @@ ctest -L must_realllm --output-on-failure       # 通过后才烧 token
 | 预算 | `max_llm_calls also rejects llm_call nodes` | llm_call 与 dsl_call 同构（都建 `DSLNode`） |
 | YIELD | `yield node pauses the run with a YIELDED result` | 暂停语义 + trace 只一次 |
 | YIELD | `resume_yield re-executes the paused node` | 经 `TopoScheduler::resume_yield` 续跑（`IScheduler` 未暴露） |
-| 跳转 | `assert on_failure jumps forward to the target` | `assert-jump`（known-defect） |
+| 跳转 | `assert on_failure jumps forward to the target` | 跳转成功且目标执行（`assert-jump` 已于 change `2026-12-09-fix-dsl-assert-jump-target` 修复并摘牌） |
+| 跳转 | `assert jump short-circuits its branch but the merge point still runs` | 短路分支的汇合点仍执行（消费出边入度） |
+| 跳转 | `on_failure target does not run when the assert passes` | `on_failure` 是条件边，通过时不执行 |
+| 跳转 | `on_failure branch joins the merge point even when the assert passes` | 通过侧对称：死分支被短路、汇合点仍执行 |
+| 跳转 | `on_failure branch beyond the first hop stays dead when the assert passes` | 死分支**闭包**（第二跳也不执行） |
+| 跳转 | `jump keeps the shared continuation of the failed node running` | 失败节点自身出边被释放（错误恢复形状） |
+| 跳转 | `nested on_failure target of a short-circuited assert is skipped` | 嵌套 `on_failure` 的条件目标同样不可达 |
+| 跳转 | `a jump abandons queued siblings without a false unmet error` | 跳转清队列 ⇒ 兄弟节点计入短路，不报假 `Unmet` |
+| 跳转 | `a jump does not mask an unrelated cycle` | 窄定义边界：无关的环仍报 `Unmet` |
+| 跳转 | `a cycle inside the abandoned branch is skipped` | 窄定义边界：被放弃分支内的环被短路 |
 | 跳转 | `assert that passes follows its next edge` | 正例对照：通过时走 next |
 | 跳转 | `assert on_failure with an unknown target fails readably` | 目标不存在 → 可读失败 |
 | 引擎 | `engine can run the same DSL three times (fresh scheduler each run)` | 每次 run 新调度器 |
