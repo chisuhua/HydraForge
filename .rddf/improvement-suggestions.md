@@ -89,6 +89,7 @@
 | [react-loop-final-decision-tooling](react-loop-final-decision-tooling.md) | ✅ SHIPPED via `2026-09-30-react-loop-final-decision-tooling` (2026-09-30) |  |  |  |
 | [session-manager-jsonl](session-manager-jsonl.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-2 | PDK开发者指南 |
 | [session-tree-commands](session-tree-commands.md) | ✅ SHIPPED（2026-12-04，change `2026-12-04-phase4-session-tree-ux` 归档） | P2 | wave-1 | PlanExecute循环 |
+| [session-tree-tui](session-tree-tui.md) | ✅ SHIPPED（2026-08-07 归档；2026-12-09 验真订正 —— 原 `⛔ BLOCKED` 是**过期阻塞**，非未实施） | P2 | wave-2 | PlanExecute循环 |
 | [tf-integration-coverage](tf-integration-coverage.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | default | canonical topic registry |
 | [tool-registry-read-safety](tool-registry-read-safety.md) | ✅ SHIPPED（2026-12-07 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN` 是状态漂移，非未实施） | 🟠 P1（核心类潜在 UB + 解锁两项已登记缺口；**不是**在跑的 bug，故非 P0） | 工程债 / 并发契约 | `ToolRegistry` 读路径无锁 ⇒ 每轮声明集构建与运行期增删工具冲突 |
 | [wave-3-phase-2-d4-lora-pipeline](wave-3-phase-2-d4-lora-pipeline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 |  |  |
@@ -111,10 +112,9 @@
 | [adr-index-audit-status-alignment](adr-index-audit-status-alignment.md) | 🔴 OPEN | 🟢 P2 | 治理 / 文档工具 | ADR 状态索引的三处口径互相矛盾 —— `📋 Audit` 分支缺失、日期列取错行、`doc_metrics.py` 不容忍 `**` |
 | [fix-dsl-assert-jump-target](fix-dsl-assert-jump-target.md) | 🔴 OPEN | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [h-d-m-transition-guard](h-d-m-transition-guard.md) | 🔴 OPEN (2026-10-15 audit verification, 真待 ship) | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
-| [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
+| [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN（2026-12-09 治理：6 项里 **4 项已完成**，剩余 **2 项 + 1 条规则成文**） | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
 | [tool-execution-update-streaming](tool-execution-update-streaming.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 4 后（E 组） | 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者 |
 | [wave-3-finetune-base-model](wave-3-finetune-base-model.md) | 🔴 OPEN (2026-10-15 audit verification, Wave 3 cooling-off 中) |  |  |  |
-| [session-tree-tui](session-tree-tui.md) | ⛔ BLOCKED by session-tree-commands (2026-10-15 audit verification) | P2 | wave-2 | PlanExecute循环 |
 | [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
 | [from-roadmap-phase-7-control-prompts](from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](from-roadmap-phase-7-control-resources.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | MCP resources；stdlib subgraph URI |
@@ -143,7 +143,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 103 份** — SHIPPED 53 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 6 · BLOCKED 1 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 103 份** — SHIPPED 54 · PARTIAL-SHIPPED 2 · PARTIAL 14 · OPEN 6 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

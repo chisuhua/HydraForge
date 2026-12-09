@@ -10,26 +10,39 @@
 > 拆分理由：session-manager-jsonl ✅ ship + adr-0070 ✅ ship 已解锁 Wave 1 主体；CLI flag 实现依赖 cli-args-cxxopts（Wave 2）。
 > 本提案 blocked-by：`cli-args-cxxopts` + `session-tree-commands`。
 
-## Status: ⛔ BLOCKED by session-tree-commands (2026-10-15 audit verification)
+## Status: ✅ SHIPPED（2026-08-07 归档；2026-12-09 验真订正 —— 原 `⛔ BLOCKED` 是**过期阻塞**，非未实施）
 
-**Status 段补全** (per Pattern #10 hygiene):
+**⚠️ 2026-12-09 订正说明（原判定为何是错的）**：
+2026-10-15 的审计判 `⛔ BLOCKED by session-tree-commands` 在**当时是对的**（该依赖当时 OPEN），
+但依赖随后 ship，**阻塞已解除而无人复核**：
+- `session-tree-commands` → `✅ SHIPPED（2026-12-04, change 2026-12-04-phase4-session-tree-ux）`
+- `cli-args-cxxopts` → `✅ SHIPPED（2026-10-14 audit verification）`
 
-**5-维判定**:
-- 维度 1 self-declared: header 无 SUPERSEDED, 无 status
-- 维度 2 archive: ❌ (本提案为 Wave 2 拆分, blocked-by 双依赖)
-- 维度 3 commit: ✅ commit `d141e0e` 2026-10-15 (chore(cleanup): annotate historical session-tree-commands plan) — 间接指向
-- 维度 4 ADR: 关联 ADR-0033 + ADR-0070 + cli-args-cxxopts (🟡 Partial)
-- 维度 5 fallback: cli-args-cxxopts delay 中, session-tree-commands Wave 1 待 ship
+**实测证据（不是推测）**：
+| 判据 | 证据 |
+|---|---|
+| 两个 flag 已实现 | `examples/pdk_chat_demo/cli_args_parser.cpp:32`（`--fork <NODE_ID>`）/ `:33`（`--name`），`:87-88` 解析到 `fork_node_id` / `session_name` |
+| 互斥约束已实现 | `main.cpp:276-288`（`--name` 与 `--session` 互斥并给可读错误） |
+| 对应 change 已完整 ship | `openspec/changes/archive/2026-08-07-session-tree-tui/`：tasks **21/21 全完成**（0 个未完成） |
+| AGENTS.md 记录 | 2026-08-07 条目「`--fork`/`--name` CLI 标志 + `SessionManager::rename_session`」 |
 
-**判定依据**:
-- 本提案是 Wave 2 拆分 (CLI flag 子集: --fork <node_id> + --name session flag)
-- blocked-by 双依赖:
-  1. `cli-args-cxxopts` (Wave 2 delayed, 🟡 Partial)
-  2. `session-tree-commands` (Wave 1 待 ship, OPEN)
-- 头注明确 `blocked-by` 关系, 是规范化 ⛔ BLOCKED 状态
-- effort 估: 1-2 day (双 flag 集成 + main.cpp 入口 + SessionManager::fork 串联 + 测试)
+⇒ **本提案无剩余工作**。原「5-维判定」段落是 2026-10-15 的快照，**保留作历史留痕**，以其后的 ship 事实为准。
 
-**判定结论**: ⛔ BLOCKED (双依赖未 ship, 不能独立 ship, 保留作 Wave 2 拆分后状态记录)
+<details>
+<summary>历史判定（2026-10-15，已过期，保留追溯）</summary>
+
+> **Status 段补全** (per Pattern #10 hygiene):
+>
+> **5-维判定**:
+> - 维度 1 self-declared: header 无 SUPERSEDED, 无 status
+> - 维度 2 archive: ❌ (本提案为 Wave 2 拆分, blocked-by 双依赖)
+> - 维度 3 commit: ✅ commit `d141e0e` 2026-10-15 (chore(cleanup): annotate historical session-tree-commands plan) — 间接指向
+> - 维度 4 ADR: 关联 ADR-0033 + ADR-0070 + cli-args-cxxopts (🟡 Partial)
+> - 维度 5 fallback: cli-args-cxxopts delay 中, session-tree-commands Wave 1 待 ship
+>
+> **判定结论**: ⛔ BLOCKED (双依赖未 ship, 不能独立 ship, 保留作 Wave 2 拆分后状态记录)
+
+</details>
 
 **Pattern 沉淀**: ⛔ BLOCKED 是 6 状态类别的第 7 状态 (✅ SHIPPED / 🟡 PARTIAL / ⛔ SUPERSEDED / ⛔ DESCOPED / ⏸ GATED / 🔍 FUTURE-CHANGE-TRACKER / 🔴 OPEN / ⛔ BLOCKED). blocked-by 双依赖关系在头注规范, Status 段补全标准化.
 

@@ -91,6 +91,14 @@ ADR 的注释性状态行常写成 `(2026-09-02 — 翻牌依据：…)`（日�
 
 ## 关联
 
+- **`rddf-status-governance`（🔴 OPEN，P0）—— 同族、不同面，建议同批做**：
+  - 本提案管 **ADR 面**（`docs/adr/` + `adr_relationships.py` / `adr_lint.py` / `doc_metrics.py`）；
+    `rddf-status-governance` 管 **improvement 面**（`.rddf/improvements/` + `gen-improvement-index.py`）。
+  - **共享同一根因**：状态由文档自述、无机械校验（本仓已发生 ≥4 次 Pattern #10 drift）。
+  - `rddf-status-governance` 经 2026-12-09 治理后**只剩 3 项**（词表裁决 / AGENTS 一条 / 出口规则成文）
+    ⇒ 其「词表裁决」与本提案的「7 标签白名单 vs 实测」是**同一类裁决**（标签集合该多大）
+    ⇒ 两件事一起裁一次，比各裁一次省一遍讨论。
+  - ⚠️ 边界不可混：本提案**不改** `.rddf/improvements/` 的 Status 行；`rddf-status-governance` **不改** ADR 正文。
 - `docs/adr/adr-0072-dsl-node-extensions.md` —— 缺口 2 的实例（日期 09-03 / 09-04 / 真正 09-02）
 - `tools/adr_relationships.py` / `tools/adr_lint.py` / `tools/doc_metrics.py`
 - `docs/adr-management/STATUS-GLOSSARY.md` —— 7 标签白名单 + `📋 Audit` 的「11 个」清单
