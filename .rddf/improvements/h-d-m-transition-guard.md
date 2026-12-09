@@ -17,9 +17,26 @@ ADR-0088 🔍 Proposed (本 change rdd-arch 立项) → C3 fill
                        ↓
                     C4 harness-rsi-pilot (待 C3 ship)
 
-## Status: 🔴 OPEN (2026-10-15 audit verification, 真待 ship)
+## Status: ✅ SHIPPED（2026-09-20 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN「真待 ship」` 是**审计快照过期**）
 
-**Status 段补全** (per Pattern #10 hygiene):
+**⚠️ 2026-12-09 订正说明（原判定为何是错的）**：
+2026-10-15 的审计判「P2 实施未启」在**当时**可能成立，但**实施随后完成而无人复核**：
+
+| 判据 | 证据 |
+|---|---|
+| 实现已 ship | commit `0ffc6375`（2026-09-20）`feat(adr-0088): Transition Guard state machine v1 + 13 test cases ship` |
+| change 已归档 | `openspec/changes/archive/2026-09-20-2026-09-16-h-d-m-transition-guard/`（archive commit `7a15744`） |
+| ADR 已翻牌 | `docs/adr/adr-0088*.md` §状态 = **✅ Approved (2026-09-20)** |
+| 代码在 | `include/agenticdsl/evolution/transition_guard.h` + `src/evolution/transition_guard.cpp` |
+| 测试实跑 | `./build-test/tests/test_transition_guard` ⇒ **All tests passed (51 assertions in 14 test cases)** |
+| 后续增强也已落 | G2 追加 `EvolutionVerdict::reward_quality`（commit `e51073a6`） |
+
+⇒ **本提案无剩余工作**。原「5-维判定」是 2026-10-15 的快照，保留作历史留痕，以其后的 ship 事实为准。
+⚠️ 其归档 `tasks.md` 仍写着 `STATUS: DRAFT` 且 30 个 checkbox 未勾 —— 那是**计划批次未回填执行结果**，
+不是未实施（判据取实现 + 测试 + ADR + archive 四者，不取 tasks 勾选数）。
+
+<details>
+<summary>历史判定（2026-10-15，已过期，保留追溯）</summary>
 
 **5-维判定**:
 - 维度 1 self-declared: header 无 SUPERSEDED, 无 status
@@ -36,6 +53,8 @@ ADR-0088 🔍 Proposed (本 change rdd-arch 立项) → C3 fill
 - effort 估: 2-3 day (H→D→M 状态机 + Transition Guard + 测试 + ADR-0088 翻牌 ✅ Approved)
 
 **判定结论**: 🔴 OPEN (真待 ship, 需 P2 TDD 5-step 实施 + Oracle SHIP-with-fixes + ADR-0088 翻牌)
+
+</details>
 
 **触发条件** (per proposal §触发条件):
 - 用户要求 "h-d-m 关键路径 C3 ship"

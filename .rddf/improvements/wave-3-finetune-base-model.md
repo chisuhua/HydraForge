@@ -14,7 +14,26 @@ Pre-Wave3 Plan §3 明确 Wave 3 立项依据: G1+G3+G4+G2 4-Gate 序列全部 S
 1. **闭环第 7 环配套完整**: G1/G2/G3/G4 ship 后, 自进化变异→评估→决策→提交全链路打通. Wave 3 把"提交"的产出 (Genome + attribution + reward quality) 作为训练数据回流, 实现"自进化→自我训练"正循环.
 2. **D2 触发条件已部分满足**:
 
-## Status: 🔴 OPEN (2026-10-15 audit verification, Wave 3 cooling-off 中)
+## Status: ✅ SHIPPED（Phase 1 于 2026-09-23 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN「cooling-off 中」` 是**审计快照过期**）
+
+**⚠️ 2026-12-09 订正说明（原判定为何是错的）**：
+2026-10-15 的审计写「本提案为 docs-only 立项准备, 未 ship OpenSpec change」与「ADR-0078 无显式 Status」，
+**两条实测都不成立**：
+
+| 判据 | 证据 |
+|---|---|
+| change 已归档 | `openspec/changes/archive/wave-3-finetune-base-model-pilot-phase1-2026-09-23/`（tasks **31 完成**；未勾的 2 项是主会话收尾步，实际已完成 —— Oracle `bg_7fe026cc` SHIP-with-fixes + merge `f0a5c4b4`） |
+| ADR 已翻牌 | `docs/adr/adr-0078-finetune-base-model.md`：**✅ Approved (Wave 3 Phase 1 Pilot 激活, 2026-09-23；D1+D3+D7 最小版 ship)** |
+| D1 基模选型已落 | `docs/research/wave-3-base-model-selection.md` 存在（评分 + 最终选择持久化） |
+| D3 训练数据准备已落 | `tests/test_training_data_pipeline.cpp` 存在 |
+| cooling-off | 2026-09-24T05:35Z 已过期 ⇒ **早已不构成阻塞**（本提案却仍写着「cooling-off 中」） |
+| Phase 2 (D4-D7) | **独立** change `archive/2026-09-25-wave-3-phase-2-d4-lora-pipeline` 已立项归档 ⇒ 不属本提案剩余范围 |
+
+⇒ **本提案（Phase 1）无剩余工作**。Phase 2 的 D4-D7 是另一个 change 的范围。
+原「5-维判定」是 2026-10-15 的快照，保留作历史留痕。
+
+<details>
+<summary>历史判定（2026-10-15，已过期，保留追溯）</summary>
 
 **Status 段补全** (per Pattern #10 hygiene):
 
@@ -45,6 +64,8 @@ Pre-Wave3 Plan §3 明确 Wave 3 立项依据: G1+G3+G4+G2 4-Gate 序列全部 S
 - 自进化闭环仅"变异→评估→决策"通, 缺"决策→训练→更强基模"正反馈
 - AgenticMind 探索结果无 HydraForge 落地通道
 - Fine-tune 模型注册为 ILLMProvider 是 MCP server + gRPC data plane 的前置, 阻断下游
+
+</details>
 
 ## What Changes
 
