@@ -273,7 +273,12 @@ yield ResponseEvent   →  emit("loop.done")
 **不采用 tau yield 模式的原因**：
 - C++20 无 generator 语义（`std::generator` 在 C++23，且灵活性不足）
 - 双重模型功能完全等价，且更灵活（CLI 场景可完全忽略事件）
-- 如果未来需要 yield 式 API，可以在 `call_tool` 返回值上加 `stream_handle` 字段
+- 如果未来需要 yield 式 API，**不得**在 `call_tool` 返回值上再加 `stream_handle` 一类字段 ——
+  `ToolResult` 是**可 JSON round-trip 的终态信封**（`to_json`/`from_json`），且被事件与会话**独立持有**
+  ⇒ 它**不承载活跃消费资源**（流句柄 / 订阅游标）。
+  **流式能力走推送通道** `ToolCallContext::stream_chunk`；拉取由 `IStreamHandle`（sink 侧 `next()`）承担；
+  长任务若需「先返回元数据、再继续读/查状态/取消」，走**独立的 `ToolOperation`**（不得回塞 `ToolResult`）。
+  详见 [ADR-0072 v1.1 amendment — D1 scope 收敛](./adr-0072-amendment-d1-scope.md) 的 D1。
 
 ### 决策 4 — v1 实现范围
 
