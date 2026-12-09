@@ -42,6 +42,10 @@ TopoScheduler::TopoScheduler(Config config, IToolRegistry& tool_registry, ILLMPr
     if (config.tool_coordinator) {
         session_.set_tool_coordinator(config.tool_coordinator);
     }
+    // ADR-0072 D1 生产接线：流式出口（非 owning；生命周期由调用方保证）
+    if (config.stream_sink) {
+        session_.set_stream_sink(config.stream_sink);
+    }
     // tf-integration-coverage: 缓存 num_workers,execute_parallel() 读这个成员
     config_num_workers_ = config.num_workers;
 }

@@ -730,15 +730,14 @@ stop_src.request_stop();
 
 ### 5.5.4 dsl_call 流式模式
 
-> ⚠️ **现状澄清（2026-12-09）**：`stream: true` 的**运行时**行为以 [REQ-W4-001-B](#req-w4-001-b-运行时流式执行语义-阶段-b-2026-09-04-ship) 为准 ——
+> ⚠️ **现状澄清（2026-12-09，同日更新）**：`stream: true` 的**运行时**行为以 [REQ-W4-001-B](#req-w4-001-b-运行时流式执行语义-阶段-b-2026-09-04-ship) 为准 ——
 > 它要求 **`stream_sink_` 已注入**；未注入时执行器**只打一条 warning 并照常走同步路径**
 > （`node_executor.cpp:135` `LOG_WARN("stream:true ignored: no sink registered for node: ...")`）。
-> 且阶段 B 的 **V1 语义 = 节点同步执行完成后切片回放**（post-hoc pseudo-streaming），**不是**真流式。
-> ⚠️ **生产侧目前无任何 `set_stream_sink()` 调用** ⇒ 该字段在真实运行里**尚未接线**
-> （实测：`set_stream_sink` 在 `src/` `include/` `pdk/` `examples/` 零调用，仅 `tests/` 调用；
-> `src/core/engine.h` 零 stream 概念）⇒ 详见 [ADR-0072 D1 as-built 订正块](../adr/adr-0072-dsl-node-extensions.md)；
-> 接线 + 真流式 + `tool.execution.update` 生产者已独立立项
-> （`.rddf/improvements/tool-execution-update-streaming.md`）。
+> **生产接线（change `2026-12-09-tool-execution-update-streaming`）**：`DSLEngine::set_stream_sink()`
+> 是公开注入路径（默认 `nullptr` = 关闭 ⇒ 行为不变），配置透传到 `NodeExecutor`。
+> 工具节点若把**执行中的增量**推给 `ToolCallContext::stream_chunk`（如 `shell/exec`），
+> 这些块会**直接**进入 sink（真流式）；工具不产出增量时回退既有的「完成后切片回放」。
+> 工具增量的跨进程/事件面出口是 `tool.execution.update`（ADR-0068 附录 A v2.2，不进 session jsonl）。
 
 `dsl_call` 支持流式输出，通过 `stream: true` 字段启用：
 
@@ -1642,7 +1641,8 @@ class MockLLMProvider : public ILLMProvider {
   - `NodeExecutor::set_stream_sink(IStreamHandle*)` 注入点 (raw pointer, no ownership, 与 set_tool_coordinator 一致)
   - 当 `metadata["stream"] == true` (严格 JSON 布尔) 且 `stream_sink_` 已注入时, 节点 (tool_call / dsl_call) 同步执行完成后将 ToolResult/Context 切片为 N 个 chunk (kStreamChunkSize=64), 通过 `sink_->push()` 写入, 最后 `sink_->close(nullopt)` 标记 EOF
   - 消费者通过 `sink_->next(token)` 拉取; cancel 通过持 stop_source → `next(token)` 内部检查 stop_requested() 终止
-  - **V1 语义**: 节点仍走同步执行路径, 流式触发指完成后切片回放 (post-hoc pseudo-streaming). 真流式 (incremental) 依赖 IToolRegistry streaming API, V2 阶段交付
+  - **V1 语义**: 节点仍走同步执行路径, 流式触发指完成后切片回放 (post-hoc pseudo-streaming). ~~真流式 (incremental) 依赖 IToolRegistry streaming API, V2 阶段交付~~
+  - **V2（2026-12-09 交付，change `2026-12-09-tool-execution-update-streaming`）**: 工具可通过 `ToolCallContext::stream_chunk` 把**执行中的增量**推给调用方；`stream: true` 的工具节点把这些块**直接**写入 sink（真流式），工具不产出增量时回退上面的 V1 回放。`shell/exec` 是首个生产者（read 循环逐块推送，UTF-8 边界安全）。
   - **scope**: 2 类节点 (tool_call / dsl_call); shell_exec NodeType 不存在 (W5 parser 提案)
 - **触发条件**:
   - `metadata["stream"] == true` (JSON 布尔) AND `stream_sink_ != nullptr` → 流式分支

@@ -28,6 +28,7 @@ std::unique_ptr<IScheduler> create(
     ts_config.approval_handler = config.approval_handler;
     ts_config.tool_coordinator = config.tool_coordinator;
     ts_config.execution_flags = config.execution_flags;
+    ts_config.stream_sink = config.stream_sink;
     return std::make_unique<TopoScheduler>(
         std::move(ts_config),
         tools,

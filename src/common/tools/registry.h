@@ -63,6 +63,13 @@ void register_tool(std::string name, ToolMetadata meta, Func&& func) {
 
     // 函数工具注册 (1, 模板桥接)
     void register_tool_function(std::string name, ToolMetadata meta, ToolFunc fn) override;
+    // 2026-12-09：带上下文的注册/调用（contract 里是带默认实现的非纯虚 ⇒ 本类是 override）
+    void register_tool_function_contextual(std::string name, ToolMetadata meta,
+                                           ToolFuncContextual fn) override;
+    nlohmann::json call_tool_with_context(
+        const std::string& name,
+        const std::unordered_map<std::string, std::string>& args,
+        const ToolCallContext& ctx) override;
     void unregister_tool_function(const std::string& name) override;
 
     // LLM 工具管理 (4)
@@ -101,10 +108,18 @@ private:
     struct Snapshot {
         std::unordered_map<std::string, ToolFunc> tools;
         std::unordered_map<std::string, ToolMetadata> metadata;
+        // 2026-12-09：带上下文实现（只给 `call_tool_with_context` 用）。
+        // 注册 contextual handler 时 `tools` 里也会放一份忽略 context 的 shim
+        // ⇒ `has_tool` / `list_tools` / 旧 `call_tool` 仍然工作（降级不炸）。
+        std::unordered_map<std::string, ToolFuncContextual> tools_ctx;
     };
 
     /// 读者入口：临界区内只做一次 shared_ptr 拷贝（"极短"是有实测的，见 AC-5）。
     std::shared_ptr<const Snapshot> load_snapshot() const;
+
+    /// 注册校验（调用方必须持 `mutation_mutex_`；校验失败时旧快照不动 ⇒ 失败零状态变更）。
+    void validate_registration_locked(const Snapshot& current, const std::string& name,
+                                      const ToolMetadata& meta) const;
 
     // === 并发保证的精确边界（T2.5）=====================================
     // 这里原本写的是「读路径不加锁，假设写路径单线程或外部同步」——那是归档 change

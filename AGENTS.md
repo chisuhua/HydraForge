@@ -1159,6 +1159,47 @@ git status --short  # 应该干净或只含本次 ship 范围
 - **禁止 `cmake -B build/<subdir>` 嵌套 configure**: 只允许顶层 `cmake -S . -B build` + 子 build 目录 `cmake -S <example> -B build/<example>`。嵌套 configure 会污染 CTestTestfile 致 `ctest` 从 project root 报 `No tests were found!!!`。守卫脚本 `scripts/check-no-nested-configure.sh` (注册为 ctest `housekeeping_no_nested_configure`，per L2 finalization T0.1)。污染时 fix: `rm -rf build/tests build/examples-tests` (CI/CD 应始终从 clean start)。
 ## Recent Changes
 
+- **2026-12-09 (tool-execution-update-streaming: 工具执行增量输出 + ADR-0072 D1 生产接线, builder role)**:
+  change `2026-12-09-tool-execution-update-streaming` 落地并归档（dashboard 提案
+  `.rddf/improvements/tool-execution-update-streaming.md` → ✅ SHIPPED）。
+  **通道路线从 R2 改为 R1（有实测依据）**：提案倾向「线程局部 sink + 新 contract 头」，但
+  TLS **不跨 `.so` 统一**（探针 `/tmp/opencode/tlsprobe`：host 装 sink、插件读 `emit` ⇒ `got=[]`），
+  host 未 `-rdynamic` 时 inline 函数静态量也不统一 ⇒ 对独立编译的 `pdk/shell_tools` 恒失效。
+  改为 **R1**：`ToolCallContext` 末尾追加 `stream_chunk`（默认空）+ `IToolRegistry` 两个**带默认实现**的
+  入口（`register_tool_function_contextual` / `call_tool_with_context`）⇒ 既有实现与测试 mock 零改动，
+  **无新头、`PDK_CONTRACT_DEPS` 仍 17**；`ToolRegistry` 在 COW 快照里多一张 `tools_ctx` 表
+  （注册时同时写「忽略 ctx 的 shim」⇒ 旧 `call_tool` 仍可用，降级不炸），`SecureToolRegistry` 同步委托。
+  **生产者**：`shell/exec` 的 `poll()+read()` 循环逐块推送（UTF-8 尾字节暂存 + 结束 flush）。
+  **事件**：`tool.execution.update` 由**与 start/end 同源**的执行侧单点发射（`ToolCoordinator::execute`
+  包裹调用方回调；`tool_call_executor.h` 无后端分支自己发，注入后端时不重复），payload
+  `tool`/`chunk`/`seq` + 有则 `tool_call_id`；登记进 ADR-0068 附录 A **v2.2**，**明确不进**
+  `SessionWriter` 投影（会话 jsonl 不因增量增长）。
+  **DSL 接线（ADR-0072 D1）**：`DSLEngine::set_stream_sink()`（默认 `nullptr`）→ `SchedulerConfig` →
+  `TopoScheduler` → `ExecutionSession` → `NodeExecutor`；`stream: true` 工具节点优先真流式，
+  工具不产出增量时回退 V1 切片回放。⚠️ D1 的 4 项 ❌（`ToolResult.stream_handle` / `tool.execution.stream.chunk` /
+  post-hook / 复用 `generate_stream`）**未实现** ⇒ D1 仍 `🟡 Partial`（ADR 行 + 附录 A 已按此措辞订正）。
+  **TUI**：`event_handler.cpp` 订阅并逐块渲染（首块打头、`end` 补换行，按 `tool_call_id` 记流式态）；
+  `json_event_handler` 不做（一行一 JSON 的协议装不下增量，属独立议题）。
+  **守卫**：`tests/test_tool_stream_update` **7 cases / 47 assertions**（AC-1/2/3/6/7/8/9/10；
+  AC-3/7/9 加载**真实** `libShellTools.so`）。**突变体探针**：AC-4（改回结束一次性 push）⇒
+  `update_times.size() >= 2` 变红（`1 >= 2`）；AC-5（不把 `on_chunk` 传给 `dispatch_to_tool`）⇒
+  `received == "hi-chunk2"` 变红（回退成 `{"ok":true,"text":"hi"}`）。两次均已还原。
+  **回归**：root `ctest -LE must_realllm -j2` **343/343 PASS**（排除 `test_skill_interpreter` 与
+  `test_timer_service`）；`test_timer_service` 在本机 load avg ≈22 时
+  `dtor_unblocks_within_1s_with_periodic_timer` 偶发 `count==0`（单跑 14/14 PASS；文件未改动 ⇒ pre-existing
+  flake）；examples `pdk_chat_demo` **51/51**、`pdk_chat_demo_evolution` **9/9**；`adr_lint` ✓、
+  `docs_drift_audit` 0 DRIFT 0 WARNING、`gen-improvement-index --check` ✓、`check_rddf_status` ✓、
+  `openspec validate --strict` ✓、`test_sync_pdk_contract` ✓。
+  [Reverse Indicator] `+ new_up`: 工具增量通道（context 传参，跨 `.so` 可用）+ `tool.execution.update`
+  生产事件（进 ADR-0068 附录 A、不进会话投影）+ ADR-0072 D1 生产接线（默认关闭）+ TUI 增量渲染 +
+  7 cases / 47 assertions 守卫 + 2 次突变体探针. `- old_down`: drop_ratio=0%（root 343/343；
+  examples 51/51 + 9/9；未注册 contextual handler / 未注入 sink 的路径行为与改前一致，
+  `test_stream_runtime` 19/19、`test_tool_coordinator` 8/8、`test_coordinator_backend` 5/5 全绿）.
+  `failure_traces`: R2 的 TLS 跨 DSO 失效（`/tmp/opencode/tlsprobe`）；`test_timer_service`
+  高负载 flake（pre-existing，单跑通过）；examples 4 个 `must_realllm` 用例因 DeepSeek
+  **Insufficient Balance** 失败（环境，非回归，`-LE must_realllm` 后 51/51）.
+  `ablation`: 见 AC-4/AC-5 两次突变体（各自只让对应断言变红）. `context_ids`: N/A（DSL/工具面，无 ContextRequest）.
+
 - **2026-12-05 (Pi 对齐 Phase 4.1 收口: MCP 客户端【全局部分】, #42 ❌→🟡, builder role)**: change
   `2026-12-04-phase4-mcp-client` 落地并归档。**只做 client + 只做 tools**；协议口径锁 **`2025-11-25`**
   （server 回别的版本 ⇒ **可读失败且不发 `tools/list`**，不静默降级）。新增 `src/common/mcp/`（7 头 + 6 .cpp）：

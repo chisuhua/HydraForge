@@ -116,31 +116,76 @@ void ToolRegistry::register_tool_function(std::string name, ToolMetadata meta, T
 
     // design D6 / 硬约束 3：四项策略校验**一条都不能松动**，且必须在构建新快照**之前**
     // —— 抛错时旧快照仍在发布 ⇒ 「失败零状态变更」（AC-4 有断言）。
-    // 第三项尤其要紧：Phase 4.1 的 MCP 工具正是靠「category=Network + 要求审批」
-    // 才不被这道校验拒掉；静默松动会让 fail-closed 守卫消失，而症状是"注册成功了"。
-    if (name.empty()) throw std::invalid_argument("ToolRegistry: tool name must not be empty");
-    if (current->tools.count(name)) throw std::invalid_argument("ToolRegistry: tool '" + name + "' already registered");
-    
-    bool no_plan_or_agent = !meta.approval.requires_approval_in_plan && !meta.approval.requires_approval_in_agent;
-    bool dangerous = (meta.category == ToolCategory::Execute || meta.category == ToolCategory::Network || meta.category == ToolCategory::StateModify);
-    if (no_plan_or_agent && dangerous) {
-        throw std::invalid_argument("ToolRegistry: tool '" + name + "' has dangerous category but no plan or agent approval");
-    }
-    
-    if (!meta.allowed_layers.empty()) {
-        bool found = false;
-        for (auto& l : meta.allowed_layers) { if (l == meta.min_layer) found = true; }
-        if (!found) throw std::invalid_argument("ToolRegistry: min_layer not in allowed_layers for '" + name + "'");
-    }
-    
+    validate_registration_locked(*current, name, meta);
+
     // COW：拷一份 → 改副本 → 发布。读者要么看到旧切片、要么看到新切片，
     // 永远看不到"改了一半"的表（这正是它相对 shared_mutex 方案的语义优势）。
     auto next = std::make_shared<Snapshot>();
     next->tools = current->tools;
     next->metadata = current->metadata;
+    next->tools_ctx = current->tools_ctx;
     next->tools[name] = std::move(fn);
     next->metadata[name] = std::move(meta);
     snapshot_ = std::move(next);
+}
+
+void ToolRegistry::register_tool_function_contextual(std::string name, ToolMetadata meta,
+                                                     ToolFuncContextual fn) {
+    std::lock_guard<std::mutex> lock(*mutation_mutex_);
+    const auto current = snapshot_;
+    validate_registration_locked(*current, name, meta);
+
+    auto next = std::make_shared<Snapshot>();
+    next->tools = current->tools;
+    next->metadata = current->metadata;
+    next->tools_ctx = current->tools_ctx;
+    // 降级 shim：不 context 的旧调用路径仍可执行（拿不到 stream_chunk）
+    next->tools[name] = [fn](const std::unordered_map<std::string, std::string>& args) {
+        static const ToolCallContext kEmpty{};
+        return fn(args, kEmpty);
+    };
+    next->tools_ctx[name] = std::move(fn);
+    next->metadata[name] = std::move(meta);
+    snapshot_ = std::move(next);
+}
+
+nlohmann::json ToolRegistry::call_tool_with_context(
+    const std::string& name, const std::unordered_map<std::string, std::string>& args,
+    const ToolCallContext& ctx) {
+    // 与 call_tool 同样的快照持有纪律：先拿 shared_ptr，再调用（免并发 unregister 的 UAF）。
+    auto snap = load_snapshot();
+    auto it = snap->tools_ctx.find(name);
+    if (it == snap->tools_ctx.end()) {
+        // 没有 contextual 实现 ⇒ 退回旧路径（含 LLM 工具语义不变）
+        return call_tool(name, args);
+    }
+    try {
+        return it->second(args, ctx);
+    } catch (const std::exception& e) {
+        return nlohmann::json{{"error", std::string("Tool execution failed: ") + e.what()}};
+    }
+}
+
+void ToolRegistry::validate_registration_locked(const Snapshot& current, const std::string& name,
+                                                const ToolMetadata& meta) const {
+    if (name.empty()) throw std::invalid_argument("ToolRegistry: tool name must not be empty");
+    if (current.tools.count(name) || current.tools_ctx.count(name)) {
+        throw std::invalid_argument("ToolRegistry: tool '" + name + "' already registered");
+    }
+
+    bool no_plan_or_agent = !meta.approval.requires_approval_in_plan && !meta.approval.requires_approval_in_agent;
+    // 第三项尤其要紧：Phase 4.1 的 MCP 工具正是靠「category=Network + 要求审批」
+    // 才不被这道校验拒掉；静默松动会让 fail-closed 守卫消失，而症状是"注册成功了"。
+    bool dangerous = (meta.category == ToolCategory::Execute || meta.category == ToolCategory::Network || meta.category == ToolCategory::StateModify);
+    if (no_plan_or_agent && dangerous) {
+        throw std::invalid_argument("ToolRegistry: tool '" + name + "' has dangerous category but no plan or agent approval");
+    }
+
+    if (!meta.allowed_layers.empty()) {
+        bool found = false;
+        for (auto& l : meta.allowed_layers) { if (l == meta.min_layer) found = true; }
+        if (!found) throw std::invalid_argument("ToolRegistry: min_layer not in allowed_layers for '" + name + "'");
+    }
 }
 
 void ToolRegistry::unregister_tool_function(const std::string& name) {
@@ -148,12 +193,15 @@ void ToolRegistry::unregister_tool_function(const std::string& name) {
     const auto current = snapshot_;
     // 未知名 ⇒ **真的什么都不做**（连新快照都不发布）。旧实现是两次 erase（no-op），
     // 语义相同，但 COW 下若无条件发布会白付一次整表拷贝。
-    if (!current->tools.count(name) && !current->metadata.count(name)) return;
+    if (!current->tools.count(name) && !current->metadata.count(name) &&
+        !current->tools_ctx.count(name)) return;
     auto next = std::make_shared<Snapshot>();
     next->tools = current->tools;
     next->metadata = current->metadata;
+    next->tools_ctx = current->tools_ctx;
     next->tools.erase(name);
     next->metadata.erase(name);
+    next->tools_ctx.erase(name);
     snapshot_ = std::move(next);
 }
 

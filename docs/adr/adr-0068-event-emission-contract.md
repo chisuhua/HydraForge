@@ -174,7 +174,7 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 
 ---
 
-## 附录 A：Canonical Topic Registry (v2.1, 2026-09-14)
+## 附录 A：Canonical Topic Registry (v2.2, 2026-12-09)
 
 > 维护规则：新增/修改主题必须同步修订本表。状态列：✅ 已注册 / 👻 幻影 (零生产 emit) / 📡 已发射但无注册订阅方 (本 amendment 后已全部注册)。
 
@@ -197,6 +197,7 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | `llm.token.error` | stream_to_bus | 流式错误 | `error_code`, `message` | ✅ (真实发射, stream_to_bus.cpp, 2026-08-01 v1.4 补登) |
 | `tool.execution.start` | ToolCoordinator | call_tool 入口 | `tool`, `layer`, `tool_call_id?`（2026-12-03 增：provider 的 `ToolCall.id`，ADR-0091 §二.7.1 配对键；DSL / loop_agent 路径不提供 ⇒ **键缺席**）| ✅ |
 | `tool.execution.end` | **harness**（ADR-0091 改派；原 ToolCoordinator） | 工具调用返回（含失败路径） | `tool`, `ok`, `duration_ms`, `error_code?`, `tool_call_id?` | ✅ (payload 增 `error_code` + 失败也发 end, per ADR-0091；2026-12-03 增 `tool_call_id` = 与 start 同值的配对键, per ADR-0091 §二.7.1 —— 并行下**跨调用发射顺序不再是契约**，配对按该键进行) |
+| `tool.execution.update` | 执行侧（与 start/end **同源**：ToolCoordinator / `tool_call_executor.h` 的无后端回路） | 工具执行中产出增量（`ToolCallContext::stream_chunk` 被调用） | `tool`, `chunk`, `seq`, `tool_call_id?`（有则与同次 start/end 同值） | ✅ (2026-12-09, change `2026-12-09-tool-execution-update-streaming`)。**投影决策**：**不加入** `SessionWriter::whitelisted_topics()` ⇒ 不进 session jsonl（会话存储不因增量增长）；订阅方 = TUI 增量渲染 |
 | `session.persist_request` | ChatSession | 持久化请求发出 | `session_id` | ✅ |
 | `session.persisted` | SessionManager | 写盘成功 | `session_id`, `node_id`, `branch_id`, `type`, `timestamp` | ✅ (v2 ship；`type` 由 ADR-0079 v1.3 §七追加 —— 订阅方据此区分 `compaction` / `usage` 等非消息 entry) |
 | `budget.checked` | ChatSession / budget_agent | 预算检查后 | `remaining`, `exceeded` | ✅ |

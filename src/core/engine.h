@@ -73,6 +73,7 @@ class IToolRegistry; // P1.T2: 前向声明 (PIMPL-lite 解耦 — unique_ptr + 
 class IProviderFactory; // P1.T1: 前向声明 (PIMPL-lite 解耦 — unique_ptr + 类外构造)
 class IBudgetController; // C1 Day 6.2 (2026-06-27): 抽象接口取代具体类 (ADR-0019 §1.4 延伸)
 class ToolCoordinator; // C4 Sprint 14 (ADR-0031 P3-P4): 前向声明 (PIMPL-lite 保持)
+class IStreamHandle; // ADR-0072 D1 生产接线（change tool-execution-update-streaming）
 
 class DSLEngine {
 public:
@@ -196,6 +197,16 @@ public:
 // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): 获取 ToolCoordinator (opt-in, 可能返回 nullptr)
 ToolCoordinator* get_tool_coordinator() { return tool_coordinator_.get(); }
 
+// ADR-0072 D1 生产接线（change 2026-12-09-tool-execution-update-streaming）：可选流式出口。
+//
+// - 默认 `nullptr`（关闭）⇒ `stream: true` 节点只打 WARN 后照常同步执行（与接线前一致）。
+// - 注入后：`stream: true` 的 tool_call 节点会把工具**执行中的增量**直接推给该 sink；
+//   工具不产出增量时回退既有的「完成后切片回放」语义。
+// - ⚠️ 所有权：引擎**不拥有** sink，也不延长生命周期 —— 调用方 MUST 保证它在
+//   整次 `run()` 期间存活；执行结束（或更换）时显式 `set_stream_sink(nullptr)`。
+void set_stream_sink(IStreamHandle* sink) { stream_sink_ = sink; }
+IStreamHandle* get_stream_sink() const { return stream_sink_; }
+
 // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): 显式激活 ToolCoordinator (opt-in, 向后兼容)
 void set_tool_coordinator(std::unique_ptr<ToolCoordinator> coordinator);
 
@@ -268,6 +279,8 @@ private:
 
     // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): ToolCoordinator
     std::unique_ptr<ToolCoordinator> tool_coordinator_;
+    /// ADR-0072 D1 生产接线：非 owning 可选流式出口（默认 nullptr = 关闭）
+    IStreamHandle* stream_sink_{nullptr};
 
     // Wave 4: 上下文压缩器 (context-compactor Task 8)
     std::unique_ptr<IContextCompactor> context_compactor_;

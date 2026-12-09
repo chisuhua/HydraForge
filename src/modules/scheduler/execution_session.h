@@ -62,6 +62,7 @@ class NodeExecutor;
 class MarkdownParser;
 class StandardLibraryLoader;
 class ResourceManager;
+class IStreamHandle;  // ADR-0072 D1 生产接线（change tool-execution-update-streaming）
 
 //
 // ExecutionSession 封装了单次执行的所有状态和逻辑
@@ -138,6 +139,9 @@ public:
     // C4 Sprint 14 (ADR-0031 P3-P4): 注入 ToolCoordinator（透传到 NodeExecutor）
     // Sprint 19 D-8: 透传逻辑移到 .cpp (node_executor_ 是 unique_ptr 不完整类型)
     void set_tool_coordinator(ToolCoordinator* coordinator);
+
+    // ADR-0072 D1 生产接线：可选流式出口（透传到 NodeExecutor；默认不注入 ⇒ 行为不变）
+    void set_stream_sink(IStreamHandle* sink);
 
 private:
     ResourceManager& resource_manager_; // ← 成员引用 (PIMPL-lite 后保持)

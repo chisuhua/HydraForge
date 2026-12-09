@@ -274,17 +274,29 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
         if (!tool_registry_.has_tool(rendered_tool_name)) {
             throw std::runtime_error("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
         }
-        auto [tool_result, new_context] = dispatch_to_tool(rendered_tool_name, node->path, rendered_args);
+        // 2026-12-09：优先把工具**执行中的增量**直接推给 sink（真流式）；
+        // 生产者不产出增量（工具未接 `stream_chunk`）时回退 V1 完成后切片回放。
+        std::size_t streamed_chunks = 0;
+        auto on_chunk = [this, &streamed_chunks](std::string chunk) {
+            if (stream_sink_) {
+                stream_sink_->push(std::move(chunk));
+                ++streamed_chunks;
+            }
+        };
+        auto [tool_result, new_context] = dispatch_to_tool(
+            rendered_tool_name, node->path, rendered_args, {}, std::move(on_chunk));
         new_context = ctx;
         if (!tool_result.ok && !handle_tool_errors(node, tool_result)) {
             return new_context;
         }
         process_output_keys(new_context, node->output_keys, tool_result.data);
-        // 切片 tool_result.data.dump() 推送至 sink
-        std::string text = tool_result.data.dump();
-        // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
-        for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
-            stream_sink_->push(std::move(chunk));
+        if (streamed_chunks == 0) {
+            // V1 回退：切片 tool_result.data.dump() 推送至 sink
+            std::string text = tool_result.data.dump();
+            // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
+            for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
+                stream_sink_->push(std::move(chunk));
+            }
         }
         stream_sink_->close(std::nullopt);
         return new_context;
@@ -526,7 +538,8 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
 std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     const std::string& tool_name, const std::string& node_path,
     const std::unordered_map<std::string, std::string>& args,
-    std::stop_token token) {
+    std::stop_token token,
+    std::function<void(std::string)> stream_chunk) {
   // ADR-0092 D1.2 / B2：元数据 MUST 来自注册表，**不得**在调用点现造。
   // 现造会丢掉 `approval` / `exposure` / `domain` ⇒ 策略看到的是一个「无审批声明」的工具。
   ToolMetadata meta;
@@ -559,6 +572,9 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   //    并丢掉 fail-closed）。见 openspec/changes/2026-12-08-fix-node-executor-caller-layer/。
   tool_ctx.caller_layer = "workflow";
 
+  // 2026-12-09：把调用方的增量回调带进 context（coordinator 会包裹它来发 update 事件）
+  tool_ctx.stream_chunk = std::move(stream_chunk);
+
   ToolResult tool_result;
   const auto t0 = std::chrono::steady_clock::now();
 
@@ -584,7 +600,7 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
       throw std::runtime_error("Tool '" + tool_name + "' denied by execution policy at node: " + node_path);
     }
 
-    nlohmann::json raw_result = tool_registry_.call_tool(tool_name, args);
+    nlohmann::json raw_result = tool_registry_.call_tool_with_context(tool_name, args, tool_ctx);
     tool_result = (raw_result.is_object() && raw_result.contains("ok") && raw_result["ok"].is_boolean())
         ? ToolResult::from_json(raw_result) : ToolResult::success(raw_result);
   } else {
@@ -604,7 +620,7 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
                                node_path);
     }
 
-    nlohmann::json raw_result = tool_registry_.call_tool(tool_name, args);
+    nlohmann::json raw_result = tool_registry_.call_tool_with_context(tool_name, args, tool_ctx);
     tool_result = (raw_result.is_object() && raw_result.contains("ok") && raw_result["ok"].is_boolean())
         ? ToolResult::from_json(raw_result) : ToolResult::success(raw_result);
   }

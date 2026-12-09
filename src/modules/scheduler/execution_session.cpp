@@ -104,6 +104,12 @@ void ExecutionSession::set_tool_coordinator(ToolCoordinator* coordinator) {
     }
 }
 
+void ExecutionSession::set_stream_sink(IStreamHandle* sink) {
+    if (node_executor_) {
+        node_executor_->set_stream_sink(sink);
+    }
+}
+
 nlohmann::json ExecutionSession::build_available_subgraphs_context() const {
     nlohmann::json libs = nlohmann::json::array();
 

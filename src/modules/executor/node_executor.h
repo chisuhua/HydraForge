@@ -141,7 +141,9 @@ private:
     std::pair<ToolResult, Context> dispatch_to_tool(
         const std::string& tool_name, const std::string& node_path,
         const std::unordered_map<std::string, std::string>& args,
-        std::stop_token token = {});
+        std::stop_token token = {},
+        // 2026-12-09：工具执行中的增量输出（空 = 不要增量）。只在调用线程上被调用。
+        std::function<void(std::string)> stream_chunk = {});
 
 public:
     // 工具分发入口（审计可见性）：`src/` 内部头，不是 `include/agenticdsl/` 的契约面。

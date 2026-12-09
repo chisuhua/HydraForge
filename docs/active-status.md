@@ -51,6 +51,12 @@
 - **U6 ✅ closed (2026-09-03)** — ADR-0042 🔍 → 🟡 翻牌 ship (commit `622b742`)
 - W4 阶段 B (IStreamHandle 语义, 4h, P0) — ✅ closed 2026-09-04 (OpenSpec `adr-0072-d1-stream-runtime-semantics` archived): IStreamHandle L1 契约 + Buffered/Callback 双实现 + NodeExecutor set_stream_sink 注入点 + 2 类节点 V1 切片回放. 15/19 测试 PASS (4 集成测试已知限制待 follow-up). ADR-0072 D1 实施度 1/6 → 2/6
   - ⚠️ **2026-12-09 复核注记（不改原 ship 记录）**：上条「15/19 测试 PASS (4 集成测试已知限制待 follow-up)」是 **2026-09-04 的快照**；**实测 `test_stream_runtime` 现为 19 cases / 75 assertions 全绿** ⇒ 「4 个已知限制」已过时。**同时**：该阶段 B 的产物**生产侧从未接线**（`set_stream_sink` 生产零调用 ⇒ `stream: true` 在真实运行里只打 WARN 后照常同步执行；且 D1 的 as-built 与 ADR 决策文本有 4 项 ❌ 未实现）⇒ ADR-0072 D1 状态已由 `✅` 订正为 `🟡 Partial（契约+实现 ship，生产未接线）`，逐项核对见该 ADR §附录 A；接线 + 真流式 + `tool.execution.update` 生产者已独立立项（`.rddf/improvements/tool-execution-update-streaming.md`）。
+>   - **2026-12-09 后续（追加，不改上面的断言）**：上述立项已落地为 change `2026-12-09-tool-execution-update-streaming` ——
+>     `DSLEngine::set_stream_sink()` 公开（默认关闭）+ 配置透传到 `NodeExecutor`；`stream: true` 的工具节点
+>     把执行中的增量直接推给 sink（无增量时回退 V1 回放）；`shell/exec` 成为首个逐块生产者；
+>     工具增量的生产事件 `tool.execution.update` 登记进 ADR-0068 附录 A（v2.2，**不进** session jsonl）。
+>     ⚠️ ADR-0072 D1 的 4 项 ❌（`ToolResult.stream_handle` / `tool.execution.stream.chunk` / post-hook /
+>     复用 `generate_stream`）**仍未实现** ⇒ D1 仍为 🟡 Partial。
 - W5 ✅ closed (2026-09-03) — ADR-0072 D4 `backend:` parser ship (commit `ca03071`)
 - W4 阶段 A ✅ closed (2026-09-03) — ADR-0072 D1 `stream:` 字段层 ship (commit `c61a6d0`)
 - ADR-0072 D6 (条件触发, Conditional 决议触发)

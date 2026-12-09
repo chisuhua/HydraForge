@@ -21,6 +21,7 @@ class ExecutionBudget;
 // Sprint 19 (OpenSpec pimpl-node-executor-h): 改为 IApprovalHandler 抽象 (替代 ApprovalHandler)
 class IApprovalHandler; // Sprint 19: 前向声明
 class ToolCoordinator; // C4 Sprint 14 (ADR-0031 P3-P4): 前向声明
+class IStreamHandle;   // ADR-0072 D1 生产接线（change tool-execution-update-streaming）
 
 namespace scheduler {
 
@@ -30,6 +31,8 @@ struct SchedulerConfig {
     IApprovalHandler* approval_handler{nullptr}; // ADR-0031 (2026-07-31): 审批处理器
     ToolCoordinator* tool_coordinator{nullptr}; // C4 Sprint 14 (ADR-0031 P3-P4): ToolCoordinator
     int execution_flags{0}; // Wave 2 P0: DSLEngine::run flag 透传
+    // ADR-0072 D1 生产接线：非 owning 可选流式出口（默认 nullptr = 关闭，行为不变）
+    IStreamHandle* stream_sink{nullptr};
 };
 
 std::unique_ptr<IScheduler> create(

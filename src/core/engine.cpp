@@ -408,6 +408,7 @@ ExecutionResult DSLEngine::run(const LayeredContext& ctx, ExecutionFlag flag) {
     scheduler_cfg.approval_handler = approval_handler_.get(); // ADR-0031 (2026-07-31): 传递审批处理器
     scheduler_cfg.tool_coordinator = tool_coordinator_.get(); // C4 Sprint 14 (ADR-0031 P3-P4): 传递 ToolCoordinator
     scheduler_cfg.execution_flags = static_cast<int>(flag); // Wave 2 P0: 透传 run flag 到 scheduler
+    scheduler_cfg.stream_sink = stream_sink_; // ADR-0072 D1 生产接线（默认 nullptr ⇒ 不变）
     auto scheduler_unique = agenticdsl::scheduler::create(
         std::move(scheduler_cfg), *tool_registry_, get_llm_provider(), &full_graphs_);
     IScheduler& scheduler = *scheduler_unique;
@@ -576,6 +577,7 @@ ExecutionResult DSLEngine::run_impl(TaskSession& task_sess, const std::string& /
   scheduler_cfg.initial_budget = std::move(budget);
   scheduler_cfg.approval_handler = approval_handler_.get();
   scheduler_cfg.tool_coordinator = tool_coordinator_.get();
+  scheduler_cfg.stream_sink = stream_sink_; // ADR-0072 D1 生产接线（默认 nullptr ⇒ 不变）
   auto scheduler_unique = agenticdsl::scheduler::create(
       std::move(scheduler_cfg), *tool_registry_, get_llm_provider(), &full_graphs_);
   IScheduler& scheduler = *scheduler_unique;

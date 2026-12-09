@@ -34,6 +34,7 @@ class ILLMProvider;
 class IApprovalHandler; // Sprint 19: 前向声明
 class ToolCoordinator; // C4 Sprint 14 (ADR-0031 P3-P4): 前向声明
 class ResourceManager; // Sprint 17 C.4: PIMPL-lite 解耦 (替代 include modules/scheduler/resource_manager.h)
+class IStreamHandle;   // ADR-0072 D1 生产接线（change tool-execution-update-streaming）
 
 class TopoScheduler : public IScheduler {
 public:
@@ -48,6 +49,8 @@ public:
         size_t num_workers = 0;
         // Wave 2 P0 (2026-09-17): DSLEngine::run flag 透传
         int execution_flags{0};
+        // ADR-0072 D1 生产接线：非 owning 可选流式出口（默认 nullptr = 关闭）
+        IStreamHandle* stream_sink{nullptr};
         // Add other config options if needed
         Config() = default;
     };

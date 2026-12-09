@@ -6,6 +6,7 @@
 #include <chrono>
 #include <ctime>
 #include <iomanip>
+#include <set>
 #include <sstream>
 
 #include <nlohmann/json.hpp>
@@ -23,6 +24,10 @@ public:
 
     // Bus subscription handles（用于 unsubscribe）
     std::vector<size_t> sub_ids;
+
+    // `tool.execution.update` 的「流式中」标记：key = tool_call_id（无则 tool）。
+    // 用于在 end 到达时补一个换行，避免增量输出与后续事件粘在同一行。
+    std::set<std::string> streaming_tools;
 
     Impl(std::shared_ptr<agenticdsl::IInteractionBus> b, std::ostream* o)
         : bus(std::move(b)), out(o) {}
@@ -43,6 +48,22 @@ public:
 
     void print_event(const std::string& topic, const nlohmann::json& payload) {
         if (!out) return;
+
+        // 工具执行中的增量：**逐块原样写出**（不加每块的时间戳前缀，否则滚动输出被打碎）。
+        // 首块（seq==0）先补一行头；`tool.execution.end` 到达时再补换行（见下）。
+        if (topic == "tool.execution.update") {
+            const std::string key = payload.contains("tool_call_id")
+                                        ? payload.value("tool_call_id", std::string{})
+                                        : payload.value("tool", std::string{"?"});
+            if (payload.value("seq", -1) == 0) {
+                streaming_tools.insert(key);
+                (*out) << "[" << now_str() << "] tool.execution.update: "
+                       << payload.value("tool", "?") << ": ";
+            }
+            (*out) << payload.value("chunk", std::string{});
+            (*out).flush();
+            return;
+        }
 
         std::string summary;
         if (topic == "user.input") {
@@ -75,6 +96,10 @@ public:
             // 旧代码读 "name" ⇒ 真实验收日志里永远是 "?"，把排查成本抬得很高。
             summary = payload.value("tool", "?");
         } else if (topic == "tool.execution.end") {
+            const std::string key = payload.contains("tool_call_id")
+                                        ? payload.value("tool_call_id", std::string{})
+                                        : payload.value("tool", std::string{"?"});
+            if (streaming_tools.erase(key) > 0) (*out) << std::endl;  // 增量输出收尾换行
             summary = "ok=" + std::string(payload.value("ok", false) ? "true" : "false") +
                       ", duration=" + std::to_string(payload.value("duration_ms", 0)) + "ms";
         } else if (topic == "harness.run.done") {
@@ -112,6 +137,7 @@ EventHandler::EventHandler(
         "harness.turn.decision",
         "tool.execution.start",
         "tool.execution.end",
+        "tool.execution.update",
         "harness.run.done",
         "harness.run.error",
         "session.persisted",

@@ -736,7 +736,34 @@ ToolResult ToolCoordinator::execute(
   }
 
   // ===== Step 4: 实际调用 registry (返回 nlohmann::json) =====
-  nlohmann::json raw_result = registry_.call_tool(meta.name, effective_args);
+  // 2026-12-09（change tool-execution-update-streaming）：工具执行中的增量 → `tool.execution.update`，
+  // 由**与 start/end 同源**的执行侧单点发射。调用方可能已经给了 stream_chunk
+  // （DSL `stream: true` 的 sink）⇒ 这里**包裹**它而不是覆盖。
+  ToolCallContext effective_ctx = ctx;
+  if (bus_) {
+    auto outer = ctx.stream_chunk;
+    auto seq = std::make_shared<std::uint64_t>(0);
+    std::shared_ptr<IInteractionBus> bus = bus_;
+    const std::string tool_call_id = ctx.tool_call_id;
+    const std::string session_id = ctx.session_id;
+    effective_ctx.stream_chunk = [bus, tool_name, request_id, session_id, tool_call_id, seq,
+                                  outer = std::move(outer)](std::string chunk) {
+      nlohmann::json args = {
+          {"tool", tool_name},
+          {"chunk", chunk},
+          {"seq", (*seq)++}};
+      // 配对键与 start/end 同口径：空 ⇒ 键缺席（DSL / loop_agent 路径）
+      if (!tool_call_id.empty()) args["tool_call_id"] = tool_call_id;
+      bus->emit(EventBuilder("tool.execution.update")
+                    .args(std::move(args))
+                    .meta(nlohmann::json{{"request_id", request_id},
+                                         {"session_id", session_id}})
+                    .build());
+      if (outer) outer(std::move(chunk));
+    };
+  }
+  nlohmann::json raw_result =
+      registry_.call_tool_with_context(meta.name, effective_args, effective_ctx);
 
   // 将 json 结果转换为 ToolResult 信封
   // ToolRegistry 约定: error 时返回 {"error": "..."}

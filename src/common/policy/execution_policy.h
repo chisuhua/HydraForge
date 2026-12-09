@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 #include <optional>
@@ -139,6 +140,15 @@ struct ToolCallContext {
  // ⚠️ 禁止用 Coordinator 内部生成的 `request_id` 冒充 (两者不同源 ⇒ 两条事件流无法互相配对)。
  // 空 = 该路径不提供 (DSL / loop_agent 路径)。
  std::string tool_call_id;
+
+ // ===== 2026-12-09 additive: 工具执行中的增量输出通道 =======================
+ // 非空 ⇒ 工具（如 shell/exec）应把**已产生的部分输出**逐块推给该回调；
+ // 空 ⇒ 无消费者（默认）—— 工具 MUST NOT 为汇报而改变行为（零行为变化）。
+ //
+ // ⚠️ 边界：回调只在**调用线程**上被调用。工具若自起线程生产输出，需要自己转发
+ //    （跨 DSO 的线程局部通道不可行：TLS 不跨 .so 统一，见 change 的 design D1）。
+ // ⚠️ chunk 必须是 UTF-8 安全前缀（不得在多字节码点中间切断）。
+ std::function<void(std::string)> stream_chunk;
 };
 
 } // namespace agenticdsl

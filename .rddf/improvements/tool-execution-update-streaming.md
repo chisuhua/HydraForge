@@ -5,7 +5,22 @@
 **主题**: 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者
 **Baseline items**: #35（工具生命周期 start/update/end）、#53（完整生命周期事件面）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-09，change `2026-12-09-tool-execution-update-streaming` 归档）
+
+**实施结果（与提案的偏差必须在同一行可见）**：
+- 通道路线走 **R1**（`ToolCallContext::stream_chunk` + `IToolRegistry` 两个带默认实现的入口），
+  **不是**提案倾向的 R2（线程局部 sink + 新头）：实测 TLS 不跨 `.so` 统一、host 设 sink 插件读到空
+  （`/tmp/opencode/tlsprobe`：`got=[]`）⇒ R2 对独立编译的 `shell_tools` 恒失效。
+  ⇒ 无新 contract 头，`PDK_CONTRACT_DEPS` **仍 17**（提案 AC-10 的 R1 分支条件满足）。
+- `shell/exec` 逐块推送（UTF-8 尾字节暂存）；`tool.execution.update` 由 ToolCoordinator / 执行回路
+  **同源单点发射**（payload `tool`/`chunk`/`seq` + 有则 `tool_call_id`），登记进 ADR-0068 附录 A v2.2，
+  **不进** session jsonl 投影。
+- `DSLEngine::set_stream_sink()`（默认关闭）接线到 `NodeExecutor`；`stream: true` 工具节点优先真流式，
+  无增量时回退 V1 切片回放。
+- 守卫：`tests/test_tool_stream_update` **7 cases / 47 assertions**；AC-4/AC-5 突变体探针各变红一次并还原。
+- ⚠️ ADR-0072 D1 的 4 项 ❌（`ToolResult.stream_handle` / `tool.execution.stream.chunk` / post-hook /
+  复用 `generate_stream`）**仍未实现** ⇒ D1 仍 `🟡 Partial`。
+
 
 ## Why
 

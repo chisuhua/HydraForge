@@ -10,7 +10,7 @@
 **翻牌时点状态分类**：
 | 决策 | 节点/字段 | 当前状态 | 备注 |
 |------|----------|:---:|------|
-| **D1** | `stream: true` 扩展到所有 tool_call/dsl_call (shell_exec 留 W5) | 🟡 **Partial（契约+实现 ship，生产未接线）** | 阶段 A (2026-09-03 commit `c61a6d0`): parser 字段透传. 阶段 B (2026-09-04): IStreamHandle L1 契约层 + BufferedStreamHandle/CallbackStreamHandle 参考实现 + NodeExecutor `set_stream_sink()` 注入点 + 2 类节点 (tool_call/dsl_call) V1 切片回放. shell_exec NodeType 不存在 (per `node.h:22-34` NodeType 枚举) —— W5 交付的是 D4 `backend:` parser, **未新增** shell_exec NodeType. ⚠️ **2026-12-09 订正**：① **生产零接线**（`set_stream_sink` 生产侧零调用 ⇒ `stream: true` 在真实运行里只打 WARN 后照常同步执行）② 语义是**完成后切片回放**、非实时（`utf8_chunks` 更把整份输出全量物化）③ 本 ADR §D1「实施」清单里 **4 项 ❌ 未实现**（`ToolResult.stream_handle`〔推/拉方向相反〕/ `tool.execution.stream.chunk` 事件 / ToolCoordinator post-hook 收 stream 事件 / 「复用 `ILLMProvider::generate_stream()`」未复用）+ **4 项 ⚠️ 载体或机制不同**（`ToolCall` 字段载体〔ADR 引用的头文件不存在〕/ `stream_handle` 路径与命名 / `stream_chunk_size`〔实际固定 64〕/ 3 处分流少 `shell.exec` 一类 + 背压机制）④ 生产接线与实时化已独立立项（`.rddf/improvements/tool-execution-update-streaming.md`）。逐项核对见 §附录 A |
+| **D1** | `stream: true` 扩展到所有 tool_call/dsl_call (shell_exec 留 W5) | 🟡 **Partial（契约+实现 ship，生产未接线）** | 阶段 A (2026-09-03 commit `c61a6d0`): parser 字段透传. 阶段 B (2026-09-04): IStreamHandle L1 契约层 + BufferedStreamHandle/CallbackStreamHandle 参考实现 + NodeExecutor `set_stream_sink()` 注入点 + 2 类节点 (tool_call/dsl_call) V1 切片回放. shell_exec NodeType 不存在 (per `node.h:22-34` NodeType 枚举) —— W5 交付的是 D4 `backend:` parser, **未新增** shell_exec NodeType. ⚠️ **2026-12-09 订正**：① **生产零接线**（`set_stream_sink` 生产侧零调用 ⇒ `stream: true` 在真实运行里只打 WARN 后照常同步执行）② 语义是**完成后切片回放**、非实时（`utf8_chunks` 更把整份输出全量物化）③ 本 ADR §D1「实施」清单里 **4 项 ❌ 未实现**（`ToolResult.stream_handle`〔推/拉方向相反〕/ `tool.execution.stream.chunk` 事件 / ToolCoordinator post-hook 收 stream 事件 / 「复用 `ILLMProvider::generate_stream()`」未复用）+ **4 项 ⚠️ 载体或机制不同**（`ToolCall` 字段载体〔ADR 引用的头文件不存在〕/ `stream_handle` 路径与命名 / `stream_chunk_size`〔实际固定 64〕/ 3 处分流少 `shell.exec` 一类 + 背压机制）④ 生产接线与实时化已独立立项（`.rddf/improvements/tool-execution-update-streaming.md`）。逐项核对见 §附录 A。⑤ **2026-12-09 生产接线已落地**（change `2026-12-09-tool-execution-update-streaming`）：`DSLEngine::set_stream_sink()` 可选注入（默认 `nullptr` ⇒ 行为不变），配置透传到 `NodeExecutor`；`stream: true` 的 tool_call 节点把工具**执行中的增量**直接推给 sink（工具不产出增量时回退 V1 切片回放）。同时 `tool.execution.update` 成为工具增量的生产事件（ADR-0068 附录 A v2.2）。⚠️ 上面 ③ 的 4 项 ❌ **仍未实现**（`ToolResult.stream_handle` / `tool.execution.stream.chunk` / post-hook 收 stream / 复用 `generate_stream`）——本批实现的是**另一条**（推、context 传参）通道，不是那 4 项的替代声明。 |
 | **D2** | `$var` 替代 `{{ }}` | ⏸ N/A | 触发条件 parse-valid < 85%；[2026-09-02 Evidence Gate 决议 = Conditional](../../audits/2026-09-02-evidence-gate-v1.md) (mock 88.24% ∈ [85,90)) → 未触发 |
 | **D3** | `declarative style` (`exec:` 语法糖) | ✅ **已 ship** | `src/modules/parser/declarative_style.{h,cpp}` (C6: ADR-0072 D3 标注) + `markdown_parser.cpp:164,198` 集成钩子 + `tests/test_dsl_extensions.cpp` |
 | **D4** | `backend:` 字段 | ✅ **已 ship (2026-09-03)** | `src/modules/parser/node_factory.cpp:37-47` (backend 提取 + `env:`→`env_vars:` 别名 + 并存时 `env_vars:` 优先) + `tests/test_dsl_extensions.cpp:410-509` W5 测试 (backend/docker + backward-compat) + `docs/specs/dsl.md:1548-1553` REQ-W5-001. ADR-0075 D4 backend_policy.h 已 ship + DSL 解析器对接闭环. OpenSpec archive: `2026-09-03-adr-0072-d4-backend-parser/`. 翻牌依据: dual-agent 调研 (2026-10-14) 独立验证. **ADR 维持 🟡 Partial** (D1/D4 ship 仅达到 §3.A 必补门槛, 仍需 Evidence Gate 真实 3 模型重测) |
@@ -575,6 +575,15 @@ DSL 解析器 MUST 支持以下语法 (v3.11):
 ⇒ **接线与「实时化」的后续工作已独立立项**：
 `.rddf/improvements/tool-execution-update-streaming.md`（含 Pi #35 `tool.execution.update` 的生产者）。
 ⇒ **本 ADR 不改 D1 决策本身**（决策仍是「所有调用类节点支持流式输出」）。
+
+**2026-12-09 补充（change `2026-12-09-tool-execution-update-streaming`）**：
+上面第 4 段的「生产未接线」已**部分解除** —— `DSLEngine::set_stream_sink()` 成为公开注入路径
+（默认 `nullptr` = 关闭），配置透传到 `NodeExecutor`；`stream: true` 的工具节点把**执行中的增量**
+直接推给 sink（工具不产出增量时回退 V1 回放）。同时工具增量有了生产事件
+`tool.execution.update`（ADR-0068 附录 A v2.2）。
+⚠️ 本表**前 4 项 ❌ 仍未实现**（`ToolResult.stream_handle` / `tool.execution.stream.chunk` /
+post-hook 收 stream / 复用 `generate_stream`）—— 本批实现的是**另一条**（推、context 传参）通道，
+不是对那 4 项的替代声明；D1 因此仍为 🟡 Partial。
 
 **LLM 训练数据价值**:
 

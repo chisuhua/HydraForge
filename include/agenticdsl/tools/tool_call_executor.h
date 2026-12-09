@@ -35,6 +35,7 @@
 #include <chrono>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -352,7 +353,29 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
                                              {"error_message", arg_error}};
         outcome.result.data = nlohmann::json::object();
       } else {
-        auto json_result = cx.registry.call_tool(call.name, args);
+        // 2026-12-09（change tool-execution-update-streaming）：工具执行中的增量 →
+        // `tool.execution.update`。只在**本回路**负责发射时安装（注入后端时由后端发射，
+        // 与 start/end 的 `emit_here` 判定同源 ⇒ 不会双发）。
+        ToolCallContext tool_ctx;
+        tool_ctx.session_id = cx.session_id;
+        tool_ctx.tool_call_id = call.id;
+        if (cx.bus != nullptr) {
+          auto seq = std::make_shared<std::uint64_t>(0);
+          IInteractionBus* bus = cx.bus;
+          const std::string session_id = cx.session_id;
+          const std::string tool_name = call.name;
+          const std::string tool_call_id = call.id;
+          tool_ctx.stream_chunk = [bus, session_id, tool_name, tool_call_id, seq](std::string chunk) {
+            nlohmann::json args = {
+                {"tool", tool_name},
+                {"chunk", chunk},
+                {"seq", (*seq)++}};
+            if (!session_id.empty()) args["session_id"] = session_id;
+            if (!tool_call_id.empty()) args["tool_call_id"] = tool_call_id;
+            bus->emit(EventBuilder("tool.execution.update").args(std::move(args)).build());
+          };
+        }
+        auto json_result = cx.registry.call_tool_with_context(call.name, args, tool_ctx);
         // ToolRegistry::call_tool 失败时返回 {"error": "..."}（**不抛**）⇒
         // 不能只看 "ok" 键（缺失时 value() 默认 true 会把失败当成功）。
         const bool has_error_key =

@@ -26,11 +26,12 @@ namespace agenticdsl {
 /**
  * @brief 工具注册表抽象接口 (ADR-0023 §C.3 标准化)
  *
- * 包含 10 个虚函数 (P1.T2 v3 9 个 + C4 Phase 4.0 DB1 unregister_tool_function)
- * 外加 2 个非虚 JSON 便捷方法 (call_tool_json / register_tool_function_json,
- * 参见 openspec/changes/2026-07-17-hydraforge-itoolregistry-json-args/):
+ * 包含 12 个虚函数 (P1.T2 v3 9 个 + C4 Phase 4.0 DB1 unregister_tool_function
+ * + 2026-12-09 两个带默认实现的扩展入口: register_tool_function_contextual /
+ * call_tool_with_context) 外加 2 个非虚 JSON 便捷方法 (call_tool_json /
+ * register_tool_function_json, 参见 openspec/changes/2026-07-17-hydraforge-itoolregistry-json-args/)。
  *
- * 总计 12 个公开方法 (10 pure virtual + 2 non-virtual JSON convenience).
+ * 总计 14 个公开方法 (12 virtual + 2 non-virtual JSON convenience)。
  *
  * 基础查询 (3):
  *   - has_tool(name) const
@@ -84,6 +85,15 @@ class IToolRegistry {
    */
   using ToolFuncJson = std::function<nlohmann::json(const nlohmann::json&)>;
 
+  /// 带上下文的工具实现签名（2026-12-09 追加，见 change
+  /// `2026-12-09-tool-execution-update-streaming`）。
+  ///
+  /// 与 `ToolFunc` 的唯一差别是能拿到 `ToolCallContext` ⇒ 工具可从
+  /// `ctx.stream_chunk` 把**执行中的部分输出**推给调用方（`shell/exec` 即此路径）。
+  /// 旧签名保持不变：两者可共存，未注册 contextual handler 的工具走旧路径。
+  using ToolFuncContextual = std::function<nlohmann::json(
+      const std::unordered_map<std::string, std::string>&, const ToolCallContext&)>;
+
   virtual ~IToolRegistry() = default;
 
   // === 基础查询 (3) ===
@@ -92,6 +102,20 @@ class IToolRegistry {
   virtual nlohmann::json call_tool(
       const std::string& name,
       const std::unordered_map<std::string, std::string>& args) = 0;
+
+  /**
+   * @brief 带上下文调用工具（2026-12-09 追加；**带默认实现 ⇒ 非破坏**）
+   *
+   * 已注册 contextual handler 的实现应 override：先用 context 调 handler，
+   * 否则退回 `call_tool(name, args)`（默认实现即如此）。
+   * 默认实现保证「只实现旧接口的注册表」行为完全不变。
+   */
+  virtual nlohmann::json call_tool_with_context(
+      const std::string& name,
+      const std::unordered_map<std::string, std::string>& args,
+      const ToolCallContext& /*ctx*/) {
+    return call_tool(name, args);
+  }
 
   /**
    * @brief Call a tool with nlohmann::json arguments (non-virtual convenience).
@@ -132,6 +156,22 @@ class IToolRegistry {
    * ToolRegistry::register_tool<Func> 内部委托到 register_tool_function(name, fn).
    */
   virtual void register_tool_function(std::string name, ToolMetadata meta, ToolFunc fn) = 0;
+
+  /**
+   * @brief 注册带上下文的工具（2026-12-09 追加；**带默认实现 ⇒ 非破坏**）
+   *
+   * 默认实现退化：丢弃 context，委托给旧 `register_tool_function` ⇒ 既有实现类
+   * 不 override 也能编译，且工具照常可调用（拿不到增量输出）。
+   * `ToolRegistry` override 它以保留 context（COW 快照里单独一张表）。
+   */
+  virtual void register_tool_function_contextual(std::string name, ToolMetadata meta,
+                                                 ToolFuncContextual fn) {
+    register_tool_function(std::move(name), std::move(meta),
+        [fn = std::move(fn)](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+          static const ToolCallContext kEmpty{};
+          return fn(args, kEmpty);
+        });
+  }
 
   /**
    * @brief 注销函数工具 (no-op if name not found)

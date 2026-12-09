@@ -28,6 +28,24 @@ inline std::string str_arg(const std::unordered_map<std::string, std::string>& a
     return (it != args.end()) ? it->second : default_val;
 }
 
+/// 返回 s 中「完整 UTF-8 前缀」的字节数：尾部不完整的多字节码点（1–3 字节）不计入。
+/// 畸形序列（找不到 lead byte）按完整处理 —— 宁可直接发出去，也不要永远卡在 carry 里。
+inline std::size_t utf8_complete_prefix_len(const std::string& s) {
+    if (s.empty()) return 0;
+    std::size_t i = s.size();
+    for (std::size_t back = 0; back < 4 && i > 0; ++back) {
+        --i;
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if ((c & 0xC0) == 0x80) continue;  // continuation byte：继续向前找 lead
+        std::size_t need = 1;
+        if ((c & 0xE0) == 0xC0) need = 2;
+        else if ((c & 0xF0) == 0xE0) need = 3;
+        else if ((c & 0xF8) == 0xF0) need = 4;
+        return (s.size() - i >= need) ? s.size() : i;
+    }
+    return s.size();
+}
+
 }  // namespace
 
 // --- pdk_plugin_info ---
@@ -43,7 +61,7 @@ extern "C" const hydraforge::PluginInfo pdk_plugin_info = {
 // --- pdk_register_tools ---
 extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
     // shell/exec
-    registry.register_tool_function(
+    registry.register_tool_function_contextual(
         "shell/exec",
         ::agenticdsl::ToolMetadata{
             .name = "shell/exec",
@@ -64,7 +82,8 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             , .idempotent = false
             , .open_world = true
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+        [](const std::unordered_map<std::string, std::string>& args,
+           const ::agenticdsl::ToolCallContext& call_ctx) -> nlohmann::json {
             std::string command = str_arg(args, "command");
             // 健壮的 timeout 解析 (避免 std::stoi 在非数字输入时抛异常)
             int timeout_ms = 30000;
@@ -110,6 +129,25 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             // parent
             close(pipefd[1]);
 
+            // 2026-12-09：执行中的增量输出（`ToolCallContext::stream_chunk`）。
+            // 空回调 ⇒ 下面两个 lambda 全为 no-op，行为与引入前一致。
+            // 块边界可能切断多字节码点 ⇒ 尾部不完整字节先暂存，下次拼接后再发。
+            std::string stream_carry;
+            auto push_stream = [&call_ctx, &stream_carry](const char* data, std::size_t n) {
+                if (!call_ctx.stream_chunk || n == 0) return;
+                stream_carry.append(data, n);
+                const std::size_t safe = utf8_complete_prefix_len(stream_carry);
+                if (safe > 0) {
+                    call_ctx.stream_chunk(std::string(stream_carry.data(), safe));
+                    stream_carry.erase(0, safe);
+                }
+            };
+            auto flush_stream = [&call_ctx, &stream_carry]() {
+                if (!call_ctx.stream_chunk || stream_carry.empty()) return;
+                call_ctx.stream_chunk(stream_carry);
+                stream_carry.clear();
+            };
+
             // poll() 读循环 + WNOHANG 子进程检查 + 超时升级 (SIGTERM → 1s grace → SIGKILL)
             // 设计依据: 旧实现 read() 立即 break,waitpid() 阻塞无限,timeout_ms 是 no-op
             std::string output;
@@ -127,6 +165,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                     ssize_t n;
                     while ((n = read(pipefd[0], buf.data(), buf.size())) > 0) {
                         output.append(buf.data(), n);
+                        push_stream(buf.data(), static_cast<std::size_t>(n));
                     }
                     break;
                 }
@@ -163,6 +202,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                     ssize_t n = read(pipefd[0], buf.data(), buf.size());
                     if (n > 0) {
                         output.append(buf.data(), n);
+                        push_stream(buf.data(), static_cast<std::size_t>(n));
                     } else if (n == 0) {
                         // EOF: 子进程关闭 stdout, 等待真正退出 (WNOHANG 避免阻塞)
                         while (waitpid(pid, &status, WNOHANG) != pid) {
@@ -178,6 +218,9 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
 
             // 兜底 reap: 异常路径退出循环时确保无僵尸进程
             if (!child_reaped) waitpid(pid, &status, 0);
+
+            // 尾部残余（不完整码点已在 push_stream 里被暂存）在结束时补发
+            flush_stream();
 
             return {
                 {"command", command},

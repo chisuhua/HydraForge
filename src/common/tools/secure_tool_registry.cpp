@@ -230,6 +230,18 @@ bool SecureToolRegistry::has_tool(const std::string& name) const {
   return registry_ref_ && registry_ref_->has_tool(name);
 }
 
+namespace {
+nlohmann::json secure_error_to_json(const SecureToolRegistry::Result& r) {
+  nlohmann::json err;
+  err["success"] = false;
+  err["error_code"] = static_cast<int>(r.error.code);
+  err["error_message"] = r.error.message;
+  err["tool_name"] = r.error.tool_name;
+  err["details"] = r.error.details;
+  return err;
+}
+}  // namespace
+
 nlohmann::json SecureToolRegistry::call_tool(
     const std::string& name,
     const std::unordered_map<std::string, std::string>& args) {
@@ -239,13 +251,46 @@ nlohmann::json SecureToolRegistry::call_tool(
     return r.payload;
   }
   // 安全检查失败: 返回结构化错误 JSON
-  nlohmann::json err;
-  err["success"] = false;
-  err["error_code"] = static_cast<int>(r.error.code);
-  err["error_message"] = r.error.message;
-  err["tool_name"] = r.error.tool_name;
-  err["details"] = r.error.details;
-  return err;
+  return secure_error_to_json(r);
+}
+
+nlohmann::json SecureToolRegistry::call_tool_with_context(
+    const std::string& name,
+    const std::unordered_map<std::string, std::string>& args,
+    const ToolCallContext& ctx) {
+  // 2026-12-09：安全层语义与 call_tool 完全一致，只是把 context 透传给 wrapped registry
+  // （否则经 SecureToolRegistry 调用会丢掉 stream_chunk ⇒ 增量静默消失）。
+  if (auto err = check_security(name, args)) {
+    Result r;
+    r.allowed = false;
+    r.error = std::move(*err);
+    return secure_error_to_json(r);
+  }
+  if (is_disabled(name)) {
+    Result r;
+    r.allowed = false;
+    r.error = SecurityError{SecurityError::Code::PermissionDenied,
+                            "Tool '" + name + "' is disabled", name, "disabled=true"};
+    return secure_error_to_json(r);
+  }
+  if (!registry_ref_ || !registry_ref_->has_tool(name)) {
+    Result r;
+    r.allowed = false;
+    r.error = SecurityError{SecurityError::Code::ToolNotRegistered,
+                            "Tool '" + name + "' is not registered", name,
+                            "not_in_registry"};
+    return secure_error_to_json(r);
+  }
+  try {
+    return registry_ref_->call_tool_with_context(name, args, ctx);
+  } catch (const std::exception& e) {
+    Result r;
+    r.allowed = false;
+    r.error = SecurityError{SecurityError::Code::Unknown,
+                            std::string("Tool execution exception: ") + e.what(), name,
+                            "exception_caught"};
+    return secure_error_to_json(r);
+  }
 }
 
 std::vector<std::string> SecureToolRegistry::list_tools() const {
@@ -268,6 +313,14 @@ SecureToolRegistry::list_metadata() const {
 void SecureToolRegistry::register_tool_function(std::string name, ToolMetadata meta, ToolFunc fn) {
   if (registry_ref_) {
     registry_ref_->register_tool_function(std::move(name), std::move(meta), std::move(fn));
+  }
+}
+
+void SecureToolRegistry::register_tool_function_contextual(std::string name, ToolMetadata meta,
+                                                           ToolFuncContextual fn) {
+  if (registry_ref_) {
+    registry_ref_->register_tool_function_contextual(std::move(name), std::move(meta),
+                                                     std::move(fn));
   }
 }
 
