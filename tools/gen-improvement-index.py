@@ -17,18 +17,15 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# 词表唯一真源：tools/rddf_status.py（change 2026-12-09-rddf-status-vocabulary D2）
+from rddf_status import ORDER, VOCAB, parse_status  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMPL_DIR = os.path.join(ROOT, ".rddf", "improvements")
 INDEX = os.path.join(ROOT, ".rddf", "improvement-suggestions.md")
 BEGIN = "<!-- BEGIN GENERATED INDEX -->"
 END = "<!-- END GENERATED INDEX -->"
-
-VOCAB = [
-    "SHIPPED", "PARTIAL-SHIPPED", "PARTIAL", "DRAFT", "OPEN", "BLOCKED",
-    "GATED", "SUPERSEDED", "DESCOPED", "CLOSED", "CANCELLED",
-    "FUTURE-CHANGE-TRACKER",
-]
-ORDER = {w: i for i, w in enumerate(VOCAB)}
 
 
 def field(text, name):
@@ -40,16 +37,12 @@ def field(text, name):
 
 
 def status_of(text):
-    lines = [ln for ln in text.splitlines() if ln.startswith("## Status:")]
-    if len(lines) != 1:
+    """返回 (word, raw) 或 None（行数 != 1）。词表与解析来自 tools/rddf_status.py。"""
+    parsed = parse_status(text)
+    if parsed is None:
         return None
-    raw = lines[0][len("## Status:"):].strip()
-    word = raw.split("(")[0].strip()
-    # 归一到词表（取包含关系，最长优先）
-    for w in sorted(VOCAB, key=len, reverse=True):
-        if w in word:
-            return w, raw
-    return "OTHER", raw
+    word, _emoji, raw = parsed
+    return (word if word in VOCAB else "OTHER"), raw
 
 
 def esc(s):

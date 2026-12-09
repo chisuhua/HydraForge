@@ -20,7 +20,7 @@
 >
 > **关联文档**: `docs/adr/adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md` D9 段 + `openspec/changes/archive/2026-10-10-fork-join-dsl-real-parallel/` (上 ship artifacts) + `openspec/changes/archive/2026-10-12-fork-join-dsl-completion-feedback/` (本 ship artifacts, e2e gap 闭合)
 
-## Status: 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification)
+## Status: 🔍 FUTURE-TRACKER (2026-10-15 audit verification)
 
 **Status 段补全** (per Pattern #10 hygiene):
 

@@ -5,7 +5,7 @@
 **主题**: 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点
 **Baseline items**: （无；DSL 元循环；#41 codemode 视为 DSL 等价物）
 
-## Status: 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 6/6 项完成 + E2E 12 cases 全绿；仅剩长链性能的定量记录与第二阶段）
+## Status: 🟡 PARTIAL（partially shipped: 2026-11-28：第一阶段 6/6 项完成 + E2E 12 cases 全绿；仅剩长链性能的定量记录与第二阶段）
 
 ## Why
 

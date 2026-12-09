@@ -88,7 +88,9 @@
 | [pdk-chat-demo-v1-recap](pdk-chat-demo-v1-recap.md) | ✅ SHIPPED (2026-07-27, Phase 6a T1+T2) | P0 | phase-6a | Session持久化；Budget告警；Schema校验基础；CI集成；根CMake更新；proposals清理；active-status同步 |
 | [pkm-temporal-demo-scaffold](pkm-temporal-demo-scaffold.md) | ✅ SHIPPED (2026-07-28, Phase 6a T3+T4+T5) | P0 | phase-6a | ITemporalClient接口；MockBackend；CLI入口；4场景演示；测试覆盖 |
 | [provider-dynamic-discovery](provider-dynamic-discovery.md) | ✅ SHIPPED (2026-10-14 audit verification) | P2 | wave-3 | PDK开发者指南；AgentForge第二领域agent |
+| [rddf-status-governance](rddf-status-governance.md) | ✅ SHIPPED（2026-12-09，change `2026-12-09-rddf-status-vocabulary` 归档） | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
 | [react-loop-final-decision-tooling](react-loop-final-decision-tooling.md) | ✅ SHIPPED via `2026-09-30-react-loop-final-decision-tooling` (2026-09-30) |  |  |  |
+| [real-llm-loop-level-e2e-followup](real-llm-loop-level-e2e-followup.md) | ✅ SHIPPED（2026-10-09 由 change consolidate-loop-phases-to-shared-helpers 交付；原标 CLOSED） | ✅ CLOSED |  |  |
 | [session-manager-jsonl](session-manager-jsonl.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-2 | PDK开发者指南 |
 | [session-tree-commands](session-tree-commands.md) | ✅ SHIPPED（2026-12-04，change `2026-12-04-phase4-session-tree-ux` 归档） | P2 | wave-1 | PlanExecute循环 |
 | [session-tree-tui](session-tree-tui.md) | ✅ SHIPPED（2026-08-07 归档；2026-12-09 验真订正 —— 原 `⛔ BLOCKED` 是**过期阻塞**，非未实施） | P2 | wave-2 | PlanExecute循环 |
@@ -96,8 +98,6 @@
 | [tool-registry-read-safety](tool-registry-read-safety.md) | ✅ SHIPPED（2026-12-07 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN` 是状态漂移，非未实施） | 🟠 P1（核心类潜在 UB + 解锁两项已登记缺口；**不是**在跑的 bug，故非 P0） | 工程债 / 并发契约 | `ToolRegistry` 读路径无锁 ⇒ 每轮声明集构建与运行期增删工具冲突 |
 | [wave-3-finetune-base-model](wave-3-finetune-base-model.md) | ✅ SHIPPED（Phase 1 于 2026-09-23 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN「cooling-off 中」` 是**审计快照过期**） |  |  |  |
 | [wave-3-phase-2-d4-lora-pipeline](wave-3-phase-2-d4-lora-pipeline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 |  |  |
-| [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | 🟡 PARTIAL-SHIPPED（2026-11-28：第一阶段 6/6 项完成 + E2E 12 cases 全绿；仅剩长链性能的定量记录与第二阶段） | 🟠 P1（D1/D2 缺陷修复）/ 🟢 P2（协议与产品化） | post-pi-alignment（不进 13 周主计划；D1/D2 可提前） | 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点 |
-| [l2-release-metrics-real-llm-drop-ratio](l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL-SHIPPED (2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [adr-0042-state-alignment](adr-0042-state-alignment.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P2 | post-6c | ADR-0042 状态翻转 🔍 Proposed → 🟡 Partial；C16 部分实施已 ship |
 | [adr-0070-declare-command](adr-0070-declare-command.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | wave-1 | PlanExecute循环；ForkJoin循环 |
 | [adr-0072-flip-to-partial](adr-0072-flip-to-partial.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0 | post-6c | ADR-0072 翻牌治理证据链补建;实施先于翻牌异常关闭 |
@@ -106,16 +106,17 @@
 | [coding-agent-interfaces](coding-agent-interfaces.md) | 🟡 PARTIAL（3.1 两段均 ship；**#68 ✅ / #67 🟡** —— Pi 的 RPC 是 33 命令；**2026-12-03 3.1b 已补**：清单本体产出（33 条逐条 + **11 条显式 N/A 集**逐条理由），本批实现 **11 条**（clear_queue / new_session / cycle_model / get_available_models / switch_session / get_session_stats / get_fork_messages / get_entries / get_last_assistant_text / set_session_name / get_commands）⇒ 命令面 **22/33**；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 8 定向，10 例 / 91 断言）⇒ core 301/301 + examples 40/40 + TSan 0 warning；change `2026-12-03-interfaces-rpc-commands` 已归档。**2026-12-03 作者裁决：#67 记 🟡**（只认命令面 22/33 实做；**11 条显式 N/A 不计覆盖**）⇒ **O1 = 52**、加权 **54.0/70 = 77.1%** ⇒ **Phase 3 出口 O1 门（≥53）未达成，差 1 条**（加权门已达成）。后续路径：① 从 Phase 4 取 1 条转 ✅（`#47`/`#48`，属范围扩展）；② 调出口阈值（需 architect）） | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
 | [coding-agent-tool-protocol](coding-agent-tool-protocol.md) | 🟡 PARTIAL（2026-12-02：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**V7 亦已落地**（执行回路收尾处统一打标 `meta["protocol"]` = native_tool_call / free_text；回路之外键缺席；阶段 F 不适用；「不得降级」= 解析器调用计数可观测；change `2026-12-02-tool-protocol-v7-protocol-label` 已归档，守卫 7 例 / 36 断言 ⇒ core 299/299 + examples 39/39）。**V5 亦已落地**（并行工具执行：轻量 `std::jthread` + index 槽位，回填顺序 == 调用顺序；`tool_call_id` 配对键进两个发射点；§二.7.2 三条款 + 链帧跨线程播种；`parallel=false` 逃生阀；change `2026-12-03-tool-protocol-v5-parallel` 已归档，守卫 6 例 / 53 断言 ⇒ core 300/300 + examples 39/39 + TSan 0 warning）。**本提案 §五 判据（V1/V2/V3/V4a/V4b/V5/V6/V7/V8/V9/V10）已全部兑现** —— 剩余项只有 #35 的 `update` 事件（判定不适用）与 #36 调用前 block/改参（需新提案或 ADR-0091 §七.2 的接线）） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
 | [coding-agent-turn-loop](coding-agent-turn-loop.md) | 🟡 PARTIAL（2026-12-02：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial；**V7 已兑现**） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
+| [dsl-generator-loop-hardening](dsl-generator-loop-hardening.md) | 🟡 PARTIAL（partially shipped: 2026-11-28：第一阶段 6/6 项完成 + E2E 12 cases 全绿；仅剩长链性能的定量记录与第二阶段） | 🟠 P1（D1/D2 缺陷修复）/ 🟢 P2（协议与产品化） | post-pi-alignment（不进 13 周主计划；D1/D2 可提前） | 让 `generate_subgraph` 成为可靠的「LLM 自写工作流」元循环扩展点 |
 | [fix-lib-dsl-end-soft-path](fix-lib-dsl-end-soft-path.md) | 🟡 PARTIAL（2026-12-09：方案 A 已落地 —— 9 文件 / 17 处 `next` 与 1 处散文已改为 `/__system__/end_soft`；守卫扩面 / 引用完整性校验 / 文档 / 加载用例仍未做） | 🟢 P2（潜伏缺陷：当前无运行时影响，但标准库文件全部不可执行） | pi-alignment 之后 / dsl-runtime | `lib/**/*.md` 的 `next: ["/end_soft"]` 指向不存在的路径（真实路径是 `/__system__/end_soft`） |
 | [from-roadmap-phase-6c-control-plane-eval](from-roadmap-phase-6c-control-plane-eval.md) | 🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology) | P1 | phase-6c | 启动条件评估；Control Plane决策树 |
 | [from-roadmap-phase-6c-execution-dsl](from-roadmap-phase-6c-execution-dsl.md) | 🟡 PARTIAL (2026-10-14 audit verification) | P0* | phase-6c | $var变量；declarative语法糖；双语法共存 |
 | [from-roadmap-phase-6c-execution-envbackend](from-roadmap-phase-6c-execution-envbackend.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | LocalBackend；DockerBackend；EnvValidationHook |
 | [from-roadmap-phase-6c-schema-complete](from-roadmap-phase-6c-schema-complete.md) | 🟡 PARTIAL (2026-10-15 audit verification) | P0 | phase-6c | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
+| [l2-release-metrics-real-llm-drop-ratio](l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
 | [add-improve-format-conflict](add-improve-format-conflict.md) | 🔴 OPEN | 🟠 P2（工具链/governance：`add-improve` 的 HARD-GATE 在本仓**结构性不可满足**） | pi-alignment 之后 / governance | `add-improve` skill 的 Phase-2 门禁（frontmatter + 7 段 + roadmap 主题）与本仓 104 份提案约定互斥 |
 | [adr-index-audit-status-alignment](adr-index-audit-status-alignment.md) | 🔴 OPEN | 🟢 P2 | 治理 / 文档工具 | ADR 状态索引的三处口径互相矛盾 —— `📋 Audit` 分支缺失、日期列取错行、`doc_metrics.py` 不容忍 `**` |
-| [rddf-status-governance](rddf-status-governance.md) | 🔴 OPEN（2026-12-09 治理：6 项里 **4 项已完成**，剩余 **2 项 + 1 条规则成文**） | 🔴 P0（便宜且解锁后续所有跟踪） | pi-alignment Phase 0 | 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新 |
 | [tool-execution-update-streaming](tool-execution-update-streaming.md) | 🔴 OPEN | 🟠 P1 | pi-alignment Phase 4 后（E 组） | 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者 |
 | [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
 | [from-roadmap-phase-7-control-prompts](from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
@@ -135,17 +136,16 @@
 | [from-roadmap-phase-6b-schema-complete](from-roadmap-phase-6b-schema-complete.md) | ⛔ SUPERSEDED by from-roadmap-phase-6c-schema-complete (2026-09-02) | P0 | phase-6b | DECLARE_TOOL V3自动生成；ToolCoordinator校验层 |
 | [r13-4-confidential-redaction-real-llm](r13-4-confidential-redaction-real-llm.md) | ⛔ SUPERSEDED (2026-10-15, Oracle 路径 1 + dual-agent 调研阻断) | 🟠 P1 |  |  |
 | [rsi-anti-cheat-real-llm](rsi-anti-cheat-real-llm.md) | ⛔ SUPERSEDED (2026-10-15, dual-agent 调研阻断) | 🟠 P1 |  |  |
-| [from-roadmap-phase-7-control-http-sse](from-roadmap-phase-7-control-http-sse.md) | ⛔ DESCOPED (2026-09-02, Phase 7c) | P2 | phase-7 | HTTP+SSE；SSE transport |
-| [adr-0072-d4-env-vars-redaction](adr-0072-d4-env-vars-redaction.md) | ⛔ CLOSED (2026-10-16 dual-agent review, per Pattern #10 hygiene) | 🟠 P1 | post-6c | env_vars 字段 secrets redaction 协议 (与 ADR-0068 §3.1 api_key 同类) |
-| [coding-agent-harness-transcript-topics](coding-agent-harness-transcript-topics.md) | ✅ CLOSED（2026-11-30，裁决 **C：不落盘**；D 条拆出为 `coding-agent-transcript-enablement`） | 🟠 P1 | pi-alignment Phase 1 收尾（治理面 → 行为变更） | `harness.turn.*` / `harness.run.*` 是否进入 **transcript**（`<id>.v1.jsonl`，`SessionWriter`）；若进，哪些主题、用什么判别字段、与折叠模式如何共存 |
-| [real-llm-loop-level-e2e-followup](real-llm-loop-level-e2e-followup.md) | ✅ CLOSED (2026-10-09 by consolidate-loop-phases-to-shared-helpers) | ✅ CLOSED |  |  |
+| [adr-0072-d4-env-vars-redaction](adr-0072-d4-env-vars-redaction.md) | ⛔ CANCELLED（closed: 2026-10-16 dual-agent review, per Pattern #10 hygiene) | 🟠 P1 | post-6c | env_vars 字段 secrets redaction 协议 (与 ADR-0068 §3.1 api_key 同类) |
 | [chat-async-io-steering](chat-async-io-steering.md) | ⛔ CANCELLED (DECOMPOSED 2026-08-08) (2026-10-14 audit verification) | P2 | wave-3 | PlanExecute循环；ForkJoin循环 |
+| [coding-agent-harness-transcript-topics](coding-agent-harness-transcript-topics.md) | ⛔ CANCELLED（closed: 2026-11-30，裁决 **C：不落盘**；D 条拆出为 `coding-agent-transcript-enablement`） | 🟠 P1 | pi-alignment Phase 1 收尾（治理面 → 行为变更） | `harness.turn.*` / `harness.run.*` 是否进入 **transcript**（`<id>.v1.jsonl`，`SessionWriter`）；若进，哪些主题、用什么判别字段、与折叠模式如何共存 |
 | [fix-flatten-layers-comment-drift](fix-flatten-layers-comment-drift.md) | ⛔ CANCELLED (placeholder-archived 2026-09-25) (2026-10-14 audit verification) | P3 (cosmetic docs drift) |  |  |
 | [fix-generate-subgraph-static-next](fix-generate-subgraph-static-next.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred from F1) |  |  |
+| [from-roadmap-phase-7-control-http-sse](from-roadmap-phase-7-control-http-sse.md) | ⛔ CANCELLED（descoped: 2026-09-02, Phase 7c） | P2 | phase-7 | HTTP+SSE；SSE transport |
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
-| [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-CHANGE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
+| [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 105 份** — SHIPPED 57 · PARTIAL-SHIPPED 2 · PARTIAL 15 · OPEN 4 · GATED 6 · SUPERSEDED 12 · DESCOPED 1 · CLOSED 3 · CANCELLED 4 · FUTURE-CHANGE-TRACKER 1
+**共 105 份** — SHIPPED 59 · PARTIAL 17 · OPEN 3 · GATED 6 · SUPERSEDED 12 · CANCELLED 7 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

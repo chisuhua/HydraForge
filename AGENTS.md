@@ -1034,7 +1034,12 @@ python3 tools/docs_drift_audit.py 2>&1 | grep SUMMARY  # 预期: SUMMARY: N DRIF
 python3 tools/check_spec_baseline.py            # 预期: 豁免 N 项 / 未豁免缺口 0 项
 # 或 ctest -R housekeeping_spec_baseline
 
-# 7. AGENTS.md / METHODOLOGY.md / audit 报告同步更新
+# 7. 提案状态面（change 2026-12-09-rddf-status-vocabulary）
+python3 tools/check_rddf_status.py              # 预期: N 份 / 违规 0 项
+python3 tools/gen-improvement-index.py --check  # 预期: OK: 索引与 N 份提案一致
+# 或 ctest -R "housekeeping_rddf_status|housekeeping_improvement_index"
+
+# 8. AGENTS.md / METHODOLOGY.md / audit 报告同步更新
 git status --short  # 应该干净或只含本次 ship 范围
 ```
 
@@ -1060,6 +1065,31 @@ git status --short  # 应该干净或只含本次 ship 范围
    - 评审报告声称「spec 已规定 X」却验出 0 ⇒ 该论据 MUST 标为**伪前提**并从结论剔除。
      （本仓已实际发生：2026-12-07 critic 抓到一例，见 `tool-registry-read-safety` 的审查落盘 `5b536b87`。）
    - ⚠️ 生效 spec 只存在于**工作区**（未 tracked）⇒ 同样按「无基线」处理 —— 换机器即丢，不可作论据。
+
+#### ⚠️ 提案状态面的两条硬规则（2026-12-09）
+
+> 与上面两条**不是同一个面**：上面管 `openspec/specs/`（生效契约），这里管 `.rddf/improvements/`（提案状态）。
+> 两条规则都有机械守卫：`ctest -R "housekeeping_rddf_status|housekeeping_improvement_index"`。
+
+1. **归档 change 的同一 commit MUST 更新对应提案的 `## Status` 与索引**。
+   ```bash
+   python3 tools/gen-improvement-index.py   # 改完状态后重新生成索引
+   python3 tools/check_rddf_status.py       # 词表/emoji 合规
+   ```
+   - 不得留到后续 commit（否则 `git bisect` 无法把状态与 change 对应起来）。
+   - 状态行 MUST 恰好 1 行，token MUST ∈ 8 类白名单
+     （`SHIPPED / PARTIAL / OPEN / BLOCKED / GATED / SUPERSEDED / CANCELLED / FUTURE-TRACKER`），
+     emoji MUST 与词绑定；**原因写进括号，MUST NOT 造新 token**
+     （`PARTIAL-SHIPPED` → `PARTIAL（partially shipped: …）`、`CLOSED`/`DESCOPED` → `CANCELLED（…）`）。
+   - 词表唯一真源 = `tools/rddf_status.py`（生成器与守卫都从它取，**MUST NOT** 出现第二套口径）。
+
+2. **`openspec/changes/` 下不得长期存在无出口的 change**（判定 + 处置）：
+   | 情形 | 处置 |
+   |---|---|
+   | 已 ship 但没归档 | 转 improvement tracker（或直接 `openspec archive`） |
+   | 已决定不做 | `openspec archive --yes`，并把对应提案标 `CANCELLED` |
+   | cooling-off 过后 **30 天**无动作 | 标 `defer` 并移入 roadmap 附录 |
+   > 30 天是「明显停滞」的下界：立项侧已有 24h cooling-off，出口侧再设 24h 会与「等作者裁决」冲突。
 
 
 ### 6. CTest Label 速查

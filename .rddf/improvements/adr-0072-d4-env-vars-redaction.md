@@ -48,7 +48,7 @@ ctx.metadata["env_vars"] = {"API_TOKEN": "secret_abc123"};  // 原样存储
 3. **PG-13 context 写盘**: event_log 是 JSONL, secrets 永久写入磁盘
 4. **跨进程 SKILL 调用**: `SkillInterpreter` IPC 传递 metadata 时 secrets 可能 leak
 
-## Status: ⛔ CLOSED (2026-10-16 dual-agent review, per Pattern #10 hygiene)
+## Status: ⛔ CANCELLED（closed: 2026-10-16 dual-agent review, per Pattern #10 hygiene)
 
 **Status 段更新** (2026-10-16 via 主会话, dual-agent review 关闭):
 

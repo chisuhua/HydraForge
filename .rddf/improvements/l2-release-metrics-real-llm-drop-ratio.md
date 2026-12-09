@@ -48,7 +48,7 @@
 2. Wave 3 Phase 2 / Wave 4 启动需要真实 drop_ratio 数据
 3. 任何 ship gate 因 drop_ratio 红线触发
 
-## Status: 🟡 PARTIAL-SHIPPED (2026-10-07, Case 2 ship + R8.1 红线触发 deferred)
+## Status: 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred)
 
 **Status 澄清 (2026-10-15 audit verification, per Pattern #10 hygiene)**:
 

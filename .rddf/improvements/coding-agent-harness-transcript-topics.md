@@ -5,7 +5,7 @@
 **主题**: `harness.turn.*` / `harness.run.*` 是否进入 **transcript**（`<id>.v1.jsonl`，`SessionWriter`）；若进，哪些主题、用什么判别字段、与折叠模式如何共存
 **Baseline items**: 无（Pi 70 条之外；由 ADR-0090 事件面搬迁引出）
 
-## Status: ✅ CLOSED（2026-11-30，裁决 **C：不落盘**；D 条拆出为 `coding-agent-transcript-enablement`）
+## Status: ⛔ CANCELLED（closed: 2026-11-30，裁决 **C：不落盘**；D 条拆出为 `coding-agent-transcript-enablement`）
 
 > **收尾记录**：作者裁决 **C**（`harness.*` 不进入 transcript 白名单），已写入 ADR-0090 §二.6 并新增「修订记录 2026-11-30」
 > （commit `f662225`；oracle 审稿见 `.rddf/reviews/adr-0090.md` §七）。白名单保持 13 项、零代码。

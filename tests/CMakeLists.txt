@@ -449,6 +449,18 @@ add_test(NAME housekeeping_spec_baseline
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_spec_baseline.py --quiet
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# change 2026-12-09-rddf-status-vocabulary：
+# ① 状态行守卫：每份提案恰好 1 行 `## Status:`，token ∈ 8 类白名单，emoji 与词绑定。
+# ② 索引同步：`.rddf/improvement-suggestions.md` 必须由 gen-improvement-index.py 生成且一致。
+# 两者都从 tools/rddf_status.py 取词表（单一真源）。
+add_test(NAME housekeeping_rddf_status
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_rddf_status.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
+add_test(NAME housekeeping_improvement_index
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/gen-improvement-index.py --check
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # ─────────────────────────────────────────────────────────────
 # Phase 0.7 — 示例冒烟：examples/agent_loop 必须可运行（退出码 0）。
 # 背景: 该示例曾因未解 CostTrackingDecorator 而必然失败（无测试发现）。

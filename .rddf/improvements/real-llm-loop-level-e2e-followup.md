@@ -14,7 +14,7 @@
   - test_plan_execute_realllm (14.50s, **关键: 验证 PlanExecute 3-phase 真 LLM 端到端**)
   - test_react_loop_real_llm (71.92s, **关键: 验证 react think→decide→end steps 真 LLM**)
 
-## Status: ✅ CLOSED (2026-10-09 by consolidate-loop-phases-to-shared-helpers)
+## Status: ✅ SHIPPED（2026-10-09 由 change consolidate-loop-phases-to-shared-helpers 交付；原标 CLOSED）
 
 **Status 段补全** (per Pattern #10 hygiene, 2026-10-15 audit verification):
 

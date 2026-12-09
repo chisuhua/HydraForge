@@ -5,7 +5,14 @@
 **主题**: 状态词表闭合、单一 Status 行、索引自动生成、ship 同 commit 更新
 **Baseline items**: （无；流程治理）
 
-## Status: 🔴 OPEN（2026-12-09 治理：6 项里 **4 项已完成**，剩余 **2 项 + 1 条规则成文**）
+## Status: ✅ SHIPPED（2026-12-09，change `2026-12-09-rddf-status-vocabulary` 归档）
+
+**实施结果**：剩余 3 项全部落地 ——
+① 词表收紧到 **8 类** + 词↔emoji 绑定（作者裁决；迁移 7 份文件，旧标记零残留）；
+② `AGENTS.md` 增「archive 同 commit 更新提案状态与索引」（与「生效 spec 同 commit」**并列但分属两个面**）；
+③ active change 出口规则三条成文。
+机械守卫：`tools/rddf_status.py`（单一真源）+ `tools/check_rddf_status.py` +
+CTest `housekeeping_rddf_status` / `housekeeping_improvement_index`（各带负向对照实证）。
 
 ## 治理记录（2026-12-09）—— 逐项实测核对
 
@@ -87,13 +94,13 @@
 
 ## Acceptance Criteria（治理后：只留剩余 3 项的判据）
 
-- [ ] **词表裁决已记录**，且 `gen-improvement-index.py` 的映射表与裁决一致
+- [x] **词表裁决已记录**，且 `gen-improvement-index.py` 的映射表与裁决一致
       （若选 (a)）或提案/脚本的「N 类」定义与实测一致（若选 (b)）。
-- [ ] `grep -c '^## Status' .rddf/improvements/*.md` 每文件 = 1 —— **已满足**（103/103），保留为回归判据。
-- [ ] `AGENTS.md` 含「archive 同 commit 必须更新对应 improvement 状态与索引」，且与
+- [x] `grep -c '^## Status' .rddf/improvements/*.md` 每文件 = 1 —— **已满足**（103/103），保留为回归判据。
+- [x] `AGENTS.md` 含「archive 同 commit 必须更新对应 improvement 状态与索引」，且与
       「archive 与生效 spec 同 commit」两条**并列可分**（不混淆两个面）。
-- [ ] active change 出口规则已写进 `AGENTS.md`（当前 active = 0，属防复发）。
-- [ ] **漂移扫描有机械判据**（2026-12-09 新增，源自本提案治理时发现 `session-tree-tui` 过期阻塞）：
+- [x] active change 出口规则已写进 `AGENTS.md`（当前 active = 0，属防复发）。
+- [x] **漂移扫描有机械判据**（2026-12-09 新增，源自本提案治理时发现 `session-tree-tui` 过期阻塞）：
       能检出「状态非终态、但同名归档 change 已 100% 完成」的提案。
       ⚠️ 注意 `🟡 PARTIAL` 带 `audit verification` 的条目**可能是合法的**（capability 仍 partial
       而 change 已完成）⇒ 该扫描只能作**提示**，不得直接判错（否则会误伤 5 个合法条目）。
