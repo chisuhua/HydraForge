@@ -54,7 +54,10 @@ find openspec/changes/archive -name spec.md -path "*/specs/*" | wc -l → 281
 
 ## 明确不做（范围边界）
 
-- ❌ 不一次性回填 **281** 个历史 spec delta（工作量与收益不成比例，且多数能力已无后续引用）。
+- ❌ 不一次性回填 **127** 个历史能力（工作量与收益不成比例，且多数能力已无后续引用）。
+  > ⚠️ **初稿写的是 277，实测订正为 127**：277 是按「281 个 delta 文件 − 4 个回填」粗算，
+  > 但**同名 capability 有多个 delta**；去重后 archive 里共 **245** 个 capability、
+  > **118** 个已有生效 spec、**缺口 127 个**（见 tasks.md 执行记录 T2 实测 ①）。
 - ❌ 不改 `openspec/changes/archive/` 的 gitignore 状态（485 文件已 tracked，改它属独立议题）。
 - ❌ 不动 `rddf-status-governance` 的其余 5 项（状态词表 / 单一 Status 行 / 索引生成 / active change 出口规则）
   —— 那些与 `adr-index-audit-status-alignment`（P2）合并处理更划算。

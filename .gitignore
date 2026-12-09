@@ -38,10 +38,14 @@ external/async_simple/
 # VS Code Copilot custom instructions (per-developer)
 .github/code-review-graph.instruction.md
 # OpenSpec: changes/ 目录入 git (团队共享 proposals/specs/tasks);
-# 但 archive/ + config.yaml + specs/ 仍是 per-machine ephemeral
+# archive/ + config.yaml 仍是 per-machine ephemeral
+#
+# ⚠️ openspec/specs/ **不再**忽略（2026-12-09，change `2026-12-09-spec-baseline-promotion`）：
+#    它是「生效契约」面 —— 忽略它会让 `openspec archive` 的 spec 提升结果永远不入 git
+#    ⇒ 新 change 写 `## MODIFIED Requirements` 时基线不存在、评审论据可成伪前提。
+#    archive/ 仍然忽略（历史形状），但归档时用 `git add -f` 强制入库（实测已有 485 文件 tracked）。
 openspec/changes/archive/
 openspec/config.yaml
-openspec/specs/
 
 # Python cache
 __pycache__/

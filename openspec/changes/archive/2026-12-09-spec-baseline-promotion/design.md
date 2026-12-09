@@ -41,12 +41,14 @@
 选这 4 个的判据：本季度（2026-12）刚 ship + 在 `docs/active-status.md` 有记录 + 属下一步候选
 （MCP 是 Phase 4.1、thinking-level 是 Phase 4.2、session-ux-trust 是 Phase 4.3、compaction 是 ADR-0079 v1.3）。
 
-⇒ 其余 277 个走 D4 的**显式豁免清单**，不阻塞。
+⇒ 其余走 D4 的**显式豁免清单**，不阻塞。
+**⚠️ 实测订正**：缺口是 **127 个 capability**（不是 281 个 delta —— 同名 capability 有多个 delta）。
+archive 共 245 个 capability、118 个已有生效 spec、缺口 127 ⇒ 豁免清单按 127 条写。
 
 ## D4. 守卫形态：缺口默认**不**红，必须显式豁免
 
 **决策**：新增检查 —— 「archive 里出现过的 capability 名 ⇒ `openspec/specs/<capability>/spec.md` 必须存在」，
-但**默认只对豁免清单之外的新增项报错**；历史 277 个进豁免清单（文件 `tools/spec_baseline_allowlist.txt`）。
+但**默认只对豁免清单之外的新增项报错**；历史 **127** 个进豁免清单（文件 `tools/spec_baseline_allowlist.txt`；实测值，非 281）。
 
 **理由**：若一刀切要求 281 个全有，第一次跑就 281 条红 ⇒ 守卫会被立刻禁用（本仓已有此类先例：
 `adr_lint` 的 ADR-TRACKING-01 warning 长期带 30 条噪声）。

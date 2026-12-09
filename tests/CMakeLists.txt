@@ -439,6 +439,16 @@ add_test(NAME housekeeping_toolregistry_contract_doc
          COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/check-toolregistry-contract-doc.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# change 2026-12-09-spec-baseline-promotion：
+# 「归档 change 的 spec delta MUST 提升为生效 spec」的机械守卫。
+# 判据：archive 里出现过的 capability ⇒ openspec/specs/<cap>/spec.md 必须存在，
+#       且结构必须是生效态（## Purpose + ## Requirements），MUST NOT 含 delta 专属节。
+# 历史缺口按 tools/spec_baseline_allowlist.txt 显式豁免（只减不增）。
+# 输出契约：无论通过与否都必须打印「豁免 N 项 / 未豁免缺口 M 项」（豁免规模可见）。
+add_test(NAME housekeeping_spec_baseline
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_spec_baseline.py --quiet
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # ─────────────────────────────────────────────────────────────
 # Phase 0.7 — 示例冒烟：examples/agent_loop 必须可运行（退出码 0）。
 # 背景: 该示例曾因未解 CostTrackingDecorator 而必然失败（无测试发现）。

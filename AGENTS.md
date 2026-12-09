@@ -1029,9 +1029,38 @@ ctest --test-dir build -L l2-evolution --output-on-failure
 python3 tools/adr_lint.py 2>&1 | tail -3       # 预期: "✓ 所有 ADR 通过 lint 检查"
 python3 tools/docs_drift_audit.py 2>&1 | grep SUMMARY  # 预期: SUMMARY: N DRIFT, M WARNING (已知 3 + 1)
 
-# 6. AGENTS.md / METHODOLOGY.md / audit 报告同步更新
+# 6. spec 基线（change 2026-12-09-spec-baseline-promotion）
+#    「归档 change 的 spec delta MUST 提升为生效 spec」
+python3 tools/check_spec_baseline.py            # 预期: 豁免 N 项 / 未豁免缺口 0 项
+# 或 ctest -R housekeeping_spec_baseline
+
+# 7. AGENTS.md / METHODOLOGY.md / audit 报告同步更新
 git status --short  # 应该干净或只含本次 ship 范围
 ```
+
+#### ⚠️ 两条引入 spec 相关的硬规则（2026-12-09）
+
+1. **archive 与生效 spec MUST 同 commit**。
+   `openspec archive` 会**更新 main specs**（`openspec/specs/<cap>/spec.md`）；
+   `openspec/specs/` 自 2026-12-09 起**不再被 gitignore**（见 change `2026-12-09-spec-baseline-promotion`）。
+   ⇒ 归档时**必须**让 spec 的改动落在**归档那个 commit** 里，不得漂到后续 commit
+   （否则 `git bisect` 无法把 spec 与 change 对应起来）。
+   ⇒ 归档动作**必须**用 `openspec archive`，**不得**手工 `git mv` 到 `archive/`
+   （手工 `git mv` **不会触发 spec 提升** —— 这正是 281 个归档 delta 只有 28 个 capability
+   有生效 spec 的根因）。
+   ⇒ `--skip-specs` 仅允许用于**无 spec delta** 的 change；带 delta 却 skip 者，
+   必须在 proposal 写明「该能力无生效 spec」+ 理由。
+
+2. **引用 spec 作评审论据前 MUST 先验基线存在**。
+   ```bash
+   git ls-files openspec/specs | grep -c <capability>   # MUST ≥ 1
+   ```
+   - 结果为 **0** ⇒ 该能力**无生效 spec** ⇒ 新 change **只能写 `## ADDED Requirements`**，
+     **MUST NOT** 写 `## MODIFIED Requirements`（基线不存在时 MODIFIED 的语义无从定义）。
+   - 评审报告声称「spec 已规定 X」却验出 0 ⇒ 该论据 MUST 标为**伪前提**并从结论剔除。
+     （本仓已实际发生：2026-12-07 critic 抓到一例，见 `tool-registry-read-safety` 的审查落盘 `5b536b87`。）
+   - ⚠️ 生效 spec 只存在于**工作区**（未 tracked）⇒ 同样按「无基线」处理 —— 换机器即丢，不可作论据。
+
 
 ### 6. CTest Label 速查
 
