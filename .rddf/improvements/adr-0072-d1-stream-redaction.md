@@ -5,7 +5,20 @@
 **主题**: 流式路径的**敏感输出脱敏闸口** —— 当前流式通道**零 redaction**（单块内也不保证），本提案定义闸口落点、redaction 契约与可验收出口
 **Baseline items**: （无 Pi baseline 条目；属 ADR-0072 D1 的实现债）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-10，change `2026-12-10-stream-redaction-gate` 已归档）
+
+> **已落地**：闸口接口（`IStreamRedactor`，contract 层）+ **1 个汇聚点**（`ToolRegistry::call_tool_with_context`
+> 包裹 `stream_chunk`，覆盖全部增量路径）+ **2 处回放**（`tool_call` 回退 / `dsl_call`）+
+> **fail-closed**（敏感 + 无 redactor ⇒ 不产流**且**禁止两类回放）+ 拒绝语义 + 流状态摘要 +
+> 最小凭证规则集（复用 `credential::scan`，**遮蔽**而非整块拒绝）+ 性能门槛（闸口自身 ≤500µs/1k 块，实测 218–283µs）。
+> 守卫：`tests/test_stream_redaction_gate`（11 cases / 43 assertions）+ 4 个突变体实测变红 +
+> `housekeeping_stream_redaction_perf`。
+>
+> ⚠️ **残余风险（已登记，非本提案可解）**：① 跨块敏感词**不保证**；② 已流出**不可撤回**；
+> ③ **终态**仍进模型回填 / 截断落盘 / 会话 JSONL ⇒ 本闸口只消除「post-hook 前的实时侧信道」，
+> **不**等于「敏感工具不泄密」（该目标需「敏感工具默认不产流」，属 H 的 B 部分）；
+> ④ 规则集不覆盖裸值 / base64 / hex / JSON 转义后的私钥形态；
+> ⑤ 「流终止时 tail 语义」当前 **vacuous**（最小实现无跨块 carry）。
 
 > ✅ **签批前置已满足**（2026-12-10）：曾作为 ADR-0072 v1.1 amendment 的 B5 前置（「无 owner 的风险契约留后」
 > 不可接受），现已落盘并进索引；amendment 已 **✅ Approved**。
