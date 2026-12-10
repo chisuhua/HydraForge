@@ -74,6 +74,9 @@ _lib
 .rddf/state/roadmap-state.json
 # 角色租约（运行时状态，per-machine；机器相关，不入库）
 .rddf/state/role-claims.json
+# 角色身份（runner 运行时状态，per-machine + 每回合变动；与 role-claims.json 同类）
+# 审计出处仍在本地文件（role-switch.sh 写入的 updated_by），不入库只为避免多机/多会话冲突与噪音提交
+.rddf/state/role.json
 # commit-gate 通知日志（per-machine 运行时记录）
 .rddf/state/commit-gate-notices.jsonl
 .rddf/state/ledger.jsonl

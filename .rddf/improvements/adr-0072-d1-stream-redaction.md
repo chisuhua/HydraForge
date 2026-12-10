@@ -1,14 +1,15 @@
 # adr-0072-d1-stream-redaction
 
-**优先级**: 🟠 P1 | **来源**: [ADR-0072 v1.1 amendment — D1 scope 收敛](../../docs/adr/adr-0072-amendment-d1-scope.md) §D4（2026-12-09 签批前置条件）
+**优先级**: 🟠 P1 | **来源**: [ADR-0072 v1.1 amendment — D1 scope 收敛](../../docs/adr/adr-0072-amendment-d1-scope.md) §D4（签批前置**已满足**：amendment ✅ Approved 2026-12-10）
 **阶段**: ADR-0072 D1 收尾 | **分类**: agent-runtime / security | **类型**: feature
 **主题**: 流式路径的**敏感输出脱敏闸口** —— 当前流式通道**零 redaction**（单块内也不保证），本提案定义闸口落点、redaction 契约与可验收出口
 **Baseline items**: （无 Pi baseline 条目；属 ADR-0072 D1 的实现债）
 
 ## Status: 🔴 OPEN
 
-> ⚠️ **本提案是 ADR-0072 v1.1 amendment 的签批前置条件**（见其 §状态 与 §Verification 组 B5）——
-> 「无 owner 的风险契约留后」不可接受 ⇒ amendment 的 `✅ Approved` 依赖本提案**先落盘并进索引**。
+> ✅ **签批前置已满足**（2026-12-10）：曾作为 ADR-0072 v1.1 amendment 的 B5 前置（「无 owner 的风险契约留后」
+> 不可接受），现已落盘并进索引；amendment 已 **✅ Approved**。
+> ⇒ 本提案现在是**独立风险项**，不再阻塞任何东西，但仍**未被处置** ——「当前零 redaction」依旧成立。
 
 ## Why
 

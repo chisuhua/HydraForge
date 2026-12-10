@@ -1,13 +1,14 @@
 # tool-execution-event-contract-unification
 
-**优先级**: 🟠 P1 | **来源**: [ADR-0072 v1.1 amendment — D1 scope 收敛](../../docs/adr/adr-0072-amendment-d1-scope.md) §D3（2026-12-09 签批前置条件）
+**优先级**: 🟠 P1 | **来源**: [ADR-0072 v1.1 amendment — D1 scope 收敛](../../docs/adr/adr-0072-amendment-d1-scope.md) §D3（签批前置**已满足**：amendment ✅ Approved 2026-12-10）
 **阶段**: ADR-0072 D1 收尾 | **分类**: agent-runtime / event-contract | **类型**: refactor
 **主题**: 工具事件的**契约统一** —— `session_id` 键位两位置 + 缺省语义差异、DSL 无事件路径、`dsl_call` 仅回放，三件事收进同一份「事件契约」
 **Baseline items**: #35（工具生命周期 start/update/end —— 事件面与命名**不变**，只统一承载与覆盖面）
 
 ## Status: 🔴 OPEN
 
-> ⚠️ **本提案是 ADR-0072 v1.1 amendment 的签批前置条件**（其 §状态 / §Verification 组 B5）。
+> ✅ **签批前置已满足**（2026-12-10）：曾作为 amendment 的 B5 前置，现已落盘并进索引，amendment 已 **✅ Approved**。
+> ⇒ 本提案现在是**独立技术债**，不再阻塞任何东西；三个工作项均**未开始**。
 
 ## Why
 
