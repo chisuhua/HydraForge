@@ -110,8 +110,9 @@ BusEvent ev = EventBuilder("tool.execution.start")
 - 新增 emit 一律使用 EventBuilder（code review 检查项 + clang-tidy 候选规则）。
 
 > ⚠️ **2026-12-09 过渡期偏差登记（不改本决策）**：本决策规定 `session_id ∈ meta`，
-> 但 agent 回路（`include/agenticdsl/tools/tool_call_executor.h:104-108`，同时服务
-> `tool.execution.start`/`.end`/`.update`）**把 `session_id` 放进了 `args`** ⇒ 与本决策**不一致**。
+> 但 agent 回路（`include/agenticdsl/tools/tool_call_executor.h:104-108`——该 helper **只服务
+> `tool.execution.start`/`.end`**；`.update` 由**独立发射点** `:373-375` 承担，`session_id` 在 `:373`）
+> **把 `session_id` 放进了 `args`** ⇒ 与本决策**不一致**。
 > 该形态是**归一前的已知偏差**，**不是**被接受的 schema；归一归
 > `.rddf/improvements/tool-execution-event-contract-unification.md` 工作项 ①
 > （连同 `start`/`.end`/`.update` 三事件的键位与缺省语义一并统一）。详见 §附录 A 的登记行。
@@ -203,7 +204,7 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | `llm.token.done` | stream_to_bus | 流式完成 | `total_tokens` | ✅ (真实发射, stream_to_bus.cpp, 2026-08-01 v1.4 补登) |
 | `llm.token.error` | stream_to_bus | 流式错误 | `error_code`, `message` | ✅ (真实发射, stream_to_bus.cpp, 2026-08-01 v1.4 补登) |
 | `tool.execution.start` | ToolCoordinator | call_tool 入口 | `tool`, `layer`, `tool_call_id?`（2026-12-03 增：provider 的 `ToolCall.id`，ADR-0091 §二.7.1 配对键；DSL / loop_agent 路径不提供 ⇒ **键缺席**；⚠️ 2026-12-09 补登 `session_id?`（**两个位置**：ToolCoordinator 放 `meta` 且**总是写、可为空串**；agent 回路放 `args` 且**空则省略键** —— 后者**偏离** §决策 4 的 args/meta 分工，属**归一前的已知偏差**，非被接受的 schema））| ✅ |
-| `tool.execution.end` | **harness**（ADR-0091 改派；原 ToolCoordinator） | 工具调用返回（含失败路径） | `tool`, `ok`, `duration_ms`, `error_code?`, `tool_call_id?`, `session_id?`（⚠️ 2026-12-09 补登：**两个位置** + agent 回路放 `args` 的**已知偏差**，同 start 行） | ✅ (payload 增 `error_code` + 失败也发 end, per ADR-0091；2026-12-03 增 `tool_call_id` = 与 start 同值的配对键, per ADR-0091 §二.7.1 —— 并行下**跨调用发射顺序不再是契约**，配对按该键进行) |
+| `tool.execution.end` | **harness**（ADR-0091 改派；原 ToolCoordinator） | 工具调用返回（含失败路径） | `tool`, `ok`, `duration_ms`, `error_code?`, `tool_call_id?`, `session_id?`（⚠️ 2026-12-09 补登，同 start 行：**两个位置** —— agent 回路放 `args` 且**空则省略键**；ToolCoordinator 放 `meta` 且**总是写、可为空串**；前者**偏离** §决策 4 的 args/meta 分工，属**归一前的已知偏差**，非被接受的 schema） | ✅ (payload 增 `error_code` + 失败也发 end, per ADR-0091；2026-12-03 增 `tool_call_id` = 与 start 同值的配对键, per ADR-0091 §二.7.1 —— 并行下**跨调用发射顺序不再是契约**，配对按该键进行) |
 | `tool.execution.update` | 执行侧（与 start/end **同源**：ToolCoordinator / `tool_call_executor.h` 的无后端回路） | 工具执行中产出增量（`ToolCallContext::stream_chunk` 被调用） | `tool`, `chunk`, `seq`, `tool_call_id?`（有则与同次 start/end 同值）, `session_id?`（**两个位置**：agent 回路放 `args` 且**空则省略键**；ToolCoordinator 放 `meta` 且**总是写、可为空串** —— ⚠️ agent 回路那一份**偏离** §决策 4 的 args/meta 分工，属**归一前的已知偏差**，非被接受的 schema） | ✅ (2026-12-09, change `2026-12-09-tool-execution-update-streaming`)。**投影决策**：**不加入** `SessionWriter::whitelisted_topics()` ⇒ 不进 session jsonl（会话存储不因增量增长）；订阅方 = TUI 增量渲染。⚠️ **2026-12-09 补登**：`session_id` 的两位置 + 缺省语义差异**如实登记**，**代码归一**归 `.rddf/improvements/tool-execution-event-contract-unification.md` 工作项 ①。⚠️ **覆盖边界**：事件仅在 `bus != nullptr` 时才发；DSL `tool_call` 需**同时**注入 coordinator；DSL `dsl_call` **不经 coordinator**（且其流式分支仅**回放**）⇒ 完整覆盖矩阵见 [ADR-0072 v1.1 amendment — D1 scope 收敛](./adr-0072-amendment-d1-scope.md) D3 |
 | `session.persist_request` | ChatSession | 持久化请求发出 | `session_id` | ✅ |
 | `session.persisted` | SessionManager | 写盘成功 | `session_id`, `node_id`, `branch_id`, `type`, `timestamp` | ✅ (v2 ship；`type` 由 ADR-0079 v1.3 §七追加 —— 订阅方据此区分 `compaction` / `usage` 等非消息 entry) |

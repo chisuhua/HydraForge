@@ -2,7 +2,7 @@
 
 ## 状态
 
-**🔍 Proposed**（2026-12-09 起草；oracle 两轮 REJECT（4 + 5 个 BLOCKER 已逐条闭合）+ critic 第 1 轮 REJECT（3 个 BLOCKER 已闭合，待复审）⇒ 待作者签批）
+**🔍 Proposed**（2026-12-09 起草；oracle 两轮 REJECT（4 + 5 个 BLOCKER）+ critic 两轮 REJECT（3 + 2 个 BLOCKER）——**全部 BLOCKER 已逐条闭合，闭合本身已机判**（守卫判据 ⑩⑪ 直接机判 B1/B2）⇒ 待作者签批）
 
 > **签批依据**：待填（oracle 复核 / critic 结论 + 作者裁决）；留痕见 `.rddf/reviews/adr-0072-d1-scope.md`。
 > ⚠️ **"已批准" ≠ "已落地"**：决策（D1–D7）签批即生效；组 A 的语义守卫与组 B 的文档同步由 change
@@ -14,7 +14,7 @@
 
 | 项 | 值 |
 |---|---|
-| Status | **🔍 Proposed**（起草 2026-12-09；oracle 2 轮 + critic 1 轮 REJECT 的 BLOCKER 已闭合，待复审与作者签批） |
+| Status | **🔍 Proposed**（起草 2026-12-09；oracle 2 轮 + critic 2 轮 REJECT 的 BLOCKER 已全部闭合且已机判，待作者签批） |
 | Date | 2026-12-09 |
 | Author | HydraForge（草案由 builder 会话产出，签批人 = 作者） |
 | Parent | ADR-0072（`docs/adr/adr-0072-dsl-node-extensions.md`）§D1 —— 本 amendment **收敛其实现清单的 scope**，**不推翻其技术目标**（工具输出实时可见） |
@@ -31,8 +31,10 @@
 
 > **⚠️ 本 amendment 的 ①②③④ 一律指下列「规范序」（唯一定义，全文一致）**：**①** `ToolResult.stream_handle`
 > （拉式句柄）· **②** `tool.execution.stream.chunk`（旧事件名）· **③** post-hook 收 stream ·
-> **④**「复用 `ILLMProvider::generate_stream()` 模式」。⚠️ **仓内另有三套不同排序**（§D1「实施」清单是
-> **另一组 4 项**、附录 A 的 as-built 表、早期口头清单）⇒ **不要用「第 N 项」跨文档指代**，一律用**名称**。
+> **④**「复用 `ILLMProvider::generate_stream()` 模式」。⚠️ **仓内另有四套不同排序**（§D1「实施」清单是
+> **另一组 4 项**、附录 A 的 as-built 表、ADR-0072 §状态表 D1 行的摘要括注、早期口头清单）⇒
+> **不要用「第 N 项」或裸序号跨文档指代**，一律用**名称**（守卫判据 ⑩ 机判：`docs/` 下不得出现
+> 「裸序号 + 状态断言」这类跨文档指代）。
 
 | # | 分叉点 | 现状（2026-12-09 实测；证据表见 change `design.md` §D0） |
 |---|---|---|
@@ -120,20 +122,24 @@ payload 的 `session_id` 有**两个位置 + 缺省语义差异**：agent 回路
 `stream_handle` 路径标注（实际在 `contract/i_stream_handle.h` + `src/common/runtime/stream_handle.*`）。
 ⇒ 三处 MUST 在本 change 内改掉；守卫 MUST 覆盖它们（组 A A5 / 组 B B2、B6）。
 
+### D6 — 本 amendment **不改变** ADR-0072 的整体 Status
+
+ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** 未决 + ADR-0074 Evidence Gate 真实 3 模型重测未做
+（后者是翻 ✅ 的硬前置，与本 amendment 无关）。**不得**因 scope 收敛而顺手翻 ✅。
+
 ### D7 — 规范序 ③（post-hook 收 stream）**不在本 amendment 的 scope 内**（契约与代码均留后）
 
 - **不裁决** post-hook 是否收 stream，也**不定义**它的契约边界。**明确未定义的两件事**：① chunk 与 post-hook
   的关系（post-hook 只能改**终态** `ToolResult`，改不了已发出的 chunk —— as-built 事实，见 D4）；
   ② **流被终止时**工具的终态与审计语义**尚未定义**。
-- **owner**：①归 `adr-0072-d1-stream-redaction`（工作项 7 已登记「流终止语义」）；②若牵涉事件面
-  （`tool.execution.end` 与 chunk 的先后），归 `tool-execution-event-contract-unification`。
+- **owner（按「未定义的两件事」逐项对齐）**：
+  - **①（chunk 与 post-hook 的关系）** → `adr-0072-d1-stream-redaction` 的**工作项 7「流终止语义」**
+    （该提案 `Acceptance` 第 5 条已明确承担，见 `.rddf/improvements/adr-0072-d1-stream-redaction.md`）。
+  - **②（流被终止时的工具终态 / 审计语义）** → 同归 `adr-0072-d1-stream-redaction` 工作项 7；
+    **仅当**结论牵涉事件面（`tool.execution.end` 与 chunk 的先后）时，与之联动
+    `tool-execution-event-contract-unification`。
 - ⚠️ **不得**在任何文档写「规范序 ③ 的契约已定」——本 amendment 只定义**流式脱敏**的 as-built 与目标契约
   （D4），**不定义** post-hook 收 stream 的契约。
-
-### D6 — 本 amendment **不改变** ADR-0072 的整体 Status
-
-ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** 未决 + ADR-0074 Evidence Gate 真实 3 模型重测未做
-（后者是翻 ✅ 的硬前置，与本 amendment 无关）。**不得**因 scope 收敛而顺手翻 ✅。
 
 ---
 
@@ -146,7 +152,7 @@ ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** �
 | C. 实现 ② 的**原事件名** | ❌ 否决 | 同一能力两个名字是纯负债；事件名以 ADR-0068 的 `tool.execution.update` 为准（**改名不是新增**） |
 | D. 按原文实现 ③（per-chunk post-hook） | ❌ 否决 | `PostHookResult::modify_result` 语义崩（改这一块 vs 改整份结果）；**流终止时的工具终态与审计语义未定义**；签名变更成本 > D1 反对的改动 |
 | E. 原地扩写 ADR-0072 §D1 决策块 | ❌ 否决 | §D1 已 53 行，附录 A 自引「Decision 章 ≤ 40 行」契约 ⇒ 原地长违反**它自己声明的规则**；仓内先例是独立 amendment 文件（ADR-0089 v1.4） |
-| F. 连带把 ADR-0072 翻 ✅ | ❌ 否决 | 规范序 ③ 未决 + Evidence Gate 未做 ⇒ 翻 ✅ 无依据（与 D6 冲突） |
+| F. 连带把 ADR-0072 翻 ✅ | ❌ 否决 | **post-hook 收 stream 未决** + Evidence Gate 未做 ⇒ 翻 ✅ 无依据（与 D6 冲突） |
 | G. 只写注释、不改文档、不加守卫 | ❌ 否决 | 仓内先例（ADR-0072 2026-12-09 的「注释不算工单」）证明注释不产生约束 |
 | H. 因「当前零 redaction」⇒ 敏感工具**默认关闭流式** | ⏸ **待决（owner 待定）** | 本 amendment **不处置**该风险，登记为待决项：改运行时默认属代码变更（须另立 change），且「哪些工具算敏感」本身需先定义敏感性来源（见 D4）。⚠️ **不指派给任何现有提案**（`adr-0072-d1-stream-redaction` 的 Out of Scope 明确排除运行时默认变更 ⇒ 指派会与它冲突）⇒ owner 待作者裁决 |
 
@@ -181,7 +187,7 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
 ⇒ 回滚必须**同时**：① revert 两个提交；② 移除 `tests/CMakeLists.txt` 里 `housekeeping_adr0072_d1_scope`
 的注册；③ 移除 `scripts/check-adr0072-d1-scope.sh` 与 `tests/test_tool_result_value_semantics.cpp`；
 ④ 恢复 `docs/active-status.md` 的 ADR 计数（91 → 90）与 `tools/docs_drift_audit.py` 的
-`NON_IMPLEMENTED_SYMBOLS`。⚠️ **不可回滚的部分**：两个后续提案的**风险登记**（规范序 ③ 未决 + 零 redaction）
+`NON_IMPLEMENTED_SYMBOLS`。⚠️ **不可回滚的部分**：两个后续提案的**风险登记**（post-hook 收 stream 未决 + 零 redaction）
 —— 回滚 amendment **不会**让风险消失，只会失去 owner ⇒ 回滚前必须先给它们换 owner。
 
 ## Verification
@@ -191,13 +197,23 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
 - [ ] **A1（语义）** `ToolResult` MUST 保持**可拷贝**。守卫：编译期
   `static_assert(std::is_copy_constructible_v<ToolResult> && std::is_copy_assignable_v<ToolResult>)`。
   **负向对照**：加 `std::unique_ptr` 成员 ⇒ **编译失败**（有判别力）。
-- [ ] **A2（语义）** 拷贝后**两份互不影响**。守卫：运行时「拷贝 → 通过副本改写 → 原不变」。
-  ⚠️ **判别力边界（写实）**：今日 `ToolResult` **无任何共享成员** ⇒ 该用例对 `shared_ptr`
-  **无判别力**；检出 `shared_ptr` **只靠文本层 ①** ⇒「成员类型白名单」是补齐该缺口的**后续项**
-  （builder 段），**不得**把本用例说成已能发现共享成员。
+- [ ] **A2（语义）** 拷贝后**两份互不影响**。守卫：运行时「拷贝 → 通过副本改写 → 原不变」
+  （`tests/test_tool_result_value_semantics.cpp`）。
+  **成员类型白名单已落地**：同一文件对 11 个成员逐个 `static_assert(!is_smart_ptr_v<...>)` ⇒
+  **已枚举成员**上的 `std::shared_ptr` / `std::unique_ptr`（**默认 deleter 拼写**）在编译期被拦下
+  （此前只靠词法层）。⚠️ **偏特化不覆盖**：`std::unique_ptr<T, D>` / `std::shared_ptr<T, D>`
+  带自定义 deleter 时**不匹配**白名单的偏特化 ⇒ 那一格仍靠文本层。
+  ⚠️ **判别力边界（写实，实测得出）**：白名单是**枚举式**的 —— C++ 无反射 ⇒ 它守的是「**已枚举成员的
+  类型**」，**覆盖不到新增成员**（注入 `std::shared_ptr<int> 新成员` 的突变体**编译通过**，实测确认）。
+  ⇒ 检出「**任意**新增指针成员」只有文本层 **A4/判据 ①** 能做到（扫头文件全文）。
+  两层**互补、缺一不可**，不得把任一层说成已覆盖另一层的格。
 - [ ] **A3（语义）** MUST 保持 **JSON round-trip**（终态信封属性）。守卫：`to_json`→`from_json` 字段等价。
-- [ ] **A4（词法，辅助）** 成员 MUST NOT 出现 `shared_ptr` / `unique_ptr` / `IStreamHandle`。
-  ⚠️ 词法绊线**挡不住别名绕过**。
+- [ ] **A4（词法，辅助）** 成员 MUST NOT 出现 `shared_ptr` / `unique_ptr` / `IStreamHandle`
+  （`scripts/check-adr0072-d1-scope.sh` 判据 ①，扫 `tool_result.h` 全文）。
+  ⚠️ 词法绊线**挡不住别名绕过**（`using P = std::shared_ptr<int>;` 一类）。
+  ⚠️ 但**这一层是覆盖「新增成员」与「偏特化拼写」的唯一一层**：白名单（A2）只能枚举**已知成员 + 默认
+  deleter 拼写** ⇒ 其余形态只有本判据扫全文才能拦。⚠️ 两处声明合读：本判据覆盖**面**最广，但**深度**最浅
+  （别名 `/` 宏拼接 `/` 间接基类都能绕过）⇒ 结论是「两层互补」，不是「本判据已足够」。
 - [ ] **A5（文本）** 复活点判据 = 「**旧指令每次出现都带取代标记**」（不是「字面量为零」——
   ADR-0072 附录 A 有一处**有意的历史说明**）：ADR-0060 每处 `stream_handle` 带否定词（见 B2）；
   旧事件名每次出现带「已被取代 / superseded」；ADR-0072 §D1 清单与 §影响范围 两处旧路径带订正标记。

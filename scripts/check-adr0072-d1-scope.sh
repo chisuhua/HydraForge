@@ -14,7 +14,7 @@
 #   ⇒ 「两层各有职责」在这两格上分别是：语义层守「已枚举成员的**类型**」，
 #     文本层守「头文件里**任何位置**出现智能指针」。
 #
-# 判据（9 条）：
+# 判据（11 条）：
 #   ① src/core/types/tool_result.h 不得出现 shared_ptr / unique_ptr / IStreamHandle
 #   ② 生产/契约代码（src/ include/ pdk/）不得出现 ToolStreamHandle（防半成品命名复活）
 #   ③ itool_hook_registry.h 的 apply_post_hooks 四行签名逐字未变（值语义不动）
@@ -24,10 +24,12 @@
 #   ⑥ 旧事件名 tool.execution.stream.chunk 每次出现，**同行或紧邻的下一行**必须带取代标记
 #      （不是「字面量为零」——ADR-0072 有一处有意的历史说明）
 #   ⑦ ADR-0072 §影响范围 的旧 stream_handle 路径标注必须带订正标记
-#   ⑧ ADR-0068 的 tool.execution.update 行 payload 栏必须同时含 session_id +「两个位置」
-#      +「省略 / 空串」缺省语义
+#   ⑧ ADR-0068 的 **start / end / update 三行** payload 栏必须同时含 session_id +「两个位置」
+#      +「省略 / 空串」缺省语义 + **「偏离 §决策 4」与「非被接受 / 已知偏差」标记**
 #   ⑨ docs/specs/dsl.md 必须写明「当前流式路径不执行任何 redaction」
 #      （防把「目标契约」写成「当前保证」）
+#   ⑩ docs/ 不得出现「裸序号（①…④）+ 状态断言」的跨文档指代（B1：一律按名）
+#   ⑪ docs/ 不得出现「只定契约边界 / 契约边界已定」（B2：D7 明令禁止）
 #
 # 用法：
 #   bash scripts/check-adr0072-d1-scope.sh                  # 判据检查，违规 exit 1
@@ -178,32 +180,80 @@ check_scope_path_marker() {
   esac
 }
 
-# ── ⑧ ADR-0068 的 update 行 payload 栏登记完整性 ─────────────────────────
+# ── ⑧ ADR-0068 的 start / end / update 三行 payload 栏登记完整性 ────────────
+# 收紧（critic 复审 S）：B4 要求 **start / end 也登记**，且决策要点是「偏离 §决策 4 /
+# 非被接受的 schema」这个**标记**本身 —— 只查 update 一行、且不查标记 ⇒ 删掉标记半句仍绿。
 check_payload_column() {
-  local row payload_col miss=""
-  row="$(grep -n '^| `tool\.execution\.update`' "$ADR0068" 2>/dev/null | head -1 || true)"
-  if [ -z "$row" ]; then
-    bad "⑧ ADR-0068 未找到 tool.execution.update 行"
-    return
-  fi
-  # payload 栏 = 第 5 列（表头：| 主题 | Owner | 触发 | Payload 必填字段 | 状态 |）
-  payload_col="$(printf '%s\n' "$row" | awk -F'|' '{print $5}')"
-  case "$payload_col" in
-    *session_id*) : ;;
-    *) miss="${miss}缺 session_id；" ;;
-  esac
-  case "$payload_col" in
-    *两个位置*|*两位置*) : ;;
-    *) miss="${miss}未注明「两个位置」；" ;;
-  esac
-  case "$payload_col" in
-    *省略*|*空串*) : ;;
-    *) miss="${miss}未注明「省略 / 空串」缺省语义；" ;;
-  esac
+  local ev row payload_col miss="" rows_checked=0 appx_start
+  # ⚠️ 只在「附录 A：Canonical Topic Registry」章节内查 —— 同名事件在 §决策 / 其它表里也有**引用行**
+  #    （`:44` / `:92` 是别的表的行），`head -1` 会取错行 ⇒ 判据假红。
+  appx_start="$(grep -n '^## 附录 A' "$ADR0068" 2>/dev/null | head -1 | cut -d: -f1 || true)"
+  [ -z "$appx_start" ] && appx_start=1
+  for ev in start end update; do
+    row="$(awk -v s="$appx_start" 'NR>s && /^\| `tool\.execution\.'"$ev"'`/{print NR": "$0; exit}' "$ADR0068" 2>/dev/null || true)"
+    if [ -z "$row" ]; then
+      miss="${miss}缺 ${ev} 行；"
+      continue
+    fi
+    rows_checked=$((rows_checked+1))
+    # payload 栏 = 第 5 列（表头：| 主题 | Owner | 触发 | Payload 必填字段 | 状态 |）
+    payload_col="$(printf '%s\n' "$row" | awk -F'|' '{print $5}')"
+    case "$payload_col" in
+      *session_id*) : ;;
+      *) miss="${miss}${ev} 缺 session_id；" ;;
+    esac
+    case "$payload_col" in
+      *两个位置*|*两位置*) : ;;
+      *) miss="${miss}${ev} 未注明「两个位置」；" ;;
+    esac
+    case "$payload_col" in
+      *省略*|*空串*) : ;;
+      *) miss="${miss}${ev} 未注明「省略 / 空串」缺省语义；" ;;
+    esac
+    # 偏离标记（B3 的核心）：必须是「已登记为偏差」而不是「悄悄当成 canonical schema」
+    case "$payload_col" in
+      *偏离*) : ;;
+      *) miss="${miss}${ev} 未标「偏离 §决策 4」；" ;;
+    esac
+    case "$payload_col" in
+      *非被接受的*|*已知偏差*) : ;;
+      *) miss="${miss}${ev} 未标「非被接受 / 已知偏差」；" ;;
+    esac
+  done
   if [ -z "$miss" ]; then
-    ok "⑧ ADR-0068 的 update 行 payload 栏含 session_id + 两位置 + 缺省语义"
+    ok "⑧ ADR-0068 的 start/end/update 三行 payload 栏登记完整（session_id + 两位置 + 缺省 + 偏离标记）"
   else
-    bad "⑧ ADR-0068 的 update 行 payload 栏登记不完整：${miss}"
+    bad "⑧ ADR-0068 的 payload 栏登记不完整（已查 ${rows_checked} 行）：${miss}"
+  fi
+}
+
+# ── ⑩ 不得用裸序号跨文档指代 D1 的项（B1 的闭合必须可机判）─────────────────
+# 反例（复审实测抓到的 3 处）：`（④ 未决 + Evidence Gate 未做）`。裸序号 + 状态断言
+# 在任何一套排序下都可能指错项 ⇒ 一律按名。
+check_no_bare_ordinal_claims() {
+  local hits
+  # 只查**裸**序号（前面没有「规范序」限定）—— 「规范序 ③ 未决」在本 amendment 内有唯一定义，属有效指代；
+  # 跨文档的裸序号才是 B1 要禁的形态。
+  hits="$(grep -rnE '(^|[^序])[①②③④][[:space:]]*(未决|只定契约边界|不采用|已被取代)' docs/ 2>/dev/null || true)"
+  if [ -z "$hits" ]; then
+    ok "⑩ docs/ 无「裸序号 + 状态断言」的跨文档指代"
+  else
+    bad "⑩ docs/ 出现裸序号状态断言（B1：改用名称）:"
+    printf '%s\n' "$hits" | sed 's/^/      /'
+  fi
+}
+
+# ── ⑪ 不得再出现「只定契约边界」（B2：D7 明令不得写「③ 的契约已定」）──────────
+check_no_contract_boundary_claim() {
+  local hits
+  # 排除**禁令语境**（如 D7 自己那句「不得在任何文档写『契约已定』」）—— 否则判据把自己判红。
+  hits="$(grep -rn '只定契约边界\|契约边界已定\|契约已定' docs/adr docs/specs docs/active-status.md 2>/dev/null \
+    | grep -v '不得\|禁止\|MUST NOT' || true)"
+  if [ -z "$hits" ]; then
+    ok "⑪ docs/ 无「post-hook 契约边界已定」类断言"
+  else
+    bad "⑪ docs/ 出现「契约边界已定」类断言（D7 明令禁止）:"
+    printf '%s\n' "$hits" | sed 's/^/      /'
   fi
 }
 
@@ -226,6 +276,8 @@ run_checks() {
   check_scope_path_marker
   check_payload_column
   check_current_state_wording
+  check_no_bare_ordinal_claims
+  check_no_contract_boundary_claim
 }
 
 # ── 突变体自检 ─────────────────────────────────────────────────────────────
@@ -315,6 +367,34 @@ self_test_text() {
   perl -0pi -e 's/`session_id\?`（\*\*两个位置\*\*.*?非被接受的 schema）/`session_id?`/sg' "$ADR0068"
   run_checks >/dev/null 2>&1
   if [ "$errors" -gt 0 ]; then echo "  ✓ 变红（判据 ⑧ 命中）"; expected_red=$((expected_red+1)); else echo "  ✗ 未变红 —— 判据失效"; fi
+  mutants=$((mutants+1))
+  cp -p "$BACKUP/adr0068.md" "$ADR0068"
+
+  echo "── 突变体 7：ADR-0072 注入「裸序号 + 状态断言」（③ 未决）⇒ 判据 ⑩ 命中 ──"
+  errors=0
+  cp -p "$BACKUP/adr0072.md" "$ADR0072"
+  printf '\n（③ 未决）\n' >> "$ADR0072"
+  run_checks >/dev/null 2>&1
+  if [ "$errors" -gt 0 ]; then echo "  ✓ 变红（判据 ⑩ 命中）"; expected_red=$((expected_red+1)); else echo "  ✗ 未变红 —— 判据失效"; fi
+  mutants=$((mutants+1))
+  cp -p "$BACKUP/adr0072.md" "$ADR0072"
+
+  echo "── 突变体 8：ADR-0072 注入「契约边界已定」（D7 明令禁止）⇒ 判据 ⑪ 命中 ──"
+  errors=0
+  cp -p "$BACKUP/adr0072.md" "$ADR0072"
+  printf '\npost-hook 的契约边界已定。\n' >> "$ADR0072"
+  run_checks >/dev/null 2>&1
+  if [ "$errors" -gt 0 ]; then echo "  ✓ 变红（判据 ⑪ 命中）"; expected_red=$((expected_red+1)); else echo "  ✗ 未变红 —— 判据失效"; fi
+  mutants=$((mutants+1))
+  cp -p "$BACKUP/adr0072.md" "$ADR0072"
+
+  echo "── 突变体 9：删掉 ADR-0068 start 行的「偏离 §决策 4」标记 ⇒ 判据 ⑧ 的标记子判据命中 ──"
+  errors=0
+  cp -p "$BACKUP/adr0068.md" "$ADR0068"
+  # 只删 start 行里的「偏离」二字（三行里改一行）⇒ 若判据只看 update 一行，这里会**假绿**。
+  perl -0pi -e 's/后者\*\*偏离\*\* §决策 4/后者与 §决策 4/' "$ADR0068"
+  run_checks >/dev/null 2>&1
+  if [ "$errors" -gt 0 ]; then echo "  ✓ 变红（判据 ⑧ 命中：三行逐个校验）"; expected_red=$((expected_red+1)); else echo "  ✗ 未变红 —— 判据 ⑧ 没覆盖到 start 行"; fi
   mutants=$((mutants+1))
   cp -p "$BACKUP/adr0068.md" "$ADR0068"
 

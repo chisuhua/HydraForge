@@ -3,23 +3,29 @@
 //
 // 背景（2026-12-09）：ADR-0072 §D1 的 as-designed 清单要求 `ToolResult.stream_handle`
 // （拉式句柄）。authority 裁决（amendment D1）= `ToolResult` **保持终态值信封**，
-// **不承载活跃消费资源**。本文件是该决策的**可执行守卫**，分三层：
+// **不承载活跃消费资源**。本文件是该决策的**可执行守卫**，分四层：
 //
 //   L1（编译期）：可拷贝 + 可赋值 ⇒ 挡住 `std::unique_ptr` 一类成员
 //   L2（运行时）：拷贝独立性 ⇒ 挡住「共享状态被复制多份」
 //   L3（运行时）：JSON round-trip 等价 ⇒ 守住「终态 / 可序列化」属性
+//   L4（编译期）：**成员类型白名单** —— 对 `ToolResult` 的每个现成员 `static_assert(!is_smart_ptr_v<...>)`
+//      ⇒ 把「已枚举成员上的 `shared_ptr`」从「只靠词法层」升级为编译期可拦（2026-12-10 加）
 //
 // ⚠️ **判据强度的诚实边界**（不要过度宣称）：
 //   · L1/L2 挡不住「把活跃资源藏进一个可拷贝的包装里」（如 `std::shared_ptr<IStreamHandle>`）——
 //     `shared_ptr` **可拷贝**，L1 不会红；L2 只有在用例**经该共享成员改写其指向对象**时才红。
-//     ⇒ `shared_ptr` 类成员由**词法层**守卫兜底
-//     （`scripts/check-adr0072-d1-scope.sh` 判据 ①：`tool_result.h` 不得出现
-//      `shared_ptr` / `unique_ptr` / `IStreamHandle`），两层各有职责、缺一不可。
+//   · **L4 是枚举式**（C++ 无反射）⇒ 守的是「**已枚举成员的默认 deleter 拼写**」，
+//     **覆盖不到新增成员**，也不覆盖 `shared_ptr<T, D>` 自定义 deleter 偏特化（实测：注入
+//     `std::shared_ptr<int> 新成员` 时本文件的 3 个用例**全部仍绿**）。
+//     ⇒ 这两格由**文本层**守卫兜底（`scripts/check-adr0072-d1-scope.sh` 判据 ①：
+//      `tool_result.h` 全文不得出现 `shared_ptr` / `unique_ptr` / `IStreamHandle`）。
+//     两层各有职责、缺一不可：文本层覆盖**面**最广，本文件覆盖**方式**最深（编译期语义）。
 //   · L2 只覆盖**当前被用例触碰到的字段**；新增共享成员若不被触碰，需靠词法层发现。
 //
-// 负向对照（突变体）由 `scripts/check-adr0072-d1-scope.sh --self-test` 实测：
-//   ① 注入 `std::unique_ptr` 成员 ⇒ L1 **编译失败**
-//   ② 注入 `std::shared_ptr` 成员 ⇒ 词法层判据 ① 变红（且 L2 在用例经该成员改写时变红）
+// 负向对照（突变体）由 `scripts/check-adr0072-d1-scope.sh` 实测：
+//   --self-test 突变体 1：注入 `std::unique_ptr` 成员 ⇒ L1 **编译失败**
+//   --self-test 突变体 2：注入 `std::shared_ptr` 成员 ⇒ 文本层判据 ① 变红（L4 **不覆盖新增成员**）
+//   --self-test-compile 突变体 2：把**已枚举**成员 `metadata` 改成 `shared_ptr` ⇒ L4 **编译失败**
 #include "catch_amalgamated.hpp"
 
 #include "core/types/tool_result.h"

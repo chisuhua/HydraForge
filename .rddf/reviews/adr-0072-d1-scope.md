@@ -77,12 +77,41 @@
 
 ---
 
+## 三.1、critic **第 2 轮（复审）**：**REJECT**（2 BLOCKER + 5 SHOULD_FIX + 3 NITS）
+
+`mergeable: no` / `scope_exceeded: false`。范围 = 只验 B1/B2/B3 闭合 + 增量。判定：
+**B3 已闭合**（按代码核实：agent 回路 `tool_call_executor.h:108`/`:373` 放 `args` + 空则省略键；
+coordinator `tool_coordinator.cpp:108-110`/`:759-760` 放 `meta` + 总是写）；**B1/B2 未真闭合**；
+本轮增量（A2/A4 措辞 + 守卫收紧）**未引入新 BLOCKER**；A2/A4 **不构成夸大**（边界段已写死，白名单确实覆盖全部 11 个现成员）。
+
+### 第 2 轮 BLOCKER 与闭合
+
+| # | BLOCKER（复审判定） | 闭合方式 |
+|---|---|---|
+| B1′ | **编号唯一性未闭合**：仍有 3 处用裸序号指代 —— `adr-0072-dsl-node-extensions.md:13`（`④ 未决`）、`:155`（`④ 未决`）、`active-status.md:67`（`④ 未决`）；其中 `active-status:67` 与同文件 `:58`（4 项清单第 4 项 = 复用 `generate_stream`）和 `:63`（该项已裁为解释偏差）**自相矛盾** | ✅ 三处**全部改为按名**（「**post-hook 收 stream 未决** + Evidence Gate 未做」）；同时把 `adr-0072:13` 的摘要括注由「1 项只定契约边界」改为「post-hook 收 stream **未决**——契约与代码均留后，见 amendment D7」；amendment:34 的「另有三套不同排序」改为「另有**四**套」（本行摘要括注是第 4 套）。**并把它变成可机判**：守卫新增**判据 ⑩**（`docs/` 下不得出现「裸序号 + 状态断言」）+ 突变体 7 实测变红 |
+| B2′ | **伪决策未消除**：`adr-0072-dsl-node-extensions.md:13` 的「1 项**只定契约边界**」= 断言「post-hook 的契约边界已定」，**直接违反 D7 的 MUST**，且与同文档 `:153`/`:597`/`:602`/`:607`（post-hook = 未决）矛盾 | ✅ 同格改为「**未决**（契约与代码均留后，见 amendment D7）」；**并把它变成可机判**：守卫新增**判据 ⑪**（`docs/adr`+`docs/specs` 下不得出现「只定契约边界 / 契约边界已定」，排除禁令语境）+ 突变体 8 实测变红 |
+
+### 第 2 轮 SHOULD_FIX / NITS 处置
+
+| # | 处置 |
+|---|---|
+| S1 ADR-0068:113-114 把 `tool_call_executor.h:104-108` 写成「同时服务 start/end/update」，实际 update 由独立发射点 `:373-375` 发出（与 D3 口径冲突） | ✅ 改为「该 helper **只服务 start/end**；`.update` 由**独立发射点** `:373-375` 承担，`session_id` 在 `:373`」 |
+| S2 判据 ⑧ 只查 update 一行、且**无任何判据覆盖「偏离 / 非被接受的 schema」标记**（删掉标记半句仍绿）；`end` 行只写「同 start 行」⇒ start 一改就静默漂移 | ✅ 判据 ⑧ 扩为**三行逐个校验**（`start`/`end`/`update` × session_id + 两位置 + 缺省语义 + **「偏离」+「非被接受/已知偏差」标记**）；`end` 行的缺省语义**内联**（不再写「同 start 行」）；新增**突变体 9**（只删 start 行的「偏离」二字）实测变红 |
+| S3 A2 的「`shared_ptr` 在编译期被拦下」应限定为「**已枚举成员 + 默认 deleter 拼写**」（`shared_ptr<T,D>` 偏特化不匹配白名单）；A4 的「只有本判据能拦」与自身别名绕过警告有张力 | ✅ A2 补「偏特化不覆盖」；A4 改为「本判据覆盖**面**最广但**深度**最浅（别名/宏拼接/间接基类都能绕过）⇒ 结论是两层互补，不是本判据已足够」 |
+| S4 D7 的 owner 项与指派对不齐（把 ② 的内容挂在 ① 名下） | ✅ 改为**按「未定义的两件事」逐项对齐**：① 与 ② 同归 `adr-0072-d1-stream-redaction` 工作项 7（Acceptance 第 5 条），② 仅在牵涉事件面时联动 `tool-execution-event-contract-unification` |
+| S5 决策章物理顺序倒置（D1…D5 → **D7** → **D6**） | ✅ **只调物理顺序**（D6 移到 D7 前），**编号不变**（跨文档引用已按编号写死） |
+| NIT 测试文件头注释仍写「分三层 L1/L2/L3」，未同步第 4 层（成员类型白名单） | ✅ 已同步为 4 层（只**低报**判别力，不构成矛盾，但仍改） |
+| NIT 本文件 §四 记「5/5 突变体」，脚本实际 9 个 | ✅ 本文件 §四 已更新为 **9/9**（见下） |
+| NIT `end` 行缺省语义未内联 | ✅ 同 S2 |
+
+---
+
 ## 四、守卫实测数据
 
 | 层 | 内容 | 实测 |
 |---|---|---|
-| 语义层 | `tests/test_tool_result_value_semantics.cpp`：编译期 `is_copy_constructible`/`is_copy_assignable` + 拷贝独立性 + JSON round-trip（含错误路径） | **3 cases / 35 assertions PASS**；**编译级突变体**（注入 `std::unique_ptr`）⇒ 构建失败 rc=2（`ToolResult` 拷贝构造被删除）⇒ 非空断言 |
-| 文本层 | `scripts/check-adr0072-d1-scope.sh` 9 条判据 + ctest `housekeeping_adr0072_d1_scope` | **9/9 绿**；**5/5 突变体实测变红** + **空变异对照保持绿** |
+| 语义层 | `tests/test_tool_result_value_semantics.cpp`：编译期 `is_copy_constructible`/`is_copy_assignable` + **成员类型白名单（11 个成员逐个 `static_assert`）** + 拷贝独立性 + JSON round-trip（含错误路径） | **3 cases / 35 assertions PASS**；**编译级突变体 2/2 变红**（`--self-test-compile`：① 注入 `unique_ptr` ⇒ 构建失败且原因唯一是「拷贝构造被删除」② 把已枚举成员 `metadata` 改成 `shared_ptr` ⇒ `g++ -fsyntax-only` 命中白名单 `static_assert`）。⚠️ 白名单是**枚举式**的 ⇒ **新增成员覆盖不到**（注入 `shared_ptr<新成员>` 编译通过，实测确认），那一格由文本层判据 ① 兜住 |
+| 文本层 | `scripts/check-adr0072-d1-scope.sh` **11 条判据** + ctest `housekeeping_adr0072_d1_scope` | **11/11 绿**；**9/9 突变体实测变红** + **空变异对照保持绿**（突变体：注入 `unique_ptr` / 注入 `shared_ptr` / ADR-0060 肯定句 / 旧事件名去标记 / 删 amendment 指针 / payload 栏整段删 `session_id` / 注入裸序号断言（⑩）/ 注入「契约边界已定」（⑪）/ 只删 start 行的「偏离」二字（⑧ 三行校验）） |
 | 漂移守卫 | `docs_drift_audit.py` Scenario 4 | **0 DRIFT / 0 WARNING**（`PDK_CONTRACT_DEPS` 已进 `NON_IMPLEMENTED_SYMBOLS`） |
 | 全量 | root `ctest -LE must_realllm` **346/346**（排除 2 条既有 flake）、examples 51/51、evolution 9/9、`adr_lint` ✓、`check_spec_baseline` ✓、`rddf_status` ✓、索引 ✓、`openspec validate --strict` ✓ | ✅ |
 
@@ -94,6 +123,9 @@
 
 ## 五、状态与下一步
 
-- 本 amendment 仍为 **🔍 Proposed**；**签批前置**：critic 复审通过 + 作者点头。
-- ⏳ **builder 段待办**（S5 / S6 / S7① / NIT-include）—— 均在 `scripts/` 与 `tests/`（architect 写集外）。
-- 复审范围：**只验 B1/B2/B3 闭合 + 增量**，不重开全量审。
+- 本 amendment 仍为 **🔍 Proposed**；**签批前置**：critic 复审 + 作者点头。
+- **critic 两轮 REJECT 的 5 个 BLOCKER 已全部闭合**，其中 B1/B2 的闭合**已变成可机判**（守卫判据 ⑩⑪ + 突变体 7/8）；
+  B3 由第 2 轮 critic **按代码核实**确认闭合（agent 回路 `args` + 空则省略键 / coordinator `meta` + 总是写）。
+- **复审预算**：本 change 已用满 2 轮 critic（build.md §评审预算）。第 2 轮 BLOCKER 的闭合证据 = 判据 ⑩⑪ 的
+  **突变体实测变红** + 三处文档的 diff，**不再开第 3 轮**（需用户批准才可）。
+- ⏳ 剩余：**作者签批**（Status 翻转）→ `openspec archive` + 索引同 commit + 末次门禁。
