@@ -1644,14 +1644,18 @@ class MockLLMProvider : public ILLMProvider {
   - **V1 语义**: 节点仍走同步执行路径, 流式触发指完成后切片回放 (post-hoc pseudo-streaming). ~~真流式 (incremental) 依赖 IToolRegistry streaming API, V2 阶段交付~~
   - **V2（2026-12-09 交付，change `2026-12-09-tool-execution-update-streaming`）**: 工具可通过 `ToolCallContext::stream_chunk` 把**执行中的增量**推给调用方；`stream: true` 的工具节点把这些块**直接**写入 sink（真流式），工具不产出增量时回退上面的 V1 回放。`shell/exec` 是首个生产者（read 循环逐块推送，UTF-8 边界安全）。
   - **覆盖矩阵（2026-12-09，ADR-0072 v1.1 amendment D3 登记）**: 覆盖面**按执行路径**不同，且事件通道带必要条件 ——
-    | 执行路径 | `tool.execution.update` 事件 | `stream_sink` | 实时性 |
-    |---|---|---|---|
-    | agent 回路（`tool_call_executor.h`） | ✅（**需 `bus != nullptr`**，且工具**调用了** `stream_chunk`） | ❌（无 sink 概念） | 工具产增量时实时，否则回退回放 |
-    | DSL `tool_call` + coordinator + bus | ✅（coordinator **包裹** `ctx.stream_chunk`，sink 仍收到） | ✅（需 `stream:true && sink!=nullptr`） | 工具产增量时实时，否则回退回放 |
-    | DSL `tool_call` + coordinator，**无 bus** | ❌（coordinator 仅在 `bus_` 非空时包装回调） | ✅（同上） | 工具产增量时实时，否则回退回放 |
-    | DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 |
-    | DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） |
-    ⇒ **「边跑边看」由 `stream_sink` 承担**；事件通道覆盖面取决于 `bus` 与 coordinator 两个条件。⚠️ 表中 ❌ 是 **as-built 已知缺口，不是被接受的目标设计**。
+    | 执行路径 | `tool.execution.update` 事件 | `stream_sink` | 实时性 | **该路径应发事件吗** |
+    |---|---|---|---|---|
+    | agent 回路（`tool_call_executor.h`） | ✅（**需 `bus != nullptr`**，且工具**调用了** `stream_chunk`） | ❌（无 sink 概念） | 工具产增量时实时，否则回退回放 | **是** |
+    | DSL `tool_call` + coordinator + bus | ✅（coordinator **包裹** `ctx.stream_chunk`，sink 仍收到） | ✅（需 `stream:true && sink!=nullptr`） | 工具产增量时实时，否则回退回放 | **是** |
+    | DSL `tool_call` + coordinator，**无 bus** | ❌（coordinator 仅在 `bus_` 非空时包装回调） | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
+    | DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
+    | DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） | **否**（设计决定，**非缺陷**） |
+    ⇒ **「边跑边看」由 `stream_sink` 承担**；事件通道覆盖面取决于 `bus` 与 coordinator 两个条件。
+    ✅ **决策（2026-12-11）**：上表「否」的三行**不补发射**，且**不是缺陷** —— 理由：① **单点发射**是
+    ADR-0068 的核心契约（执行回路 MUST NOT 重复发射）⇒ `NodeExecutor` 再发就成两个发射点；
+    ② 事件的价值在**跨会话 / 跨进程**观察（审计 / 多订阅方 / TUI），DSL 单进程内的实时输出由 `stream_sink` 提供；
+    ③ 「无事件」≠「无观察」（仍有 sink + 工具结果 + trace）。⇒ **不是**待补 TODO。
     ✅ `session_id` 的**唯一位置 = `meta`**（2026-12-10 已归一，工作项 ① / change `2026-12-10-tool-event-payload-unification`）：三个事件（start / end / update）**一律**放 `meta.session_id`，且**空则省略键**（键缺席 ≠ 空串）。⚠️ 这是**其他事件族**的规则（`llm.response` / `context.compact.*` 等仍在 args）—— 归一只覆盖 `tool.execution.*`。
   - **⚠️ 流式脱敏现状（2026-12-09，amendment D4）**: **当前流式路径不执行任何 redaction** ⇒
     **单块内也不保证**。生产者原样推（`pdk/shell_tools/src/pdk_entry.cpp` 只处理 UTF-8 码点边界）；

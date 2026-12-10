@@ -95,18 +95,28 @@ LlamaIndex / Agents SDK **全部是 push**；唯一 pull 反例（Semantic Kerne
 
 ### D3 — 覆盖矩阵：**按执行路径 × 通道**如实登记（as-built 已知缺口，**不是**被接受的目标设计）
 
-| 执行路径 | `tool.execution.update` 事件 | `stream_sink` | 实时性 |
-|---|---|---|---|
-| agent 回路（`tool_call_executor.h`） | ✅（**需 `bus != nullptr`**） | ❌（无 sink 概念） | 实时（工具产增量时） |
-| DSL `tool_call` + coordinator + bus | ✅（coordinator **包裹** `ctx.stream_chunk`，sink 仍收到） | ✅（需 `stream:true && sink!=nullptr`） | 工具产增量时实时，否则回退回放 |
-| DSL `tool_call` + coordinator，**无 bus** | ❌（coordinator 仅在 `bus_` 非空时包装回调） | ✅（同上） | 工具产增量时实时，否则回退回放 |
-| DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 |
-| DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） |
+| 执行路径 | `tool.execution.update` 事件 | `stream_sink` | 实时性 | **该路径应发事件吗** |
+|---|---|---|---|---|
+| agent 回路（`tool_call_executor.h`） | ✅（**需 `bus != nullptr`**） | ❌（无 sink 概念） | 实时（工具产增量时） | **是**（事件是它唯一的跨会话观察面） |
+| DSL `tool_call` + coordinator + bus | ✅（coordinator **包裹** `ctx.stream_chunk`，sink 仍收到） | ✅（需 `stream:true && sink!=nullptr`） | 工具产增量时实时，否则回退回放 | **是** |
+| DSL `tool_call` + coordinator，**无 bus** | ❌（coordinator 仅在 `bus_` 非空时包装回调） | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
+| DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
+| DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） | **否**（设计决定，**非缺陷**） |
 
 ⇒ **「边跑边看」由 `stream_sink` 承担**；事件通道覆盖面取决于 `bus` 与 coordinator 两个条件。
-⚠️ 表中 ❌ 是 **as-built 已知缺口**，**不是**被接受的目标设计（缺口归属见 §附）。
 
-payload 的 `session_id` 有**两个位置 + 缺省语义差异**：agent 回路在 `args.session_id` 且**空则省略键**（`tool_call_executor.h:373` 是 update 的 lambda；`:104-108` 是 start/end 共用的 helper），Coordinator 在 `meta.session_id` 且**总是写（可为空串）**（`tool_coordinator.cpp:108-110`、`:759-760`） ⇒ ADR-0068 附录 A MUST 把 `session_id` **写进 payload 栏**并注明两位置；**代码归一另立提案**。
+**决策（2026-12-11，change `2026-12-11-dsl-no-event-path-decision`）**：上表「否」的三行
+**不补发射**，且**不是缺陷** —— 理由三条：
+1. **单点发射**是 ADR-0068 的核心契约（执行侧**单点**发射；执行回路 MUST NOT 重复发射）⇒
+   若 `NodeExecutor` 也发，就有两个发射点：要么重复（违反契约），要么引入仲裁机制（复杂度远超收益）。
+2. 事件的**价值**在跨会话 / 跨进程的观察（审计 / 多订阅方 / TUI）；DSL 单进程内的实时输出由
+   `stream_sink` 提供 ⇒ 事件**不是**唯一通道。
+3. 「无事件」≠「无观察」：该路径仍有 sink（增量）+ 工具结果（写上下文）+ trace。
+⇒ **不是**被接受的目标设计缺口，也**不是**待补 TODO —— 明确登记为**设计决定**。
+
+payload 的 `session_id`：✅ **2026-12-10 已归一**（工作项 ① / change
+`2026-12-10-tool-event-payload-unification`）—— **唯一位置 = `meta`**（回到 §决策 4 的字面口径），
+缺省语义 = **空则省略键**；此前 agent 回路放 `args`、Coordinator 放 `meta` 的「两位置」形态**已消除**。
 
 ### D4 — ③ post-hook 收 stream / 流式脱敏：**写实当前零保证**，目标契约待实现
 
@@ -268,8 +278,8 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
 
 | # | 残留 | 归属 |
 |---|---|---|
-| 1 | DSL `dsl_call` **仅回放**（不实时、不经 coordinator ⇒ 无事件） | `tool-execution-event-contract-unification` 工作项 ③ |
-| 2 | DSL **无 coordinator / 无 bus** 路径无 `tool.execution.update` 事件 | 同上 工作项 ② |
+| 1 | DSL `dsl_call` **仅回放**（不实时、不经 coordinator ⇒ 无事件） | `tool-execution-event-contract-unification` 工作项 ③（**实时化**未开始） |
+| 2 | ~~DSL **无 coordinator / 无 bus** 路径无 `tool.execution.update` 事件~~ ✅ **2026-12-11 已裁决：不补发射（非缺陷）** —— 理由见 §D3「决策」 | ✅ 已闭（原归工作项 ②） |
 | 3 | **payload 两位置 + 缺省语义差异**（agent 省略空 `session_id` 键 / Coordinator 写空串） | 同上 工作项 ① |
 | 4 | **当前流式路径零 redaction**（单块内也不保证） | `adr-0072-d1-stream-redaction`（**签批前置**） |
 | 5 | DSL 路径 `tool_call_id` 缺席 ⇒ 并发同工具调用在 TUI 合并为一条流（`event_handler.cpp:56-58` 回退到 `tool` 名作 key） | 上述两个提案 |

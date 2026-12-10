@@ -5,8 +5,17 @@
 **主题**: 工具事件的**契约统一** —— `session_id` 键位两位置 + 缺省语义差异、DSL 无事件路径、`dsl_call` 仅回放，三件事收进同一份「事件契约」
 **Baseline items**: #35（工具生命周期 start/update/end —— 事件面与命名**不变**，只统一承载与覆盖面）
 
-## Status: 🟡 PARTIAL（partially shipped: 工作项 ①「payload 键位统一」已 ship；②「DSL 无事件路径覆盖面」与 ③「`dsl_call` 实时化」未开始）
+## Status: 🟡 PARTIAL（partially shipped: 工作项 ①「payload 键位统一」与 ②「DSL 无事件路径覆盖面」已 ship；③「`dsl_call` 实时化」未开始）
 
+> **工作项 ② 已 ship（2026-12-11，change `2026-12-11-dsl-no-event-path-decision` 已归档）**：
+> 「DSL + 无 coordinator / 无 bus / `dsl_call` 三条路径**不补发** `tool.execution.*` 事件」——
+> **裁决为设计决定（非缺陷）**，理由：① **单点发射**是 ADR-0068 的核心契约（`NodeExecutor` 再发就成了两个
+> 发射点）；② 事件的价值在**跨会话 / 跨进程**观察（审计 / 多订阅方 / TUI），DSL 单进程内的实时输出由
+> `stream_sink` 提供；③ 「无事件」≠「无观察」（仍有 sink + 工具结果 + trace）。
+> ⇒ D3 矩阵加「该路径应发事件吗」列 + 决策段；ADR-0068 附录 A 注明发射前提 `bus != nullptr`；
+> 守卫判据 ⑫（矩阵三行的「非缺陷」标注 + 理由 + 两份文档同步；**实测 10/10 突变体变红** + 对照绿）。
+> ⚠️ **零代码改动** —— 本工作项是**决策登记**，不是补发射。
+>
 > **工作项 ① 已 ship（2026-12-10，change `2026-12-10-tool-event-payload-unification` 已归档）**：
 > `tool.execution.{start,end,update}` 的 `session_id` **唯一位置 = `meta`**（回到 ADR-0068 §决策 4），
 > 缺省语义统一为「**空则省略键**」；ADR-0068 附录 A 与 §决策 4 的「两位置」偏差登记均改为「已归一」。

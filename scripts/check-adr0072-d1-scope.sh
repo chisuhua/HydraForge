@@ -272,6 +272,29 @@ check_current_state_wording() {
   fi
 }
 
+# ── ⑫ 「DSL 无事件路径」必须是**设计决定**，不是待修缺口 ─────────────────────────
+# 决策来源：change 2026-12-11-dsl-no-event-path-decision（提案工作项 ②）。
+# 为什么要有这条：D3 矩阵里的 ❌ 极易被后人读成「待补的覆盖面缺口」⇒ 反复重议。
+# ⇒ 机器钉住「该路径应发事件吗 = 否（设计决定，非缺陷）」+ 理由 + dsl.md 同步。
+check_no_event_path_decision() {
+  local miss=""
+  grep -q '该路径应发事件吗' "$AMENDMENT" 2>/dev/null || miss="${miss}amendment 矩阵缺「该路径应发事件吗」列；"
+  # ⚠️ 必须数**矩阵行**（`| DSL ...`）里的标注数，而不是全文出现次数 ——
+  #    全文还含 §附 残留表里的「（非缺陷）」⇒ 全文计数会掩盖「矩阵三行被删标注」这个回归。
+  local n_am n_dsl
+  n_am="$(grep -c '^| DSL .*非缺陷' "$AMENDMENT" 2>/dev/null || echo 0)"
+  # ⚠️ dsl.md 的矩阵行**有缩进** ⇒ 不能锚定行首（锚定会恒得 0）
+  n_dsl="$(grep -c '| DSL .*非缺陷' "$DSL_SPEC" 2>/dev/null || echo 0)"
+  [ "$n_am" -ge 3 ] || miss="${miss}amendment 矩阵的「否」三行未标「非缺陷」（实得 ${n_am}）；"
+  [ "$n_dsl" -ge 3 ] || miss="${miss}dsl.md 矩阵的「否」三行未标「非缺陷」（实得 ${n_dsl}）；"
+  grep -q '单点发射' "$AMENDMENT" 2>/dev/null || miss="${miss}amendment 缺决策理由（单点发射）；"
+  if [ -z "$miss" ]; then
+    ok "⑫ 「DSL 无事件路径」已登记为设计决定（非缺陷）+ 理由 + dsl.md 同步"
+  else
+    bad "⑫ 「DSL 无事件路径」的决策登记不完整：${miss}"
+  fi
+}
+
 run_checks() {
   check_no_pointer_members
   check_no_toolstreamhandle
@@ -284,6 +307,7 @@ run_checks() {
   check_current_state_wording
   check_no_bare_ordinal_claims
   check_no_contract_boundary_claim
+  check_no_event_path_decision
 }
 
 # ── 突变体自检 ─────────────────────────────────────────────────────────────
@@ -306,6 +330,7 @@ self_test_text() {
   cp -p "$ADR0072" "$BACKUP/adr0072.md"
   cp -p "$ADR0060" "$BACKUP/adr0060.md"
   cp -p "$ADR0068" "$BACKUP/adr0068.md"
+  cp -p "$AMENDMENT" "$BACKUP/amendment.md"
 
   local mutants=0 expected_red=0 control_green=0
 
@@ -402,6 +427,15 @@ self_test_text() {
   if [ "$errors" -gt 0 ]; then echo "  OK 变红（判据 ⑧ 命中：归一标记被删）"; expected_red=$((expected_red+1)); else echo "  NG 未变红 -- 判据 ⑧ 没覆盖到归一标记"; fi
   mutants=$((mutants+1))
   cp -p "$BACKUP/adr0068.md" "$ADR0068"
+
+  echo "-- 突变体 10：删掉 D3 决策里的「非缺陷」标注 ⇒ 判据 ⑫ 命中 --"
+  errors=0
+  cp -p "$BACKUP/amendment.md" "$AMENDMENT"
+  perl -0pi -e 's/\*\*非缺陷\*\*/（设计决定）/g' "$AMENDMENT"
+  run_checks >/dev/null 2>&1
+  if [ "$errors" -gt 0 ]; then echo "  OK 变红（判据 ⑫ 命中：非缺陷标注被删）"; expected_red=$((expected_red+1)); else echo "  NG 未变红 -- 判据 ⑫ 失效"; fi
+  mutants=$((mutants+1))
+  cp -p "$BACKUP/amendment.md" "$AMENDMENT"
 
   restore
   trap - EXIT

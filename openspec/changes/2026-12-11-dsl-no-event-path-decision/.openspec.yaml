@@ -1,0 +1,19 @@
+schema: spec-driven
+created: 2026-12-11
+goal: 把「DSL 无 coordinator / 无 bus 路径没有 tool.execution.* 事件」从「未登记的缺口」升级为「明确的设计决定（非缺陷）」
+affected_areas:
+  - docs/adr
+  - docs/specs
+  - scripts
+x-priority: p2
+x-kind: documentation
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0068-event-emission-contract.md
+  - docs/adr/adr-0072-amendment-d1-scope.md
+x-source-proposal: .rddf/improvements/tool-execution-event-contract-unification.md
+x-scope-slice: 工作项 ②（DSL 无事件路径的覆盖面）—— 工作项 ③（`dsl_call` 实时化）不在本 change
+x-code-change: none（零代码改动；本 change 只做「决策登记 + 守卫」）
+x-review:
+  oracle: 待
+  critic: 待

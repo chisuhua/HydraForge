@@ -186,6 +186,9 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 
 ## 附录 A：Canonical Topic Registry (v2.2, 2026-12-09)
 
+> **发射前提（2026-12-11 补登）**：`tool.execution.*` 三个事件的发射**要求 `bus != nullptr`**（`emit_tool_execution_event` 里 `if (!bus) return;`）；DSL 路径若**未注入 coordinator**则直连注册表 ⇒ **零事件**。
+> ⚠️ 这**不是**事件缺失或待补缺口 —— 已由 change `2026-12-11-dsl-no-event-path-decision`**裁决为设计决定（不补发射，非缺陷）**，理由见 ADR-0072 v1.1 amendment §D3 的「决策」段。
+
 > 维护规则：新增/修改主题必须同步修订本表。状态列：✅ 已注册 / 👻 幻影 (零生产 emit) / 📡 已发射但无注册订阅方 (本 amendment 后已全部注册)。
 
 | 主题 | Owner 模块 | 强制发射点 | Payload 必填字段 | 状态 |
