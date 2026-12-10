@@ -23,7 +23,9 @@
 #include "modules/executor/node_executor.h"
 #include "common/tools/registry.h"
 
+#include <iostream>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -345,4 +347,26 @@ TEST_CASE("end payload carries stream summary only when the gate was active",
   // ⚠️ 摘要**不**改动工具结果字段
   REQUIRE(ends[1].at("ok").get<bool>());
   REQUIRE_FALSE(ends[1].contains("error_code"));
+}
+
+// ── fail-closed 的**可读反馈**：不得静默 ──────────────────────────────────────
+//
+// 场景：用户写了 `stream: true` 却看不到增量 —— 必须知道原因（敏感 + 没注入闸口）。
+// ⚠️ 若无这条，fail-closed 就只是「静默丢数据」，用户无从排查。
+TEST_CASE("fail-closed emits a readable warning (not silent)", "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.warned", /*sensitive=*/true);
+
+  std::ostringstream captured;
+  auto* old_buf = std::cerr.rdbuf(captured.rdbuf());
+  {
+    Capture cap;  // 不注入 redactor ⇒ 触发抑制
+    reg.call_tool_with_context("t.warned", {}, cap.ctx);
+  }
+  std::cerr.rdbuf(old_buf);  // 还原（必须还原，否则后续用例的输出被吞）
+
+  const std::string text = captured.str();
+  REQUIRE(text.find("t.warned") != std::string::npos);
+  REQUIRE(text.find("sensitive") != std::string::npos);
+  REQUIRE(text.find("fail-closed") != std::string::npos);
 }

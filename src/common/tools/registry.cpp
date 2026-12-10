@@ -3,6 +3,10 @@
 #include <stdexcept>
 #include <limits>
 
+#include <mutex>
+#include <set>
+
+#include "common/log/log.h"                  // LOG_WARN（fail-closed 的可读反馈）
 #include "common/policy/layer_profile.h"      // C6: check_registration_permission
 #include "agenticdsl/contract/i_stream_redactor.h"  // 闸口完整类型（execution_policy.h 只前向声明）
 
@@ -167,6 +171,20 @@ ToolCallContext apply_stream_gate(const ToolCallContext& ctx, const ToolMetadata
     // fail-closed（design D4）：敏感工具 + 无 redactor ⇒ **不产流**，且把 suppressed 打上标记。
     // 标记是给回放路径看的 —— 否则「不产增量」会被 V1 回放重新送出**终态原文**。
     if (sensitivity.sensitive) {
+      // 2026-12-10（H 的 B 部分「配置面」）：fail-closed **不得静默** ——
+      // 用户写了 `stream: true` 却看不到增量，必须知道原因（敏感 + 没注入闸口）。
+      // 每工具只告警一次（否则高频调用会刷屏）。
+      {
+        static std::mutex warn_mu;
+        static std::set<std::string> warned;
+        std::lock_guard<std::mutex> lock(warn_mu);
+        if (warned.insert(meta.name).second) {
+          LOG_WARN("tool '" << meta.name
+                            << "' output is judged sensitive but no stream redactor is injected"
+                            << " => streaming suppressed (fail-closed). "
+                            << "Inject set_stream_redactor() to enable streaming output.");
+        }
+      }
       if (gated.stream_counters) {
         gated.stream_counters->suppressed.store(true);
       }

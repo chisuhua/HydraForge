@@ -1689,6 +1689,16 @@ class MockLLMProvider : public ILLMProvider {
       **跨块不保证**、**已流出不可撤回**、终态仍进模型回填 / 截断落盘 / 会话 JSONL、
       规则集只覆盖 `credential::scan` 能识别的形态（裸值 / base64 / hex / JSON 转义后的私钥**不覆盖**）。
       若目标升级为「敏感工具不得泄密」，正确手段是**敏感工具默认不产流**，而不是「以 redactor 是否存在作为放行凭证」。
+    - **配置面（2026-12-10，H 提案的 B 部分收口）**：
+      · **默认 = 不流式** —— 只有节点写了 `stream: true` 才产出增量（**不是**「敏感工具默认关闭流式」
+        这种以敏感为中心的措辞：现状默认本就不流式）。
+      · **`stream: true` 是显式用户意图** ⇒ 敏感**不**改写它（不阻止流式），但流式内容**必须**过闸。
+      · **无闸口 ⇒ fail-closed**（敏感工具不产流）+ **可读告警**（每工具一次）：
+        「tool 'X' output is judged sensitive but no stream redactor is injected => streaming
+        suppressed (fail-closed). Inject set_stream_redactor() to enable streaming output.」
+        ⇒ **不得静默**（否则用户写了 `stream: true` 却看不到增量，无从排查）。
+      · ⚠️ **已知缺口**：运行时用户侧**没有**「强制某工具流式 / 禁流」的配置项（工具作者侧的显式表态
+        `sensitive_output` 已有）⇒ 属未来项，未在本轮提供。
     - **流状态摘要**：`tool.execution.end` 的 payload 在**有闸口活动**时附可选 `stream{emitted,rejected,suppressed,ruleset}`
       （与 `ok`/`error_code` **分开**表达 —— 后两个只描述工具结果）；无活动时**省略该键**（既有载荷不变）。
       ⚠️ `tool.execution.update` 的 `seq` 只在**接受后**分配 ⇒ 被拒的块造成序号不连续，这是**预期**的；

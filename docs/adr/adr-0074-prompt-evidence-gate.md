@@ -268,6 +268,39 @@ success_criteria:
 >
 > **背景**：ADR-0075 ship 时间（2026-08-18）早于 Evidence Gate 决议时间（2026-08-25）7 天，形式上违反不变量 4。澄清后，ADR-0075 不在门控范围内，故不构成实际违规。本注记与 [ADR-0071 §Evidence Gate 门控范围注记](adr-0071-llm-native-agenticdsl-architecture.md#evidence-gate-门控范围注记-oracle-评审追加-2026-08-29) 保持一致。
 
+#### D4.1 首次**真实**执行记录（2026-12-10；**不改阈值与判定规则**）
+
+D4 此前只有 **mock** 数据（2026-09-02 决议 = Conditional，依据 `parse_valid` 0.8824 且 `mock_mode: true`）。
+**2026-12-10 已用真实模型跑完**：change `2026-12-10-evidence-gate-real-3model-baseline`（已归档）。
+
+| 项 | 值 |
+|---|---|
+| 模型 | `subq-savant-1.4-free`（免费）/ `mimo-v2.6-flash` / `qwen3.8-flash` |
+| 样本 | 3 模型 × 54 golden task = **162**（`api_errors = 0`） |
+| **parse_valid** | **0.383** ⇒ **FAIL**（< 85%） |
+| task_success L1/L2/L3 | 0 / 0 / 0 —— ⚠️ **本次不可用**，见下 |
+| 判定 | **FAIL**（`parse_valid <85%`） |
+
+⚠️ **三条口径必须连着读**（否则会得到错误结论）：
+
+1. **L1/L2/L3 全 0 不是能力结论** —— `lib/prompt/golden/*.json` 的 `validation_rules` 是**旧格式**
+   （`P:## auth.approve_permissions` 这类 heading 片段），而当前 parser 只认
+   `# AgenticDSL ` + 反引号包路径 + fenced yaml + `# --- BEGIN/END AgenticDSL ---` ⇒ 两格式不兼容
+   ⇒ `task_success` 这一维**本次不可用**（只记录，不作能力结论）。
+2. **0.383 主要反映 prompt 未给字段 schema，不是模型不可用** —— 失败原因里
+   `json.exception.out_of_range` 80 次 + `Missing 'output_keys'` 15 次（都是「节点字段不全」）；
+   对照实验（同模型 20 任务）：仅格式约束 0.333 → **加每类节点必需字段清单 0.600**。
+   ⚠️ 0.600 仍 < 85% ⇒ **FAIL 档本身成立**。
+3. **不可与 mock 0.8824 直接比较** —— 那次用既有 prompt 版本（v3 系列），本次是**新写的格式约束 prompt**
+   （无 few-shot）。D3 把 prompt 版本当作**被测变量** ⇒ 换 prompt 就是换被测对象。
+
+⇒ **对 D4 的影响**：阈值与判定规则**未改**（FAIL 档按 D4 原样适用）；本记录只把「依据」从 mock 换成真实数据。
+产物：[baseline](../../audits/2026-12-10-execution-baseline-real.md) ·
+[verdict](../../audits/2026-12-10-evidence-gate-verdict.md) ·
+生效契约 `openspec/specs/evidence-gate-baseline/spec.md`。
+⚠️ **D4 的 Go 条件（task-success 三档）至今没有有效数据** —— 若要让 Wave 3 推进，需在**修好 golden 期望格式**
+之后重跑（属独立工作项）。
+
 ### D5. 两阶段 Prompt 注入 (subgraphs 选择 → 生成, ≤8k prefix)
 
 **目标**: Prompt prefix tokens ≤8k, 同时保留所有 20+ stdlib subgraph 可发现性。

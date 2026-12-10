@@ -5,7 +5,7 @@
 **主题**: 流式路径**零 redaction** 的前提下，**敏感工具是否应默认关闭流式** —— 定义敏感性来源 + 运行时默认的方向与 opt-out 语义
 **Baseline items**: （无 Pi baseline 条目；属 ADR-0072 D1 的实现债）
 
-## Status: 🟡 PARTIAL（partially shipped: A 部分「敏感性来源」已 ship；B 部分「默认方向」与 C 部分「配置面」未开始）
+## Status: ✅ SHIPPED（2026-12-10；A 部分「敏感性来源」+ B 部分「默认方向」+ C 部分「配置面」全部落地）
 
 > **本提案的由来**：amendment 选项 H 原文是「因『当前零 redaction』⇒ 敏感工具**默认关闭流式**」，
 > 在签批时标为 **⏸ 待决（owner 待定）**；作者 2026-12-10 裁决 **H 另立提案** ⇒ 本文件即它的 owner。
@@ -14,8 +14,14 @@
 > **A 部分已 ship（2026-12-10，change `2026-12-10-stream-sensitive-tool-classification`）**：
 > `ToolMetadata` 三态 `sensitive_output` + `classify_tool_sensitivity()`（**未表态 ⇒ 按敏感处理**）+
 > contextual 生产者的表态守卫。⚠️ 它**只提供判定**，**没有**消费方 —— 默认行为一字未改。
-> **B/C 部分仍未开始**：默认方向（作者 2026-12-10 指定按推荐执行 = **B2 允许但强制过闸 + fail-closed 降级**，
-> 实现依赖 `adr-0072-d1-stream-redaction` 的闸口先落地）；配置面（`stream: true` 与默认的优先级）。
+> **B / C 部分已落地（2026-12-10，change `2026-12-10-stream-redaction-gate` 已归档）**：
+> 默认方向 = 作者指定的 **B2（允许但强制过闸）+ fail-closed 降级**；配置面 =
+> ① **默认 = 不流式**（只有 `stream: true` 才产增量；现状默认本就不流式）；
+> ② **`stream: true` 是显式用户意图** ⇒ 敏感**不**改写它，但内容**必须**过闸；
+> ③ **无闸口 ⇒ fail-closed + 可读告警**（每工具一次，**不得静默**）——
+> 守卫 `tests/test_stream_redaction_gate.cpp` 12 cases / 46 assertions（含告警断言）。
+> ⚠️ **已知缺口**：运行时用户侧**没有**「强制某工具流式 / 禁流」的配置项（工具作者侧的显式表态
+> `sensitive_output` 已有）⇒ 属未来项。
 
 ## Why
 
