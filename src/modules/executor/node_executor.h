@@ -141,12 +141,15 @@ private:
     void process_output_keys(Context& new_context,
                               const std::vector<std::string>& output_keys,
                               const nlohmann::json& data);
+    // 2026-12-10（stream-redaction-gate）：`counters` 由调用方建（回放决策需要读 offered/suppressed）。
     std::pair<ToolResult, Context> dispatch_to_tool(
         const std::string& tool_name, const std::string& node_path,
         const std::unordered_map<std::string, std::string>& args,
         std::stop_token token = {},
         // 2026-12-09：工具执行中的增量输出（空 = 不要增量）。只在调用线程上被调用。
-        std::function<void(std::string)> stream_chunk = {});
+        std::function<void(std::string)> stream_chunk = {},
+        // 2026-12-10：闸口计数（调用方建 / 闸口写 / 调用方读 —— 回放决策在帧外依赖它）
+        std::shared_ptr<StreamGateCounters> counters = nullptr);
 
 public:
     // 工具分发入口（审计可见性）：`src/` 内部头，不是 `include/agenticdsl/` 的契约面。

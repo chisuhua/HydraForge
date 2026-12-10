@@ -1,5 +1,6 @@
 // modules/executor/src/node_executor.cpp
 #include "executor/node_executor.h"
+#include "agenticdsl/contract/i_stream_redactor.h"  // 2026-12-10: 闸口完整类型
 #include "agenticdsl/executor/signature_validator.h"
 #include "common/llm/llm_types.h" // C₁.2: 需要完整定义（生成 GenerationRequest/ILLMProvider）
 #include "common/log/log.h"  // agenticdsl::log facade
@@ -169,9 +170,19 @@ Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx) 
         }
         // 切片输出值推送至 sink
         std::string text = new_context[node->output_keys[0]].dump();
+        // 2026-12-10（stream-redaction-gate，design D4.1）：`dsl_call` 回放**也**过闸。
+        // ⚠️ 该路径外发的是 **LLM 工具**的文本输出，而 LLM 工具经 `register_llm_tool` 注册、
+        //    不携带 `ToolMetadata` ⇒ **无法判定敏感性** ⇒ 这里**不适用**「敏感 ⇒ 不产流」
+        //    （否则所有 `stream: true` 的 LLM 流式会被整体抑制），只适用「有 redactor ⇒ 基础扫描」。
+        RedactionContext rc{node->llm_tool_name.empty() ? node->path : node->llm_tool_name,
+                            false, SensitivityBasis::kExplicitFalse};
         // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
         for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
-            stream_sink_->push(std::move(chunk));
+            std::string piece = std::move(chunk);
+            if (stream_redactor_ != nullptr && !stream_redactor_->redact(piece, rc)) {
+                continue;  // 拒绝 ⇒ 该块不出现
+            }
+            stream_sink_->push(std::move(piece));
         }
         stream_sink_->close(std::nullopt);
         return new_context;
@@ -283,19 +294,36 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
                 ++streamed_chunks;
             }
         };
+        auto gate_counters = std::make_shared<StreamGateCounters>();
         auto [tool_result, new_context] = dispatch_to_tool(
-            rendered_tool_name, node->path, rendered_args, {}, std::move(on_chunk));
+            rendered_tool_name, node->path, rendered_args, {}, std::move(on_chunk), gate_counters);
         new_context = ctx;
         if (!tool_result.ok && !handle_tool_errors(node, tool_result)) {
             return new_context;
         }
         process_output_keys(new_context, node->output_keys, tool_result.data);
-        if (streamed_chunks == 0) {
-            // V1 回退：切片 tool_result.data.dump() 推送至 sink
+        // ⚠️ 回退门控（design D4，**不要**退回 `streamed_chunks == 0`）：
+        //   `suppressed` = 敏感工具 + 无 redactor 被闸口整体抑制 ⇒ 此时回放会把**终态原文**
+        //   重新送给 sink（等于闸口制造了泄漏）；
+        //   `offered > 0` = 工具确实提供过增量（哪怕全被拒）⇒ 回放终态同样绕过闸口的决定。
+        // ⇒ 只有「工具从未提供过增量」才是合法的回放前提。
+        const bool may_replay = (gate_counters->offered.load() == 0) &&
+                                (!gate_counters->suppressed.load());
+        if (streamed_chunks == 0 && may_replay) {
+            // V1 回退：切片 tool_result.data.dump() 推送至 sink（**逐块过闸**）
             std::string text = tool_result.data.dump();
+            RedactionContext rc{rendered_tool_name, true, SensitivityBasis::kUndeclared};
             // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
             for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
-                stream_sink_->push(std::move(chunk));
+                std::string piece = std::move(chunk);
+                if (stream_redactor_ != nullptr) {
+                    if (!stream_redactor_->redact(piece, rc)) {
+                        gate_counters->rejected.fetch_add(1);
+                        continue;  // 拒绝 ⇒ 该块不出现
+                    }
+                }
+                gate_counters->emitted.fetch_add(1);
+                stream_sink_->push(std::move(piece));
             }
         }
         stream_sink_->close(std::nullopt);
@@ -539,7 +567,8 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     const std::string& tool_name, const std::string& node_path,
     const std::unordered_map<std::string, std::string>& args,
     std::stop_token token,
-    std::function<void(std::string)> stream_chunk) {
+    std::function<void(std::string)> stream_chunk,
+    std::shared_ptr<StreamGateCounters> counters) {
   // ADR-0092 D1.2 / B2：元数据 MUST 来自注册表，**不得**在调用点现造。
   // 现造会丢掉 `approval` / `exposure` / `domain` ⇒ 策略看到的是一个「无审批声明」的工具。
   ToolMetadata meta;
@@ -577,7 +606,8 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   // 2026-12-10（stream-redaction-gate）：把闸口与 per-call 计数带进 context。
   // 计数必须在这里建（调用方建 / 闸口写 / 调用方读）—— 否则回放决策看不到 offered/suppressed。
   tool_ctx.stream_redactor = stream_redactor_;
-  tool_ctx.stream_counters = std::make_shared<StreamGateCounters>();
+  // 计数由**调用方**建（回放决策在帧外读它）；未传则自建（旧调用点行为不变）
+  tool_ctx.stream_counters = counters ? std::move(counters) : std::make_shared<StreamGateCounters>();
 
   ToolResult tool_result;
   const auto t0 = std::chrono::steady_clock::now();

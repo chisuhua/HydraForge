@@ -16,6 +16,9 @@
 #include "catch_amalgamated.hpp"
 
 #include "agenticdsl/contract/i_stream_redactor.h"
+#include "agenticdsl/contract/i_stream_handle.h"
+#include "common/runtime/stream_handle.h"
+#include "modules/executor/node_executor.h"
 #include "common/tools/registry.h"
 
 #include <string>
@@ -185,4 +188,109 @@ TEST_CASE("no stream_chunk means gate is a no-op", "[policy][redaction]") {
 
   REQUIRE(result.value("ok", false));
   REQUIRE(red.seen.empty());  // 没有内容外发 ⇒ 不需要脱敏
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 第三层：NodeExecutor 的 **V1 回放** 路径（④′ / ④″）
+//
+// 为什么必须单独测：回放**绕过** `stream_chunk`（走 `utf8_chunks` 直接 push sink）
+// ⇒ 汇聚点的闸口覆盖不到它。而回放若不受门控，「敏感工具被抑制」会退化成
+// 「改从终态回放泄漏」—— 这正是本 change 最危险的失败模式。
+// ═══════════════════════════════════════════════════════════════════════════
+namespace {
+
+ToolMetadata replay_meta(const std::string& name, std::optional<bool> sensitive) {
+  ToolMetadata m;
+  m.name = name;
+  m.description = "replay test tool";
+  m.domain = "test";
+  m.category = ToolCategory::ReadOnly;
+  m.min_layer = LayerProfile::Workflow;
+  m.allowed_layers = {LayerProfile::Workflow};
+  m.sensitive_output = sensitive;
+  return m;
+}
+
+std::string drain(BufferedStreamHandle& sink) {
+  sink.close(std::nullopt);
+  std::string out;
+  while (auto c = sink.next(std::stop_token{})) out += *c;
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("V1 replay goes through the gate (tool produces no increment)",
+          "[policy][redaction][replay]") {
+  ToolRegistry registry;
+  // 普通（非 contextual）工具 ⇒ 永不产增量 ⇒ 必然走回放
+  registry.register_tool("plain", replay_meta("plain", false),
+      [](const std::unordered_map<std::string, std::string>&) -> nlohmann::json {
+        return nlohmann::json("replay-secret-body");
+      });
+
+  NodeExecutor executor(registry, nullptr);
+  BufferedStreamHandle sink;
+  executor.set_stream_sink(&sink);
+  RecordingRedactor red;
+  red.replace_with = "[GATED]";
+  executor.set_stream_redactor(&red);
+
+  ToolCallNode node("/main/t", "plain", {}, {"result"});
+  node.metadata["stream"] = true;
+  Context ctx;
+  executor.execute_node(&node, ctx);
+
+  const std::string received = drain(sink);
+  REQUIRE_FALSE(received.empty());                 // 回放确实发生了
+  REQUIRE(received.find("replay-secret-body") == std::string::npos);  // 但内容已过闸
+  REQUIRE(received.find("[GATED]") != std::string::npos);
+}
+
+TEST_CASE("suppressed tool does NOT fall back to replay (no terminal leak)",
+          "[policy][redaction][replay]") {
+  ToolRegistry registry;
+  // 敏感 + contextual：会产流，但**无 redactor** ⇒ 闸口置 suppressed
+  registry.register_tool_function_contextual("sec", replay_meta("sec", true),
+      [](const std::unordered_map<std::string, std::string>&, const ToolCallContext& ctx) {
+        if (ctx.stream_chunk) ctx.stream_chunk("live-secret");
+        return nlohmann::json("terminal-secret");
+      });
+
+  NodeExecutor executor(registry, nullptr);
+  BufferedStreamHandle sink;
+  executor.set_stream_sink(&sink);   // 有 sink，但**不注入** redactor
+
+  ToolCallNode node("/main/t", "sec", {}, {"result"});
+  node.metadata["stream"] = true;
+  Context ctx;
+  executor.execute_node(&node, ctx);
+
+  const std::string received = drain(sink);
+  // 关键断言：既没有增量，也**没有**回放终态 —— 否则闸口等于制造泄漏
+  REQUIRE(received.empty());
+}
+
+TEST_CASE("all-chunks-rejected does NOT trigger replay", "[policy][redaction][replay]") {
+  ToolRegistry registry;
+  registry.register_tool_function_contextual("sec2", replay_meta("sec2", true),
+      [](const std::unordered_map<std::string, std::string>&, const ToolCallContext& ctx) {
+        if (ctx.stream_chunk) ctx.stream_chunk("live-secret");
+        return nlohmann::json("terminal-secret");
+      });
+
+  NodeExecutor executor(registry, nullptr);
+  BufferedStreamHandle sink;
+  executor.set_stream_sink(&sink);
+  RecordingRedactor red;
+  red.reject_all = true;          // 有 redactor，但拒绝所有块
+  executor.set_stream_redactor(&red);
+
+  ToolCallNode node("/main/t", "sec2", {}, {"result"});
+  node.metadata["stream"] = true;
+  Context ctx;
+  executor.execute_node(&node, ctx);
+
+  // offered > 0 ⇒ 不得回放（否则终态原文绕过「全部被拒」这个决定）
+  REQUIRE(drain(sink).empty());
 }
