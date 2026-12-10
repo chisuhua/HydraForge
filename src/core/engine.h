@@ -207,6 +207,13 @@ ToolCoordinator* get_tool_coordinator() { return tool_coordinator_.get(); }
 void set_stream_sink(IStreamHandle* sink) { stream_sink_ = sink; }
 IStreamHandle* get_stream_sink() const { return stream_sink_; }
 
+// 2026-12-10（stream-redaction-gate）：流式脱敏闸口。
+// - 注入后：所有工具的 chunk 都过闸（**不只敏感工具**）；redactor 拒绝的块不出现。
+// - 未注入：敏感工具**不产流**（fail-closed，见该 change 的 design D4），非敏感工具行为不变。
+// - ⚠️ 所有权：引擎不拥有 redactor，调用方 MUST 保证它活过整次 run()。
+void set_stream_redactor(IStreamRedactor* redactor) { stream_redactor_ = redactor; }
+IStreamRedactor* get_stream_redactor() const { return stream_redactor_; }
+
 // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): 显式激活 ToolCoordinator (opt-in, 向后兼容)
 void set_tool_coordinator(std::unique_ptr<ToolCoordinator> coordinator);
 
@@ -281,6 +288,7 @@ private:
     std::unique_ptr<ToolCoordinator> tool_coordinator_;
     /// ADR-0072 D1 生产接线：非 owning 可选流式出口（默认 nullptr = 关闭）
     IStreamHandle* stream_sink_{nullptr};
+    IStreamRedactor* stream_redactor_{nullptr};  // 非拥有（2026-12-10，stream-redaction-gate）
 
     // Wave 4: 上下文压缩器 (context-compactor Task 8)
     std::unique_ptr<IContextCompactor> context_compactor_;

@@ -17,6 +17,7 @@
 
 #include "agenticdsl/contract/inmemory_bus.h"
 #include "agenticdsl/contract/i_stream_handle.h"
+#include "agenticdsl/contract/i_stream_redactor.h"
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/plugin/plugin_loader.h"
 #include "agenticdsl/tools/tool_call_executor.h"
@@ -107,6 +108,14 @@ struct StreamEventLog {
   }
 };
 
+// 放行一切的 redactor：这些用例测的是**通道接线**（增量能否到达），不是脱敏规则。
+// ⚠️ 必须注入 —— `shell/exec` 是敏感工具，无 redactor 时会被 fail-closed 抑制
+//    （见 change 2026-12-10-stream-redaction-gate 的 design D4）。
+class PassthroughRedactor : public IStreamRedactor {
+ public:
+  bool redact(std::string& /*chunk*/, const RedactionContext& /*ctx*/) override { return true; }
+};
+
 ToolMetadata readonly_meta(const std::string& name) {
   ToolMetadata meta{};
   meta.name = name;
@@ -115,6 +124,10 @@ ToolMetadata readonly_meta(const std::string& name) {
   meta.category = ToolCategory::ReadOnly;
   meta.min_layer = LayerProfile::Workflow;
   meta.allowed_layers = {LayerProfile::Workflow};
+  // 输出敏感性：这些是**测试用**工具，输出固定文本、不含秘密 ⇒ 显式声明非敏感。
+  // ⚠️ 不写会落「未表态 ⇒ 按敏感处理」（上游 change 的 fail-safe）⇒ 无 redactor 时被抑制，
+  //    本文件会整批失败。这不是放宽断言，是补上「工具必须表态」这条契约要求。
+  meta.sensitive_output = false;
   return meta;
 }
 
@@ -215,8 +228,10 @@ TEST_CASE("AC-3 first update arrives before the command ends (real shell plugin)
 
   const std::string cmd = R"({"command":"sh -c 'echo first; sleep 0.5; echo second'","timeout_ms":5000})";
   const auto t0 = Clock::now();
+  PassthroughRedactor pass;
   auto batch = execute_tool_calls(plugin.registry, {ToolCall{"c1", "shell/exec", cmd}},
-                                  "sess-stream", bus.get());
+                                  "sess-stream", bus.get(), {}, {}, {}, nullptr,
+                                  ToolCallProtocol::kUnset, true, &pass);
   bus->wait_for_drain();
   const auto t1 = Clock::now();
 
@@ -264,7 +279,9 @@ TEST_CASE("AC-7 parallel shell calls are paired by tool_call_id", "[tool-stream]
       ToolCall{"id-b", "shell/exec",
                R"({"command":"sh -c 'echo B1; sleep 0.2; echo B2'","timeout_ms":5000})"},
   };
-  auto batch = execute_tool_calls(plugin.registry, calls, "sess-par", bus.get());
+  PassthroughRedactor pass;
+  auto batch = execute_tool_calls(plugin.registry, calls, "sess-par", bus.get(), {}, {}, {}, nullptr,
+                                  ToolCallProtocol::kUnset, true, &pass);
   bus->wait_for_drain();
 
   REQUIRE(batch.outcomes.size() == 2);
@@ -298,8 +315,10 @@ TEST_CASE("AC-9 timeout keeps partial output and still emits end", "[tool-stream
   log.attach(bus);
 
   const std::string cmd = R"({"command":"sh -c 'echo early; sleep 3'","timeout_ms":300})";
+  PassthroughRedactor pass;
   auto batch = execute_tool_calls(plugin.registry, {ToolCall{"c-timeout", "shell/exec", cmd}},
-                                  "sess-timeout", bus.get());
+                                  "sess-timeout", bus.get(), {}, {}, {}, nullptr,
+                                  ToolCallProtocol::kUnset, true, &pass);
   bus->wait_for_drain();
 
   REQUIRE(batch.outcomes.size() == 1);

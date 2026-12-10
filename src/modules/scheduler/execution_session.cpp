@@ -104,6 +104,12 @@ void ExecutionSession::set_tool_coordinator(ToolCoordinator* coordinator) {
     }
 }
 
+void ExecutionSession::set_stream_redactor(IStreamRedactor* redactor) {
+    if (node_executor_) {
+        node_executor_->set_stream_redactor(redactor);
+    }
+}
+
 void ExecutionSession::set_stream_sink(IStreamHandle* sink) {
     if (node_executor_) {
         node_executor_->set_stream_sink(sink);

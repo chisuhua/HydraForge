@@ -22,6 +22,7 @@ class ExecutionBudget;
 class IApprovalHandler; // Sprint 19: 前向声明
 class ToolCoordinator; // C4 Sprint 14 (ADR-0031 P3-P4): 前向声明
 class IStreamHandle;   // ADR-0072 D1 生产接线（change tool-execution-update-streaming）
+class IStreamRedactor;  // 2026-12-10: 流式脱敏闸口（forward decl，避免引入 contract 头）
 
 namespace scheduler {
 
@@ -33,6 +34,9 @@ struct SchedulerConfig {
     int execution_flags{0}; // Wave 2 P0: DSLEngine::run flag 透传
     // ADR-0072 D1 生产接线：非 owning 可选流式出口（默认 nullptr = 关闭，行为不变）
     IStreamHandle* stream_sink{nullptr};
+    // 2026-12-10（stream-redaction-gate）：流式脱敏闸口，与 stream_sink 并列传递。
+    // 非拥有；调用方保证活过整个 run()。
+    IStreamRedactor* stream_redactor{nullptr};
 };
 
 std::unique_ptr<IScheduler> create(

@@ -89,6 +89,8 @@ public:
     //   - 当前**无生产调用方**（只有 `tests/test_stream_runtime.cpp` 注入栈对象）；
     //     若将来有跨执行的长生命周期消费者，应改为 `shared_ptr` 持有（届时再改签名）。
     void set_stream_sink(IStreamHandle* sink) { stream_sink_ = sink; }
+    // 2026-12-10（stream-redaction-gate）：脱敏闸口。非拥有；默认 nullptr。
+    void set_stream_redactor(IStreamRedactor* redactor) { stream_redactor_ = redactor; }
 private:
     // P1.T4: IToolRegistry& (依赖倒置, 通过 has_tool/call_tool/call_llm_tool 多态分派)
     IToolRegistry& tool_registry_;
@@ -114,6 +116,7 @@ private:
 
     // ADR-0072 D1 阶段 B: stream 注入点 (raw pointer, no ownership)
     IStreamHandle* stream_sink_{nullptr};
+    IStreamRedactor* stream_redactor_{nullptr};  // 非拥有（2026-12-10）
     static constexpr size_t kStreamChunkSize = 64;
 
     // 权限检查

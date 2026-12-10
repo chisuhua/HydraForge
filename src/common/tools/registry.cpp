@@ -3,7 +3,8 @@
 #include <stdexcept>
 #include <limits>
 
-#include "common/policy/layer_profile.h"  // C6: check_registration_permission
+#include "common/policy/layer_profile.h"      // C6: check_registration_permission
+#include "agenticdsl/contract/i_stream_redactor.h"  // 闸口完整类型（execution_policy.h 只前向声明）
 
 namespace agenticdsl {
 
@@ -149,6 +150,51 @@ void ToolRegistry::register_tool_function_contextual(std::string name, ToolMetad
     snapshot_ = std::move(next);
 }
 
+namespace {
+// ── 流式脱敏闸口（change 2026-12-10-stream-redaction-gate，design D1 的**唯一汇聚点**）──
+//
+// 为什么放这里：所有调用链（Coordinator / agent 回路 / NodeExecutor 的两处直接调用）最终都从
+// `call_tool_with_context` dispatch ⇒ 在这里包一层，天然覆盖全部**增量**路径，且**只包一次**
+// （不会出现「coordinator 与 tool_call_executor 各包一次、同一块脱敏两遍」）。
+// ⚠️ 两处 V1 回放（tool_call 回退 / dsl_call）**绕过**这里，由 NodeExecutor 单独接。
+ToolCallContext apply_stream_gate(const ToolCallContext& ctx, const ToolMetadata& meta) {
+  if (!ctx.stream_chunk) return ctx;  // 无消费者 ⇒ 无内容外发，闸口无事可做
+
+  const auto sensitivity = classify_tool_sensitivity(meta);
+  ToolCallContext gated = ctx;
+
+  if (ctx.stream_redactor == nullptr) {
+    // fail-closed（design D4）：敏感工具 + 无 redactor ⇒ **不产流**，且把 suppressed 打上标记。
+    // 标记是给回放路径看的 —— 否则「不产增量」会被 V1 回放重新送出**终态原文**。
+    if (sensitivity.sensitive) {
+      if (gated.stream_counters) {
+        gated.stream_counters->suppressed.store(true);
+      }
+      gated.stream_chunk = nullptr;  // 工具看到空回调 ⇒ 按其既有契约不产流
+    }
+    // 非敏感 + 无 redactor ⇒ 原样（逐字节不变）
+    return gated;
+  }
+
+  IStreamRedactor* redactor = ctx.stream_redactor;
+  auto inner = ctx.stream_chunk;
+  auto counters = ctx.stream_counters;
+  RedactionContext rc{meta.name, sensitivity.sensitive, sensitivity.basis};
+
+  gated.stream_chunk = [redactor, inner = std::move(inner), counters, rc](std::string chunk) {
+    if (counters) counters->offered.fetch_add(1);
+    if (!redactor->redact(chunk, rc)) {
+      // 拒绝 = 该块**不出现**（不是发空串）
+      if (counters) counters->rejected.fetch_add(1);
+      return;
+    }
+    if (counters) counters->emitted.fetch_add(1);
+    inner(std::move(chunk));
+  };
+  return gated;
+}
+}  // namespace
+
 nlohmann::json ToolRegistry::call_tool_with_context(
     const std::string& name, const std::unordered_map<std::string, std::string>& args,
     const ToolCallContext& ctx) {
@@ -159,8 +205,19 @@ nlohmann::json ToolRegistry::call_tool_with_context(
         // 没有 contextual 实现 ⇒ 退回旧路径（含 LLM 工具语义不变）
         return call_tool(name, args);
     }
+    // 闸口包裹（敏感工具无 redactor ⇒ 抑制；有 redactor ⇒ 逐块过闸）
+    ToolCallContext gated = ctx;
+    if (auto mit = snap->metadata.find(name); mit != snap->metadata.end()) {
+        gated = apply_stream_gate(ctx, mit->second);
+    } else {
+        // 没登记 metadata ⇒ 按「未表态 ⇒ 敏感」保守处理（与 classify_tool_sensitivity 同口径）
+        ToolMetadata fallback;
+        fallback.name = name;
+        fallback.sensitive_output = std::nullopt;
+        gated = apply_stream_gate(ctx, fallback);
+    }
     try {
-        return it->second(args, ctx);
+        return it->second(args, gated);
     } catch (const std::exception& e) {
         return nlohmann::json{{"error", std::string("Tool execution failed: ") + e.what()}};
     }

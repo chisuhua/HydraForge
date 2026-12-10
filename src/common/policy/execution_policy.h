@@ -9,8 +9,11 @@
 // 最后修改日期：2026-06-10
 #pragma once
 
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 #include <optional>
@@ -202,6 +205,29 @@ inline ToolSensitivity classify_tool_sensitivity(const ToolMetadata& meta) {
  * 当前主要承载 Session标识、调用方层级、目标路径、舰队模式标记以及
  * 本 Session 内累计调用次数。
  */
+// 前向声明：`execution_policy.h` 在 `PDK_CONTRACT_DEPS` 里（硬断言 17 头）⇒ **不得** include
+// 新的 contract 头（`i_stream_redactor.h` 会反过来 include 本头）。指针成员只需前向声明。
+class IStreamRedactor;
+
+/**
+ * @brief 一次工具调用的流式闸口计数（change 2026-12-10-stream-redaction-gate，design D4）
+ *
+ * **调用方建 / 闸口写 / 调用方读** —— 为什么必须挂在这里：`call_tool_with_context` 收的是
+ * `const ToolCallContext&`，若计数只放闸口栈上，**帧外不可观测**，而三个消费者全在帧外：
+ * `node_executor` 的回放决策（`streamed_chunks == 0` 时是否回放）、`dsl_call` 回放、
+ * `tool.execution.end` 的流状态摘要。
+ *
+ * ⚠️ 语义要点：**回放只允许在 `offered == 0 && !suppressed` 时发生**。
+ * 否则「全部块被 redactor 拒绝」或「敏感工具无 redactor 被抑制」会被回退路径
+ * **重新送出终态原文** —— 那是闸口最容易制造的反向泄漏。
+ */
+struct StreamGateCounters {
+  std::atomic<std::uint64_t> offered{0};    // 工具调用过回调的次数（无论下游是否接受）
+  std::atomic<std::uint64_t> emitted{0};    // 实际写出外发面的块数
+  std::atomic<std::uint64_t> rejected{0};   // 被 redactor 拒绝的块数
+  std::atomic<bool> suppressed{false};      // 敏感 + 无 redactor ⇒ 整体抑制
+};
+
 struct ToolCallContext {
  std::string session_id; //所属 Session标识
  std::string caller_layer; // 调用方层级，例如 "cognitive"
@@ -223,6 +249,18 @@ struct ToolCallContext {
  //    （跨 DSO 的线程局部通道不可行：TLS 不跨 .so 统一，见 change 的 design D1）。
  // ⚠️ chunk 必须是 UTF-8 安全前缀（不得在多字节码点中间切断）。
  std::function<void(std::string)> stream_chunk;
+
+ // ===== 2026-12-10 additive: 流式脱敏闸口（change 2026-12-10-stream-redaction-gate）=====
+ // 非拥有；`nullptr` ⇒ 无闸口（默认）。生命周期由**注入方**保证：MUST 活过所有以它为闸口的调用。
+ //
+ // ⚠️ 行为变更（有意，见该 change 的 design D4）：**敏感工具 + 无 redactor ⇒ 不产出增量**
+ //    （`stream_counters->suppressed = true`，且**禁止两类回放**），工具终态结果不受影响。
+ //    非敏感工具 + 无 redactor ⇒ 行为与改动前逐字节一致。
+ IStreamRedactor* stream_redactor = nullptr;
+
+ // 本次调用的闸口计数（见上）。调用方 MUST 在构造 ctx 时分配 ——
+ // 为空时闸口按「不可回放」处理（保守侧）。
+ std::shared_ptr<StreamGateCounters> stream_counters;
 };
 
 } // namespace agenticdsl

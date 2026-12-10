@@ -1,0 +1,188 @@
+// tests/test_stream_redaction_gate.cpp
+// 功能描述：流式脱敏闸口守卫（change 2026-12-10-stream-redaction-gate）
+//
+// 覆盖映射（proposal AC）：
+//   AC-1  汇聚点覆盖（`ToolRegistry::call_tool_with_context`）：有 redactor ⇒ 逐块过闸
+//   AC-2  拒绝语义：redact 返回 false ⇒ 该块**不出现**（不是空串占位）
+//   AC-3  fail-closed：敏感 + 无 redactor ⇒ 不产流（且 counters.suppressed 置位，供回放路径门控）
+//   AC-3  非敏感 + 无 redactor ⇒ 逐字节不变
+//   AC-4  有 redactor 时**所有工具**都过基础扫描（标 non-sensitive 不是绕过捷径）
+//   AC-6  计数器 offered / emitted / rejected / suppressed 语义正确（回放门控依赖它们）
+//
+// ⚠️ 本文件的「非敏感」工具必须显式声明 `sensitive_output = false` ——
+//    未表态 ⇒ 按敏感处理（上游 change 的 fail-safe）。
+// ⚠️ 回放路径（tool_call 回退 / dsl_call）的断言在 NodeExecutor 集成测试里，
+//    本文件只覆盖**汇聚点**这一层（两层的判据必须独立，见 change 的 tasks 5.1）。
+#include "catch_amalgamated.hpp"
+
+#include "agenticdsl/contract/i_stream_redactor.h"
+#include "common/tools/registry.h"
+
+#include <string>
+#include <vector>
+
+using namespace agenticdsl;
+
+namespace {
+
+// 可编程的假 redactor：要么原样放行、要么整块拒绝、要么替换成固定串
+class RecordingRedactor : public IStreamRedactor {
+ public:
+  bool reject_all = false;
+  std::string replace_with = "";  // 非空 ⇒ 命中即替换（模拟「遮蔽」）
+  std::vector<std::string> seen;
+  bool last_tool_sensitive = false;
+
+  bool redact(std::string& chunk, const RedactionContext& ctx) override {
+    seen.push_back(chunk);
+    last_tool_sensitive = ctx.tool_sensitive;
+    if (reject_all) return false;
+    if (!replace_with.empty()) chunk = replace_with;
+    return true;
+  }
+};
+
+ToolMetadata make_meta(const std::string& name, std::optional<bool> sensitive) {
+  ToolMetadata m;
+  m.name = name;
+  m.category = ToolCategory::Execute;   // 默认落 Execute；敏感性由 sensitive_output 显式表态
+  m.sensitive_output = sensitive;
+  return m;
+}
+
+// 注册一个「会产 3 块增量」的工具
+void register_emitter(ToolRegistry& reg, const std::string& name, std::optional<bool> sensitive) {
+  reg.register_tool_function_contextual(
+      name, make_meta(name, sensitive),
+      [](const std::unordered_map<std::string, std::string>&,
+         const ToolCallContext& ctx) -> nlohmann::json {
+        if (ctx.stream_chunk) {
+          ctx.stream_chunk("chunk-1");
+          ctx.stream_chunk("chunk-2");
+          ctx.stream_chunk("chunk-3");
+        }
+        return nlohmann::json{{"ok", true}};
+      });
+}
+
+struct Capture {
+  std::vector<std::string> chunks;
+  ToolCallContext ctx;
+  std::shared_ptr<StreamGateCounters> counters = std::make_shared<StreamGateCounters>();
+  Capture() {
+    ctx.stream_chunk = [this](std::string c) { chunks.push_back(std::move(c)); };
+    ctx.stream_counters = counters;
+  }
+};
+
+}  // namespace
+
+// ── AC-1 / AC-6：有 redactor ⇒ 逐块过闸，计数正确 ───────────────────────────────
+TEST_CASE("gate applies redactor to every chunk and counts correctly",
+          "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.sensitive", /*sensitive=*/true);
+  RecordingRedactor red;
+  red.replace_with = "[MASKED]";
+
+  Capture cap;
+  cap.ctx.stream_redactor = &red;
+  reg.call_tool_with_context("t.sensitive", {}, cap.ctx);
+
+  REQUIRE(cap.chunks.size() == 3);
+  for (const auto& c : cap.chunks) REQUIRE(c == "[MASKED]");
+  REQUIRE(red.seen.size() == 3);                       // 每块都经过 redactor
+  REQUIRE(red.last_tool_sensitive);                    // 上下文里的「敏感」判定正确
+  REQUIRE(cap.counters->offered.load() == 3);
+  REQUIRE(cap.counters->emitted.load() == 3);
+  REQUIRE(cap.counters->rejected.load() == 0);
+  REQUIRE_FALSE(cap.counters->suppressed.load());
+}
+
+// ── AC-2：拒绝 ⇒ 该块不出现（不是空串） ───────────────────────────────────────
+TEST_CASE("rejected chunks do not appear at all", "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.sensitive", /*sensitive=*/true);
+  RecordingRedactor red;
+  red.reject_all = true;
+
+  Capture cap;
+  cap.ctx.stream_redactor = &red;
+  reg.call_tool_with_context("t.sensitive", {}, cap.ctx);
+
+  REQUIRE(cap.chunks.empty());                          // 一块都没到下游
+  REQUIRE(cap.counters->offered.load() == 3);
+  REQUIRE(cap.counters->emitted.load() == 0);
+  REQUIRE(cap.counters->rejected.load() == 3);
+}
+
+// ── AC-3：敏感 + 无 redactor ⇒ 不产流（fail-closed） ──────────────────────────
+TEST_CASE("sensitive tool without redactor produces no chunk (fail-closed)",
+          "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.sensitive", /*sensitive=*/true);
+
+  Capture cap;  // 不设 stream_redactor
+  auto result = reg.call_tool_with_context("t.sensitive", {}, cap.ctx);
+
+  REQUIRE(cap.chunks.empty());
+  // 关键：suppressed 必须置位 —— 回放路径靠它拒绝「改从终态回放泄漏」
+  REQUIRE(cap.counters->suppressed.load());
+  REQUIRE(cap.counters->offered.load() == 0);
+  // 工具功能不受影响
+  REQUIRE(result.value("ok", false));
+}
+
+// ── AC-3（反向）：非敏感 + 无 redactor ⇒ 逐字节不变 ──────────────────────────
+TEST_CASE("non-sensitive tool without redactor behaves exactly as before",
+          "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.public", /*sensitive=*/false);  // 显式声明非敏感（唯一放行通道）
+
+  Capture cap;
+  reg.call_tool_with_context("t.public", {}, cap.ctx);
+
+  REQUIRE(cap.chunks == std::vector<std::string>{"chunk-1", "chunk-2", "chunk-3"});
+  REQUIRE_FALSE(cap.counters->suppressed.load());
+  REQUIRE(cap.counters->emitted.load() == 0);   // 无闸口 ⇒ 不计数（计数只反映闸口活动）
+}
+
+// ── AC-4：标 non-sensitive 不是绕过扫描的捷径 ────────────────────────────────
+TEST_CASE("redactor runs for non-sensitive tools too", "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.public", /*sensitive=*/false);
+  RecordingRedactor red;
+
+  Capture cap;
+  cap.ctx.stream_redactor = &red;
+  reg.call_tool_with_context("t.public", {}, cap.ctx);
+
+  REQUIRE(red.seen.size() == 3);               // 非敏感也要过闸（否则标注即可绕过）
+  REQUIRE_FALSE(red.last_tool_sensitive);      // 但上下文如实报告「非敏感」
+}
+
+// ── 未表态 ⇒ 按敏感处理（与上游 classify_tool_sensitivity 同口径） ────────────
+TEST_CASE("undeclared sensitivity is treated as sensitive", "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.undeclared", /*sensitive=*/std::nullopt);
+
+  Capture cap;  // 无 redactor
+  reg.call_tool_with_context("t.undeclared", {}, cap.ctx);
+
+  REQUIRE(cap.chunks.empty());
+  REQUIRE(cap.counters->suppressed.load());
+}
+
+// ── 工具没有输出回调时，闸口不做任何事（零行为变化） ────────────────────────
+TEST_CASE("no stream_chunk means gate is a no-op", "[policy][redaction]") {
+  ToolRegistry reg;
+  register_emitter(reg, "t.sensitive", /*sensitive=*/true);
+  RecordingRedactor red;
+
+  ToolCallContext ctx;      // 既无 stream_chunk 也无 counters
+  ctx.stream_redactor = &red;
+  auto result = reg.call_tool_with_context("t.sensitive", {}, ctx);
+
+  REQUIRE(result.value("ok", false));
+  REQUIRE(red.seen.empty());  // 没有内容外发 ⇒ 不需要脱敏
+}

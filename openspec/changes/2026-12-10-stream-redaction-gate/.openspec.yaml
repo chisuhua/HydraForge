@@ -1,0 +1,23 @@
+schema: spec-driven
+created: 2026-12-10
+goal: 流式输出的**脱敏闸口** —— 用最小落点数覆盖 4 个 chunk 外发面（含 NodeExecutor 回退路径），并定义拒绝语义与流终止语义
+affected_areas:
+  - include/agenticdsl/contract
+  - src/common/tools
+  - src/modules/executor
+  - include/agenticdsl/tools
+  - tests
+  - docs/specs
+  - openspec/specs
+x-priority: p1
+x-kind: feature
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0072-amendment-d1-scope.md
+  - docs/adr/adr-0068-event-emission-contract.md
+  - docs/adr/adr-0069-tool-coordinator-hooks.md
+x-source-proposal: .rddf/improvements/adr-0072-d1-stream-redaction.md
+x-depends-on: 2026-12-10-stream-sensitive-tool-classification（敏感性来源，已归档）
+x-review:
+  oracle: 待
+  critic: 待

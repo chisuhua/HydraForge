@@ -35,6 +35,7 @@ class IApprovalHandler; // Sprint 19: 前向声明
 class ToolCoordinator; // C4 Sprint 14 (ADR-0031 P3-P4): 前向声明
 class ResourceManager; // Sprint 17 C.4: PIMPL-lite 解耦 (替代 include modules/scheduler/resource_manager.h)
 class IStreamHandle;   // ADR-0072 D1 生产接线（change tool-execution-update-streaming）
+class IStreamRedactor;  // 2026-12-10: 流式脱敏闸口
 
 class TopoScheduler : public IScheduler {
 public:
@@ -51,6 +52,8 @@ public:
         int execution_flags{0};
         // ADR-0072 D1 生产接线：非 owning 可选流式出口（默认 nullptr = 关闭）
         IStreamHandle* stream_sink{nullptr};
+        // 2026-12-10（stream-redaction-gate）：脱敏闸口（非拥有，默认 nullptr）
+        IStreamRedactor* stream_redactor{nullptr};
         // Add other config options if needed
         Config() = default;
     };

@@ -176,6 +176,10 @@ struct BatchContext {
   const ToolOutputLimit& output_limit;
   IToolExecutionBackend* backend;
   ToolCallProtocol protocol;
+  /// 2026-12-10（stream-redaction-gate）：流式脱敏闸口（非拥有；nullptr ⇒ 敏感工具不产流）。
+  /// ⚠️ 生产路径（AgentHarness / CoordinatorBackend）MUST 注入，否则 chat 主路径的
+  ///    敏感工具（如 `shell/exec`）会被 fail-closed 静默抑制。
+  IStreamRedactor* stream_redactor;
   /// 批次级审批互斥（**递归**）。
   ///
   /// 为什么回路自己也要锁：无后端路径的 `kModelOnly` 审批由本回路直接问 gate ⇒ 并行批次里
@@ -359,6 +363,9 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
         ToolCallContext tool_ctx;
         tool_ctx.session_id = cx.session_id;
         tool_ctx.tool_call_id = call.id;
+        // 2026-12-10（stream-redaction-gate）：闸口 + per-call 计数
+        tool_ctx.stream_redactor = cx.stream_redactor;
+        tool_ctx.stream_counters = std::make_shared<StreamGateCounters>();
         if (cx.bus != nullptr) {
           auto seq = std::make_shared<std::uint64_t>(0);
           IInteractionBus* bus = cx.bus;
@@ -532,7 +539,8 @@ inline ToolExecutionBatch execute_tool_calls(
     const ToolOutputLimit& output_limit = {},
     IToolExecutionBackend* backend = nullptr,
     ToolCallProtocol protocol = ToolCallProtocol::kUnset,
-    bool parallel = true) {
+    bool parallel = true,
+    IStreamRedactor* stream_redactor = nullptr) {
   ToolExecutionBatch batch;
   // 先按调用数开槽：**槽位下标 = 调用下标** ⇒ 回填顺序恒等于调用顺序（并行下亦然）。
   batch.outcomes.resize(calls.size());
@@ -550,7 +558,7 @@ inline ToolExecutionBatch execute_tool_calls(
   std::recursive_mutex approval_mu;
   const detail::BatchContext cx{registry, meta_by_name, session_id,   bus,
                                 &is_model_hidden, &approval_gate, output_limit,
-                                backend, protocol, &approval_mu};
+                                backend, protocol, stream_redactor, &approval_mu};
 
   const int workers = detail::parallel_tool_workers(calls.size(), parallel);
   if (workers <= 1) {

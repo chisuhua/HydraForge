@@ -574,6 +574,10 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
 
   // 2026-12-09：把调用方的增量回调带进 context（coordinator 会包裹它来发 update 事件）
   tool_ctx.stream_chunk = std::move(stream_chunk);
+  // 2026-12-10（stream-redaction-gate）：把闸口与 per-call 计数带进 context。
+  // 计数必须在这里建（调用方建 / 闸口写 / 调用方读）—— 否则回放决策看不到 offered/suppressed。
+  tool_ctx.stream_redactor = stream_redactor_;
+  tool_ctx.stream_counters = std::make_shared<StreamGateCounters>();
 
   ToolResult tool_result;
   const auto t0 = std::chrono::steady_clock::now();

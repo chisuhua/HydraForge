@@ -142,6 +142,8 @@ public:
 
     // ADR-0072 D1 生产接线：可选流式出口（透传到 NodeExecutor；默认不注入 ⇒ 行为不变）
     void set_stream_sink(IStreamHandle* sink);
+    // 2026-12-10：流式脱敏闸口（与 sink 并列；默认 nullptr ⇒ 行为不变，除 fail-closed 格）
+    void set_stream_redactor(IStreamRedactor* redactor);
 
 private:
     ResourceManager& resource_manager_; // ← 成员引用 (PIMPL-lite 后保持)
