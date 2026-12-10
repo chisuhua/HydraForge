@@ -407,6 +407,19 @@
 | #42 MCP | 🟡 | Phase 4 后置 |
 | #43 工具注解（readOnly / destructive / idempotent / openWorld） | ✅ **本 ADR 裁决：并入本项** | roadmap:294 明确归 1.2；实现见 `openspec/changes/archive/2026-11-30-tool-annotations/`。**2026-11-30 事实订正**：注解落在 `ToolMetadata`（末尾 4 字段）+ 由**审批门**与 `tool.execution.start` 审计消费；**未**下发到 provider —— OpenAI/DeepSeek 的 `tools[].function` 无该字段（发了会 400），MCP 路线的 `tools/list` 自带 `annotations`，归 Phase 4.1 |
 
+### 6.2 注解在 #43 之后的追加（**本节不是决策变更**，只登记事实与指针）
+
+`ToolMetadata` 的注解族在 #43 落地后**又追加了一项**，它**不属于** #43 的四个 MCP 对齐注解：
+
+| 字段 | 语义 | 出处 | 消费方（当前） |
+|---|---|---|---|
+| `sensitive_output`（`std::optional<bool>`） | 本工具的输出**可能**含秘密（凭据 / 令牌 / 私钥 / 个人数据）。三态：未表态 / 显式 true / 显式 false | change `2026-12-10-stream-sensitive-tool-classification`；决策见 [ADR-0072 v1.1 amendment](./adr-0072-amendment-d1-scope.md) §D4 与其选项 H | **暂无生产消费方**（本 change 只提供判定能力）；下游将是流式脱敏闸口与「敏感工具默认方向」 |
+
+⚠️ 三条容易混淆的边界（写在注解真源处，避免下次又有人按 `read_only` 推断安全）：
+1. **未表态 ⇒ 按敏感处理**（fail-safe）。唯一的放行通道是显式 `false`。
+2. `read_only` **不**蕴含「输出安全」—— `shell/env` 与 `fs/read` 都是只读，而它们最可能读出秘密。
+3. 本字段**不**进 `tool.execution.start` 的 `annotations` payload（change 明写不做，见其 design D7）。
+
 ---
 
 ## 七、被本 ADR 触及的既有契约

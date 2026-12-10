@@ -481,6 +481,14 @@ add_test(NAME housekeeping_adr0072_d1_scope
          COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-adr0072-d1-scope.sh
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# 工具输出敏感性守卫（change 2026-12-10-stream-sensitive-tool-classification，design D5-1）
+# 判据：每个 contextual（真流式生产者）注册点的 ToolMetadata 块内 MUST 显式声明 sensitive_output。
+# ⚠️ 覆盖边界：不含 V1 切片回放路径（任何工具经 stream:true 都会切片写出）—— 那条外发面归
+#    adr-0072-d1-stream-redaction 的闸口。突变体自检：bash scripts/check-tool-sensitivity.sh --self-test
+add_test(NAME housekeeping_tool_sensitivity
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-tool-sensitivity.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # ─────────────────────────────────────────────────────────────
 # Phase 0.7 — 示例冒烟：examples/agent_loop 必须可运行（退出码 0）。
 # 背景: 该示例曾因未解 CostTrackingDecorator 而必然失败（无测试发现）。

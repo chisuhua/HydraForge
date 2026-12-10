@@ -5,11 +5,17 @@
 **主题**: 流式路径**零 redaction** 的前提下，**敏感工具是否应默认关闭流式** —— 定义敏感性来源 + 运行时默认的方向与 opt-out 语义
 **Baseline items**: （无 Pi baseline 条目；属 ADR-0072 D1 的实现债）
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（partially shipped: A 部分「敏感性来源」已 ship；B 部分「默认方向」与 C 部分「配置面」未开始）
 
 > **本提案的由来**：amendment 选项 H 原文是「因『当前零 redaction』⇒ 敏感工具**默认关闭流式**」，
 > 在签批时标为 **⏸ 待决（owner 待定）**；作者 2026-12-10 裁决 **H 另立提案** ⇒ 本文件即它的 owner。
 > ⚠️ amendment **不处置**该风险（D4 只登记现状 + 目标契约）⇒ 「amendment 已签批」**不等于**「这个风险有缓解」。
+>
+> **A 部分已 ship（2026-12-10，change `2026-12-10-stream-sensitive-tool-classification`）**：
+> `ToolMetadata` 三态 `sensitive_output` + `classify_tool_sensitivity()`（**未表态 ⇒ 按敏感处理**）+
+> contextual 生产者的表态守卫。⚠️ 它**只提供判定**，**没有**消费方 —— 默认行为一字未改。
+> **B/C 部分仍未开始**：默认方向（作者 2026-12-10 指定按推荐执行 = **B2 允许但强制过闸 + fail-closed 降级**，
+> 实现依赖 `adr-0072-d1-stream-redaction` 的闸口先落地）；配置面（`stream: true` 与默认的优先级）。
 
 ## Why
 
@@ -56,8 +62,10 @@
 
 ## Acceptance
 
-- [ ] **A1** 敏感性来源已定义且可机判：给出「工具 → 是否敏感」的唯一判据（含未知工具取哪侧），
-      并由守卫**机判**（不得只写在文档里）。
+- [x] **A1** 敏感性来源已定义且可机判：`classify_tool_sensitivity()`（唯一入口，返回到 basis）；
+      **未知/未表态工具取敏感侧**（fail-safe）。守卫 `scripts/check-tool-sensitivity.sh`
+      （2/2 突变体变红）+ `tests/test_tool_sensitivity.cpp`（3 cases / 29 assertions，真实插件元数据）。
+      证据：change `2026-12-10-stream-sensitive-tool-classification`（已归档）。
 - [ ] **A2** 运行时默认方向已裁决（B1/B2/B3 之一），且**代价写进 ADR / 本提案**：
       选 B1 须承认「敏感场景失去实时性、可能被用户绕开」；选 B2 须承认「依赖闸口先落地，
       且在闸口漏一处时仍然漏」；选 B3 须承认「风险完全靠人读」。

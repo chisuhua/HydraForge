@@ -81,6 +81,12 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             , .destructive = true
             , .idempotent = false
             , .open_world = true
+            // 输出敏感性（change 2026-12-10-stream-sensitive-tool-classification）：
+            // 本工具能**产流**（唯一 contextual handler）且可执行任意命令 ⇒ 输出完全不可控
+            // （`env` / `cat .env` / `cat ~/.ssh/id_rsa` 都会原样进 chunk）。
+            // 虽也命中兜底（Execute + open_world），这里**显式写**是为了让意图可见、
+            // 并被「能产流但未声明敏感性」的守卫判据覆盖。
+            , .sensitive_output = true
         },
         [](const std::unordered_map<std::string, std::string>& args,
            const ::agenticdsl::ToolCallContext& call_ctx) -> nlohmann::json {
@@ -254,6 +260,9 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             , .destructive = false
             , .idempotent = true
             , .open_world = false
+            // 输出敏感性：输出只是**可执行文件路径**（`which ls` ⇒ `/usr/bin/ls`），不含用户内容
+            // ⇒ 显式声明 false（这是唯一的放行通道；未声明会按 fail-safe 判敏感）。
+            , .sensitive_output = false
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string name = str_arg(args, "name");
@@ -299,6 +308,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             , .destructive = false
             , .idempotent = true
             , .open_world = false
+            // 输出敏感性：本工具**不产流**（非 contextual），但它是最典型的
+            // 「read_only 但输出即秘密」反例 —— 输出就是环境变量（可能含 token / 密钥）。
+            // 现在标注是为**将来给它加流式时**不被兜底规则静默漏判（kNone）。
+            , .sensitive_output = true
         },
         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
             std::string name = str_arg(args, "name");

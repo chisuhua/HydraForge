@@ -1,0 +1,23 @@
+schema: spec-driven
+created: 2026-12-10
+goal: 给工具定义**可机判的「输出敏感性」来源**（H 提案的 A 部分），为流式脱敏闸口与「敏感工具默认关流式」提供判定依据
+affected_areas:
+  - src/common/policy
+  - include/agenticdsl/contract
+  - pdk/shell_tools
+  - tests
+  - docs/specs
+  - openspec/specs
+x-priority: p1
+x-kind: feature
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0072-amendment-d1-scope.md
+  - docs/adr/adr-0004-tool-metadata-approval.md
+  - docs/adr/adr-0091-native-tool-calling-protocol.md
+x-source-proposal: .rddf/improvements/adr-0072-d1-stream-sensitive-tool-optout.md
+x-scope-slice: A（敏感性来源）—— 不含 B（默认方向裁决）与闸口本体
+x-COOLING-OFF-DECISION: pending-author
+x-review:
+  oracle: 待
+  critic: 待

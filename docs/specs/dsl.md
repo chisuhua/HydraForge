@@ -1663,6 +1663,19 @@ class MockLLMProvider : public ILLMProvider {
     ⚠️ UTF-8 carry 只保证**码点完整**，与**敏感词跨块**是两个不同问题 ⇒ 不得互相推导。
     ⚠️ **规范序 ③（post-hook 收 stream）代码与契约均未实现**（amendment D7：它**不在**本 ADR scope 内）；
     「流被终止时工具的终态与审计语义」尚未定义。
+  - **工具级「输出敏感性」（2026-12-10，change `2026-12-10-stream-sensitive-tool-classification`）**:
+    `ToolMetadata` 增 `std::optional<bool> sensitive_output`（**三态**：未表态 / 显式 true / 显式 false），
+    判定入口是 `classify_tool_sensitivity()`（`src/common/policy/execution_policy.h`）。
+    **规则**：显式表态有值 ⇒ 按该值；**未表态 ⇒ 按敏感处理**（fail-safe）—— 不存在「按 `category` /
+    `read_only` / `open_world` 推断为非敏感」的分支（`fs/read` 与 `shell/env` 都是只读，却最可能读出秘密）。
+    ⚠️ **两条限定语（不得省略）**：
+    ① `kUndeclared`（未表态⇒敏感）**≠ 已验证敏感**；
+    ② `kExplicitFalse`（显式 false）**≠ 已证明安全**（它只表示「作者确认过」，不是内容审计）。
+    ⚠️ **本能力不改任何运行时默认**：`stream: true` 的行为与上面矩阵**逐字节不变**；
+    它只回答「默认姿态」，闸口（`adr-0072-d1-stream-redaction`）与默认方向（H 的 B 部分）将消费该判定。
+    ⚠️ **与上面两条产流路径的关系**：本字段对 **contextual 生产者** 有静态守卫（未表态即判红）；
+    **V1 切片回放**路径（任何工具经 `stream:true` 都会把结果切片写出）**不在该守卫范围** ⇒
+    那条外发面由 redaction 闸口负责，**不得**据本字段认为回放路径已被覆盖。
   - **scope**: 2 类节点 (tool_call / dsl_call); shell_exec NodeType 不存在 (W5 parser 提案)
 - **触发条件**:
   - `metadata["stream"] == true` (JSON 布尔) AND `stream_sink_ != nullptr` → 流式分支

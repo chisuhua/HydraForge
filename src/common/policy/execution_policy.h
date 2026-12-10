@@ -119,7 +119,81 @@ struct ToolMetadata {
   bool destructive = false;
   bool idempotent = false;
   bool open_world = false;
+
+  // ===== 输出敏感性（change 2026-12-10-stream-sensitive-tool-classification；末尾追加）=====
+  // 语义：本工具的输出**可能**包含秘密（凭据 / 令牌 / 私钥 / 个人数据）。
+  //
+  // ⚠️ 与上面四个注解**不是**同一个维度，MUST NOT 互相替代：
+  //   · `destructive` 描述**副作用**（会删/会覆盖），不是「输出含秘密」；
+  //   · `read_only` 描述**不改状态**，而最可能读出秘密的工具恰恰常是只读的（`shell/env`、
+  //     读 `.env` / 私钥文件的读取类工具）⇒ 用 read_only 反推「安全」是**相反**结论；
+  //   · `open_world` 只覆盖「与外部交互」，漏掉本地命令执行（`shell/exec` 的 `env`）。
+  //
+  // 判定入口是 free function `classify_tool_sensitivity()`（见下）—— 不要在本结构上加成员函数：
+  // 它是 aggregate，仓内大量使用 `{.name = ..., .read_only = ...}` 指定初始化。
+  //
+  // ⚠️ **三态**（`std::optional<bool>` 而非 `bool`）：
+  //   · `nullopt` = **未声明** ⇒ **按敏感处理**（fail-safe；见 classify_tool_sensitivity）
+  //   · `true`    = 显式声明「输出可能含秘密」⇒ 敏感
+  //   · `false`   = 显式声明「已确认不敏感」⇒ **非**敏感（这是唯一的放行通道）
+  // 用裸 `bool` 会让「默认 false」与「显式 false」不可区分 ⇒ 「显式声明才放行」这条
+  // fail-safe 判据无法成立（实测确认）。指定初始化仍可写 `.sensitive_output = true`。
+  std::optional<bool> sensitive_output;
 };
+
+/**
+ * @brief 判定「工具输出敏感性」时的**依据**（供审计与下游策略解释「为什么」）
+ *
+ * ⚠️ 刻意**不**按 `category` / `open_world` 猜：`ReadOnly` 与「输出安全」不是同一件事 ——
+ * `fs/read` 与 `shell/env` 都是只读，而它们恰恰最可能读出秘密。按 category 兜底会把
+ * 最该保护的路径判成非敏感（本 change 的 design D2 曾据此否决 5 个替代方案，同一错误不能在
+ * 兜底里重犯）。
+ */
+enum class SensitivityBasis {
+  kExplicitTrue,  // 显式声明 true ⇒ 敏感
+  kExplicitFalse, // 显式声明 false ⇒ 非敏感（唯一放行通道）
+  kUndeclared,    // **未声明** ⇒ 按敏感处理（fail-safe 默认）
+};
+
+/**
+ * @brief 工具输出敏感性的判定结果
+ *
+ * `basis` MUST NOT 被当作可选信息丢弃 —— 闸口（要不要过闸）与默认策略（敏感工具是否默认
+ * 允许流式）对「为什么」的需求不同；只传 bool 会让两侧各自重建判定逻辑，必然漂移。
+ */
+struct ToolSensitivity {
+  bool sensitive;
+  SensitivityBasis basis;
+};
+
+/**
+ * @brief 工具输出敏感性的**唯一**判定入口（change 2026-12-10-stream-sensitive-tool-classification）
+ *
+ * 判定规则（MUST NOT 调整顺序）：
+ *   ① `sensitive_output` 有值 ⇒ 取值（true/false）+ 对应 basis
+ *   ② **未声明** ⇒ 判**敏感**（kUndeclared，fail-safe）
+ *
+ * ⚠️ **唯一的放行通道是显式声明 `false`** —— 不存在「按 category 推断为非敏感」的路径。
+ * 这是有意的：`ReadOnly` / `open_world` 都无法区分「读系统状态」与「读用户秘密」。
+ *
+ * ⚠️ **`kUndeclared` 不等于「已验证敏感」**，正如显式 false 不等于「已证明安全」：
+ * 本函数只回答「要不要过闸 / 要不要默认关流式」的**默认姿态**，不是内容审计。
+ *
+ * inline + 头文件实现：PDK `.so` 也要能调，而 `execution_policy.h` 属 `PDK_CONTRACT_DEPS`
+ * （只同步头、不链宿主符号）；判定本身无状态、无依赖，放头里不引入 ODR/链接负担。
+ */
+inline ToolSensitivity classify_tool_sensitivity(const ToolMetadata& meta) {
+  if (meta.sensitive_output.has_value()) {
+    return ToolSensitivity{*meta.sensitive_output,
+                           *meta.sensitive_output ? SensitivityBasis::kExplicitTrue
+                                                  : SensitivityBasis::kExplicitFalse};
+  }
+  // 未声明 ⇒ **按敏感处理**（fail-safe）。理由：流式输出一旦流出即不可撤回
+  // （ADR-0072 v1.1 amendment §D4），而「这个工具的输出来自哪里」在注解里表达不出来
+  // （`fs/read` / `shell/env` 都是 ReadOnly 却最可能读出秘密）⇒ 猜错一侧的代价不对称：
+  // 判敏感只多一道闸（可显式声明 false 放行），判非敏感则是**静默泄漏**。
+  return ToolSensitivity{true, SensitivityBasis::kUndeclared};
+}
 
 /**
  * @brief工具调用上下文（ADR-0031 §1）
