@@ -1,0 +1,29 @@
+schema: spec-driven
+created: 2026-12-09
+goal: ADR-0072 §D1 的未实现项收敛为明确决策（不再当成待补 TODO）+ 覆盖矩阵 + 机判守卫
+affected_areas:
+  - docs/adr
+  - docs/specs
+  - docs/active-status.md
+  - scripts
+  - tests/CMakeLists.txt
+  - openspec/specs
+  - .rddf/improvements
+x-priority: p2
+x-kind: governance
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0072-dsl-node-extensions.md
+  - docs/adr/adr-0060-agent-composition.md
+  - docs/adr/adr-0068-event-emission-contract.md
+x-cooling-off:
+  approval_decision_by: user-explicit-override-cooling-off
+  reason: 用户口令「同意你的推荐，请给出后续实施建议」→「开始」（同意 A′/B′/C′/D′）
+  decided_at: 2026-12-09
+x-review:
+  librarian: 外部事实（工具流 push/pull 惯例 + MCP/A2A/SK 口径）
+  metis: 建议自身的隐藏意图/歧义/边界（6 个 deal-breaker，已并入 A′/B′/C′/D′）
+  oracle: 两轮 REJECT（4 + 5 个 BLOCKER）⇒ 已逐条闭合（见 design.md §D0 + amendment 状态段）
+  critic: 两轮 REJECT（3 + 2 个 BLOCKER）⇒ 已逐条闭合；其中 B1/B2 的闭合已做成**可机判**
+    （守卫判据 ⑩ 裸序号 / ⑪ 契约边界，突变体 7 / 8 各实测变红）
+  critic_rounds_used: 2  # build.md §评审预算上限；第 3 轮需用户批准

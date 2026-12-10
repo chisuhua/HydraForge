@@ -2,11 +2,22 @@
 
 ## 状态
 
-**🔍 Proposed**（2026-12-09 起草；oracle 两轮 REJECT（4 + 5 个 BLOCKER）+ critic 两轮 REJECT（3 + 2 个 BLOCKER）——**全部 BLOCKER 已逐条闭合，闭合本身已机判**（守卫判据 ⑩⑪ 直接机判 B1/B2）⇒ 待作者签批）
+**✅ Approved**（2026-12-10 作者批准）
 
-> **签批依据**：待填（oracle 复核 / critic 结论 + 作者裁决）；留痕见 `.rddf/reviews/adr-0072-d1-scope.md`。
-> ⚠️ **"已批准" ≠ "已落地"**：决策（D1–D7）签批即生效；组 A 的语义守卫与组 B 的文档同步由 change
-> `2026-12-09-adr-0072-d1-scope-closure` 落地。⚠️ **签批前置**：两个后续提案 MUST 先进入索引（见 B5）。
+> **签批依据**：
+> 1. **oracle 两轮** REJECT（4 + 5 个 BLOCKER）—— 已逐条闭合；
+> 2. **critic 两轮** REJECT（3 + 2 个 BLOCKER + 10 + 5 个 SHOULD_FIX）—— 已逐条闭合，
+>    且 B1（编号唯一性）/ B2（伪决策）的闭合**已做成机判**（守卫判据 ⑩ / ⑪，突变体 7 / 8 各实测变红）；
+> 3. **守卫实测**：文本层 11 判据 / 0 违规 · `--self-test` 9/9 突变体变红 + 空变异对照绿 ·
+>    `--self-test-compile` 2/2 变红 · 语义层 3 cases / 35 assertions PASS；
+> 4. **签批前置（B5）**：两个后续提案已进索引；H 项由作者裁决另立第三份提案；
+> 5. **作者裁决 2026-12-10**：「批准」，并裁定「H 另立提案」。
+>
+> 留痕见 `.rddf/reviews/adr-0072-d1-scope.md`（含两轮 oracle / 两轮 critic 的逐条闭合表）。
+> ⚠️ 本节**不承载版本史**：签批过程只留证据指针，变更历史在 git 与审稿记录里。
+> ⚠️ **"已批准" ≠ "已落地"**：决策（D1–D7）已签批生效；组 A 的**语义守卫与文本守卫已实跑**
+> （11 判据 + 9/9 文本突变体 + 2/2 编译级突变体），组 B 的文档同步由 change
+> `2026-12-09-adr-0072-d1-scope-closure` 承担。⚠️ **签批前置已满足**：两个后续提案已进索引（见 B5）。
 
 ---
 
@@ -14,11 +25,11 @@
 
 | 项 | 值 |
 |---|---|
-| Status | **🔍 Proposed**（起草 2026-12-09；oracle 2 轮 + critic 2 轮 REJECT 的 BLOCKER 已全部闭合且已机判，待作者签批） |
+| Status | **✅ Approved**（2026-12-10；oracle 2 轮 + critic 2 轮 REJECT 的 BLOCKER 已全部闭合且已机判） |
 | Date | 2026-12-09 |
 | Author | HydraForge（草案由 builder 会话产出，签批人 = 作者） |
 | Parent | ADR-0072（`docs/adr/adr-0072-dsl-node-extensions.md`）§D1 —— 本 amendment **收敛其实现清单的 scope**，**不推翻其技术目标**（工具输出实时可见） |
-| 关联 change | `2026-12-09-adr-0072-d1-scope-closure`（进行中）。签批前置的两个后续提案：`backlog: adr-0072-d1-stream-redaction`（规范序 ③ 的代码、4 外发面与风险 owner）、`backlog: tool-execution-event-contract-unification`（事件契约统一 = ① payload 归一 ② DSL 补发射 ③ `dsl_call` 实时化） |
+| 关联 change | `2026-12-09-adr-0072-d1-scope-closure`（已归档）。签批前置的两个后续提案：`backlog: adr-0072-d1-stream-redaction`（规范序 ③ 的代码、4 外发面与风险 owner）、`backlog: tool-execution-event-contract-unification`（事件契约统一 = ① payload 归一 ② DSL 补发射 ③ `dsl_call` 实时化）。**选项 H 的 owner**（2026-12-10 作者裁决）：`backlog: adr-0072-d1-stream-sensitive-tool-optout` |
 | 影响 baseline | Pi #35（`tool.execution.update`）—— 事件面不变，仅登记矩阵、payload 形态与脱敏现状 |
 | AC 映射 | change `2026-12-09-adr-0072-d1-scope-closure` 的 **AC-1…AC-9** → §Verification 组 A（A1–A5）与组 B（B1–B7） |
 
@@ -154,7 +165,7 @@ ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** �
 | E. 原地扩写 ADR-0072 §D1 决策块 | ❌ 否决 | §D1 已 53 行，附录 A 自引「Decision 章 ≤ 40 行」契约 ⇒ 原地长违反**它自己声明的规则**；仓内先例是独立 amendment 文件（ADR-0089 v1.4） |
 | F. 连带把 ADR-0072 翻 ✅ | ❌ 否决 | **post-hook 收 stream 未决** + Evidence Gate 未做 ⇒ 翻 ✅ 无依据（与 D6 冲突） |
 | G. 只写注释、不改文档、不加守卫 | ❌ 否决 | 仓内先例（ADR-0072 2026-12-09 的「注释不算工单」）证明注释不产生约束 |
-| H. 因「当前零 redaction」⇒ 敏感工具**默认关闭流式** | ⏸ **待决（owner 待定）** | 本 amendment **不处置**该风险，登记为待决项：改运行时默认属代码变更（须另立 change），且「哪些工具算敏感」本身需先定义敏感性来源（见 D4）。⚠️ **不指派给任何现有提案**（`adr-0072-d1-stream-redaction` 的 Out of Scope 明确排除运行时默认变更 ⇒ 指派会与它冲突）⇒ owner 待作者裁决 |
+| H. 因「当前零 redaction」⇒ 敏感工具**默认关闭流式** | ⏸ **待决，已指派 owner** | 本 amendment **不处置**该风险：改运行时默认属代码变更，且「哪些工具算敏感」本身需先定义敏感性来源（见 D4）。⇒ **owner = `adr-0072-d1-stream-sensitive-tool-optout`**（作者 **2026-12-10 裁决「H 另立提案」**；该提案第一件事就是定义敏感性来源，再在三选一里裁决默认方向）。⚠️ 不指派给 `adr-0072-d1-stream-redaction`（其 Out of Scope 明确排除运行时默认变更 —— 硬指派会自相矛盾）：两者分工 = **它管「chunk 怎么脱敏」，H 管「要不要产生 chunk」** |
 
 ---
 
@@ -187,7 +198,7 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
 ⇒ 回滚必须**同时**：① revert 两个提交；② 移除 `tests/CMakeLists.txt` 里 `housekeeping_adr0072_d1_scope`
 的注册；③ 移除 `scripts/check-adr0072-d1-scope.sh` 与 `tests/test_tool_result_value_semantics.cpp`；
 ④ 恢复 `docs/active-status.md` 的 ADR 计数（91 → 90）与 `tools/docs_drift_audit.py` 的
-`NON_IMPLEMENTED_SYMBOLS`。⚠️ **不可回滚的部分**：两个后续提案的**风险登记**（post-hook 收 stream 未决 + 零 redaction）
+「NON_IMPLEMENTED_SYMBOLS」。⚠️ **不可回滚的部分**：两个后续提案的**风险登记**（post-hook 收 stream 未决 + 零 redaction）
 —— 回滚 amendment **不会**让风险消失，只会失去 owner ⇒ 回滚前必须先给它们换 owner。
 
 ## Verification
@@ -256,11 +267,12 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
 | 4 | **当前流式路径零 redaction**（单块内也不保证） | `adr-0072-d1-stream-redaction`（**签批前置**） |
 | 5 | DSL 路径 `tool_call_id` 缺席 ⇒ 并发同工具调用在 TUI 合并为一条流（`event_handler.cpp:56-58` 回退到 `tool` 名作 key） | 上述两个提案 |
 | 6 | Evidence Gate（真实 3 模型重测）未做 | 整体 Status 仍 🟡 Partial（D6） |
-| 7 | 两项 **builder 段收口项**（architect 写集外）：ADR 计数 +1（文件名以 `adr-0072-` 开头 ⇒ 被 `doc_metrics.py` 计入，同 ADR-0089 v1.4 先例）⇒ `docs/active-status.md` 计数需更新；17 头发布面清单名（PDK_CONTRACT_DEPS，非类名）会被 `docs_drift_audit.py` Scenario 4「类提取」当成待实现的类 ⇒ 需加进 NON_IMPLEMENTED_SYMBOLS | change 的 builder 段 |
+| 7 | ~~两项 builder 段收口项~~ ✅ **已完成 2026-12-10**：ADR 计数 65 → **66 Approved**（`doc_metrics.py` 实测，同 ADR-0089 v1.4 先例）；`PDK_CONTRACT_DEPS` 已进 `docs_drift_audit.py` 的 「NON_IMPLEMENTED_SYMBOLS」（drift 0/0） | ✅ 已闭（原归 change 的 builder 段） |
+| 8 | **选项 H**：敏感输出工具是否应默认关闭流式 ⇒ 已由作者裁决**另立提案**（⚠️ 本 amendment 只关闭「owner 待定」，**不**处置该风险） | `adr-0072-d1-stream-sensitive-tool-optout` |
 
 ---
 
-*文档版本: v1.0（amendment，oracle 第 1 轮 REJECT 后修订）*
-*创建日期: 2026-12-09*
+*文档版本: v1.1（amendment；oracle 2 轮 + critic 2 轮 REJECT 的 BLOCKER 全部闭合，2026-12-10 作者批准）*
+*创建日期: 2026-12-09 | 签批: 2026-12-10*
 *作者: HydraForge 架构组（builder 会话起草，作者签批）*
 *状态: 🔍 Proposed（待 oracle 复核 + critic + 作者签批）*

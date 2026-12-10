@@ -3,7 +3,7 @@
 > 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 111
+> ADR 总数: 112
 
 ---
 
@@ -88,6 +88,7 @@
 | adr-0070 | PDK Plugin 命令/快捷键注册 (DECLARE_COMMAND) | 🟡 Partial | 2026-08-04 |  |
 | adr-0071 | ADR-0071 LLM-native AgenticDSL Architecture 实施范围审计 | 📋 Audit | 2026-08-25 |  |
 | adr-0071 | LLM-native AgenticDSL 架构 (LLM as DSL Author) | ✅ Approved | 2026-08-02 |  |
+| adr-0072 | ADR-0072 v1.1 amendment：D1 scope 收敛（`ToolResult` 不承载活跃流 + 覆盖矩阵 + 流式脱敏现状） | ✅ Approved | 2026-12-09 |  |
 | adr-0072 | DSL 节点扩展 (stream: / $var / declarative style / backend:) | 🟡 Partial | 2026-09-02 |  |
 | adr-0073 | ADR-0073 实现范围审计 (Implementation Scope Audit) | 🟡 Partial | 2026-08-13 |  |
 | adr-0073 | ADR-0073 Tool JSON Schema Contract 实施范围审计 | 📋 Audit | Unknown |  |
@@ -206,6 +207,7 @@ graph TD
     adr_0070["adr-0070: PDK Plugin 命令/快捷键注册 (DECLARE_COMMAND)"]
     adr_0071["adr-0071: ADR-0071 LLM-native AgenticDSL Architect"]
     adr_0071["adr-0071: LLM-native AgenticDSL 架构 (LLM as DSL Aut"]
+    adr_0072["adr-0072: ADR-0072 v1.1 amendment：D1 scope 收敛（`Too"]
     adr_0072["adr-0072: DSL 节点扩展 (stream: / $var / declarative s"]
     adr_0073["adr-0073: ADR-0073 实现范围审计 (Implementation Scope Au"]
     adr_0073["adr-0073: ADR-0073 Tool JSON Schema Contract 实施范围审"]
@@ -257,7 +259,7 @@ graph TD
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 111 个节点、12 条依赖边、2 条替代边。
+> 图中包含 112 个节点、12 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -284,7 +286,7 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 55 |
+| ✅ Approved | 56 |
 | 🟡 Partial | 13 |
 | ❌ Not Implemented | 1 |
 | ⛔ Superseded | 1 |
