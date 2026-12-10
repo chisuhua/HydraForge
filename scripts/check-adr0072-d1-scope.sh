@@ -210,18 +210,24 @@ check_payload_column() {
       *省略*|*空串*) : ;;
       *) miss="${miss}${ev} 未注明「省略 / 空串」缺省语义；" ;;
     esac
-    # 偏离标记（B3 的核心）：必须是「已登记为偏差」而不是「悄悄当成 canonical schema」
+    # 归一后的形态（2026-12-10，工作项 ①）：「两位置 + 已知偏差」形态**已消除** ⇒
+    # 判据从「必须标偏离」改为「必须标**已归一**」+「唯一位置 = meta」+「空则省略键」。
+    # ⚠️ 这是**语义升级后的判据**，不是放宽：反向形态（回到两位置）会让本判据变红。
     case "$payload_col" in
-      *偏离*) : ;;
-      *) miss="${miss}${ev} 未标「偏离 §决策 4」；" ;;
+      *已归一*) : ;;
+      *) miss="${miss}${ev} 未标「已归一」（防回退到两位置形态）；" ;;
     esac
     case "$payload_col" in
-      *非被接受的*|*已知偏差*) : ;;
-      *) miss="${miss}${ev} 未标「非被接受 / 已知偏差」；" ;;
+      *唯一位置*meta*|*meta*唯一位置*) : ;;
+      *) miss="${miss}${ev} 未写「唯一位置 = meta」；" ;;
+    esac
+    case "$payload_col" in
+      *省略*) : ;;
+      *) miss="${miss}${ev} 未写「空则省略键」缺省语义；" ;;
     esac
   done
   if [ -z "$miss" ]; then
-    ok "⑧ ADR-0068 的 start/end/update 三行 payload 栏登记完整（session_id + 两位置 + 缺省 + 偏离标记）"
+    ok "⑧ ADR-0068 的 start/end/update 三行 payload 栏登记完整（session_id + 已归一 + 唯一位置=meta + 空则省略键）"
   else
     bad "⑧ ADR-0068 的 payload 栏登记不完整（已查 ${rows_checked} 行）：${miss}"
   fi
@@ -357,16 +363,15 @@ self_test_text() {
   mutants=$((mutants+1))
   cp -p "$BACKUP/adr0072.md" "$ADR0072"
 
-  echo "── 突变体 6：ADR-0068 payload 栏把 session_id 说明整段删掉 ──"
+  echo "-- 突变体 6：ADR-0068 payload 栏把「唯一位置 = meta」改回「两个位置」形态 --"
   errors=0
-  cp -p "$ADR0068" "$BACKUP/adr0068.md"
-  # 只留 \`session_id?\` ⇒ 「两个位置」与「省略 / 空串」缺省语义同时消失 ⇒ 判据 ⑧ 必须红。
-  # ⚠️ 不能只删「空串」二字 —— 同一栏里还有「空则省略键」，判据仍会绿 ⇒ 那是假突变体。
-  # ⚠️ 必须用 /g：start 与 update **两行**都有同尾的说明 ⇒ 只替换第一处会命中 start 行，
-  #    update 行原封不动 ⇒ 判据仍绿（又是假突变体）。
-  perl -0pi -e 's/`session_id\?`（\*\*两个位置\*\*.*?非被接受的 schema）/`session_id?`/sg' "$ADR0068"
+  cp -p "$BACKUP/adr0068.md" "$ADR0068"
+  # 攻击的是**归一后**的形态：把「唯一位置 = `meta`」换成「两个位置」⇒
+  # 判据 ⑧ 的「唯一位置 = meta」子判据必须红
+  # （若判据还在查「偏离标记」，这里会假绿 ⇒ 突变体失去判别力）。
+  perl -0pi -e 's/\*\*唯一位置 = `meta`\*\*/**两个位置**：agent 回路放 `args`，Coordinator 放 `meta`/g' "$ADR0068"
   run_checks >/dev/null 2>&1
-  if [ "$errors" -gt 0 ]; then echo "  ✓ 变红（判据 ⑧ 命中）"; expected_red=$((expected_red+1)); else echo "  ✗ 未变红 —— 判据失效"; fi
+  if [ "$errors" -gt 0 ]; then echo "  OK 变红（判据 ⑧ 命中：唯一位置被改回两位置）"; expected_red=$((expected_red+1)); else echo "  NG 未变红 -- 判据失效"; fi
   mutants=$((mutants+1))
   cp -p "$BACKUP/adr0068.md" "$ADR0068"
 
@@ -388,13 +393,13 @@ self_test_text() {
   mutants=$((mutants+1))
   cp -p "$BACKUP/adr0072.md" "$ADR0072"
 
-  echo "── 突变体 9：删掉 ADR-0068 start 行的「偏离 §决策 4」标记 ⇒ 判据 ⑧ 的标记子判据命中 ──"
+  echo "-- 突变体 9：删掉 ADR-0068 的「已归一」标记 ⇒ 判据 ⑧ 的归一标记子判据命中 --"
   errors=0
   cp -p "$BACKUP/adr0068.md" "$ADR0068"
-  # 只删 start 行里的「偏离」二字（三行里改一行）⇒ 若判据只看 update 一行，这里会**假绿**。
-  perl -0pi -e 's/后者\*\*偏离\*\* §决策 4/后者与 §决策 4/' "$ADR0068"
+  # 攻击**归一后**的形态：删掉「已归一」⇒ 判据 ⑧ 必须红（防回退到两位置形态）。
+  perl -0pi -e 's/\*\*2026-12-10 已归一\*\*//g' "$ADR0068"
   run_checks >/dev/null 2>&1
-  if [ "$errors" -gt 0 ]; then echo "  ✓ 变红（判据 ⑧ 命中：三行逐个校验）"; expected_red=$((expected_red+1)); else echo "  ✗ 未变红 —— 判据 ⑧ 没覆盖到 start 行"; fi
+  if [ "$errors" -gt 0 ]; then echo "  OK 变红（判据 ⑧ 命中：归一标记被删）"; expected_red=$((expected_red+1)); else echo "  NG 未变红 -- 判据 ⑧ 没覆盖到归一标记"; fi
   mutants=$((mutants+1))
   cp -p "$BACKUP/adr0068.md" "$ADR0068"
 

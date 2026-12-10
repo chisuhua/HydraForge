@@ -84,8 +84,19 @@ OtelSpanData OtelExporter::event_to_span(const BusEvent& event) {
         event.payload.data["agent_id"].is_string()) {
       span.agent_id = event.payload.data["agent_id"];
     }
-    if (event.payload.data.contains("session_id") &&
-        event.payload.data["session_id"].is_string()) {
+    // 2026-12-10（change 2026-12-10-tool-event-payload-unification，工作项 ①）：
+    // `session_id` 的位置**按事件族**分流 —— ⚠️ exporter 消费**多个族**，不能一刀切：
+    //   · `tool.execution.*` ⇒ 归一到 **meta**（ADR-0068 §决策 4 的字面口径）；
+    //     **只**读 meta，**不**保留 args 回退（回退会掩盖「载荷形状错了一半」这类归一失败）。
+    //   · 其他族（`llm.*` / `session.*` / `context.compact.*` …）⇒ 仍在 **args**（不在本工作项范围）。
+    const bool is_tool_execution = event.topic.rfind("tool.execution.", 0) == 0;
+    if (is_tool_execution) {
+      if (event.payload.meta.is_object() && event.payload.meta.contains("session_id") &&
+          event.payload.meta["session_id"].is_string()) {
+        span.session_id = event.payload.meta["session_id"];
+      }
+    } else if (event.payload.data.contains("session_id") &&
+               event.payload.data["session_id"].is_string()) {
       span.session_id = event.payload.data["session_id"];
     }
     span.payload_json = event.payload.data.dump();

@@ -107,7 +107,12 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
   if (error_code.has_value()) {
     args["error_code"] = static_cast<int>(error_code.value());
   }
-  if (!session_id.empty()) args["session_id"] = session_id;
+  // 2026-12-10（change 2026-12-10-tool-event-payload-unification，工作项 ①）：
+  // `session_id` 的**唯一位置 = meta**（ADR-0068 §决策 4 的字面口径）—— agent 回路此前放在
+  // args，与该决策**不一致**（ADR-0068 附录 A 登记为「归一前的已知偏差」）。
+  // 缺省语义：**空则省略键**（键缺席 ≠ 空串：前者是「没有 session」）。
+  std::optional<nlohmann::json> session_meta;
+  if (!session_id.empty()) session_meta = nlohmann::json{{"session_id", session_id}};
   // ADR-0091 §二.7.1（V5 事件配对）：配对键 = provider 给的 `ToolCall.id`。
   // 回路自己发的事件（无后端 / 本地拒绝）同样带上 ⇒ 与 Coordinator 路径同一套配对键。
   if (!tool_call_id.empty()) args["tool_call_id"] = tool_call_id;
@@ -131,7 +136,12 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
         {"ruleset", kStreamRulesetMinimalCredential},
     };
   }
-  bus->emit(EventBuilder(topic).args(std::move(args)).build());
+  EventBuilder builder(topic);
+  builder.args(std::move(args));
+  // ⚠️ `EventBuilder::meta()` 返回**自身引用** ⇒ 不能 `builder = std::move(builder.meta(...))`
+  //    （那是自赋值）。直接调用即可。
+  if (session_meta.has_value()) builder.meta(std::move(*session_meta));
+  bus->emit(builder.build());
 }
 }  // namespace detail
 
@@ -398,9 +408,16 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
                 {"tool", tool_name},
                 {"chunk", chunk},
                 {"seq", (*seq)++}};
-            if (!session_id.empty()) args["session_id"] = session_id;
             if (!tool_call_id.empty()) args["tool_call_id"] = tool_call_id;
-            bus->emit(EventBuilder("tool.execution.update").args(std::move(args)).build());
+            // 2026-12-10（工作项 ①）：`session_id` 的**唯一位置 = meta**。
+            // ⚠️ 这条 update 事件是**独立构造**的（不走 detail::emit_tool_event）⇒ 必须单独改，
+            //    否则「三个事件同时归一」会漏掉 update。
+            EventBuilder update_builder("tool.execution.update");
+            update_builder.args(std::move(args));
+            if (!session_id.empty()) {
+              update_builder.meta(nlohmann::json{{"session_id", session_id}});
+            }
+            bus->emit(update_builder.build());
           };
         }
         auto json_result = cx.registry.call_tool_with_context(call.name, args, tool_ctx);

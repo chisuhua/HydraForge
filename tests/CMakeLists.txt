@@ -538,6 +538,12 @@ add_test(NAME housekeeping_parse_valid_probe
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
 # 脱敏闸口自身开销的基准（change 2026-12-10-stream-redaction-gate，AC-6）
+# tool.execution 事件 payload 形状守卫（change 2026-12-10-tool-event-payload-unification，工作项 ①）
+# 判据：session_id 的唯一位置 = meta；exporter 对 tool.execution.* 不得保留 args 回退。
+add_test(NAME housekeeping_tool_event_payload
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-tool-event-payload.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 add_executable(stream_redaction_bench support/stream_redaction_bench.cpp)
 target_link_libraries(stream_redaction_bench PRIVATE agenticdsl_core)
 set_target_properties(stream_redaction_bench PROPERTIES

@@ -110,9 +110,10 @@ void emit_tool_execution_event(const std::shared_ptr<IInteractionBus>& bus,
   if (streams.has_value()) args["stream"] = *streams;
   // 只在调用方给了配对键时写（DSL / loop_agent 路径不提供 ⇒ 键缺席，而非空串）
   if (!tool_call_id.empty()) args["tool_call_id"] = tool_call_id;
-  nlohmann::json meta = {
-      {"request_id", request_id},
-      {"session_id", session_id}};
+  // 2026-12-10（工作项 ①）：`session_id` 与 agent 回路统一 —— **空则省略键**
+  // （键缺席 ≠ 空串；与 agent 回路同语义）。
+  nlohmann::json meta = {{"request_id", request_id}};
+  if (!session_id.empty()) meta["session_id"] = session_id;
   bus->emit(EventBuilder(topic).args(args).meta(meta).build());
 }
 

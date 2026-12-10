@@ -1652,7 +1652,7 @@ class MockLLMProvider : public ILLMProvider {
     | DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 |
     | DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） |
     ⇒ **「边跑边看」由 `stream_sink` 承担**；事件通道覆盖面取决于 `bus` 与 coordinator 两个条件。⚠️ 表中 ❌ 是 **as-built 已知缺口，不是被接受的目标设计**。
-    ⚠️ `session_id` 有**两个位置 + 缺省语义差异**：agent 回路在 `args.session_id` 且**空则省略键**；coordinator 在 `meta.session_id` 且**总是写（可为空串）**。
+    ✅ `session_id` 的**唯一位置 = `meta`**（2026-12-10 已归一，工作项 ① / change `2026-12-10-tool-event-payload-unification`）：三个事件（start / end / update）**一律**放 `meta.session_id`，且**空则省略键**（键缺席 ≠ 空串）。⚠️ 这是**其他事件族**的规则（`llm.response` / `context.compact.*` 等仍在 args）—— 归一只覆盖 `tool.execution.*`。
   - **⚠️ 流式脱敏现状（2026-12-09，amendment D4）**: **当前流式路径不执行任何 redaction** ⇒
     **单块内也不保证**。生产者原样推（`pdk/shell_tools/src/pdk_entry.cpp` 只处理 UTF-8 码点边界）；
     ToolCoordinator **先向 bus 发 chunk、再调 sink**；post-hook 在工具返回后才执行

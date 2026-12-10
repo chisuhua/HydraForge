@@ -1,0 +1,20 @@
+schema: spec-driven
+created: 2026-12-10
+goal: 把 tool.execution.start/end/update 三个事件的 session_id 归一到**唯一位置 + 唯一缺省语义**
+affected_areas:
+  - include/agenticdsl/tools
+  - src/common/tools
+  - src/common/observability
+  - docs/adr
+  - openspec/specs
+x-priority: p1
+x-kind: refactor
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0068-event-emission-contract.md
+  - docs/adr/adr-0072-amendment-d1-scope.md
+x-source-proposal: .rddf/improvements/tool-execution-event-contract-unification.md
+x-scope-slice: 工作项 ①（payload 键位统一）—— 不含工作项 ②（DSL 无事件路径）与 ③（dsl_call 实时化）
+x-review:
+  oracle: 待
+  critic: 待
