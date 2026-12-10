@@ -43,8 +43,45 @@ static_assert(std::is_copy_assignable_v<ToolResult>,
 static_assert(std::is_move_constructible_v<ToolResult>,
               "ToolResult MUST stay move-constructible");
 
+// ── 成员类型白名单：任何成员都不得是**智能指针**（shared_ptr / unique_ptr）────────────
+// ⚠️ 为什么要这一层：`std::shared_ptr` **是可拷贝的** ⇒ 它**不会**让上面的 L1
+// （is_copy_constructible）变红，也不会让 L2（拷贝独立性）变红（今日没有可触碰的共享对象）
+// ⇒ 若只靠 L1 + 词法层，`shared_ptr` 成员会**静默通过**。这一层把「成员不得携带
+// 活跃消费资源」变成**编译期**判据。
+// ⚠️ 覆盖边界：白名单是**枚举式**的 —— 新增成员若未被枚举，仍需人工补一条断言
+// （这是「枚举式守卫」的固有代价，已在 amendment A2/A4 如实标注）。
+template <class T>
+struct is_smart_ptr : std::false_type {};
+template <class T>
+struct is_smart_ptr<std::shared_ptr<T>> : std::true_type {};
+template <class T, class D>
+struct is_smart_ptr<std::unique_ptr<T, D>> : std::true_type {};
+
+// 自定义类模板**不会**自动生成 _v 变量模板（不像 std::is_same_v）⇒ 需显式定义。
+template <class T>
+inline constexpr bool is_smart_ptr_v = is_smart_ptr<T>::value;
+
+#define ADR0072_ASSERT_NOT_SMART_PTR(member)                                            \
+  static_assert(!is_smart_ptr_v<decltype(std::declval<const ToolResult&>().member)>,     \
+                "ToolResult 成员 '" #member "' 不得是智能指针（shared_ptr/unique_ptr）——  \
+ToolResult 是**终态值信封**，不承载活跃消费资源（ADR-0072 v1.1 amendment D1）");
+
+ADR0072_ASSERT_NOT_SMART_PTR(ok);
+ADR0072_ASSERT_NOT_SMART_PTR(data);
+ADR0072_ASSERT_NOT_SMART_PTR(meta);
+ADR0072_ASSERT_NOT_SMART_PTR(error_code);
+ADR0072_ASSERT_NOT_SMART_PTR(latency_ms);
+ADR0072_ASSERT_NOT_SMART_PTR(trace_id);
+ADR0072_ASSERT_NOT_SMART_PTR(parent_trace);
+ADR0072_ASSERT_NOT_SMART_PTR(metadata);
+ADR0072_ASSERT_NOT_SMART_PTR(usage);
+ADR0072_ASSERT_NOT_SMART_PTR(details);
+ADR0072_ASSERT_NOT_SMART_PTR(chain_id);
+
+#undef ADR0072_ASSERT_NOT_SMART_PTR
+
 // ── 辅助：当前成员均非裸指针 ─────────────────────────────────────────────
-// ⚠️ 这条只覆盖**已枚举**的成员；新增成员不会被自动覆盖（由词法层 + L2 兜底）。
+// ⚠️ 这条只覆盖**已枚举**的成员；新增成员不会被自动覆盖（由词法层 + 白名单层兜底）。
 static_assert(!std::is_pointer_v<decltype(std::declval<const ToolResult&>().ok)>);
 static_assert(!std::is_pointer_v<decltype(std::declval<const ToolResult&>().data)>);
 static_assert(!std::is_pointer_v<decltype(std::declval<const ToolResult&>().meta)>);
