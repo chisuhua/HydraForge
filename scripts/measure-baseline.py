@@ -8,7 +8,13 @@
 import argparse
 import concurrent.futures
 import json
+import os
+import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,11 +49,102 @@ def mock_call_model(model: str, task_id: str, fixtures: dict) -> dict:
     }
 
 
-def call_model_real(model: str, task_id: str, prompt: str) -> dict:
-    """real mode HTTP client stub (per Metis F4 仅 OpenAI-compatible 接口预留)"""
-    raise NotImplementedError(
-        f"real mode HTTP client for {model} not implemented (per Decision F4 stub)"
+# ── real mode: OpenAI-compatible client（change 2026-12-10-evidence-gate-real-3model-baseline）──
+#
+# 两个必需的请求头（2026-12-10 实测，缺任一即失败）：
+#   · User-Agent 必须**不是** Python 默认 UA —— 否则 Cloudflare 回 403 error code 1010
+#   · x-opencode-session —— 否则 400 {"type":"MissingSessionID"}
+EVAL_BASE_URL = os.environ.get("EVAL_BASE_URL", "https://opencode.ai/inference/go/openai/v1").rstrip("/")
+EVAL_KEY_ENV = "OPENCODE_GO_KEY"
+EVAL_TIMEOUT = float(os.environ.get("EVAL_TIMEOUT", "120"))
+EVAL_MAX_TOKENS = int(os.environ.get("EVAL_MAX_TOKENS", "3000"))
+
+# AgenticDSL 的合法节点类型（NodeType 枚举）。写进 prompt 是为了让「格式正确但 type 无效」
+# 不被误记成模型能力问题 —— 那是 prompt 没给约束。
+VALID_NODE_TYPES = [
+    "start", "end", "assign", "dsl_call", "tool_call", "resource",
+    "fork", "join", "generate_subgraph", "assert", "yield",
+]
+
+PROMPT_TEMPLATE = """你是 AgenticDSL 生成器。你的输出**必须**逐字包含下面 5 个结构行，缺一行即视为无效：
+
+  第 1 行（fenced block **之外**）：# AgenticDSL `/main`
+  然后是 fenced yaml 块，块内第 1 行： # --- BEGIN AgenticDSL ---
+  块内：graph_type: subgraph 与 nodes: 列表
+  块内**最后一行**： # --- END AgenticDSL ---
+  最后关闭 fenced 块
+
+完整骨架（把 `<...>` 换成实际内容，其余**逐字保留**）：
+
+# AgenticDSL `/main`
+
+```yaml
+# --- BEGIN AgenticDSL ---
+graph_type: subgraph
+nodes:
+  - id: <节点名>
+    type: <类型>
+    next: ["/main/end"]
+  - id: end_node
+    type: end
+# --- END AgenticDSL ---
+```
+
+约束：
+- `type` MUST 取自：{types}
+- 至少 2 个节点（含一个 `end`）
+- 除上述骨架外不要输出任何文字、解释或额外段落
+
+任务：{task}"""
+
+
+def _http_chat(model: str, content: str) -> dict:
+    """单次 /chat/completions 调用。返回 {text, usage, error}（**不抛** —— 调用方要分类）。"""
+    key = os.environ.get(EVAL_KEY_ENV)
+    if not key:
+        return {"text": "", "usage": {}, "error": f"missing_env:{EVAL_KEY_ENV}"}
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": content}],
+        "temperature": 0,  # 可复现；⚠️ 推理模型不保证完全确定 ⇒ 结论里要写明「单次采样」
+        "max_tokens": EVAL_MAX_TOKENS,
+    }).encode()
+    req = urllib.request.Request(
+        EVAL_BASE_URL + "/chat/completions", data=body,
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "User-Agent": "opencode/1.0",              # 必需（见上）
+            "x-opencode-session": str(uuid.uuid4()),   # 必需（见上）
+        })
+    last = ""
+    for attempt in range(3):  # 只对 429/5xx/超时重试；4xx 配置类错误不重试
+        try:
+            with urllib.request.urlopen(req, timeout=EVAL_TIMEOUT) as r:
+                d = json.load(r)
+            msg = (d.get("choices") or [{}])[0].get("message") or {}
+            return {"text": msg.get("content") or "", "usage": d.get("usage") or {}, "error": ""}
+        except urllib.error.HTTPError as e:
+            body_txt = e.read()[:200].decode(errors="replace")
+            last = f"http_{e.code}:{body_txt}"
+            if e.code == 429 or e.code >= 500:
+                time.sleep(1 + attempt)
+                continue
+            return {"text": "", "usage": {}, "error": last}
+        except Exception as e:  # 超时 / 网络
+            last = f"{type(e).__name__}:{e}"
+            time.sleep(1 + attempt)
+    return {"text": "", "usage": {}, "error": last}
+
+
+def call_model_real(model: str, task: dict, prompt_version: str) -> dict:
+    """real mode：一次调用。返回 {response, api_error, usage}（判定在后续阶段做）。"""
+    content = PROMPT_TEMPLATE.format(
+        types=", ".join(f"`{t}`" for t in VALID_NODE_TYPES),
+        task=task["data"].get("input", ""),
     )
+    r = _http_chat(model, content)
+    return {"response": r["text"], "api_error": r["error"], "usage": r["usage"]}
 
 
 def measure_sample(model: str, task: dict, dimension: str, prompt_version: str,
@@ -55,18 +152,108 @@ def measure_sample(model: str, task: dict, dimension: str, prompt_version: str,
     """测量单个 (model, task, dimension, prompt_version) 样本"""
     if mode == "mock":
         result = mock_call_model(model, task["task_id"], fixtures)
-    else:
-        result = call_model_real(model, task["task_id"], prompt_version)
+        return {
+            "model": model,
+            "task_id": task["task_id"],
+            "dimension": dimension,
+            "prompt_version": prompt_version,
+            "parse_valid": result.get("parse_valid", False),
+            "task_success": result.get("task_success", {}),
+            "response": result.get("response", ""),
+        }
 
+    # real mode：只取原始响应；parse_valid / task_success 在批量阶段统一判定
+    # （必须先有全部文本才能一次性交给 parse_valid_probe，避免每样本起进程）
+    r = call_model_real(model, task, prompt_version)
     return {
         "model": model,
         "task_id": task["task_id"],
         "dimension": dimension,
         "prompt_version": prompt_version,
-        "parse_valid": result.get("parse_valid", False),
-        "task_success": result.get("task_success", {}),
-        "response": result.get("response", ""),
+        "parse_valid": False,          # 占位，批量阶段覆盖
+        "task_success": {"L1": False, "L2": False, "L3": False},
+        "response": r["response"],
+        "api_error": r.get("api_error", ""),
+        "usage": r.get("usage", {}),
+        "failure_class": "pending",
     }
+
+
+def _probe_binary() -> Path:
+    """定位 parse_valid_probe（构建目录可配）"""
+    candidates = [
+        Path(os.environ.get("EVAL_PROBE_BIN", "")) if os.environ.get("EVAL_PROBE_BIN") else None,
+        Path("build-test/tests/parse_valid_probe"),
+        Path("build/tests/parse_valid_probe"),
+        Path(__file__).resolve().parent.parent / "build-test/tests/parse_valid_probe",
+    ]
+    for c in candidates:
+        if c and c.exists():
+            return c
+    raise FileNotFoundError(
+        "parse_valid_probe not found — build it first: "
+        "cmake --build build-test --target parse_valid_probe")
+
+
+def judge_parse_valid(samples: list) -> None:
+    """批量调 parse_valid_probe（用项目自己的 MarkdownParser）填 parse_valid"""
+    todo = [s for s in samples if not s.get("api_error")]
+    if not todo:
+        return
+    probe = _probe_binary()
+    payload = "".join(
+        json.dumps({"id": f"{i}", "text": s["response"]}, ensure_ascii=False) + "\n"
+        for i, s in enumerate(todo))
+    out = subprocess.run([str(probe)], input=payload, capture_output=True, text=True, timeout=600)
+    if out.returncode != 0:
+        raise RuntimeError(f"parse_valid_probe failed rc={out.returncode}: {out.stderr[:300]}")
+    verdicts = {}
+    for line in out.stdout.splitlines():
+        if not line.strip():
+            continue
+        d = json.loads(line)
+        verdicts[d["id"]] = d
+    for i, s in enumerate(todo):
+        v = verdicts.get(str(i), {})
+        s["parse_valid"] = bool(v.get("parse_valid"))
+        s["parse_error"] = v.get("error", "")
+        s["node_count"] = v.get("node_count", 0)
+
+
+def check_validation_rules(text: str, rules: list) -> tuple:
+    """`P:` = 必须出现的结构标记；`S:` = 必须包含的子串。返回 (ok, missing)"""
+    missing = []
+    for r in rules:
+        if r[:2] in ("P:", "S:") and r[2:] not in text:
+            missing.append(r)
+    return (not missing), missing
+
+
+def judge_task_success(samples: list, tasks_by_id: dict) -> None:
+    """按 golden task 的 validation_rules 判 task_success（按 difficulty 分组 L1/L2/L3）"""
+    for s in samples:
+        t = tasks_by_id.get(s["task_id"])
+        if not t:
+            continue
+        ok, missing = check_validation_rules(s["response"], t.get("validation_rules", []))
+        lvl = str(t.get("difficulty", "L1")).upper()
+        s["task_success"] = {"L1": False, "L2": False, "L3": False}
+        if lvl in s["task_success"]:
+            s["task_success"][lvl] = ok
+        s["rules_missing"] = missing
+
+
+def classify_failures(samples: list) -> None:
+    """三类分开计数：api_error / parse_error / rules_missing（**不得**合并）"""
+    for s in samples:
+        if s.get("api_error"):
+            s["failure_class"] = "api_error"
+        elif not s.get("parse_valid"):
+            s["failure_class"] = "parse_error"
+        elif not any(s.get("task_success", {}).values()):
+            s["failure_class"] = "rules_missing"
+        else:
+            s["failure_class"] = "ok"
 
 
 def aggregate_results(samples: list, models: list) -> dict:
@@ -97,8 +284,24 @@ def aggregate_results(samples: list, models: list) -> dict:
     avg_l2 = sum(s["task_success"]["L2"] for s in llms_stats.values()) / len(llms_stats) if llms_stats else 0.0
     avg_l3 = sum(s["task_success"]["L3"] for s in llms_stats.values()) / len(llms_stats) if llms_stats else 0.0
 
+    # ⚠️ 口径：api_error 样本**不进** parse_valid 的分母（否则网络抖动会被读成模型能力）
+    judged = [s for s in samples if not s.get("api_error")]
+    api_err = len(samples) - len(judged)
+    if judged:
+        parse_valid = sum(1 for s in judged if s["parse_valid"]) / len(judged)
+    cost_tokens = {"prompt": 0, "completion": 0}
+    for s in samples:
+        u = s.get("usage") or {}
+        cost_tokens["prompt"] += int(u.get("prompt_tokens", 0) or 0)
+        cost_tokens["completion"] += int(u.get("completion_tokens", 0) or 0)
+
     return {
         "baseline_id": f"baseline-real-{datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
+        "api_errors": api_err,
+        "judged_samples": len(judged),
+        "cost_tokens": cost_tokens,
+        "endpoint": EVAL_BASE_URL,
+        "key_env": EVAL_KEY_ENV,
         "golden_tasks": len(set(s["task_id"] for s in samples)),
         "mock_mode": False,  # 由调用方覆盖 (mock mode 设为 true)
         "llms": llms_stats,  # per Decision 8: 复用字段 llms (非 models)
@@ -112,14 +315,24 @@ def aggregate_results(samples: list, models: list) -> dict:
 
 
 def check_env(models: list, mode: str) -> int:
-    """per spec: --check-env 模式验证 API 可达性"""
+    """per spec: --check-env 模式验证 API 可达性（每模型一次最小请求）"""
     if mode == "mock":
         print(f"[check-env] mock mode, skipping API reachability for {models}")
         return 0
-    print(f"[check-env] real mode: checking {len(models)} models...")
-    # real mode stub (per Metis F4)
-    print(f"[check-env] WARNING: real mode HTTP client not implemented (Decision F4)")
-    return 1
+    print(f"[check-env] real mode: {len(models)} models @ {EVAL_BASE_URL} (key env: {EVAL_KEY_ENV})")
+    bad = 0
+    for m in models:
+        r = _http_chat(m, "reply exactly: OK")
+        if r["error"]:
+            print(f"  ✗ {m}: {r['error']}")
+            bad += 1
+        else:
+            print(f"  ✓ {m}: {r['text'].strip()[:20]!r}")
+    if bad:
+        print(f"[check-env] {bad}/{len(models)} unreachable", file=sys.stderr)
+        return 1
+    print("[check-env] all reachable")
+    return 0
 
 
 def main() -> int:
@@ -177,11 +390,19 @@ def main() -> int:
     # 生成 samples
     samples = []
     jobs = []
-    for model in models:
-        for task in tasks:
-            for dim in dimensions:
-                for pv in prompt_versions:
-                    jobs.append((model, task, dim, pv))
+    if args.mode == "mock":
+        for model in models:
+            for task in tasks:
+                for dim in dimensions:
+                    for pv in prompt_versions:
+                        jobs.append((model, task, dim, pv))
+    else:
+        # real 模式：每 (model, task) **只调用一次** —— `call_model_real` 不接 dimension/prompt，
+        # 按 dim×pv 展开会产生 N 倍冗余请求（默认 4×3=12 倍）。dimension/prompt 降为**标签**，
+        # 覆盖面收窄的事实必须写进决议（design D5）。
+        for model in models:
+            for task in tasks:
+                jobs.append((model, task, dimensions[0], prompt_versions[0]))
 
     # Decision 7: concurrent model calls
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as executor:
@@ -203,6 +424,17 @@ def main() -> int:
                     "task_success": {"L1": False, "L2": False, "L3": False},
                     "error": str(exc),
                 })
+
+    # real 模式：批量判定（parse_valid 用项目自己的 parser；task_success 按 validation_rules）
+    if args.mode == "real":
+        tasks_by_id = {t["task_id"]: t["data"] for t in tasks}
+        judge_parse_valid(samples)
+        judge_task_success(samples, tasks_by_id)
+        classify_failures(samples)
+        api_errors = sum(1 for x in samples if x.get("api_error"))
+        if api_errors:
+            print(f"[measure-baseline] WARNING: {api_errors} api_error sample(s) — "
+                  f"they are NOT counted as parse failures (see failure_class)", file=sys.stderr)
 
     # 聚合 + 输出 (per Decision 8 schema)
     output = aggregate_results(samples, models)

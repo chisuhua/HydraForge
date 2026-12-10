@@ -1,0 +1,29 @@
+schema: spec-driven
+created: 2026-12-10
+goal: 用真实 3 模型跑出 Evidence Gate baseline（替代 mock 0.8824），并据此给出 ADR-0072 D2 的最终决议
+affected_areas:
+  - scripts
+  - tools
+  - docs/audits
+  - docs/adr
+  - openspec/specs
+x-priority: p1
+x-kind: evaluation
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0074-prompt-evidence-gate.md
+  - docs/adr/adr-0072-dsl-node-extensions.md
+x-predecessor: docs/audits/2026-09-02-evidence-gate-v1.md（mock_mode=true，Conditional）
+x-models:
+  endpoint: https://opencode.ai/inference/go/openai/v1
+  key_env: OPENCODE_GO_KEY
+  chosen:
+    - subq-savant-1.4-free   # 实测可用且免费
+    - mimo-v2.6-flash        # flash 档
+    - qwen3.8-flash          # flash 档
+  rejected:
+    - iceman-contributor-free  # 403：需在 console 开启「允许训练数据」
+    - muse-ember-1.1-free      # 403：区域不可用
+x-review:
+  oracle: 待
+  critic: 待

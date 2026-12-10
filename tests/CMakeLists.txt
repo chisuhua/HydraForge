@@ -526,6 +526,22 @@ endif()
 # 超时 / EOF** 这些进程级行为 —— 只有真子进程能测到，故这里产出一个可执行 fixture。
 # 不是 catch 测试（名字不以 test_ 开头 ⇒ 不被 GLOB 收），也不注册成 ctest 用例；
 # 由测试用 build_root()/tests/mcp_fake_server 定位（见 test_helpers/repo_paths.h）。
+# ─────────────────────────────────────────────────────────────
+# Evidence Gate 的 parse_valid 判定器（change 2026-12-10-evidence-gate-real-3model-baseline）
+# 用**项目自己的** MarkdownParser 判定，而不是正则近似（见该文件的头注释）。
+# 不是 ctest 用例：由 scripts/measure-baseline.py 以 subprocess 调用。
+# ─────────────────────────────────────────────────────────────
+# 判定器自检（change 2026-12-10-evidence-gate-real-3model-baseline）：
+# 若判定器失效，测量会得到「全 false」而**看起来像模型能力差** —— 必须能区分。
+add_test(NAME housekeeping_parse_valid_probe
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-parse-valid-probe.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
+add_executable(parse_valid_probe support/parse_valid_probe.cpp)
+target_link_libraries(parse_valid_probe PRIVATE agenticdsl_core)
+set_target_properties(parse_valid_probe PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 add_executable(mcp_fake_server support/mcp_fake_server.cpp)
 target_include_directories(mcp_fake_server PRIVATE
     ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include)

@@ -1,0 +1,3309 @@
+{
+ "baseline_id": "baseline-real-2026-12-10",
+ "api_errors": 0,
+ "judged_samples": 162,
+ "cost_tokens": {
+  "prompt": 56103,
+  "completion": 149649
+ },
+ "endpoint": "https://opencode.ai/inference/go/openai/v1",
+ "key_env": "OPENCODE_GO_KEY",
+ "golden_tasks": 54,
+ "mock_mode": false,
+ "llms": {
+  "subq-savant-1.4-free": {
+   "parse_valid": 0.3333333333333333,
+   "task_success": {
+    "L1": 0.0,
+    "L2": 0.0,
+    "L3": 0.0
+   }
+  },
+  "mimo-v2.6-flash": {
+   "parse_valid": 0.2777777777777778,
+   "task_success": {
+    "L1": 0.0,
+    "L2": 0.0,
+    "L3": 0.0
+   }
+  },
+  "qwen3.8-flash": {
+   "parse_valid": 0.5370370370370371,
+   "task_success": {
+    "L1": 0.0,
+    "L2": 0.0,
+    "L3": 0.0
+   }
+  }
+ },
+ "generated_at": "2026-12-10T09:34:47.783082+00:00",
+ "summary": {
+  "samples": 162,
+  "avg_parse_valid": 0.38271604938271603,
+  "avg_task_success": {
+   "L1": 0.0,
+   "L2": 0.0,
+   "L3": 0.0
+  }
+ },
+ "samples": [
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.token_refresh",
+    "S:on_401: refresh_and_retry",
+    "S:max_retry: 2",
+    "P:->"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.approve_permissions",
+    "S:scope: system",
+    "S:## end"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## auth.secret_env",
+    "S:name: API_KEY",
+    "S:required: true",
+    "S:mask: true"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 6,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## auth.matrix",
+    "S:write",
+    "S:delete"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.tls",
+    "S:mutual: true",
+    "S:ca.pem"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/delete",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.rbac",
+    "S:role: admin",
+    "S:deny_by_default"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/allow_request",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.rate_limit",
+    "S:per_minute: 60",
+    "S:global"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "auth_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/sensitive_tool",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.approval",
+    "S:required: true",
+    "S:delete"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.escalate",
+    "S:condition",
+    "S:oncall"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.approval",
+    "S:lead",
+    "S:abort"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.ask",
+    "S:repeat_until: valid"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "empty_graph",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.multi_approval",
+    "S:a",
+    "S:b",
+    "S:or"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/notify_progress",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.notify",
+    "S:slack"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/call_with_timeout",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.timeout",
+    "S:limit_ms: 30000"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.engine.init",
+    "S:m.gguf",
+    "S:4096"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## human.input",
+    "S:user_path",
+    "S:required: true"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.model.load",
+    "S:qwen-7b",
+    "S:q4"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "human_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.confirm",
+    "S:required: true",
+    "S:abort"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.generate_stream",
+    "S:stream: true"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.generate",
+    "S:max_tokens: 256",
+    "S:0.7"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "empty_graph",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.prefix_cache",
+    "S:enabled: true",
+    "S:100"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.kv_cache",
+    "S:enabled: true",
+    "S:512"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/unload_model",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.model.unload",
+    "S:qwen-7b"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/forward",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.decoding",
+    "S:top_k: 1",
+    "S:greedy"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.cloud_engine.configure",
+    "S:openai",
+    "S:gpt-4o"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.plan_execute",
+    "S:plan_steps: 3",
+    "S:verify: true"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "inference_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.decoding",
+    "S:top_p: 0.9",
+    "S:sampling"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "empty_graph",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.react",
+    "S:max_steps: 5",
+    "S:search",
+    "S:calc"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.fork_join",
+    "S:b1",
+    "S:b2",
+    "S:wait_all"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.retry",
+    "S:max_retry: 3",
+    "S:exponential"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.while",
+    "S:condition",
+    "S:retries < 4",
+    "S:retry_step"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.timeout",
+    "S:limit_ms: 60000",
+    "S:cancel"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.share",
+    "S:counter"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.add",
+    "S:a: 1",
+    "S:b: 2",
+    "S:output: sum"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.sum",
+    "S:1",
+    "S:2",
+    "S:3",
+    "S:4",
+    "S:output: total"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "loop_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "empty_graph",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.react",
+    "S:max_steps: 10",
+    "S:cancelable: true"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.multiply",
+    "S:a: 3",
+    "S:b: 7",
+    "S:output: product"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.factorial",
+    "S:n: 5",
+    "S:output: fact"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.average",
+    "S:4",
+    "S:8",
+    "S:12",
+    "S:output: mean"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.modulo",
+    "S:a: 17",
+    "S:b: 5",
+    "S:output: rem"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.gcd",
+    "S:a: 48",
+    "S:b: 36",
+    "S:output: g"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.fibonacci",
+    "S:n: 8",
+    "S:output: seq"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.pow",
+    "S:base: 2",
+    "S:exp: 10",
+    "S:output: result"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.yaml_parse",
+    "S:config.yaml",
+    "S:output: config"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.json_read"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.template_render",
+    "S:t.md",
+    "S:hydra",
+    "S:output: out"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "math_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "empty_graph",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## math.combination",
+    "S:n: 6",
+    "S:k: 2",
+    "S:output: comb"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/pause_5s",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.sleep",
+    "S:5000"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.json_validate",
+    "S:user.json",
+    "S:strict: true"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.path_join",
+    "S:output: full"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.echo",
+    "S:hello"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.replace",
+    "S:a-b-c",
+    "S:from",
+    "S:to",
+    "S:output: s"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/decode_base64",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.base64_decode",
+    "S:aGVsbG8=",
+    "S:output: text"
+   ]
+  },
+  {
+   "model": "subq-savant-1.4-free",
+   "task_id": "utils_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.glob",
+    "S:logs/*.log",
+    "S:output: files"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.approve_permissions",
+    "S:permissions",
+    "S:scope: system",
+    "S:## end"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/call_upstream",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.secret_env",
+    "S:required: true",
+    "S:mask: true"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.token_refresh",
+    "S:on_401: refresh_and_retry",
+    "S:max_retry: 2",
+    "P:->"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.rbac",
+    "S:role: admin",
+    "S:delete",
+    "S:deny_by_default"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.approval",
+    "S:required: true",
+    "S:delete"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.tls",
+    "S:mutual: true",
+    "S:ca.pem"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.matrix",
+    "S:write",
+    "S:delete"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.confirm",
+    "S:required: true",
+    "S:abort"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "auth_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.rate_limit",
+    "S:per_minute: 60",
+    "S:global"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## human.ask",
+    "S:repeat_until: valid"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.escalate",
+    "S:condition",
+    "S:oncall"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.notify",
+    "S:slack"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.approval",
+    "S:high",
+    "S:lead",
+    "S:abort"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/approver_1",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.multi_approval"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.engine.init",
+    "S:m.gguf",
+    "S:4096"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.timeout",
+    "S:limit_ms: 30000"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "human_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## human.input",
+    "S:user_path",
+    "S:required: true"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.model.load",
+    "S:qwen-7b",
+    "S:q4"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.generate",
+    "S:max_tokens: 256",
+    "S:0.7"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.generate_stream",
+    "S:stream: true"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.decoding",
+    "S:top_k: 1",
+    "S:greedy"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.model.unload",
+    "S:qwen-7b"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.prefix_cache",
+    "S:enabled: true",
+    "S:100"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/cache_lookup",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.kv_cache",
+    "S:enabled: true",
+    "S:512"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.cloud_engine.configure",
+    "S:openai",
+    "S:gpt-4o"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "inference_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.decoding",
+    "S:top_p: 0.9",
+    "S:sampling"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.react",
+    "S:max_steps: 5",
+    "S:search",
+    "S:calc"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.plan_execute",
+    "S:plan_steps: 3",
+    "S:verify: true"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 7,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## loop.fork_join",
+    "S:b1",
+    "S:b2",
+    "S:wait_all"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/retry_tool",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.retry",
+    "S:max_retry: 3"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.react",
+    "S:max_steps: 10",
+    "S:cancelable: true"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 5,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## loop.while",
+    "S:retries < 4",
+    "S:retry_step"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.timeout",
+    "S:limit_ms: 60000",
+    "S:cancel"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## math.add",
+    "S:a: 1",
+    "S:b: 2",
+    "S:output: sum"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "loop_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.share",
+    "S:counter"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.multiply",
+    "S:a: 3",
+    "S:b: 7",
+    "S:output: product"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/sum_list",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## math.sum",
+    "S:output: total"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 4,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.average",
+    "S:output: mean"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 4,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.modulo",
+    "S:a: 17",
+    "S:b: 5",
+    "S:output: rem"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## math.factorial",
+    "S:n: 5",
+    "S:output: fact"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## math.fibonacci",
+    "S:n: 8",
+    "S:output: seq"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## math.gcd",
+    "S:a: 48",
+    "S:b: 36",
+    "S:output: g"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.yaml_parse",
+    "S:config.yaml",
+    "S:output: config"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.template_render",
+    "S:t.md",
+    "S:hydra",
+    "S:output: out"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 8,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.pow",
+    "S:base: 2",
+    "S:exp: 10",
+    "S:output: result"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.json_read",
+    "S:data.json"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "math_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## math.combination",
+    "S:n: 6",
+    "S:k: 2",
+    "S:output: comb"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': Missing 'output_keys' in node: /main/concat_logs",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.path_join",
+    "S:output: full"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 1,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.echo",
+    "S:hello"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.sleep",
+    "S:5000"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.base64_decode",
+    "S:aGVsbG8=",
+    "S:output: text"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.json_validate",
+    "S:user.json",
+    "S:strict: true"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.replace",
+    "S:a-b-c",
+    "S:from",
+    "S:to",
+    "S:output: s"
+   ]
+  },
+  {
+   "model": "mimo-v2.6-flash",
+   "task_id": "utils_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.glob",
+    "S:logs/*.log",
+    "S:output: files"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.approve_permissions",
+    "S:permissions",
+    "S:scope: system",
+    "S:## end"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.token_refresh",
+    "S:on_401: refresh_and_retry",
+    "S:max_retry: 2",
+    "P:->"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.rbac",
+    "S:role: admin",
+    "S:deny_by_default"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## auth.matrix",
+    "S:dev",
+    "S:read",
+    "S:admin",
+    "S:write",
+    "S:delete"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## auth.secret_env",
+    "S:name: API_KEY",
+    "S:required: true",
+    "S:mask: true"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.approval",
+    "S:required: true",
+    "S:delete"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.tls",
+    "S:mutual: true",
+    "S:ca.pem"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.confirm",
+    "S:required: true",
+    "S:abort"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "auth_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## auth.rate_limit",
+    "S:per_minute: 60",
+    "S:global"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.approval",
+    "S:high",
+    "S:lead",
+    "S:abort"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.ask",
+    "S:repeat_until: valid"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.escalate",
+    "S:condition",
+    "S:oncall"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## human.notify",
+    "S:slack"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## human.timeout",
+    "S:limit_ms: 30000"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.engine.init",
+    "S:m.gguf",
+    "S:4096"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## human.multi_approval"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "human_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## human.input",
+    "S:user_path",
+    "S:required: true"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'resource_type' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.model.load",
+    "S:qwen-7b",
+    "S:q4"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.generate",
+    "S:max_tokens: 256",
+    "S:0.7"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.generate_stream",
+    "S:stream: true"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 3,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.prefix_cache",
+    "S:enabled: true",
+    "S:100"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.decoding",
+    "S:top_k: 1"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.cloud_engine.configure",
+    "S:openai",
+    "S:gpt-4o"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.kv_cache",
+    "S:enabled: true",
+    "S:512"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## inference.model.unload",
+    "S:qwen-7b"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "inference_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## inference.decoding",
+    "S:top_p: 0.9"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.fork_join",
+    "S:b1",
+    "S:b2",
+    "S:wait_all"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.plan_execute",
+    "S:plan_steps: 3",
+    "S:verify: true"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.react",
+    "S:max_steps: 5",
+    "S:search",
+    "S:calc"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.retry",
+    "S:max_retry: 3",
+    "S:exponential"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'prompt_template' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.react",
+    "S:max_steps: 10",
+    "S:cancelable: true"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.while",
+    "S:retries < 4",
+    "S:retry_step"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'condition' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## loop.timeout",
+    "S:limit_ms: 60000",
+    "S:cancel"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "loop_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## loop.share",
+    "S:counter"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.add",
+    "S:a: 1",
+    "S:b: 2",
+    "S:output: sum"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.multiply",
+    "S:a: 3",
+    "S:b: 7",
+    "S:output: product"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.factorial",
+    "S:n: 5",
+    "S:output: fact"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.average",
+    "S:4",
+    "S:8",
+    "S:12",
+    "S:output: mean"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.sum",
+    "S:2",
+    "S:3",
+    "S:output: total"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.modulo",
+    "S:a: 17",
+    "S:b: 5",
+    "S:output: rem"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.combination",
+    "S:n: 6",
+    "S:k: 2",
+    "S:output: comb"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.gcd",
+    "S:a: 48",
+    "S:b: 36",
+    "S:output: g"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.pow",
+    "S:base: 2",
+    "S:exp: 10",
+    "S:output: result"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_02",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.template_render",
+    "S:t.md",
+    "S:hydra",
+    "S:output: out"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_01",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.yaml_parse",
+    "S:config.yaml",
+    "S:output: config"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "math_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 10,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## math.fibonacci",
+    "S:n: 8",
+    "S:output: seq"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_03",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.json_read",
+    "S:data.json"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_06",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.echo",
+    "S:hello"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_05",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.sleep",
+    "S:5000"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_08",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.base64_decode",
+    "S:aGVsbG8=",
+    "S:output: text"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_04",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.path_join",
+    "S:/var/log",
+    "S:app.log",
+    "S:output: full"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_07",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.json_validate",
+    "S:user.json",
+    "S:strict: true"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_10",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": true,
+   "node_count": 2,
+   "parse_error": "",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "rules_missing",
+   "rules_missing": [
+    "P:## utils.replace",
+    "S:a-b-c",
+    "S:from",
+    "S:to",
+    "S:output: s"
+   ]
+  },
+  {
+   "model": "qwen3.8-flash",
+   "task_id": "utils_09",
+   "dimension": "structured",
+   "prompt_version": "v1_schema",
+   "parse_valid": false,
+   "node_count": 0,
+   "parse_error": "parse_error: Error parsing block '/main': [json.exception.out_of_range.403] key 'tool' not found",
+   "task_success": {
+    "L1": false,
+    "L2": false,
+    "L3": false
+   },
+   "failure_class": "parse_error",
+   "rules_missing": [
+    "P:## utils.glob",
+    "S:logs/*.log",
+    "S:output: files"
+   ]
+  }
+ ]
+}
