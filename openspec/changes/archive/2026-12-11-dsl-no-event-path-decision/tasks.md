@@ -23,6 +23,6 @@
 
 ## 3. 门禁与收口
 
-- [ ] 3.1 root `ctest -LE must_realllm` / examples / evolution 零回归（**零代码改动**）。
-- [ ] 3.2 `adr_lint` / `docs_drift_audit` / `check_spec_baseline` / `rddf_status` / 索引 / `openspec validate --strict`。
-- [ ] 3.3 归档 + 提案 `## Status`（工作项 ① ② 完成 ⇒ 提案仍 🟡 PARTIAL，③ 未开始）+ 索引同 commit。
+- [x] 3.1 root `ctest -LE must_realllm` / examples / evolution 零回归（**零代码改动**）。
+- [x] 3.2 `adr_lint` / `docs_drift_audit` / `check_spec_baseline` / `rddf_status` / 索引 / `openspec validate --strict`。
+- [x] 3.3 归档 + 提案 `## Status`（工作项 ① ② 完成 ⇒ 提案仍 🟡 PARTIAL，③ 未开始）+ 索引同 commit。
