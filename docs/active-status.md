@@ -64,7 +64,7 @@
 >     ⚠️ 同时登记两处**既有缺口**（as-built，非被接受的目标设计）：DSL `dsl_call` **仅回放非实时**、
 >     DSL 无 coordinator/无 bus 路径**无事件**；且**当前流式路径零 redaction**（单块内也不保证）⇒
 >     归 `adr-0072-d1-stream-redaction` / `tool-execution-event-contract-unification` 两个后续提案。
->     **D1 整体仍 🟡 Partial**（**post-hook 收 stream 未决** + Evidence Gate 未做）。
+>     **D1 整体仍 🟡 Partial**（**post-hook 收 stream 未决**；Evidence Gate 已于 2026-12-10 完成真实 3 模型重测 = FAIL）。
 - W5 ✅ closed (2026-09-03) — ADR-0072 D4 `backend:` parser ship (commit `ca03071`)
 - W4 阶段 A ✅ closed (2026-09-03) — ADR-0072 D1 `stream:` 字段层 ship (commit `c61a6d0`)
 - ADR-0072 D6 (条件触发, Conditional 决议触发)

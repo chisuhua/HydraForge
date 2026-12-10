@@ -135,8 +135,10 @@ payload 的 `session_id` 有**两个位置 + 缺省语义差异**：agent 回路
 
 ### D6 — 本 amendment **不改变** ADR-0072 的整体 Status
 
-ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** 未决 + ADR-0074 Evidence Gate 真实 3 模型重测未做
-（后者是翻 ✅ 的硬前置，与本 amendment 无关）。**不得**因 scope 收敛而顺手翻 ✅。
+ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** 未决（**这是唯一剩余理由**）。
+⚠️ 2026-12-10 更新：原并列的「ADR-0074 Evidence Gate 真实 3 模型重测未做」**已完成**（`parse_valid` 38% ⇒ FAIL，
+见 [baseline](../../audits/2026-12-10-execution-baseline-real.md)）⇒ 该理由消除，但 **post-hook 未决仍成立**
+⇒ **不得**因 scope 收敛或 Evidence Gate 完成而顺手翻 ✅。
 
 ### D7 — 规范序 ③（post-hook 收 stream）**不在本 amendment 的 scope 内**（契约与代码均留后）
 
@@ -163,7 +165,7 @@ ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** �
 | C. 实现 ② 的**原事件名** | ❌ 否决 | 同一能力两个名字是纯负债；事件名以 ADR-0068 的 `tool.execution.update` 为准（**改名不是新增**） |
 | D. 按原文实现 ③（per-chunk post-hook） | ❌ 否决 | `PostHookResult::modify_result` 语义崩（改这一块 vs 改整份结果）；**流终止时的工具终态与审计语义未定义**；签名变更成本 > D1 反对的改动 |
 | E. 原地扩写 ADR-0072 §D1 决策块 | ❌ 否决 | §D1 已 53 行，附录 A 自引「Decision 章 ≤ 40 行」契约 ⇒ 原地长违反**它自己声明的规则**；仓内先例是独立 amendment 文件（ADR-0089 v1.4） |
-| F. 连带把 ADR-0072 翻 ✅ | ❌ 否决 | **post-hook 收 stream 未决** + Evidence Gate 未做 ⇒ 翻 ✅ 无依据（与 D6 冲突） |
+| F. 连带把 ADR-0072 翻 ✅ | ❌ 否决 | **post-hook 收 stream 未决** ⇒ 翻 ✅ 无依据（与 D6 冲突）。⚠️ 2026-12-10 更新：原并列理由「Evidence Gate 未做」**已消除**（已做真实 3 模型重测 = FAIL） |
 | G. 只写注释、不改文档、不加守卫 | ❌ 否决 | 仓内先例（ADR-0072 2026-12-09 的「注释不算工单」）证明注释不产生约束 |
 | H. 因「当前零 redaction」⇒ 敏感工具**默认关闭流式** | ⏸ **待决，已指派 owner** | 本 amendment **不处置**该风险：改运行时默认属代码变更，且「哪些工具算敏感」本身需先定义敏感性来源（见 D4）。⇒ **owner = `adr-0072-d1-stream-sensitive-tool-optout`**（作者 **2026-12-10 裁决「H 另立提案」**；该提案第一件事就是定义敏感性来源，再在三选一里裁决默认方向）。⚠️ 不指派给 `adr-0072-d1-stream-redaction`（其 Out of Scope 明确排除运行时默认变更 —— 硬指派会自相矛盾）：两者分工 = **它管「chunk 怎么脱敏」，H 管「要不要产生 chunk」** |
 
@@ -266,7 +268,7 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
 | 3 | **payload 两位置 + 缺省语义差异**（agent 省略空 `session_id` 键 / Coordinator 写空串） | 同上 工作项 ① |
 | 4 | **当前流式路径零 redaction**（单块内也不保证） | `adr-0072-d1-stream-redaction`（**签批前置**） |
 | 5 | DSL 路径 `tool_call_id` 缺席 ⇒ 并发同工具调用在 TUI 合并为一条流（`event_handler.cpp:56-58` 回退到 `tool` 名作 key） | 上述两个提案 |
-| 6 | Evidence Gate（真实 3 模型重测）未做 | 整体 Status 仍 🟡 Partial（D6） |
+| 6 | ~~Evidence Gate（真实 3 模型重测）未做~~ ✅ **2026-12-10 已做**（`parse_valid` 38% ⇒ FAIL，见 [baseline](../../audits/2026-12-10-execution-baseline-real.md)） | ✅ 已闭（原归 D6） |
 | 7 | ~~两项 builder 段收口项~~ ✅ **已完成 2026-12-10**：ADR 计数 65 → **66 Approved**（`doc_metrics.py` 实测，同 ADR-0089 v1.4 先例）；`PDK_CONTRACT_DEPS` 已进 `docs_drift_audit.py` 的 「NON_IMPLEMENTED_SYMBOLS」（drift 0/0） | ✅ 已闭（原归 change 的 builder 段） |
 | 8 | **选项 H**：敏感输出工具是否应默认关闭流式 ⇒ 已由作者裁决**另立提案**（⚠️ 本 amendment 只关闭「owner 待定」，**不**处置该风险） | `adr-0072-d1-stream-sensitive-tool-optout` |
 
