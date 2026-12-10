@@ -1646,11 +1646,11 @@ class MockLLMProvider : public ILLMProvider {
   - **覆盖矩阵（2026-12-09，ADR-0072 v1.1 amendment D3 登记）**: 覆盖面**按执行路径**不同，且事件通道带必要条件 ——
     | 执行路径 | `tool.execution.update` 事件 | `stream_sink` | 实时性 |
     |---|---|---|---|
-    | agent 回路（`tool_call_executor.h`） | ✅（**需 `bus != nullptr`**） | ❌（无 sink 概念） | 实时（工具产增量时） |
-    | DSL `tool_call` + coordinator + bus | ✅ | ✅ | 实时（工具产增量时） |
-    | DSL `tool_call` + coordinator，无 bus | ❌（仅 `bus_` 非空时才包装回调） | ✅ | 实时 |
-    | DSL `tool_call`，无 coordinator | ❌ | ✅ | 实时 |
-    | DSL `dsl_call` | ❌（不经 coordinator） | ✅ | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） |
+    | agent 回路（`tool_call_executor.h`） | ✅（**需 `bus != nullptr`**，且工具**调用了** `stream_chunk`） | ❌（无 sink 概念） | 工具产增量时实时，否则回退回放 |
+    | DSL `tool_call` + coordinator + bus | ✅（coordinator **包裹** `ctx.stream_chunk`，sink 仍收到） | ✅（需 `stream:true && sink!=nullptr`） | 工具产增量时实时，否则回退回放 |
+    | DSL `tool_call` + coordinator，**无 bus** | ❌（coordinator 仅在 `bus_` 非空时包装回调） | ✅（同上） | 工具产增量时实时，否则回退回放 |
+    | DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 |
+    | DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） |
     ⇒ **「边跑边看」由 `stream_sink` 承担**；事件通道覆盖面取决于 `bus` 与 coordinator 两个条件。⚠️ 表中 ❌ 是 **as-built 已知缺口，不是被接受的目标设计**。
     ⚠️ `session_id` 有**两个位置 + 缺省语义差异**：agent 回路在 `args.session_id` 且**空则省略键**；coordinator 在 `meta.session_id` 且**总是写（可为空串）**。
   - **⚠️ 流式脱敏现状（2026-12-09，amendment D4）**: **当前流式路径不执行任何 redaction** ⇒
@@ -1661,7 +1661,8 @@ class MockLLMProvider : public ILLMProvider {
     （含 4 个外发面：coordinator→bus / coordinator→sink / agent 回路→bus / NodeExecutor→sink）。
     **目标契约**（实现落地后才成立）：单块内尽力而为、**跨块不保证**、已流出不可撤回。
     ⚠️ UTF-8 carry 只保证**码点完整**，与**敏感词跨块**是两个不同问题 ⇒ 不得互相推导。
-    ⚠️ **④（post-hook 收 stream）代码未实现**；「流被终止时工具的终态与审计语义」尚未定义。
+    ⚠️ **规范序 ③（post-hook 收 stream）代码与契约均未实现**（amendment D7：它**不在**本 ADR scope 内）；
+    「流被终止时工具的终态与审计语义」尚未定义。
   - **scope**: 2 类节点 (tool_call / dsl_call); shell_exec NodeType 不存在 (W5 parser 提案)
 - **触发条件**:
   - `metadata["stream"] == true` (JSON 布尔) AND `stream_sink_ != nullptr` → 流式分支

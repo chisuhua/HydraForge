@@ -139,6 +139,7 @@ ADR-0071 §决策 D3 列出 5 个 LLM-native 必需的 DSL 节点/字段扩展�
 
 - `include/agenticdsl/types/tool_call.h` — ToolCall 增加 `stream` + `stream_chunk_size` 字段
 - `src/common/llm/stream_handle.h/cpp` — IStreamHandle 接口 + ToolStreamHandle 实现
+  —— ⚠️ **2026-12-09 订正**：该路径**不存在**（实际在 `include/agenticdsl/contract/i_stream_handle.h` + `src/common/runtime/stream_handle.{h,cpp}`）；**ToolStreamHandle 这个类从未存在**（`grep -rn ToolStreamHandle` = 0，实际是 `BufferedStreamHandle` / `CallbackStreamHandle` 两个参考实现）。
 - `src/modules/executor/node_executor.cpp` — tool_call / shell.exec / dsl_call 3 处分流逻辑
 - ToolCoordinator execute 流支持 stream response (post-hook 收到 stream 事件)
 
@@ -149,7 +150,7 @@ ADR-0071 §决策 D3 列出 5 个 LLM-native 必需的 DSL 节点/字段扩展�
 > **⚠️ 本节 scope 已由 v1.1 amendment 收敛（2026-12-09）** —— 上面的「实施」清单**不再是待补 TODO**：
 > `ToolResult.stream_handle` **不采用**（`ToolResult` 保持可拷贝值类型）、`tool.execution.stream.chunk`
 > **已被** `tool.execution.update` 取代、「复用 `generate_stream` 模式」记为**解释偏差**、
-> post-hook 收 stream **只定契约边界（代码留后）**；覆盖矩阵与 payload 两形态见
+> post-hook 收 stream **未决**（流式脱敏边界见 amendment D4；post-hook 收 stream 的契约与代码均留后，见 D7）；覆盖矩阵与 payload 两形态见
 > **[ADR-0072 v1.1 amendment — D1 scope 收敛](./adr-0072-amendment-d1-scope.md)**。
 > ⚠️ **整体 Status 仍为 🟡 Partial**（④ 未决 + Evidence Gate 未做），本 amendment **不改变**它。
 
@@ -550,7 +551,7 @@ DSL 解析器 MUST 支持以下语法 (v3.11):
 | ADR D1 承诺 | as-built 实际 | 判定 |
 |---|---|---|
 | `ToolCall` 增加 `stream` + `stream_chunk_size`（default 1024） | `stream` 落在 `Node::metadata["stream"]`（parser 透传）。⚠️ ADR 引用的 `include/agenticdsl/types/tool_call.h` **文件根本不存在**；`ToolCallNode` 在 `src/core/types/node.h:149-161`，字段只有 `tool_name` / `arguments` / `output_keys`（**无** stream 相关字段）。**无** `stream_chunk_size`（`grep -rn stream_chunk_size src/ include/` = 0）；切片固定 `kStreamChunkSize = 64`（`node_executor.h:117`，非 1024） | ⚠️ 载体与取值均不同 |
-| `src/common/llm/stream_handle.h/cpp` — IStreamHandle 接口 + ToolStreamHandle | 实际在 `include/agenticdsl/contract/i_stream_handle.h`（**contract 层**，5 虚函数）+ `src/common/runtime/stream_handle.{h,cpp}`（`BufferedStreamHandle` / `CallbackStreamHandle` 两个参考实现，**无** `ToolStreamHandle`，`grep -rn ToolStreamHandle` = 0） | ⚠️ 路径/命名不同 |
+| `src/common/llm/stream_handle.h/cpp` — IStreamHandle 接口 + ToolStreamHandle | 实际在 `include/agenticdsl/contract/i_stream_handle.h`（**contract 层**，5 虚函数）+ `src/common/runtime/stream_handle.{h,cpp}`（`BufferedStreamHandle` / `CallbackStreamHandle` 两个参考实现，**无** ToolStreamHandle，`grep -rn ToolStreamHandle` = 0） | ⚠️ 路径/命名不同 |
 | `ToolResult.stream_handle`（调用方**拉**；handle 随结果返回） | **未实现**（`grep -rn stream_handle src/core/types/tool_result.h include/agenticdsl/contract/*.h` = 0）；实际是 `NodeExecutor::set_stream_sink()` **注入点**（生产者**推**），且是 **raw pointer 无所有权**（UAF 契约写在 `node_executor.h:83-90`）⇒ 不只是「推 vs 拉」，**生命周期方向也相反** | ❌ **方向相反** |
 | 3 处分流逻辑（tool_call / shell.exec / dsl_call） | 只有 **2 类**（tool_call / dsl_call）；`shell.exec` **NodeType 不存在**（`node.h:22-34` 枚举无此项） | ⚠️ 少 1 类 |
 | `tool.execution.stream.chunk` 事件（ADR-0068 衔接） | **未实现**（全仓 0 命中） | ❌ 未实现 —— ⚠️ 该事件名**已被取代**（从未实现；现为 `tool.execution.update`，见 §附录 B） |
@@ -592,18 +593,18 @@ DSL 解析器 MUST 支持以下语法 (v3.11):
 （默认 `nullptr` = 关闭），配置透传到 `NodeExecutor`；`stream: true` 的工具节点把**执行中的增量**
 直接推给 sink（工具不产出增量时回退 V1 回放）。同时工具增量有了生产事件
 `tool.execution.update`（ADR-0068 附录 A v2.2）。
-⚠️ 本表**前 4 项 ❌ 仍未实现**（`ToolResult.stream_handle`〔**已被取代：不采用**〕/
-`tool.execution.stream.chunk`〔**已被取代**〕/ post-hook 收 stream〔**只定契约边界**〕/
+⚠️ 本表**下列 4 项 ❌ 仍未实现**（**按名列出，不按序**；`ToolResult.stream_handle`〔**不采用**（从未实现）〕/
+`tool.execution.stream.chunk`〔**已被取代**〕/ post-hook 收 stream〔**未决**（见 amendment D4 / D7）〕/
 复用 `generate_stream`〔**解释偏差**〕）—— 本批实现的是**另一条**（推、context 传参）通道，
 不是对那 4 项的替代声明；D1 因此仍为 🟡 Partial。
 ⚠️ **2026-12-09 scope 收敛**：其中 `ToolResult.stream_handle` **不采用**、
 `tool.execution.stream.chunk` **已被取代**（现为 `tool.execution.update`）、
-「复用 `generate_stream` 模式」记为**解释偏差**、post-hook 收 stream **只定契约边界** ——
+「复用 `generate_stream` 模式」记为**解释偏差**、post-hook 收 stream **未决**（见 amendment D4 / D7） ——
 逐条见 [ADR-0072 v1.1 amendment — D1 scope 收敛](./adr-0072-amendment-d1-scope.md)。
 
 > **⚠️ 2026-12-09 scope 收敛**：上表 4 项 ❌ **不再是待补 TODO** —— `stream_handle` **不采用**、
 > `tool.execution.stream.chunk` **已被** `tool.execution.update` 取代、「复用 `generate_stream` 模式」
-> 记为**解释偏差**、post-hook 收 stream **只定契约边界（代码留后）**。
+> 记为**解释偏差**、post-hook 收 stream **未决**（流式脱敏边界见 amendment D4；post-hook 收 stream 的契约与代码均留后，见 D7）。
 > 逐条裁决与「未来若要结果携带流该走哪里」见
 > [ADR-0072 v1.1 amendment — D1 scope 收敛](./adr-0072-amendment-d1-scope.md)。
 
