@@ -537,6 +537,17 @@ add_test(NAME housekeeping_parse_valid_probe
          COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-parse-valid-probe.sh
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# 脱敏闸口自身开销的基准（change 2026-12-10-stream-redaction-gate，AC-6）
+add_executable(stream_redaction_bench support/stream_redaction_bench.cpp)
+target_link_libraries(stream_redaction_bench PRIVATE agenticdsl_core)
+set_target_properties(stream_redaction_bench PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+# 门槛守卫：≤ 500 µs / 1000 块 × 64B（实测 ≈270 µs ⇒ 1.8× 余量）
+add_test(NAME housekeeping_stream_redaction_perf
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-stream-redaction-perf.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 add_executable(parse_valid_probe support/parse_valid_probe.cpp)
 target_link_libraries(parse_valid_probe PRIVATE agenticdsl_core)
 set_target_properties(parse_valid_probe PROPERTIES

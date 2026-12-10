@@ -21,6 +21,9 @@
 
 namespace agenticdsl {
 
+/// 规则集标识：出现在 `tool.execution.end` 的 `stream.ruleset` 摘要里（审计据此区分规则版本）
+inline constexpr const char* kStreamRulesetMinimalCredential = "minimal-credential/v1";
+
 /**
  * @brief 一次脱敏调用的上下文（**per-call**，不含跨调用的可变状态）
  *

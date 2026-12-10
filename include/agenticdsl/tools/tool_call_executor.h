@@ -21,6 +21,7 @@
 
 #include "agenticdsl/contract/event_builder.h"
 #include "agenticdsl/contract/iinteraction_bus.h"
+#include "agenticdsl/contract/i_stream_redactor.h"  // 2026-12-10: 闸口常量 + 计数结构
 #include "agenticdsl/contract/itool_registry.h"
 #include "agenticdsl/contract/tool_approval.h"   // ToolApprovalGate（1.4b3）
 #include "agenticdsl/tools/tool_execution_backend.h"   // 可替换执行后端（#34 接线点）
@@ -99,7 +100,8 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
                             const std::string& tool_call_id, bool ok,
                             std::uint64_t duration_ms,
                             const std::optional<ErrorCode>& error_code,
-                            const ToolMetadata* annotations = nullptr) {
+                            const ToolMetadata* annotations = nullptr,
+                            const StreamGateCounters* streams = nullptr) {
   if (bus == nullptr) return;
   nlohmann::json args{{"tool", tool}, {"ok", ok}, {"duration_ms", duration_ms}};
   if (error_code.has_value()) {
@@ -116,6 +118,18 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
                                          {"destructive", annotations->destructive},
                                          {"idempotent", annotations->idempotent},
                                          {"open_world", annotations->open_world}};
+  }
+  // 2026-12-10（stream-redaction-gate，design D8.1）：流状态摘要。
+  // ⚠️ 与 `ok` / `error_code` **分开**表达：那两个只描述**工具结果**，不得为流语义篡改。
+  // 省略条件（可判式）：无闸口活动（`offered == 0 && !suppressed`）⇒ 不加键（既有载荷不变）。
+  if (streams != nullptr &&
+      (streams->offered.load() > 0 || streams->suppressed.load())) {
+    args["stream"] = nlohmann::json{
+        {"emitted", streams->emitted.load()},
+        {"rejected", streams->rejected.load()},
+        {"suppressed", streams->suppressed.load()},
+        {"ruleset", kStreamRulesetMinimalCredential},
+    };
   }
   bus->emit(EventBuilder(topic).args(std::move(args)).build());
 }
@@ -199,12 +213,14 @@ struct BatchContext {
 class EndEmitGuard {
  public:
   EndEmitGuard(IInteractionBus* bus, bool enabled, const std::string& session_id,
-               const std::string& tool, const std::string& tool_call_id)
+               const std::string& tool, const std::string& tool_call_id,
+               const StreamGateCounters* streams = nullptr)
       : bus_(bus),
         enabled_(enabled),
         session_id_(session_id),
         tool_(tool),
         tool_call_id_(tool_call_id),
+        streams_(streams),
         started_(std::chrono::steady_clock::now()) {}
 
   ~EndEmitGuard() {
@@ -229,7 +245,7 @@ class EndEmitGuard {
 
   void emit_(bool ok, std::optional<ErrorCode> error_code, std::uint64_t duration_ms) {
     emit_tool_event(bus_, "tool.execution.end", session_id_, tool_, tool_call_id_, ok,
-                    duration_ms, error_code);
+                    duration_ms, error_code, nullptr, streams_);
   }
 
   IInteractionBus* bus_;
@@ -237,6 +253,7 @@ class EndEmitGuard {
   std::string session_id_;
   std::string tool_;
   std::string tool_call_id_;
+  const StreamGateCounters* streams_;  // 可空（无闸口活动 ⇒ 摘要省略）
   std::chrono::steady_clock::time_point started_;
   bool done_ = false;
 };
@@ -320,7 +337,11 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
                             call.id, true, 0, std::nullopt, tool_meta);
   }
   // ADR-0091 §二.2.4：从此刻起**任何**退出路径（含异常）都有 end，且与上面 start 严格配对。
-  EndEmitGuard end_guard(cx.bus, emit_here, cx.session_id, call.name, call.id);
+  // 计数必须在 guard **之前**建：guard 的析构要发 end 摘要（读 counters）。
+  // 生命周期安全：guard 与本 shared_ptr 同作用域，析构逆序 ⇒ guard 先走。
+  auto early_counters = std::make_shared<StreamGateCounters>();
+  EndEmitGuard end_guard(cx.bus, emit_here, cx.session_id, call.name, call.id,
+                         early_counters.get());
   const auto started = std::chrono::steady_clock::now();
 
   if (local_reject) {
@@ -365,7 +386,7 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
         tool_ctx.tool_call_id = call.id;
         // 2026-12-10（stream-redaction-gate）：闸口 + per-call 计数
         tool_ctx.stream_redactor = cx.stream_redactor;
-        tool_ctx.stream_counters = std::make_shared<StreamGateCounters>();
+        tool_ctx.stream_counters = early_counters;
         if (cx.bus != nullptr) {
           auto seq = std::make_shared<std::uint64_t>(0);
           IInteractionBus* bus = cx.bus;

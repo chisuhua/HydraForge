@@ -15,12 +15,15 @@
 //    本文件只覆盖**汇聚点**这一层（两层的判据必须独立，见 change 的 tasks 5.1）。
 #include "catch_amalgamated.hpp"
 
+#include "agenticdsl/contract/inmemory_bus.h"
 #include "agenticdsl/contract/i_stream_redactor.h"
+#include "agenticdsl/tools/tool_call_executor.h"  // detail::emit_tool_event（摘要的发射层）
 #include "agenticdsl/contract/i_stream_handle.h"
 #include "common/runtime/stream_handle.h"
 #include "modules/executor/node_executor.h"
 #include "common/tools/registry.h"
 
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -293,4 +296,53 @@ TEST_CASE("all-chunks-rejected does NOT trigger replay", "[policy][redaction][re
 
   // offered > 0 ⇒ 不得回放（否则终态原文绕过「全部被拒」这个决定）
   REQUIRE(drain(sink).empty());
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 第四层：`tool.execution.end` 的**流状态摘要**（design D8.1）
+//
+// ⚠️ 摘要与 `ok` / `error_code` **分开**表达 —— 后两个只描述**工具结果**，不得为流语义篡改。
+// ⚠️ 省略条件（可判式）：无闸口活动 ⇒ **不加键** ⇒ 既有载荷逐字节不变。
+// ═══════════════════════════════════════════════════════════════════════════
+TEST_CASE("end payload carries stream summary only when the gate was active",
+          "[policy][redaction][summary]") {
+  auto bus = std::make_shared<InMemoryBus>();
+  std::vector<nlohmann::json> ends;
+  std::mutex mu;
+  bus->subscribe("tool.execution.end", [&ends, &mu](const BusEvent& ev) {
+    std::lock_guard<std::mutex> lock(mu);
+    ends.push_back(ev.payload.data);
+  });
+
+  auto counters = std::make_shared<StreamGateCounters>();
+
+  // A：无闸口活动（offered == 0 且未抑制）⇒ **不得**出现 stream 键（既有载荷不变）
+  agenticdsl::detail::emit_tool_event(bus.get(), "tool.execution.end", "sess", "tool", "tc",
+                                      true, 1, std::nullopt, nullptr, counters.get());
+  // B：有闸口活动 ⇒ 必须出现 stream 键，且字段完整
+  counters->offered.store(3);
+  counters->emitted.store(2);
+  counters->rejected.store(1);
+  agenticdsl::detail::emit_tool_event(bus.get(), "tool.execution.end", "sess", "tool", "tc",
+                                      true, 2, std::nullopt, nullptr, counters.get());
+  bus->wait_for_drain();
+
+  std::lock_guard<std::mutex> lock(mu);
+  REQUIRE(ends.size() == 2);
+
+  // A：无活动 ⇒ 无 stream 键（载荷逐字节不变的保证）
+  REQUIRE_FALSE(ends[0].contains("stream"));
+  REQUIRE(ends[0].contains("ok"));
+  REQUIRE(ends[0].at("ok").get<bool>());
+
+  // B：有活动 ⇒ 摘要四要素齐全
+  REQUIRE(ends[1].contains("stream"));
+  const auto& st = ends[1].at("stream");
+  REQUIRE(st.at("emitted").get<std::uint64_t>() == 2);
+  REQUIRE(st.at("rejected").get<std::uint64_t>() == 1);
+  REQUIRE(st.at("suppressed").get<bool>() == false);
+  REQUIRE(st.at("ruleset").get<std::string>() == "minimal-credential/v1");
+  // ⚠️ 摘要**不**改动工具结果字段
+  REQUIRE(ends[1].at("ok").get<bool>());
+  REQUIRE_FALSE(ends[1].contains("error_code"));
 }

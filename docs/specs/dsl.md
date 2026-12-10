@@ -1676,6 +1676,23 @@ class MockLLMProvider : public ILLMProvider {
     ⚠️ **与上面两条产流路径的关系**：本字段对 **contextual 生产者** 有静态守卫（未表态即判红）；
     **V1 切片回放**路径（任何工具经 `stream:true` 都会把结果切片写出）**不在该守卫范围** ⇒
     那条外发面由 redaction 闸口负责，**不得**据本字段认为回放路径已被覆盖。
+  - **脱敏闸口（2026-12-10，change `2026-12-10-stream-redaction-gate`）**: 工具的每个 chunk 在
+    **写出到 bus / sink 之前** MUST 过闸（`IStreamRedactor::redact`）。落点 = **1 个汇聚点**
+    （`ToolRegistry::call_tool_with_context` 包裹 `stream_chunk`，覆盖**全部增量路径**）
+    + **2 处回放**（`tool_call` 的 V1 回退、`dsl_call` 的回放 —— 二者都**绕过** `stream_chunk`，故单独接）。
+    - **拒绝语义**：`redact` 返回 false ⇒ 该 chunk **不出现**在任何外发面（**不是**「改写为空串继续发」）。
+    - **fail-closed**：工具判为敏感（`sensitive_output` 未表态 ⇒ 按敏感）而**未注入** redactor 时
+      ⇒ 该工具 **不产出 chunk**（⚠️ **有意的行为变更**），且**禁止两类回放** —— 否则「不产增量」会退化成
+      「改从终态回放把原文送出去」。其**终态结果不受影响**。
+    - **回放门控**：回放仅在「工具**从未**提供过增量」且「未被抑制」时允许（`offered == 0 && !suppressed`）。
+    - ⚠️ **仍不是「敏感工具不泄密」的保证**：这是 **best-effort 减险** ——
+      **跨块不保证**、**已流出不可撤回**、终态仍进模型回填 / 截断落盘 / 会话 JSONL、
+      规则集只覆盖 `credential::scan` 能识别的形态（裸值 / base64 / hex / JSON 转义后的私钥**不覆盖**）。
+      若目标升级为「敏感工具不得泄密」，正确手段是**敏感工具默认不产流**，而不是「以 redactor 是否存在作为放行凭证」。
+    - **流状态摘要**：`tool.execution.end` 的 payload 在**有闸口活动**时附可选 `stream{emitted,rejected,suppressed,ruleset}`
+      （与 `ok`/`error_code` **分开**表达 —— 后两个只描述工具结果）；无活动时**省略该键**（既有载荷不变）。
+      ⚠️ `tool.execution.update` 的 `seq` 只在**接受后**分配 ⇒ 被拒的块造成序号不连续，这是**预期**的；
+      **不得**用 `seq` 空洞反推被拒块数。
   - **scope**: 2 类节点 (tool_call / dsl_call); shell_exec NodeType 不存在 (W5 parser 提案)
 - **触发条件**:
   - `metadata["stream"] == true` (JSON 布尔) AND `stream_sink_ != nullptr` → 流式分支

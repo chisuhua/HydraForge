@@ -3,6 +3,7 @@
 // 作者：AgenticDSL Phase3 / Sprint 14 C4 ship + Phase 6 W1 escalation triggers
 // 最后修改日期：2026-07-15
 #include "common/tools/tool_coordinator.h"
+#include "agenticdsl/contract/i_stream_redactor.h"  // 2026-12-10: 规则集常量
 
 #include <atomic>
 #include <chrono>
@@ -95,7 +96,8 @@ void emit_tool_execution_event(const std::shared_ptr<IInteractionBus>& bus,
                                const std::string& tool_call_id,
                                bool ok,
                                std::int64_t duration_ms,
-                               const std::optional<std::string>& error_code = std::nullopt) {
+                               const std::optional<std::string>& error_code = std::nullopt,
+                               const std::optional<nlohmann::json>& streams = std::nullopt) {
   if (!bus) return;
   nlohmann::json args = {
       {"tool", tool_name},
@@ -103,6 +105,9 @@ void emit_tool_execution_event(const std::shared_ptr<IInteractionBus>& bus,
       {"ok", ok},
       {"duration_ms", duration_ms}};
   if (error_code) args["error_code"] = *error_code;
+  // 2026-12-10（stream-redaction-gate，design D8.1）：流状态摘要（可选）。
+  // ⚠️ 与 `ok`/`error_code` 分开表达；无闸口活动时**省略键**（既有载荷不变）。
+  if (streams.has_value()) args["stream"] = *streams;
   // 只在调用方给了配对键时写（DSL / loop_agent 路径不提供 ⇒ 键缺席，而非空串）
   if (!tool_call_id.empty()) args["tool_call_id"] = tool_call_id;
   nlohmann::json meta = {
@@ -395,13 +400,15 @@ class ExecutionEndGuard {
  public:
   ExecutionEndGuard(std::shared_ptr<IInteractionBus> bus, std::string tool_name,
                     std::string caller_layer, std::string request_id,
-                    std::string session_id, std::string tool_call_id)
+                    std::string session_id, std::string tool_call_id,
+                    const StreamGateCounters* streams = nullptr)
       : bus_(std::move(bus)),
         tool_name_(std::move(tool_name)),
         caller_layer_(std::move(caller_layer)),
         request_id_(std::move(request_id)),
         session_id_(std::move(session_id)),
         tool_call_id_(std::move(tool_call_id)),
+        streams_(streams),
         start_(std::chrono::steady_clock::now()) {}
 
   ~ExecutionEndGuard() {
@@ -420,9 +427,18 @@ class ExecutionEndGuard {
     const auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                  std::chrono::steady_clock::now() - start_)
                                  .count();
+    // 2026-12-10（stream-redaction-gate，design D8.1）：把流状态摘要交给统一发射 helper。
+    // 省略条件：无闸口活动（offered == 0 && !suppressed）⇒ 不加键（既有载荷不变）。
+    std::optional<nlohmann::json> streams;
+    if (streams_ != nullptr && (streams_->offered.load() > 0 || streams_->suppressed.load())) {
+      streams = nlohmann::json{{"emitted", streams_->emitted.load()},
+                               {"rejected", streams_->rejected.load()},
+                               {"suppressed", streams_->suppressed.load()},
+                               {"ruleset", agenticdsl::kStreamRulesetMinimalCredential}};
+    }
     emit_tool_execution_event(bus_, "tool.execution.end", tool_name_, caller_layer_,
                               request_id_, session_id_, tool_call_id_, ok,
-                              static_cast<std::int64_t>(duration_ms), error_code);
+                              static_cast<std::int64_t>(duration_ms), error_code, streams);
   }
 
   std::shared_ptr<IInteractionBus> bus_;
@@ -432,6 +448,7 @@ class ExecutionEndGuard {
   std::string session_id_;
   /// ADR-0091 §二.7.1：与 start 事件同值的配对键（provider 的 `ToolCall.id`）。
   std::string tool_call_id_;
+  const StreamGateCounters* streams_;  // 可空
   std::chrono::steady_clock::time_point start_;
   bool done_ = false;
 };
@@ -510,7 +527,7 @@ ToolResult ToolCoordinator::execute(
   // #35：`tool.execution.end` 的唯一发射点 —— 从此起**任何**退出路径（校验/layer/审批拒绝、
   // 工具抛异常、正常返回）都保证有 end，且与上面的 start 严格配对。
   ExecutionEndGuard end_guard(bus_, tool_name, ctx.caller_layer, request_id,
-                              ctx.session_id, ctx.tool_call_id);
+                              ctx.session_id, ctx.tool_call_id, ctx.stream_counters.get());
 
   // ===== ADR-0073 D3: 4 步 sanitization pipeline =====
   // 插入点: pre-hooks 之后、start 之后（拒绝对也会 start+end，见上）。

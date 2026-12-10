@@ -15,8 +15,8 @@
 
 namespace agenticdsl {
 
-/// 规则集标识（会出现在 `tool.execution.end` 的 `stream.ruleset` 摘要里，便于审计区分版本）
-inline constexpr const char* kMinimalCredentialRuleset = "minimal-credential/v1";
+/// 规则集标识（唯一定义在 contract 头，避免两处漂移）
+inline constexpr const char* kMinimalCredentialRuleset = kStreamRulesetMinimalCredential;
 
 /**
  * @brief 最小凭证脱敏器：**就地遮蔽**命中区间（`***`），**不**整块拒绝

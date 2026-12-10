@@ -113,6 +113,11 @@ payload 的 `session_id` 有**两个位置 + 缺省语义差异**：agent 回路
 - **As-built（当前事实）**：流式路径**不执行任何 redaction** ⇒ **单块内也不保证**；两个消费通道
   （bus 订阅方、sink 消费方）都可能在 post-hook 之前看到原文，已渲染/已记录**不可撤回**。
   ⚠️ 这是**登记既有现状**，不是本次引入的风险。
+  ✅ **2026-12-10 更新（闸口已落地）**：change `2026-12-10-stream-redaction-gate` 落地了脱敏闸口 ——
+  1 个汇聚点（覆盖全部增量路径）+ 2 处回放（`tool_call` 回退 / `dsl_call`），拒绝语义为「该块不出现」，
+  敏感工具 + 无 redactor ⇒ fail-closed（不产流**且**禁止两类回放）。
+  ⚠️ **但本条的「零保证」只降级为「best-effort」，不是「已保证」**：跨块不保证、已流出不可撤回、
+  终态仍进模型回填 / 截断落盘 / 会话 JSONL、规则集只覆盖 `credential::scan` 能识别的形态。
 - **目标契约（实现落地后才成立）**：只保证**单块内可判定**的替换；**不保证跨块**；**已流出不可撤回**。
 - **外发面清单（4 个，不是 2 个）**：① Coordinator→bus；② Coordinator→outer sink；③ agent 回路→bus；
   ④ NodeExecutor→`stream_sink_`（增量 push + 回退 push 两处）⇒ 闸口必须覆盖**全部 4 个**，否则必漏
