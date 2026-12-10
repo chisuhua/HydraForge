@@ -5,7 +5,14 @@
 **主题**: 工具事件的**契约统一** —— `session_id` 键位两位置 + 缺省语义差异、DSL 无事件路径、`dsl_call` 仅回放，三件事收进同一份「事件契约」
 **Baseline items**: #35（工具生命周期 start/update/end —— 事件面与命名**不变**，只统一承载与覆盖面）
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（partially shipped: 工作项 ①「payload 键位统一」已 ship；②「DSL 无事件路径覆盖面」与 ③「`dsl_call` 实时化」未开始）
+
+> **工作项 ① 已 ship（2026-12-10，change `2026-12-10-tool-event-payload-unification` 已归档）**：
+> `tool.execution.{start,end,update}` 的 `session_id` **唯一位置 = `meta`**（回到 ADR-0068 §决策 4），
+> 缺省语义统一为「**空则省略键**」；ADR-0068 附录 A 与 §决策 4 的「两位置」偏差登记均改为「已归一」。
+> 守卫：`scripts/check-tool-event-payload.sh`（2/2 突变体变红）+ `tests/test_tool_event_payload_shape.cpp`
+> （3 cases / 23 assertions，覆盖 agent 回路与 Coordinator 两条路径）。
+> ⚠️ **其他事件族不在归一范围**（`llm.response` / `context.compact.*` 等仍在 args）⇒ 消费方按族分流。
 
 > ✅ **签批前置已满足**（2026-12-10）：曾作为 amendment 的 B5 前置，现已落盘并进索引，amendment 已 **✅ Approved**。
 > ⇒ 本提案现在是**独立技术债**，不再阻塞任何东西；三个工作项均**未开始**。
