@@ -2,7 +2,10 @@
 
 ## 状态
 
-**🔍 Proposed**（2026-12-11；oracle 2 轮 + critic 2 轮（第 1 轮 REJECT / 复审 APPROVE_WITH_CONDITIONS，**0 BLOCKER**）；**待作者签批**）
+**✅ Approved**（2026-12-12 作者批准）
+
+> **签批依据**：oracle 2 轮 + critic 2 轮（第 1 轮 REJECT 的 2 个 BLOCKER 已闭合；复审 APPROVE_WITH_CONDITIONS / **0 BLOCKER**；9 SHOULD_FIX + 4 NITS 全处置）。审稿留痕见 `.rddf/reviews/adr-0072-d1-post-hook-stream-contract.md`。
+> ⚠️ **「已批准」≠「已落地」**：D4.2（入口取消 ⇒ `Cancelled` + `start`/`end` 成对）与 D5（`on_stream_end` 四调用点）属实现 change ⇒ **ADR-0072 仍为 🟡 Partial**。
 
 > 本 ADR 只闭合 [ADR-0072 v1.1 amendment](adr-0072-amendment-d1-scope.md) **§D7 的两件事**（① chunk 与 post-hook 的关系；② 流终止 / 审计语义），不重开 §D1–§D6（`stream_handle` 永不引入、per-chunk post-hook 已否决）。
 
@@ -12,7 +15,7 @@
 
 | 项 | 值 |
 |---|---|
-| Status | **🔍 Proposed**（双审 0 BLOCKER；签批人 = 作者；**签批后 ADR-0072 仍为 🟡 Partial**，见 Verification 末项） |
+| Status | **✅ Approved**（2026-12-12 作者批准；双审 0 BLOCKER；**ADR-0072 仍为 🟡 Partial**，见 Verification 末项） |
 | Date | 2026-12-11 |
 | Author | HydraForge（architect 会话产出） |
 | Parent | `docs/adr/adr-0072-amendment-d1-scope.md` §D7 |
