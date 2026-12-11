@@ -2,12 +2,12 @@
   "task_id": "loop_06",
   "domain": "loop",
   "difficulty": "L2",
-  "input": "条件循环。",
-  "expected_output": "## loop.while\ncondition: retries < 4\nbody: retry_step",
+  "input": "用 while 工具做条件循环：condition 为 retries < 4，body 为 retry_step，结果写入 result。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: while\n    type: tool_call\n    tool: while\n    arguments:\n      condition: retries < 4\n      body: retry_step\n    output_keys: [\"result\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## loop.while",
-    "S:condition",
-    "S:retries < 4",
+    "S:while",
+    "S:output_keys",
+    "S:retries",
     "S:retry_step"
   ]
 }

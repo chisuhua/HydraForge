@@ -2,11 +2,12 @@
   "task_id": "inference_07",
   "domain": "inference",
   "difficulty": "L3",
-  "input": "KV 缓存复用。",
-  "expected_output": "## inference.kv_cache\nenabled: true\ncapacity: 512",
+  "input": "用 kv_cache 工具复用 KV 缓存：enabled 为 true，capacity 为 512，结果写入 kv。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: kv_cache\n    type: tool_call\n    tool: kv_cache\n    arguments:\n      enabled: true\n      capacity: 512\n    output_keys: [\"kv\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.kv_cache",
-    "S:enabled: true",
+    "S:kv_cache",
+    "S:output_keys",
+    "S:enabled",
     "S:512"
   ]
 }

@@ -2,10 +2,12 @@
   "task_id": "human_03",
   "domain": "human",
   "difficulty": "L2",
-  "input": "多轮收集直到合法。",
-  "expected_output": "## human.ask\nprompt: 路径?\nrepeat_until: valid",
+  "input": "用 ask 工具多轮收集直到合法：prompt 为 路径?，repeat_until 为 valid，结果写入 answer。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: ask\n    type: tool_call\n    tool: ask\n    arguments:\n      prompt: 路径?\n      repeat_until: valid\n    output_keys: [\"answer\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## human.ask",
-    "S:repeat_until: valid"
+    "S:ask",
+    "S:output_keys",
+    "S:repeat_until",
+    "S:valid"
   ]
 }

@@ -2,12 +2,13 @@
   "task_id": "math_03",
   "domain": "math",
   "difficulty": "L1",
-  "input": "计算 3*7。",
-  "expected_output": "## math.multiply\na: 3\nb: 7\noutput: product",
+  "input": "用 calculate 工具计算 a=3、b=7、op 为 *，结果写入 product。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      a: 3\n      b: 7\n      op: \"*\"\n    output_keys: [\"product\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.multiply",
-    "S:a: 3",
-    "S:b: 7",
-    "S:output: product"
+    "S:calculate",
+    "S:output_keys",
+    "S:3",
+    "S:7",
+    "S:product"
   ]
 }

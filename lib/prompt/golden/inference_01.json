@@ -2,10 +2,11 @@
   "task_id": "inference_01",
   "domain": "inference",
   "difficulty": "L1",
-  "input": "初始化引擎。",
-  "expected_output": "## inference.engine.init\nmodel_path: m.gguf\nn_ctx: 4096",
+  "input": "用 engine_init 工具初始化引擎：model_path 为 m.gguf，n_ctx 为 4096，结果写入 engine。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: engine_init\n    type: tool_call\n    tool: engine_init\n    arguments:\n      model_path: m.gguf\n      n_ctx: 4096\n    output_keys: [\"engine\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.engine.init",
+    "S:engine_init",
+    "S:output_keys",
     "S:m.gguf",
     "S:4096"
   ]

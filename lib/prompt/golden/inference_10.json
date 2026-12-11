@@ -2,11 +2,12 @@
   "task_id": "inference_10",
   "domain": "inference",
   "difficulty": "L3",
-  "input": "top-p 采样。",
-  "expected_output": "## inference.decoding\ntop_p: 0.9\nstrategy: sampling",
+  "input": "用 decoding 工具做 top-p 采样：top_p 为 0.9，strategy 为 sampling，结果写入 decoded。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: decoding\n    type: tool_call\n    tool: decoding\n    arguments:\n      top_p: 0.9\n      strategy: sampling\n    output_keys: [\"decoded\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.decoding",
-    "S:top_p: 0.9",
+    "S:decoding",
+    "S:output_keys",
+    "S:0.9",
     "S:sampling"
   ]
 }

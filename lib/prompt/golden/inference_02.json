@@ -2,10 +2,11 @@
   "task_id": "inference_02",
   "domain": "inference",
   "difficulty": "L2",
-  "input": "加载模型。",
-  "expected_output": "## inference.model.load\nmodel: qwen-7b\nquant: q4",
+  "input": "用 model_load 工具加载 qwen-7b 模型，quant 为 q4，结果写入 loaded。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: model_load\n    type: tool_call\n    tool: model_load\n    arguments:\n      model: qwen-7b\n      quant: q4\n    output_keys: [\"loaded\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.model.load",
+    "S:model_load",
+    "S:output_keys",
     "S:qwen-7b",
     "S:q4"
   ]

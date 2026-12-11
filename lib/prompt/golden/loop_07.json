@@ -2,11 +2,12 @@
   "task_id": "loop_07",
   "domain": "loop",
   "difficulty": "L3",
-  "input": "超时终止循环。",
-  "expected_output": "## loop.timeout\nlimit_ms: 60000\naction: cancel",
+  "input": "用 timeout 工具在超时后终止循环：limit_ms 为 60000，action 为 cancel，结果写入 result。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: timeout\n    type: tool_call\n    tool: timeout\n    arguments:\n      limit_ms: 60000\n      action: cancel\n    output_keys: [\"result\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## loop.timeout",
-    "S:limit_ms: 60000",
+    "S:timeout",
+    "S:output_keys",
+    "S:60000",
     "S:cancel"
   ]
 }

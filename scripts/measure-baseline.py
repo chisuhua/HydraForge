@@ -66,7 +66,10 @@ VALID_NODE_TYPES = [
     "fork", "join", "generate_subgraph", "assert", "yield",
 ]
 
-PROMPT_TEMPLATE = """你是 AgenticDSL 生成器。你的输出**必须**逐字包含下面 5 个结构行，缺一行即视为无效：
+# ── prompt 版本 → 模板（ADR-0074 D3：prompt 版本是被测变量，换版本 = 换被测对象）──
+#  · `format-only`：2026-12-10 baseline 用的版本（只约束结构行，**不给节点字段**）
+#  · `v1_schema`  ：2026-12-11 起（补每类节点的必需字段清单 + 要求把任务参数写进 arguments）
+PROMPT_TEMPLATE_FORMAT_ONLY = """你是 AgenticDSL 生成器。你的输出**必须**逐字包含下面 5 个结构行，缺一行即视为无效：
 
   第 1 行（fenced block **之外**）：# AgenticDSL `/main`
   然后是 fenced yaml 块，块内第 1 行： # --- BEGIN AgenticDSL ---
@@ -96,6 +99,47 @@ nodes:
 - 除上述骨架外不要输出任何文字、解释或额外段落
 
 任务：{task}"""
+
+PROMPT_TEMPLATE_SCHEMA = """你是 AgenticDSL 生成器。输出必须严格是下述结构，**逐字保留**结构行：
+
+# AgenticDSL `/main`
+
+```yaml
+# --- BEGIN AgenticDSL ---
+graph_type: subgraph
+nodes:
+  - id: <节点名>
+    type: <类型>
+    next: ["/main/end"]
+  - id: end_node
+    type: end
+# --- END AgenticDSL ---
+```
+
+各节点类型的**必需字段**：
+- tool_call: `tool`、`arguments`、`output_keys`
+- assign: `assign`
+- assert: `condition`
+- resource: `resource_type`、`uri`
+- dsl_call / llm_call: `prompt_template`、`output_keys`
+- generate_subgraph: `prompt_template`、`output_keys`
+- fork: `branches`
+- join: `wait_for`
+- start / end / yield: 无
+
+约束：
+- `type` MUST 取自：{types}
+- 至少 2 个节点（含一个 `end`）
+- tool_call **必须**写 `output_keys`
+- 把任务里出现的**具体参数值**（数字、路径、模型名、标识符）逐字写进 `arguments`
+- 只输出上述内容，不要解释
+
+任务：{task}"""
+
+PROMPT_TEMPLATES = {
+    "format-only": PROMPT_TEMPLATE_FORMAT_ONLY,
+    "v1_schema": PROMPT_TEMPLATE_SCHEMA,
+}
 
 
 def _http_chat(model: str, content: str) -> dict:
@@ -139,7 +183,12 @@ def _http_chat(model: str, content: str) -> dict:
 
 def call_model_real(model: str, task: dict, prompt_version: str) -> dict:
     """real mode：一次调用。返回 {response, api_error, usage}（判定在后续阶段做）。"""
-    content = PROMPT_TEMPLATE.format(
+    tpl = PROMPT_TEMPLATES.get(prompt_version)
+    if tpl is None:
+        # 不静默降级：未知版本意味着"以为测了 A 实际测了 B"
+        raise ValueError(
+            f"unknown prompt version '{prompt_version}', known: {sorted(PROMPT_TEMPLATES)}")
+    content = tpl.format(
         types=", ".join(f"`{t}`" for t in VALID_NODE_TYPES),
         task=task["data"].get("input", ""),
     )
@@ -155,6 +204,7 @@ def measure_sample(model: str, task: dict, dimension: str, prompt_version: str,
         return {
             "model": model,
             "task_id": task["task_id"],
+            "difficulty": str(task["data"].get("difficulty", "L1")).upper(),
             "dimension": dimension,
             "prompt_version": prompt_version,
             "parse_valid": result.get("parse_valid", False),
@@ -240,6 +290,7 @@ def judge_task_success(samples: list, tasks_by_id: dict) -> None:
         s["task_success"] = {"L1": False, "L2": False, "L3": False}
         if lvl in s["task_success"]:
             s["task_success"][lvl] = ok
+        s["difficulty"] = lvl          # 聚合按难度分档时要用（分母必须是**该档**样本数）
         s["rules_missing"] = missing
 
 
@@ -270,9 +321,15 @@ def aggregate_results(samples: list, models: list) -> dict:
             llms_stats[model] = {"parse_valid": 0.0, "task_success": {"L1": 0.0, "L2": 0.0, "L3": 0.0}}
             continue
         mpv = sum(1 for s in model_samples if s["parse_valid"]) / len(model_samples)
-        ml1 = sum(1 for s in model_samples if s.get("task_success", {}).get("L1", False)) / len(model_samples)
-        ml2 = sum(1 for s in model_samples if s.get("task_success", {}).get("L2", False)) / len(model_samples)
-        ml3 = sum(1 for s in model_samples if s.get("task_success", {}).get("L3", False)) / len(model_samples)
+        # ⚠️ 分母必须是**该难度档**的样本数（此前除以全部样本数 ⇒ L1/L2/L3 被整体压低，
+        #    例如 16 个 L1 任务全过仍只显示 16/54 = 0.296。2026-12-11 发现并修复。）
+        def _rate(lvl: str) -> float:
+            subset = [s for s in model_samples if s.get("difficulty") == lvl]
+            if not subset:
+                return 0.0
+            return sum(1 for s in subset if s.get("task_success", {}).get(lvl, False)) / len(subset)
+
+        ml1, ml2, ml3 = _rate("L1"), _rate("L2"), _rate("L3")
         llms_stats[model] = {
             "parse_valid": mpv,
             "task_success": {"L1": ml1, "L2": ml2, "L3": ml3},
@@ -342,7 +399,7 @@ def main() -> int:
     parser.add_argument("--models", help="CSV of model names")
     parser.add_argument("--mode", choices=["real", "mock"], default="mock",
                         help="real | mock (default: mock)")
-    parser.add_argument("--prompts", help="CSV of prompt versions (e.g. v1_schema,v2_fewshot,v3_two_phase)")
+    parser.add_argument("--prompts", help="CSV of prompt versions (known: format-only,v1_schema)")
     parser.add_argument("--dimensions", help="CSV of eval dimensions (e.g. structured,tool_call,error_recovery,long_context)")
     parser.add_argument("--tasks-dir", type=Path,
                         help="Directory of golden task JSONs (default: lib/prompt/golden/)")
@@ -371,7 +428,12 @@ def main() -> int:
 
     models = [m.strip() for m in args.models.split(",")]
     dimensions = [d.strip() for d in (args.dimensions or "structured,tool_call,error_recovery,long_context").split(",")]
-    prompt_versions = [p.strip() for p in (args.prompts or "v1_schema,v2_fewshot,v3_two_phase").split(",")]
+    prompt_versions = [p.strip() for p in (args.prompts or "v1_schema").split(",")]
+    unknown = [p for p in prompt_versions if p not in PROMPT_TEMPLATES]
+    if unknown:
+        print(f"ERROR: unknown prompt version(s): {unknown}; known: {sorted(PROMPT_TEMPLATES)}",
+              file=sys.stderr)
+        return 2
 
     # 加载 golden tasks
     if not args.tasks_dir.exists():

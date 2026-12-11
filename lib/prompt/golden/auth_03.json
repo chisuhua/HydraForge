@@ -2,12 +2,13 @@
   "task_id": "auth_03",
   "domain": "auth",
   "difficulty": "L2",
-  "input": "令牌 401 后自动刷新重试。",
-  "expected_output": "## auth.token_refresh\nendpoint: /api\non_401: refresh_and_retry\nmax_retry: 2",
+  "input": "用 token_refresh 工具在令牌 401 后刷新重试：endpoint 为 /api，on_401 为 refresh_and_retry，max_retry 为 2，结果写入 refreshed。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: token_refresh\n    type: tool_call\n    tool: token_refresh\n    arguments:\n      endpoint: /api\n      on_401: refresh_and_retry\n      max_retry: 2\n    output_keys: [\"refreshed\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## auth.token_refresh",
-    "S:on_401: refresh_and_retry",
-    "S:max_retry: 2",
-    "P:->"
+    "S:token_refresh",
+    "S:output_keys",
+    "S:/api",
+    "S:refresh_and_retry",
+    "S:2"
   ]
 }

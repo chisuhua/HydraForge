@@ -2,11 +2,12 @@
   "task_id": "auth_04",
   "domain": "auth",
   "difficulty": "L2",
-  "input": "admin 才能删除, 其余拒绝。",
-  "expected_output": "## auth.rbac\nrole: admin\nallow: [delete]\npolicy: deny_by_default",
+  "input": "用 rbac_check 工具做 RBAC：只有 admin 才能 delete，policy 为 deny_by_default，结果写入 allowed。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: rbac_check\n    type: tool_call\n    tool: rbac_check\n    arguments:\n      role: admin\n      allow: [delete]\n      policy: deny_by_default\n    output_keys: [\"allowed\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## auth.rbac",
-    "S:role: admin",
+    "S:rbac_check",
+    "S:output_keys",
+    "S:admin",
     "S:delete",
     "S:deny_by_default"
   ]

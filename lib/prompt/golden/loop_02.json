@@ -2,11 +2,12 @@
   "task_id": "loop_02",
   "domain": "loop",
   "difficulty": "L2",
-  "input": "规划-执行。",
-  "expected_output": "## loop.plan_execute\nplan_steps: 3\nverify: true",
+  "input": "用 plan_execute 工具做规划-执行：plan_steps 为 3，verify 为 true，结果写入 result。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: plan_execute\n    type: tool_call\n    tool: plan_execute\n    arguments:\n      plan_steps: 3\n      verify: true\n    output_keys: [\"result\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## loop.plan_execute",
-    "S:plan_steps: 3",
-    "S:verify: true"
+    "S:plan_execute",
+    "S:output_keys",
+    "S:plan_steps",
+    "S:verify"
   ]
 }

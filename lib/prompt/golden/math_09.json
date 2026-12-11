@@ -2,12 +2,12 @@
   "task_id": "math_09",
   "domain": "math",
   "difficulty": "L2",
-  "input": "求最大公约数 gcd(48,36)。",
-  "expected_output": "## math.gcd\na: 48\nb: 36\noutput: g",
+  "input": "用 calculate 工具求最大公约数 gcd(48,36)：a 为 48，b 为 36，结果写入 g。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      a: 48\n      b: 36\n      op: gcd\n    output_keys: [\"g\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.gcd",
-    "S:a: 48",
-    "S:b: 36",
-    "S:output: g"
+    "S:calculate",
+    "S:output_keys",
+    "S:48",
+    "S:36"
   ]
 }

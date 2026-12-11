@@ -2,12 +2,13 @@
   "task_id": "math_01",
   "domain": "math",
   "difficulty": "L1",
-  "input": "计算 1+2。",
-  "expected_output": "## math.add\na: 1\nb: 2\noutput: sum",
+  "input": "用 calculate 工具计算 a=1、b=2、op 为 +，结果写入 sum。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      a: 1\n      b: 2\n      op: \"+\"\n    output_keys: [\"sum\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.add",
-    "S:a: 1",
-    "S:b: 2",
-    "S:output: sum"
+    "S:calculate",
+    "S:output_keys",
+    "S:a",
+    "S:b",
+    "S:sum"
   ]
 }

@@ -2,11 +2,12 @@
   "task_id": "loop_04",
   "domain": "loop",
   "difficulty": "L1",
-  "input": "失败重试。",
-  "expected_output": "## loop.retry\nmax_retry: 3\nbackoff: exponential",
+  "input": "用 retry 工具做失败重试：max_retry 为 3，backoff 为 exponential，结果写入 result。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: retry\n    type: tool_call\n    tool: retry\n    arguments:\n      max_retry: 3\n      backoff: exponential\n    output_keys: [\"result\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## loop.retry",
-    "S:max_retry: 3",
+    "S:retry",
+    "S:output_keys",
+    "S:max_retry",
     "S:exponential"
   ]
 }

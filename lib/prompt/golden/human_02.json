@@ -2,11 +2,12 @@
   "task_id": "human_02",
   "domain": "human",
   "difficulty": "L2",
-  "input": "失败两次升级人工。",
-  "expected_output": "## human.escalate\ncondition: failure_count >= 2\ntarget: oncall",
+  "input": "用 escalate 工具在失败两次后升级人工：condition 为 failure_count >= 2，target 为 oncall，结果写入 escalated。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: escalate\n    type: tool_call\n    tool: escalate\n    arguments:\n      condition: failure_count >= 2\n      target: oncall\n    output_keys: [\"escalated\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## human.escalate",
-    "S:condition",
+    "S:escalate",
+    "S:output_keys",
+    "S:failure_count",
     "S:oncall"
   ]
 }

@@ -2,10 +2,11 @@
   "task_id": "inference_09",
   "domain": "inference",
   "difficulty": "L3",
-  "input": "云端引擎配置。",
-  "expected_output": "## inference.cloud_engine.configure\nprovider: openai\nmodel: gpt-4o",
+  "input": "用 cloud_engine_configure 工具配置云端引擎：provider 为 openai，model 为 gpt-4o，结果写入 configured。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: cloud_engine_configure\n    type: tool_call\n    tool: cloud_engine_configure\n    arguments:\n      provider: openai\n      model: gpt-4o\n    output_keys: [\"configured\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.cloud_engine.configure",
+    "S:cloud_engine_configure",
+    "S:output_keys",
     "S:openai",
     "S:gpt-4o"
   ]

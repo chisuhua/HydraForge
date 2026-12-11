@@ -2,12 +2,13 @@
   "task_id": "loop_03",
   "domain": "loop",
   "difficulty": "L3",
-  "input": "fork-join 并行。",
-  "expected_output": "## loop.fork_join\nbranches: [b1, b2]\nmode: wait_all",
+  "input": "用 fork_join 工具并行执行分支 /main/b1 与 /main/b2，mode 为 wait_all，结果写入 joined。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: fork_join\n    type: tool_call\n    tool: fork_join\n    arguments:\n      branches: [/main/b1, /main/b2]\n      mode: wait_all\n    output_keys: [\"joined\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## loop.fork_join",
-    "S:b1",
-    "S:b2",
+    "S:fork_join",
+    "S:output_keys",
+    "S:/main/b1",
+    "S:/main/b2",
     "S:wait_all"
   ]
 }

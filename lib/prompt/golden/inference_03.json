@@ -2,11 +2,13 @@
   "task_id": "inference_03",
   "domain": "inference",
   "difficulty": "L1",
-  "input": "生成补全。",
-  "expected_output": "## inference.generate\nprompt: 你好\nmax_tokens: 256\ntemperature: 0.7",
+  "input": "用 generate 工具生成补全：prompt 为 你好，max_tokens 为 256，temperature 为 0.7，结果写入 completion。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: generate\n    type: tool_call\n    tool: generate\n    arguments:\n      prompt: 你好\n      max_tokens: 256\n      temperature: 0.7\n    output_keys: [\"completion\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.generate",
-    "S:max_tokens: 256",
+    "S:generate",
+    "S:output_keys",
+    "S:你好",
+    "S:256",
     "S:0.7"
   ]
 }

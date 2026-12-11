@@ -1,0 +1,7104 @@
+{
+  "baseline_id": "baseline-real-2026-12-11",
+  "api_errors": 0,
+  "judged_samples": 162,
+  "cost_tokens": {
+    "prompt": 63980,
+    "completion": 96077
+  },
+  "endpoint": "https://opencode.ai/inference/go/openai/v1",
+  "key_env": "OPENCODE_GO_KEY",
+  "golden_tasks": 54,
+  "mock_mode": false,
+  "llms": {
+    "subq-savant-1.4-free": {
+      "parse_valid": 0.9814814814814815,
+      "task_success": {
+        "L1": 1.0,
+        "L2": 0.9545454545454546,
+        "L3": 1.0
+      }
+    },
+    "mimo-v2.6-flash": {
+      "parse_valid": 1.0,
+      "task_success": {
+        "L1": 1.0,
+        "L2": 1.0,
+        "L3": 1.0
+      }
+    },
+    "qwen3.8-flash": {
+      "parse_valid": 1.0,
+      "task_success": {
+        "L1": 1.0,
+        "L2": 1.0,
+        "L3": 1.0
+      }
+    }
+  },
+  "generated_at": "2026-12-11T11:12:05.278839+00:00",
+  "summary": {
+    "samples": 162,
+    "avg_parse_valid": 0.9938271604938271,
+    "avg_task_success": {
+      "L1": 1.0,
+      "L2": 0.9848484848484849,
+      "L3": 1.0
+    }
+  },
+  "prompt_version": "v1_schema",
+  "golden_design": "2026-12-11-redesign",
+  "samples": [
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 466,
+        "completion_tokens": 469,
+        "total_tokens": 935,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 348
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 466,
+            "output": 469,
+            "reasoning": 348,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 450,
+        "completion_tokens": 859,
+        "total_tokens": 1309,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 745
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 450,
+            "output": 859,
+            "reasoning": 745,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 446,
+        "completion_tokens": 592,
+        "total_tokens": 1038,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 481
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 446,
+            "output": 592,
+            "reasoning": 481,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 447,
+        "completion_tokens": 396,
+        "total_tokens": 843,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 283
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 63,
+            "output": 396,
+            "reasoning": 283,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 377,
+        "completion_tokens": 1218,
+        "total_tokens": 1595,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1105
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 377,
+            "output": 1218,
+            "reasoning": 1105,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 445,
+        "completion_tokens": 859,
+        "total_tokens": 1304,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 753
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 189,
+            "output": 859,
+            "reasoning": 753,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 443,
+        "completion_tokens": 577,
+        "total_tokens": 1020,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 466
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 59,
+            "output": 577,
+            "reasoning": 466,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 452,
+        "completion_tokens": 699,
+        "total_tokens": 1151,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 567
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 68,
+            "output": 699,
+            "reasoning": 567,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "auth_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 449,
+        "completion_tokens": 946,
+        "total_tokens": 1395,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 840
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 193,
+            "output": 946,
+            "reasoning": 840,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 449,
+        "completion_tokens": 462,
+        "total_tokens": 911,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 351
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 449,
+            "output": 462,
+            "reasoning": 351,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 382,
+        "completion_tokens": 308,
+        "total_tokens": 690,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 178
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 382,
+            "output": 308,
+            "reasoning": 178,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 452,
+        "completion_tokens": 1209,
+        "total_tokens": 1661,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1099
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 452,
+            "output": 1209,
+            "reasoning": 1099,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 372,
+        "completion_tokens": 103,
+        "total_tokens": 475,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 116,
+            "output": 103,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 451,
+        "completion_tokens": 797,
+        "total_tokens": 1248,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 690
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 67,
+            "output": 797,
+            "reasoning": 690,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 378,
+        "completion_tokens": 1491,
+        "total_tokens": 1869,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1387
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 378,
+            "output": 1491,
+            "reasoning": 1387,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 379,
+        "completion_tokens": 336,
+        "total_tokens": 715,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 225
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 123,
+            "output": 336,
+            "reasoning": 225,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 373,
+        "completion_tokens": 329,
+        "total_tokens": 702,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 222
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 117,
+            "output": 329,
+            "reasoning": 222,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 444,
+        "completion_tokens": 351,
+        "total_tokens": 795,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 248
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 188,
+            "output": 351,
+            "reasoning": 248,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "human_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 444,
+        "completion_tokens": 2846,
+        "total_tokens": 3290,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2744
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 60,
+            "output": 2846,
+            "reasoning": 2744,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 384,
+        "completion_tokens": 795,
+        "total_tokens": 1179,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 659
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 128,
+            "output": 795,
+            "reasoning": 659,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 444,
+        "completion_tokens": 554,
+        "total_tokens": 998,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 449
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 188,
+            "output": 554,
+            "reasoning": 449,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 439,
+        "completion_tokens": 849,
+        "total_tokens": 1288,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 742
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 439,
+            "output": 849,
+            "reasoning": 742,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 380,
+        "completion_tokens": 111,
+        "total_tokens": 491,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 380,
+            "output": 111,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 447,
+        "completion_tokens": 2217,
+        "total_tokens": 2664,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2112
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 63,
+            "output": 2217,
+            "reasoning": 2112,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 375,
+        "completion_tokens": 777,
+        "total_tokens": 1152,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 673
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 119,
+            "output": 777,
+            "reasoning": 673,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "inference_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 378,
+        "completion_tokens": 569,
+        "total_tokens": 947,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 463
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 122,
+            "output": 569,
+            "reasoning": 463,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 377,
+        "completion_tokens": 620,
+        "total_tokens": 997,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 514
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 121,
+            "output": 620,
+            "reasoning": 514,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 449,
+        "completion_tokens": 987,
+        "total_tokens": 1436,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 874
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 65,
+            "output": 987,
+            "reasoning": 874,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 449,
+        "completion_tokens": 1619,
+        "total_tokens": 2068,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1509
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 65,
+            "output": 1619,
+            "reasoning": 1509,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 447,
+        "completion_tokens": 492,
+        "total_tokens": 939,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 387
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 447,
+            "output": 492,
+            "reasoning": 387,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 447,
+        "completion_tokens": 375,
+        "total_tokens": 822,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 266
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 447,
+            "output": 375,
+            "reasoning": 266,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 448,
+        "completion_tokens": 635,
+        "total_tokens": 1083,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 528
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 64,
+            "output": 635,
+            "reasoning": 528,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 441,
+        "completion_tokens": 300,
+        "total_tokens": 741,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 193
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 57,
+            "output": 300,
+            "reasoning": 193,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 377,
+        "completion_tokens": 696,
+        "total_tokens": 1073,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 593
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 121,
+            "output": 696,
+            "reasoning": 593,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 447,
+        "completion_tokens": 894,
+        "total_tokens": 1341,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 787
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 63,
+            "output": 894,
+            "reasoning": 787,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 441,
+        "completion_tokens": 964,
+        "total_tokens": 1405,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 857
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 57,
+            "output": 964,
+            "reasoning": 857,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 446,
+        "completion_tokens": 471,
+        "total_tokens": 917,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 369
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 62,
+            "output": 471,
+            "reasoning": 369,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "loop_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 373,
+        "completion_tokens": 1812,
+        "total_tokens": 2185,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1712
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 117,
+            "output": 1812,
+            "reasoning": 1712,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 446,
+        "completion_tokens": 824,
+        "total_tokens": 1270,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 716
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 62,
+            "output": 824,
+            "reasoning": 716,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 446,
+        "completion_tokens": 1744,
+        "total_tokens": 2190,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1637
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 62,
+            "output": 1744,
+            "reasoning": 1637,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 449,
+        "completion_tokens": 1578,
+        "total_tokens": 2027,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1475
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 65,
+            "output": 1578,
+            "reasoning": 1475,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 448,
+        "completion_tokens": 843,
+        "total_tokens": 1291,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 730
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 64,
+            "output": 843,
+            "reasoning": 730,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 379,
+        "completion_tokens": 1569,
+        "total_tokens": 1948,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1461
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 379,
+            "output": 1569,
+            "reasoning": 1461,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 434,
+        "completion_tokens": 430,
+        "total_tokens": 864,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 330
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 434,
+            "output": 430,
+            "reasoning": 330,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 443,
+        "completion_tokens": 322,
+        "total_tokens": 765,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 207
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 59,
+            "output": 322,
+            "reasoning": 207,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 437,
+        "completion_tokens": 255,
+        "total_tokens": 692,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 153
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 53,
+            "output": 255,
+            "reasoning": 153,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "math_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 376,
+        "completion_tokens": 1897,
+        "total_tokens": 2273,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1794
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 120,
+            "output": 1897,
+            "reasoning": 1794,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 368,
+        "completion_tokens": 297,
+        "total_tokens": 665,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 165
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 112,
+            "output": 297,
+            "reasoning": 165,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 444,
+        "completion_tokens": 643,
+        "total_tokens": 1087,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 539
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 60,
+            "output": 643,
+            "reasoning": 539,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 362,
+        "completion_tokens": 833,
+        "total_tokens": 1195,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 737
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 362,
+            "output": 833,
+            "reasoning": 737,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 365,
+        "completion_tokens": 847,
+        "total_tokens": 1212,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 750
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 365,
+            "output": 847,
+            "reasoning": 750,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 433,
+        "completion_tokens": 265,
+        "total_tokens": 698,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 165
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 49,
+            "output": 265,
+            "reasoning": 165,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 439,
+        "completion_tokens": 496,
+        "total_tokens": 935,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 381
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 439,
+            "output": 496,
+            "reasoning": 381,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 139,
+        "total_tokens": 488,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.778e-05,
+          "allowance": 8.778e-05,
+          "tokens": {
+            "input": 349,
+            "output": 139,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 365,
+        "completion_tokens": 132,
+        "total_tokens": 497,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.806e-05,
+          "allowance": 8.806e-05,
+          "tokens": {
+            "input": 365,
+            "output": 132,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 298,
+        "total_tokens": 647,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.0001323,
+          "allowance": 0.0001323,
+          "tokens": {
+            "input": 349,
+            "output": 298,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 348,
+        "completion_tokens": 199,
+        "total_tokens": 547,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 6.932e-05,
+          "allowance": 6.932e-05,
+          "tokens": {
+            "input": 92,
+            "output": 199,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "subq-savant-1.4-free",
+      "task_id": "utils_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": false,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 438,
+        "completion_tokens": 3000,
+        "total_tokens": 3438,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3000
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0,
+          "allowance": 0,
+          "tokens": {
+            "input": 54,
+            "output": 3000,
+            "reasoning": 3000,
+            "cache_read": 384,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "parse_error",
+      "parse_error": "empty_graph",
+      "node_count": 0,
+      "rules_missing": [
+        "S:base64_decode",
+        "S:output_keys",
+        "S:aGVsbG8="
+      ],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 344,
+        "completion_tokens": 123,
+        "total_tokens": 467,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.748e-05,
+          "allowance": 4.748e-05,
+          "tokens": {
+            "input": 88,
+            "output": 123,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 249,
+        "total_tokens": 599,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.36e-05,
+          "allowance": 8.36e-05,
+          "tokens": {
+            "input": 94,
+            "output": 249,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 348,
+        "completion_tokens": 111,
+        "total_tokens": 459,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.468e-05,
+          "allowance": 4.468e-05,
+          "tokens": {
+            "input": 92,
+            "output": 111,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 354,
+        "completion_tokens": 124,
+        "total_tokens": 478,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.916e-05,
+          "allowance": 4.916e-05,
+          "tokens": {
+            "input": 98,
+            "output": 124,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 147,
+        "total_tokens": 497,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 9.016e-05,
+          "allowance": 9.016e-05,
+          "tokens": {
+            "input": 350,
+            "output": 147,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "auth_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 347,
+        "completion_tokens": 127,
+        "total_tokens": 474,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.902e-05,
+          "allowance": 4.902e-05,
+          "tokens": {
+            "input": 91,
+            "output": 127,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 353,
+        "completion_tokens": 346,
+        "total_tokens": 699,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00011118,
+          "allowance": 0.00011118,
+          "tokens": {
+            "input": 97,
+            "output": 346,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 481,
+        "total_tokens": 830,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00014842,
+          "allowance": 0.00014842,
+          "tokens": {
+            "input": 93,
+            "output": 481,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 344,
+        "completion_tokens": 202,
+        "total_tokens": 546,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00010472,
+          "allowance": 0.00010472,
+          "tokens": {
+            "input": 344,
+            "output": 202,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 353,
+        "completion_tokens": 138,
+        "total_tokens": 491,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.294e-05,
+          "allowance": 5.294e-05,
+          "tokens": {
+            "input": 97,
+            "output": 138,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 345,
+        "completion_tokens": 184,
+        "total_tokens": 529,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 6.47e-05,
+          "allowance": 6.47e-05,
+          "tokens": {
+            "input": 89,
+            "output": 184,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 166,
+        "total_tokens": 516,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 6.036e-05,
+          "allowance": 6.036e-05,
+          "tokens": {
+            "input": 94,
+            "output": 166,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 345,
+        "completion_tokens": 124,
+        "total_tokens": 469,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.302e-05,
+          "allowance": 8.302e-05,
+          "tokens": {
+            "input": 345,
+            "output": 124,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "human_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 121,
+        "total_tokens": 471,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.776e-05,
+          "allowance": 4.776e-05,
+          "tokens": {
+            "input": 94,
+            "output": 121,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 160,
+        "total_tokens": 509,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 9.366e-05,
+          "allowance": 9.366e-05,
+          "tokens": {
+            "input": 349,
+            "output": 160,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 345,
+        "completion_tokens": 148,
+        "total_tokens": 493,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.462e-05,
+          "allowance": 5.462e-05,
+          "tokens": {
+            "input": 89,
+            "output": 148,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 355,
+        "completion_tokens": 152,
+        "total_tokens": 507,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.714e-05,
+          "allowance": 5.714e-05,
+          "tokens": {
+            "input": 99,
+            "output": 152,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 214,
+        "total_tokens": 563,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 7.366e-05,
+          "allowance": 7.366e-05,
+          "tokens": {
+            "input": 93,
+            "output": 214,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 341,
+        "completion_tokens": 199,
+        "total_tokens": 540,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 6.834e-05,
+          "allowance": 6.834e-05,
+          "tokens": {
+            "input": 85,
+            "output": 199,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 345,
+        "completion_tokens": 324,
+        "total_tokens": 669,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.0001039,
+          "allowance": 0.0001039,
+          "tokens": {
+            "input": 89,
+            "output": 324,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 122,
+        "total_tokens": 471,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.79e-05,
+          "allowance": 4.79e-05,
+          "tokens": {
+            "input": 93,
+            "output": 122,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "inference_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 132,
+        "total_tokens": 481,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.07e-05,
+          "allowance": 5.07e-05,
+          "tokens": {
+            "input": 93,
+            "output": 132,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 120,
+        "total_tokens": 469,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.734e-05,
+          "allowance": 4.734e-05,
+          "tokens": {
+            "input": 93,
+            "output": 120,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 346,
+        "completion_tokens": 125,
+        "total_tokens": 471,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.832e-05,
+          "allowance": 4.832e-05,
+          "tokens": {
+            "input": 90,
+            "output": 125,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 346,
+        "completion_tokens": 119,
+        "total_tokens": 465,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.176e-05,
+          "allowance": 8.176e-05,
+          "tokens": {
+            "input": 346,
+            "output": 119,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 228,
+        "total_tokens": 578,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 7.772e-05,
+          "allowance": 7.772e-05,
+          "tokens": {
+            "input": 94,
+            "output": 228,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 348,
+        "completion_tokens": 134,
+        "total_tokens": 482,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.112e-05,
+          "allowance": 5.112e-05,
+          "tokens": {
+            "input": 92,
+            "output": 134,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 346,
+        "completion_tokens": 214,
+        "total_tokens": 560,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 7.324e-05,
+          "allowance": 7.324e-05,
+          "tokens": {
+            "input": 90,
+            "output": 214,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 342,
+        "completion_tokens": 130,
+        "total_tokens": 472,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.916e-05,
+          "allowance": 4.916e-05,
+          "tokens": {
+            "input": 86,
+            "output": 130,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 351,
+        "completion_tokens": 453,
+        "total_tokens": 804,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00014086,
+          "allowance": 0.00014086,
+          "tokens": {
+            "input": 95,
+            "output": 453,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 137,
+        "total_tokens": 487,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.736e-05,
+          "allowance": 8.736e-05,
+          "tokens": {
+            "input": 350,
+            "output": 137,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 348,
+        "completion_tokens": 153,
+        "total_tokens": 501,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.644e-05,
+          "allowance": 5.644e-05,
+          "tokens": {
+            "input": 92,
+            "output": 153,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 342,
+        "completion_tokens": 240,
+        "total_tokens": 582,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 7.996e-05,
+          "allowance": 7.996e-05,
+          "tokens": {
+            "input": 86,
+            "output": 240,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "loop_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 344,
+        "completion_tokens": 255,
+        "total_tokens": 599,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.444e-05,
+          "allowance": 8.444e-05,
+          "tokens": {
+            "input": 88,
+            "output": 255,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 346,
+        "completion_tokens": 123,
+        "total_tokens": 469,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.776e-05,
+          "allowance": 4.776e-05,
+          "tokens": {
+            "input": 90,
+            "output": 123,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 108,
+        "total_tokens": 458,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 7.924e-05,
+          "allowance": 7.924e-05,
+          "tokens": {
+            "input": 350,
+            "output": 108,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 350,
+        "completion_tokens": 202,
+        "total_tokens": 552,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 7.044e-05,
+          "allowance": 7.044e-05,
+          "tokens": {
+            "input": 94,
+            "output": 202,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 355,
+        "completion_tokens": 130,
+        "total_tokens": 485,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.098e-05,
+          "allowance": 5.098e-05,
+          "tokens": {
+            "input": 99,
+            "output": 130,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 145,
+        "total_tokens": 494,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 5.434e-05,
+          "allowance": 5.434e-05,
+          "tokens": {
+            "input": 93,
+            "output": 145,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "math_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 349,
+        "completion_tokens": 528,
+        "total_tokens": 877,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.0001967,
+          "allowance": 0.0001967,
+          "tokens": {
+            "input": 349,
+            "output": 528,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 4,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 333,
+        "completion_tokens": 114,
+        "total_tokens": 447,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.342e-05,
+          "allowance": 4.342e-05,
+          "tokens": {
+            "input": 77,
+            "output": 114,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 343,
+        "completion_tokens": 124,
+        "total_tokens": 467,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.762e-05,
+          "allowance": 4.762e-05,
+          "tokens": {
+            "input": 87,
+            "output": 124,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 337,
+        "completion_tokens": 201,
+        "total_tokens": 538,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 6.834e-05,
+          "allowance": 6.834e-05,
+          "tokens": {
+            "input": 81,
+            "output": 201,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 339,
+        "completion_tokens": 100,
+        "total_tokens": 439,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.034e-05,
+          "allowance": 4.034e-05,
+          "tokens": {
+            "input": 83,
+            "output": 100,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 333,
+        "completion_tokens": 106,
+        "total_tokens": 439,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.118e-05,
+          "allowance": 4.118e-05,
+          "tokens": {
+            "input": 77,
+            "output": 106,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 345,
+        "completion_tokens": 120,
+        "total_tokens": 465,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 8.19e-05,
+          "allowance": 8.19e-05,
+          "tokens": {
+            "input": 345,
+            "output": 120,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 333,
+        "completion_tokens": 110,
+        "total_tokens": 443,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.23e-05,
+          "allowance": 4.23e-05,
+          "tokens": {
+            "input": 77,
+            "output": 110,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 340,
+        "completion_tokens": 124,
+        "total_tokens": 464,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 4.72e-05,
+          "allowance": 4.72e-05,
+          "tokens": {
+            "input": 84,
+            "output": 124,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 341,
+        "completion_tokens": 229,
+        "total_tokens": 570,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 7.674e-05,
+          "allowance": 7.674e-05,
+          "tokens": {
+            "input": 85,
+            "output": 229,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 4,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 417,
+        "completion_tokens": 646,
+        "total_tokens": 1063,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 524
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00036617,
+          "allowance": 0.00073234,
+          "tokens": {
+            "input": 417,
+            "output": 646,
+            "reasoning": 524,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 1281,
+        "total_tokens": 1700,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1170
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00066492,
+          "allowance": 0.00132984,
+          "tokens": {
+            "input": 419,
+            "output": 1281,
+            "reasoning": 1170,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "mimo-v2.6-flash",
+      "task_id": "utils_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 339,
+        "completion_tokens": 199,
+        "total_tokens": 538,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 256,
+          "cache_write_tokens": 0
+        },
+        "completion_tokens_details": {
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 6.806e-05,
+          "allowance": 6.806e-05,
+          "tokens": {
+            "input": 83,
+            "output": 199,
+            "reasoning": 0,
+            "cache_read": 256,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 3,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 434,
+        "completion_tokens": 633,
+        "total_tokens": 1067,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 516
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00036261,
+          "allowance": 0.00072522,
+          "tokens": {
+            "input": 434,
+            "output": 633,
+            "reasoning": 516,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 417,
+        "completion_tokens": 747,
+        "total_tokens": 1164,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 636
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00041364,
+          "allowance": 0.00082728,
+          "tokens": {
+            "input": 417,
+            "output": 747,
+            "reasoning": 636,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 418,
+        "completion_tokens": 864,
+        "total_tokens": 1282,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 736
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00046878,
+          "allowance": 0.00093756,
+          "tokens": {
+            "input": 418,
+            "output": 864,
+            "reasoning": 736,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 415,
+        "completion_tokens": 522,
+        "total_tokens": 937,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 418
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00030759,
+          "allowance": 0.00061518,
+          "tokens": {
+            "input": 415,
+            "output": 522,
+            "reasoning": 418,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 417,
+        "completion_tokens": 620,
+        "total_tokens": 1037,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 516
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00035395,
+          "allowance": 0.0007079,
+          "tokens": {
+            "input": 417,
+            "output": 620,
+            "reasoning": 516,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 422,
+        "completion_tokens": 493,
+        "total_tokens": 915,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 382
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00029501,
+          "allowance": 0.00059002,
+          "tokens": {
+            "input": 422,
+            "output": 493,
+            "reasoning": 382,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 420,
+        "completion_tokens": 1030,
+        "total_tokens": 1450,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 919
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.0005471,
+          "allowance": 0.0010942,
+          "tokens": {
+            "input": 420,
+            "output": 1030,
+            "reasoning": 919,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 417,
+        "completion_tokens": 988,
+        "total_tokens": 1405,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 883
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00052691,
+          "allowance": 0.00105382,
+          "tokens": {
+            "input": 417,
+            "output": 988,
+            "reasoning": 883,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 422,
+        "completion_tokens": 606,
+        "total_tokens": 1028,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 496
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00034812,
+          "allowance": 0.00069624,
+          "tokens": {
+            "input": 422,
+            "output": 606,
+            "reasoning": 496,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 413,
+        "completion_tokens": 473,
+        "total_tokens": 886,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 370
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00028426,
+          "allowance": 0.00056852,
+          "tokens": {
+            "input": 413,
+            "output": 473,
+            "reasoning": 370,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "auth_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 2939,
+        "total_tokens": 3353,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2829
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00144343,
+          "allowance": 0.00288686,
+          "tokens": {
+            "input": 414,
+            "output": 2939,
+            "reasoning": 2829,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 420,
+        "completion_tokens": 551,
+        "total_tokens": 971,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 441
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00032197,
+          "allowance": 0.00064394,
+          "tokens": {
+            "input": 420,
+            "output": 551,
+            "reasoning": 441,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 422,
+        "completion_tokens": 585,
+        "total_tokens": 1007,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 476
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00033825,
+          "allowance": 0.0006765,
+          "tokens": {
+            "input": 422,
+            "output": 585,
+            "reasoning": 476,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 420,
+        "completion_tokens": 559,
+        "total_tokens": 979,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 449
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00032573,
+          "allowance": 0.00065146,
+          "tokens": {
+            "input": 420,
+            "output": 559,
+            "reasoning": 449,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "human_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 415,
+        "completion_tokens": 908,
+        "total_tokens": 1323,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 804
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00048901,
+          "allowance": 0.00097802,
+          "tokens": {
+            "input": 415,
+            "output": 908,
+            "reasoning": 804,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 874,
+        "total_tokens": 1288,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 766
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00047288,
+          "allowance": 0.00094576,
+          "tokens": {
+            "input": 414,
+            "output": 874,
+            "reasoning": 766,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 425,
+        "completion_tokens": 496,
+        "total_tokens": 921,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 381
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00029687,
+          "allowance": 0.00059374,
+          "tokens": {
+            "input": 425,
+            "output": 496,
+            "reasoning": 381,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 792,
+        "total_tokens": 1206,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 687
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00043434,
+          "allowance": 0.00086868,
+          "tokens": {
+            "input": 414,
+            "output": 792,
+            "reasoning": 687,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 511,
+        "total_tokens": 925,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 408
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00030227,
+          "allowance": 0.00060454,
+          "tokens": {
+            "input": 414,
+            "output": 511,
+            "reasoning": 408,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 418,
+        "completion_tokens": 567,
+        "total_tokens": 985,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 460
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00032919,
+          "allowance": 0.00065838,
+          "tokens": {
+            "input": 418,
+            "output": 567,
+            "reasoning": 460,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 409,
+        "completion_tokens": 214,
+        "total_tokens": 623,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 111
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00016193,
+          "allowance": 0.00032386,
+          "tokens": {
+            "input": 409,
+            "output": 214,
+            "reasoning": 111,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 417,
+        "completion_tokens": 391,
+        "total_tokens": 808,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 286
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00024632,
+          "allowance": 0.00049264,
+          "tokens": {
+            "input": 417,
+            "output": 391,
+            "reasoning": 286,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 530,
+        "total_tokens": 949,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 420
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00031195,
+          "allowance": 0.0006239,
+          "tokens": {
+            "input": 419,
+            "output": 530,
+            "reasoning": 420,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "inference_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 418,
+        "completion_tokens": 527,
+        "total_tokens": 945,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 420
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00031039,
+          "allowance": 0.00062078,
+          "tokens": {
+            "input": 418,
+            "output": 527,
+            "reasoning": 420,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 416,
+        "completion_tokens": 614,
+        "total_tokens": 1030,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 509
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00035098,
+          "allowance": 0.00070196,
+          "tokens": {
+            "input": 416,
+            "output": 614,
+            "reasoning": 509,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 738,
+        "total_tokens": 1157,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 619
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00040971,
+          "allowance": 0.00081942,
+          "tokens": {
+            "input": 419,
+            "output": 738,
+            "reasoning": 619,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 415,
+        "completion_tokens": 691,
+        "total_tokens": 1106,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 586
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00038702,
+          "allowance": 0.00077404,
+          "tokens": {
+            "input": 415,
+            "output": 691,
+            "reasoning": 586,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 418,
+        "completion_tokens": 397,
+        "total_tokens": 815,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 292
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00024929,
+          "allowance": 0.00049858,
+          "tokens": {
+            "input": 418,
+            "output": 397,
+            "reasoning": 292,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 1250,
+        "total_tokens": 1669,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1135
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00065035,
+          "allowance": 0.0013007,
+          "tokens": {
+            "input": 419,
+            "output": 1250,
+            "reasoning": 1135,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 498,
+        "total_tokens": 912,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 397
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00029616,
+          "allowance": 0.00059232,
+          "tokens": {
+            "input": 414,
+            "output": 498,
+            "reasoning": 397,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 416,
+        "completion_tokens": 989,
+        "total_tokens": 1405,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 882
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00052723,
+          "allowance": 0.00105446,
+          "tokens": {
+            "input": 416,
+            "output": 989,
+            "reasoning": 882,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 412,
+        "completion_tokens": 605,
+        "total_tokens": 1017,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 499
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00034615,
+          "allowance": 0.0006923,
+          "tokens": {
+            "input": 412,
+            "output": 605,
+            "reasoning": 499,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "loop_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 420,
+        "completion_tokens": 535,
+        "total_tokens": 955,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 428
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00031445,
+          "allowance": 0.0006289,
+          "tokens": {
+            "input": 420,
+            "output": 535,
+            "reasoning": 428,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 691,
+        "total_tokens": 1110,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 582
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00038762,
+          "allowance": 0.00077524,
+          "tokens": {
+            "input": 419,
+            "output": 691,
+            "reasoning": 582,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 412,
+        "completion_tokens": 672,
+        "total_tokens": 1084,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 563
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00037764,
+          "allowance": 0.00075528,
+          "tokens": {
+            "input": 412,
+            "output": 672,
+            "reasoning": 563,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 417,
+        "completion_tokens": 720,
+        "total_tokens": 1137,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 616
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00040095,
+          "allowance": 0.0008019,
+          "tokens": {
+            "input": 417,
+            "output": 720,
+            "reasoning": 616,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 418,
+        "completion_tokens": 1042,
+        "total_tokens": 1460,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 934
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00055244,
+          "allowance": 0.00110488,
+          "tokens": {
+            "input": 418,
+            "output": 1042,
+            "reasoning": 934,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 610,
+        "total_tokens": 1029,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 500
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00034955,
+          "allowance": 0.0006991,
+          "tokens": {
+            "input": 419,
+            "output": 610,
+            "reasoning": 500,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 420,
+        "completion_tokens": 707,
+        "total_tokens": 1127,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 602
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00039529,
+          "allowance": 0.00079058,
+          "tokens": {
+            "input": 420,
+            "output": 707,
+            "reasoning": 602,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 425,
+        "completion_tokens": 924,
+        "total_tokens": 1349,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 813
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00049803,
+          "allowance": 0.00099606,
+          "tokens": {
+            "input": 425,
+            "output": 924,
+            "reasoning": 813,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_01",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 403,
+        "completion_tokens": 537,
+        "total_tokens": 940,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 438
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00031284,
+          "allowance": 0.00062568,
+          "tokens": {
+            "input": 403,
+            "output": 537,
+            "reasoning": 438,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 1124,
+        "total_tokens": 1543,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1019
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00059113,
+          "allowance": 0.00118226,
+          "tokens": {
+            "input": 419,
+            "output": 1124,
+            "reasoning": 1019,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "math_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 420,
+        "completion_tokens": 1604,
+        "total_tokens": 2024,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1484
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00081688,
+          "allowance": 0.00163376,
+          "tokens": {
+            "input": 420,
+            "output": 1604,
+            "reasoning": 1484,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_02",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 413,
+        "completion_tokens": 549,
+        "total_tokens": 962,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 430
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00031998,
+          "allowance": 0.00063996,
+          "tokens": {
+            "input": 413,
+            "output": 549,
+            "reasoning": 430,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_03",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 408,
+        "completion_tokens": 733,
+        "total_tokens": 1141,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 629
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00040571,
+          "allowance": 0.00081142,
+          "tokens": {
+            "input": 408,
+            "output": 733,
+            "reasoning": 629,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_04",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 408,
+        "completion_tokens": 769,
+        "total_tokens": 1177,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 661
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00042263,
+          "allowance": 0.00084526,
+          "tokens": {
+            "input": 408,
+            "output": 769,
+            "reasoning": 661,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_06",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 403,
+        "completion_tokens": 669,
+        "total_tokens": 1072,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 572
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00037488,
+          "allowance": 0.00074976,
+          "tokens": {
+            "input": 403,
+            "output": 669,
+            "reasoning": 572,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_07",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 405,
+        "total_tokens": 819,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 301
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00025245,
+          "allowance": 0.0005049,
+          "tokens": {
+            "input": 414,
+            "output": 405,
+            "reasoning": 301,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_09",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": false,
+        "L3": true
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 403,
+        "completion_tokens": 354,
+        "total_tokens": 757,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 255
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00022683,
+          "allowance": 0.00045366,
+          "tokens": {
+            "input": 403,
+            "output": 354,
+            "reasoning": 255,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L3"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_05",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": true,
+        "L2": false,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 407,
+        "completion_tokens": 578,
+        "total_tokens": 985,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 478
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00033271,
+          "allowance": 0.00066542,
+          "tokens": {
+            "input": 407,
+            "output": 578,
+            "reasoning": 478,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L1"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_08",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 409,
+        "completion_tokens": 768,
+        "total_tokens": 1177,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 662
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00042231,
+          "allowance": 0.00084462,
+          "tokens": {
+            "input": 409,
+            "output": 768,
+            "reasoning": 662,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    },
+    {
+      "model": "qwen3.8-flash",
+      "task_id": "utils_10",
+      "dimension": "structured",
+      "prompt_version": "v1_schema",
+      "parse_valid": true,
+      "task_success": {
+        "L1": false,
+        "L2": true,
+        "L3": false
+      },
+      "api_error": "",
+      "usage": {
+        "prompt_tokens": 410,
+        "completion_tokens": 697,
+        "total_tokens": 1107,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 586
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.00038909,
+          "allowance": 0.00077818,
+          "tokens": {
+            "input": 410,
+            "output": 697,
+            "reasoning": 586,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "failure_class": "ok",
+      "parse_error": "",
+      "node_count": 2,
+      "rules_missing": [],
+      "difficulty": "L2"
+    }
+  ]
+}

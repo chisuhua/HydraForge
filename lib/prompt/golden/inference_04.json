@@ -2,10 +2,12 @@
   "task_id": "inference_04",
   "domain": "inference",
   "difficulty": "L2",
-  "input": "流式生成。",
-  "expected_output": "## inference.generate_stream\nprompt: 讲故事\nstream: true",
+  "input": "用 generate_stream 工具流式生成：prompt 为 讲故事，stream 为 true，结果写入 tokens。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: generate_stream\n    type: tool_call\n    tool: generate_stream\n    arguments:\n      prompt: 讲故事\n      stream: true\n    output_keys: [\"tokens\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.generate_stream",
-    "S:stream: true"
+    "S:generate_stream",
+    "S:output_keys",
+    "S:讲故事",
+    "S:stream"
   ]
 }

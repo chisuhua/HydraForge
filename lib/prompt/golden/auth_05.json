@@ -2,13 +2,14 @@
   "task_id": "auth_05",
   "domain": "auth",
   "difficulty": "L3",
-  "input": "多角色矩阵: dev 只读, admin 全部。",
-  "expected_output": "## auth.matrix\nroles: [dev, admin]\ndev: [read]\nadmin: [read, write, delete]",
+  "input": "用 role_matrix 工具声明角色矩阵：dev 只读 read，admin 拥有 read、write、delete，结果写入 matrix。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: role_matrix\n    type: tool_call\n    tool: role_matrix\n    arguments:\n      roles: [dev, admin]\n      dev: [read]\n      admin: [read, write, delete]\n    output_keys: [\"matrix\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## auth.matrix",
+    "S:role_matrix",
+    "S:output_keys",
     "S:dev",
-    "S:read",
     "S:admin",
+    "S:read",
     "S:write",
     "S:delete"
   ]

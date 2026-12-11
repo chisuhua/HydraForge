@@ -2,10 +2,11 @@
   "task_id": "utils_05",
   "domain": "utils",
   "difficulty": "L1",
-  "input": "暂停 5 秒。",
-  "expected_output": "## utils.sleep\nduration_ms: 5000",
+  "input": "用 sleep 工具暂停 5000 毫秒，结果写入 done。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: sleep\n    type: tool_call\n    tool: sleep\n    arguments:\n      duration_ms: 5000\n    output_keys: [\"done\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.sleep",
+    "S:sleep",
+    "S:output_keys",
     "S:5000"
   ]
 }

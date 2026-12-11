@@ -2,11 +2,12 @@
   "task_id": "human_08",
   "domain": "human",
   "difficulty": "L2",
-  "input": "人工输入透传变量。",
-  "expected_output": "## human.input\nkey: user_path\nrequired: true",
+  "input": "用 input 工具透传人工输入变量：key 为 user_path，required 为 true，结果写入 value。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: input\n    type: tool_call\n    tool: input\n    arguments:\n      key: user_path\n      required: true\n    output_keys: [\"value\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## human.input",
+    "S:input",
+    "S:output_keys",
     "S:user_path",
-    "S:required: true"
+    "S:required"
   ]
 }

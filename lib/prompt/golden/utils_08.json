@@ -2,11 +2,11 @@
   "task_id": "utils_08",
   "domain": "utils",
   "difficulty": "L2",
-  "input": "base64 解码。",
-  "expected_output": "## utils.base64_decode\ndata: aGVsbG8=\noutput: text",
+  "input": "用 base64_decode 工具解码 aGVsbG8=，结果写入 text。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: base64_decode\n    type: tool_call\n    tool: base64_decode\n    arguments:\n      data: aGVsbG8=\n    output_keys: [\"text\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.base64_decode",
-    "S:aGVsbG8=",
-    "S:output: text"
+    "S:base64_decode",
+    "S:output_keys",
+    "S:aGVsbG8="
   ]
 }

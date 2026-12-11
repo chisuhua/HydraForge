@@ -2,12 +2,13 @@
   "task_id": "math_10",
   "domain": "math",
   "difficulty": "L3",
-  "input": "求幂 2^10。",
-  "expected_output": "## math.pow\nbase: 2\nexp: 10\noutput: result",
+  "input": "用 calculate 工具求幂 2^10：base 为 2，exp 为 10，结果写入 result。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      base: 2\n      exp: 10\n      op: pow\n    output_keys: [\"result\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.pow",
-    "S:base: 2",
-    "S:exp: 10",
-    "S:output: result"
+    "S:calculate",
+    "S:output_keys",
+    "S:base",
+    "S:10",
+    "S:result"
   ]
 }

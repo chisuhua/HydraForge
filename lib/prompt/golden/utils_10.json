@@ -2,13 +2,11 @@
   "task_id": "utils_10",
   "domain": "utils",
   "difficulty": "L2",
-  "input": "字符串替换。",
-  "expected_output": "## utils.replace\ninput: a-b-c\nfrom: -\nto: _\noutput: s",
+  "input": "用 replace 工具把 a-b-c 中的 - 替换为 _，结果写入 s。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: replace\n    type: tool_call\n    tool: replace\n    arguments:\n      input: a-b-c\n      from: -\n      to: _\n    output_keys: [\"s\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.replace",
-    "S:a-b-c",
-    "S:from",
-    "S:to",
-    "S:output: s"
+    "S:replace",
+    "S:output_keys",
+    "S:a-b-c"
   ]
 }

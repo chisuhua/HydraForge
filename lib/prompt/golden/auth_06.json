@@ -2,11 +2,12 @@
   "task_id": "auth_06",
   "domain": "auth",
   "difficulty": "L2",
-  "input": "审批通过前禁止执行敏感工具。",
-  "expected_output": "## auth.approval\nrequired: true\ntools: [delete]",
+  "input": "用 approval_gate 工具在审批通过前禁止执行敏感工具 delete，required 为 true，结果写入 gated。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: approval_gate\n    type: tool_call\n    tool: approval_gate\n    arguments:\n      required: true\n      tools: [delete]\n    output_keys: [\"gated\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## auth.approval",
-    "S:required: true",
-    "S:delete"
+    "S:approval_gate",
+    "S:output_keys",
+    "S:delete",
+    "S:required"
   ]
 }

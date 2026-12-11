@@ -2,10 +2,11 @@
   "task_id": "human_04",
   "domain": "human",
   "difficulty": "L2",
-  "input": "高危操作审批门。",
-  "expected_output": "## human.approval\nlevel: high\napprover: lead\nif_denied: abort",
+  "input": "用 approval 工具做高危操作审批门：level 为 high，approver 为 lead，if_denied 为 abort，结果写入 decision。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: approval\n    type: tool_call\n    tool: approval\n    arguments:\n      level: high\n      approver: lead\n      if_denied: abort\n    output_keys: [\"decision\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## human.approval",
+    "S:approval",
+    "S:output_keys",
     "S:high",
     "S:lead",
     "S:abort"

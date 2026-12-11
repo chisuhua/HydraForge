@@ -2,11 +2,12 @@
   "task_id": "utils_07",
   "domain": "utils",
   "difficulty": "L3",
-  "input": "JSON 校验字段类型。",
-  "expected_output": "## utils.json_validate\nschema: user.json\nstrict: true",
+  "input": "用 json_validate 工具校验字段类型：schema 为 user.json，strict 为 true，结果写入 valid。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: json_validate\n    type: tool_call\n    tool: json_validate\n    arguments:\n      schema: user.json\n      strict: true\n    output_keys: [\"valid\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.json_validate",
+    "S:json_validate",
+    "S:output_keys",
     "S:user.json",
-    "S:strict: true"
+    "S:strict"
   ]
 }

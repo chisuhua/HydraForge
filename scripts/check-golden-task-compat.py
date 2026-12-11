@@ -86,20 +86,26 @@ def main() -> int:
     unreachable = cat_rules["old_heading"] + cat_rules["old_arrow"]
     print(f"  → 旧方言专项判据（heading/arrow，当前 parser 输出中不可达）: {unreachable}/{total_rules}")
 
-    # ── 2. input 信息量：expected_output 的值 token 有多少不在 input 里 ──
+    # ── 2. input 信息量：判据里的值 token 是否都在 input 中出现 ──────
+    #    （旧方言的 expected_output 值 token 抽取已不适用 —— 新方言下那会把
+    #      `graph_type` / `subgraph` / `/main/end` 这类结构行也算成"值"。）
+    #    判据口径：`S:` 判据去掉结构白名单后，其余 token 必须出现在 input 中，
+    #    否则模型无法从任务描述推出该值（= 判据不可达）。
+    STRUCT_TOKENS = {"output_keys", "type", "tool_call", "assign", "end"}
     insufficient = []
-    total_vals = 0
+    total_tokens = 0
     for tid, t in tasks.items():
-        vals = scalar_values(t.get("expected_output", ""))
-        total_vals += len(vals)
-        missing = [v for v in vals if v not in t.get("input", "")]
+        toks = [r[2:] for r in t.get("validation_rules", []) if r.startswith("S:")]
+        toks = [x for x in toks if x not in STRUCT_TOKENS]
+        total_tokens += len(toks)
+        missing = [x for x in toks if x not in t.get("input", "")]
         if missing:
-            insufficient.append((tid, len(missing), len(vals), missing))
+            insufficient.append((tid, len(missing), len(toks), missing))
 
     print()
-    print("== 2. input 信息量（模型能否从任务描述推出期望值）==")
-    print(f"  expected_output 的值 token 总数: {total_vals}")
-    print(f"  input 完全覆盖期望值的任务: {len(tasks) - len(insufficient)}/{len(tasks)}")
+    print("== 2. input 信息量（判据值 token 是否可从任务描述推出）==")
+    print(f"  判据值 token 总数（已排除结构词）: {total_tokens}")
+    print(f"  input 完全覆盖判据值 token 的任务: {len(tasks) - len(insufficient)}/{len(tasks)}")
     print(f"  input 覆盖不全的任务: {len(insufficient)}")
     for tid, m, n, miss in sorted(insufficient, key=lambda x: (-x[1], x[0]))[:10]:
         print(f"    {tid:12} 缺 {m}/{n}: {', '.join(miss[:4])}")
@@ -128,6 +134,7 @@ def main() -> int:
         print("结论: golden 任务集的判据是 **DSL 旧方言**，与当前 parser 输出不兼容；")
         print("      仅改 `P:`/`S:` 前缀**不够**（值 token 与 input 信息量同样不足）。")
         print("      详见 docs/audits/2026-12-11-golden-task-compat-diagnosis.md")
+        print("      修复路径 A 已于 2026-12-11 落地（见 docs/audits/2026-12-11-execution-baseline-real-v2.md）。")
     else:
         print("结论: 判据与 input 信息量检查通过。")
 

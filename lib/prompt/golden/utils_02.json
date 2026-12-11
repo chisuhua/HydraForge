@@ -2,12 +2,12 @@
   "task_id": "utils_02",
   "domain": "utils",
   "difficulty": "L2",
-  "input": "渲染模板注入变量。",
-  "expected_output": "## utils.template_render\ntemplate: t.md\nvars: {name: hydra}\noutput: out",
+  "input": "用 template_render 工具渲染模板 t.md 并注入变量 name 为 hydra，结果写入 out。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: template_render\n    type: tool_call\n    tool: template_render\n    arguments:\n      template: t.md\n      vars: {name: hydra}\n    output_keys: [\"out\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.template_render",
+    "S:template_render",
+    "S:output_keys",
     "S:t.md",
-    "S:hydra",
-    "S:output: out"
+    "S:hydra"
   ]
 }

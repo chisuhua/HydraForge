@@ -2,13 +2,14 @@
   "task_id": "math_04",
   "domain": "math",
   "difficulty": "L2",
-  "input": "求均值 [4,8,12]。",
-  "expected_output": "## math.average\nvalues: [4,8,12]\noutput: mean",
+  "input": "用 calculate 工具求 values 为 4,8,12 的均值，op 为 average，结果写入 mean。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      values: [4, 8, 12]\n      op: average\n    output_keys: [\"mean\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.average",
+    "S:calculate",
+    "S:output_keys",
     "S:4",
     "S:8",
     "S:12",
-    "S:output: mean"
+    "S:mean"
   ]
 }

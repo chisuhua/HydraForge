@@ -2,12 +2,13 @@
   "task_id": "utils_04",
   "domain": "utils",
   "difficulty": "L2",
-  "input": "拼接 /var/log + app.log。",
-  "expected_output": "## utils.path_join\nparts: [/var/log, app.log]\noutput: full",
+  "input": "用 path_join 工具拼接 /var/log 与 app.log，结果写入 full。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: path_join\n    type: tool_call\n    tool: path_join\n    arguments:\n      parts: [/var/log, app.log]\n    output_keys: [\"full\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.path_join",
+    "S:path_join",
+    "S:output_keys",
     "S:/var/log",
     "S:app.log",
-    "S:output: full"
+    "S:full"
   ]
 }

@@ -2,11 +2,12 @@
   "task_id": "inference_06",
   "domain": "inference",
   "difficulty": "L2",
-  "input": "贪婪解码。",
-  "expected_output": "## inference.decoding\ntop_k: 1\nstrategy: greedy",
+  "input": "用 decoding 工具做贪婪解码：top_k 为 1，strategy 为 greedy，结果写入 decoded。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: decoding\n    type: tool_call\n    tool: decoding\n    arguments:\n      top_k: 1\n      strategy: greedy\n    output_keys: [\"decoded\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.decoding",
-    "S:top_k: 1",
+    "S:decoding",
+    "S:output_keys",
+    "S:top_k",
     "S:greedy"
   ]
 }

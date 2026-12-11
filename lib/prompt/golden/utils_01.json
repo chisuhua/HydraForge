@@ -2,11 +2,11 @@
   "task_id": "utils_01",
   "domain": "utils",
   "difficulty": "L1",
-  "input": "解析 config.yaml。",
-  "expected_output": "## utils.yaml_parse\nsource: config.yaml\noutput: config",
+  "input": "用 yaml_parse 工具解析 config.yaml，结果写入 config。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: yaml_parse\n    type: tool_call\n    tool: yaml_parse\n    arguments:\n      source: config.yaml\n    output_keys: [\"config\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.yaml_parse",
-    "S:config.yaml",
-    "S:output: config"
+    "S:yaml_parse",
+    "S:output_keys",
+    "S:config.yaml"
   ]
 }

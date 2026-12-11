@@ -2,10 +2,11 @@
   "task_id": "loop_08",
   "domain": "loop",
   "difficulty": "L2",
-  "input": "循环内状态共享。",
-  "expected_output": "## loop.share\nkey: counter\nscope: loop",
+  "input": "用 share 工具在循环内共享状态：key 为 counter，scope 为 loop，结果写入 shared。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: share\n    type: tool_call\n    tool: share\n    arguments:\n      key: counter\n      scope: loop\n    output_keys: [\"shared\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## loop.share",
+    "S:share",
+    "S:output_keys",
     "S:counter",
     "S:loop"
   ]

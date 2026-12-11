@@ -2,12 +2,13 @@
   "task_id": "math_08",
   "domain": "math",
   "difficulty": "L3",
-  "input": "计算组合数 C(6,2)。",
-  "expected_output": "## math.combination\nn: 6\nk: 2\noutput: comb",
+  "input": "用 calculate 工具计算组合数 C(6,2)：n 为 6，k 为 2，结果写入 comb。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      n: 6\n      k: 2\n      op: combination\n    output_keys: [\"comb\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.combination",
-    "S:n: 6",
-    "S:k: 2",
-    "S:output: comb"
+    "S:calculate",
+    "S:output_keys",
+    "S:6",
+    "S:2",
+    "S:comb"
   ]
 }

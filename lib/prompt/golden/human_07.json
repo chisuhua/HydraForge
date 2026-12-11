@@ -2,11 +2,12 @@
   "task_id": "human_07",
   "domain": "human",
   "difficulty": "L3",
-  "input": "超时默认回滚。",
-  "expected_output": "## human.timeout\nlimit_ms: 30000\non_timeout: rollback",
+  "input": "用 timeout 工具在超时后默认回滚：limit_ms 为 30000，on_timeout 为 rollback，结果写入 timed。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: timeout\n    type: tool_call\n    tool: timeout\n    arguments:\n      limit_ms: 30000\n      on_timeout: rollback\n    output_keys: [\"timed\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## human.timeout",
-    "S:limit_ms: 30000",
+    "S:timeout",
+    "S:output_keys",
+    "S:30000",
     "S:rollback"
   ]
 }

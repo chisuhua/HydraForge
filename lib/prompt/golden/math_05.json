@@ -2,11 +2,12 @@
   "task_id": "math_05",
   "domain": "math",
   "difficulty": "L2",
-  "input": "5 的阶乘。",
-  "expected_output": "## math.factorial\nn: 5\noutput: fact",
+  "input": "用 calculate 工具计算 5 的阶乘：n 为 5，op 为 factorial，结果写入 fact。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      n: 5\n      op: factorial\n    output_keys: [\"fact\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.factorial",
-    "S:n: 5",
-    "S:output: fact"
+    "S:calculate",
+    "S:output_keys",
+    "S:5",
+    "S:fact"
   ]
 }

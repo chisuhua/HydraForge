@@ -2,14 +2,15 @@
   "task_id": "math_02",
   "domain": "math",
   "difficulty": "L1",
-  "input": "求 [1,2,3,4] 和。",
-  "expected_output": "## math.sum\nvalues: [1,2,3,4]\noutput: total",
+  "input": "用 calculate 工具对 values 为 1,2,3,4 求和，op 为 sum，结果写入 total。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: calculate\n    type: tool_call\n    tool: calculate\n    arguments:\n      values: [1, 2, 3, 4]\n      op: sum\n    output_keys: [\"total\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## math.sum",
+    "S:calculate",
+    "S:output_keys",
     "S:1",
     "S:2",
     "S:3",
     "S:4",
-    "S:output: total"
+    "S:total"
   ]
 }

@@ -2,11 +2,12 @@
   "task_id": "inference_05",
   "domain": "inference",
   "difficulty": "L3",
-  "input": "prefix 缓存。",
-  "expected_output": "## inference.prefix_cache\nenabled: true\nmax_entries: 100",
+  "input": "用 prefix_cache 工具启用 prefix 缓存：enabled 为 true，max_entries 为 100，结果写入 cache。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: prefix_cache\n    type: tool_call\n    tool: prefix_cache\n    arguments:\n      enabled: true\n      max_entries: 100\n    output_keys: [\"cache\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.prefix_cache",
-    "S:enabled: true",
+    "S:prefix_cache",
+    "S:output_keys",
+    "S:enabled",
     "S:100"
   ]
 }

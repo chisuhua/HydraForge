@@ -2,10 +2,11 @@
   "task_id": "inference_08",
   "domain": "inference",
   "difficulty": "L2",
-  "input": "卸载模型。",
-  "expected_output": "## inference.model.unload\nmodel: qwen-7b",
+  "input": "用 model_unload 工具卸载 qwen-7b 模型，结果写入 unloaded。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: model_unload\n    type: tool_call\n    tool: model_unload\n    arguments:\n      model: qwen-7b\n    output_keys: [\"unloaded\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## inference.model.unload",
+    "S:model_unload",
+    "S:output_keys",
     "S:qwen-7b"
   ]
 }

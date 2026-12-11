@@ -2,12 +2,13 @@
   "task_id": "auth_02",
   "domain": "auth",
   "difficulty": "L1",
-  "input": "从环境注入 API_KEY 且不回显。",
-  "expected_output": "## auth.secret_env\nname: API_KEY\nrequired: true\nmask: true",
+  "input": "用 secret_env 工具注入环境变量 API_KEY，required 为 true，mask 为 true，不回显，结果写入 secret。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: secret_env\n    type: tool_call\n    tool: secret_env\n    arguments:\n      name: API_KEY\n      required: true\n      mask: true\n    output_keys: [\"secret\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## auth.secret_env",
-    "S:name: API_KEY",
-    "S:required: true",
-    "S:mask: true"
+    "S:secret_env",
+    "S:output_keys",
+    "S:API_KEY",
+    "S:required",
+    "S:mask"
   ]
 }

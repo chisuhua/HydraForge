@@ -2,10 +2,11 @@
   "task_id": "utils_03",
   "domain": "utils",
   "difficulty": "L1",
-  "input": "读 data.json 的 items。",
-  "expected_output": "## utils.json_read\npath: data.json\nkey: items\noutput: items",
+  "input": "用 json_read 工具读 data.json 的 items 字段，结果写入 items。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: json_read\n    type: tool_call\n    tool: json_read\n    arguments:\n      path: data.json\n      key: items\n    output_keys: [\"items\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.json_read",
+    "S:json_read",
+    "S:output_keys",
     "S:data.json",
     "S:items"
   ]

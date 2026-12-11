@@ -2,10 +2,12 @@
   "task_id": "human_06",
   "domain": "human",
   "difficulty": "L1",
-  "input": "进度通知用户。",
-  "expected_output": "## human.notify\nmessage: 已完成\nchannel: slack",
+  "input": "用 notify 工具发进度通知：message 为 已完成，channel 为 slack，结果写入 notified。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: notify\n    type: tool_call\n    tool: notify\n    arguments:\n      message: 已完成\n      channel: slack\n    output_keys: [\"notified\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## human.notify",
+    "S:notify",
+    "S:output_keys",
+    "S:已完成",
     "S:slack"
   ]
 }

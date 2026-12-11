@@ -2,12 +2,12 @@
   "task_id": "human_05",
   "domain": "human",
   "difficulty": "L3",
-  "input": "多审批人 OR 通过。",
-  "expected_output": "## human.multi_approval\napprovers: [a, b]\nmode: or",
+  "input": "用 multi_approval 工具做多审批人 OR 通过：approvers 为 a 和 b，mode 为 or，结果写入 approved。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: multi_approval\n    type: tool_call\n    tool: multi_approval\n    arguments:\n      approvers: [a, b]\n      mode: or\n    output_keys: [\"approved\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## human.multi_approval",
-    "S:a",
-    "S:b",
-    "S:or"
+    "S:multi_approval",
+    "S:output_keys",
+    "S:approvers",
+    "S:mode"
   ]
 }

@@ -2,10 +2,11 @@
   "task_id": "utils_06",
   "domain": "utils",
   "difficulty": "L1",
-  "input": "输出固定文本。",
-  "expected_output": "## utils.echo\nmessage: hello",
+  "input": "用 echo 工具输出固定文本 hello，结果写入 text。",
+  "expected_output": "# AgenticDSL `/main`\n\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\nnodes:\n  - id: echo\n    type: tool_call\n    tool: echo\n    arguments:\n      message: hello\n    output_keys: [\"text\"]\n    next: [\"/main/end\"]\n  - id: end_node\n    type: end\n# --- END AgenticDSL ---\n```",
   "validation_rules": [
-    "P:## utils.echo",
+    "S:echo",
+    "S:output_keys",
     "S:hello"
   ]
 }
