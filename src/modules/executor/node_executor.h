@@ -11,6 +11,10 @@
 #include "common/utils/template_renderer.h" // 引入 InjaTemplateRenderer
 // P1.T4: 改为 IToolRegistry 抽象 (不再拖入 common/tools/registry.h)
 #include "agenticdsl/contract/itool_registry.h" // P1.T2: IToolRegistry 抽象接口
+#include "agenticdsl/contract/itool_registry_streaming.h" // 2026-12-11: 流式扩展（探测用）
+
+#include <condition_variable>
+#include <mutex>
 #include "agenticdsl/contract/iparser.h" // ADR-0019 §1.4: 仅依赖解析器抽象接口
 #include "agenticdsl/contract/iinteraction_bus.h" // Phase 1 Sprint 1b (S1b.T3): IInteractionBus 事件推送契约 (ADR-0019 P2)
 #include "agenticdsl/contract/i_stream_handle.h" // ADR-0072 D1 阶段 B: IStreamHandle L1 契约层
@@ -116,6 +120,11 @@ private:
 
     // ADR-0072 D1 阶段 B: stream 注入点 (raw pointer, no ownership)
     IStreamHandle* stream_sink_{nullptr};
+    // 2026-12-11（Q4①）：**同一 sink 同时只允许一个活动流** —— 消除「并行流式节点交错 +
+    // 先结束者 close() 让后一节点后续 push 失效」。流式节点进入时独占，结束时释放（RAII）。
+    std::mutex stream_gate_mu_;
+    std::condition_variable stream_gate_cv_;
+    bool stream_active_{false};
     IStreamRedactor* stream_redactor_{nullptr};  // 非拥有（2026-12-10）
     static constexpr size_t kStreamChunkSize = 64;
 
@@ -127,7 +136,9 @@ private:
     Context execute_end(const EndNode* node, const Context& ctx);
     Context execute_assign(const AssignNode* node, const Context& ctx);
     // C₁.2: execute_llm_call 已删除（LLMCallNode 死代码，分发 switch 中无对应 case）
-    Context execute_dsl_node(const DSLNode* node, const Context& ctx);
+    // 2026-12-11：加 `token`（修「`execute_node` 收到 stop_token 却没传给 `execute_dsl_node`」的
+    // **取消断链** —— `dsl_call` 的取消语义此前是断的）。
+    Context execute_dsl_node(const DSLNode* node, const Context& ctx, std::stop_token token = {});
     Context execute_tool_call(const ToolCallNode* node, const Context& ctx);
     Context execute_resource(const ResourceNode* node, const Context& ctx);
     Context execute_generate_subgraph(const GenerateSubgraphNode* node, const Context& ctx);

@@ -1,6 +1,7 @@
 // modules/executor/src/node_executor.cpp
 #include "executor/node_executor.h"
 #include "agenticdsl/contract/i_stream_redactor.h"  // 2026-12-10: 闸口完整类型
+#include "common/utils/json_string_stream_encoder.h"  // 2026-12-11: JSON 字符串增量编码（Q3①）
 #include "agenticdsl/executor/signature_validator.h"
 #include "common/llm/llm_types.h" // C₁.2: 需要完整定义（生成 GenerationRequest/ILLMProvider）
 #include "common/log/log.h"  // agenticdsl::log facade
@@ -63,7 +64,7 @@ Context NodeExecutor::execute_node(Node* node, const Context& ctx, BudgetChecker
         case NodeType::ASSIGN:
             return execute_assign(dynamic_cast<const AssignNode*>(node), context_with_resources);
         case NodeType::DSL_CALL:
-            return execute_dsl_node(dynamic_cast<const DSLNode*>(node), context_with_resources);
+            return execute_dsl_node(dynamic_cast<const DSLNode*>(node), context_with_resources, token);
         case NodeType::TOOL_CALL:
             return execute_tool_call(dynamic_cast<const ToolCallNode*>(node), context_with_resources);
         case NodeType::RESOURCE:
@@ -122,7 +123,7 @@ Context NodeExecutor::execute_assign(const AssignNode* node, const Context& ctx)
     return new_context;
 }
 
-Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx) {
+Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx, std::stop_token token) {
     Context new_context = ctx;
 
     // ADR-0072 D1 阶段 B: stream 分支 (V1 切片回放, per Oracle B3 诚实化语义)
@@ -137,52 +138,171 @@ Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx) 
     }
 
     if (stream_requested && stream_sink_ != nullptr && !node->output_keys.empty()) {
-        // V1: 内联同步路径 (避免新增 execute_dsl_node_sync 重复声明)
-        // 走完后切片 key 输出值至 sink, 然后 close(nullopt) 标记 EOF
-        if (ctx.contains(node->output_keys[0])) {
-            new_context[node->output_keys[0]] = ctx[node->output_keys[0]];
-        } else {
-            std::string rendered_prompt = InjaTemplateRenderer::render(node->prompt_template, ctx);
-            nlohmann::json result = tool_registry_.call_llm_tool(
-                node->llm_tool_name, rendered_prompt, node->llm_params);
-            if (!result.value("success", false)) {
-                throw std::runtime_error("LLM generation failed: " +
-                    result.value("error", "Unknown error"));
+        // 2026-12-11（工作项 ③）：真流式路径。
+        // ⚠️ 「能否真流式」看**注册表是否实现流式扩展** + **该 LLM 工具是否支持** ⇒
+        //    二者任一为否 ⇒ 走既有回放路径（**行为不变**）。
+        auto* streaming_registry = as_streaming_registry(tool_registry_);
+        const bool can_stream_live = streaming_registry != nullptr &&
+                                     streaming_registry->supports_llm_streaming(node->llm_tool_name);
+        if (!can_stream_live) {
+            // ===== 既有回放路径（V1：完成后切片）=====
+            // V1: 内联同步路径 (避免新增 execute_dsl_node_sync 重复声明)
+            // 走完后切片 key 输出值至 sink, 然后 close(nullopt) 标记 EOF
+            if (ctx.contains(node->output_keys[0])) {
+                new_context[node->output_keys[0]] = ctx[node->output_keys[0]];
+            } else {
+                std::string rendered_prompt = InjaTemplateRenderer::render(node->prompt_template, ctx);
+                nlohmann::json result = tool_registry_.call_llm_tool(
+                    node->llm_tool_name, rendered_prompt, node->llm_params);
+                if (!result.value("success", false)) {
+                    throw std::runtime_error("LLM generation failed: " +
+                        result.value("error", "Unknown error"));
+                }
+                // F1 V2 fix (same as main path): check before get<string>() to
+                // handle null/non-string + whitespace-only (V2 adds whitespace coverage).
+                const auto& text_value = result["text"];
+                bool is_empty_response = false;
+                if (text_value.is_null()) {
+                    is_empty_response = true;
+                } else if (text_value.is_string()) {
+                    std::string s = text_value.get<std::string>();
+                    is_empty_response = s.empty() || std::all_of(s.begin(), s.end(),
+                        [](unsigned char c){ return std::isspace(c); });
+                }
+                if (is_empty_response) {
+                    throw std::runtime_error(
+                        "LLM call returned null/empty/whitespace response for node '" +
+                        node->path + "' output_key '" + node->output_keys[0] + "' "
+                        "(stream path). Check provider model availability or response format.");
+                }
+                new_context[node->output_keys[0]] = text_value.get<std::string>();
             }
-            // F1 V2 fix (same as main path): check before get<string>() to
-            // handle null/non-string + whitespace-only (V2 adds whitespace coverage).
-            const auto& text_value = result["text"];
-            bool is_empty_response = false;
-            if (text_value.is_null()) {
-                is_empty_response = true;
-            } else if (text_value.is_string()) {
-                std::string s = text_value.get<std::string>();
-                is_empty_response = s.empty() || std::all_of(s.begin(), s.end(),
-                    [](unsigned char c){ return std::isspace(c); });
+            // 切片输出值推送至 sink
+            std::string text = new_context[node->output_keys[0]].dump();
+            // 2026-12-10（stream-redaction-gate，design D4.1）：`dsl_call` 回放**也**过闸。
+            // ⚠️ 该路径外发的是 **LLM 工具**的文本输出，而 LLM 工具经 `register_llm_tool` 注册、
+            //    不携带 `ToolMetadata` ⇒ **无法判定敏感性** ⇒ 这里**不适用**「敏感 ⇒ 不产流」
+            //    （否则所有 `stream: true` 的 LLM 流式会被整体抑制），只适用「有 redactor ⇒ 基础扫描」。
+            RedactionContext rc{node->llm_tool_name, false, SensitivityBasis::kExplicitFalse};
+            // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
+            for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
+                std::string piece = std::move(chunk);
+                if (stream_redactor_ != nullptr && !stream_redactor_->redact(piece, rc)) {
+                    continue;  // 拒绝 ⇒ 该块不出现
+                }
+                stream_sink_->push(std::move(piece));
             }
-            if (is_empty_response) {
-                throw std::runtime_error(
-                    "LLM call returned null/empty/whitespace response for node '" +
-                    node->path + "' output_key '" + node->output_keys[0] + "' "
-                    "(stream path). Check provider model availability or response format.");
-            }
-            new_context[node->output_keys[0]] = text_value.get<std::string>();
+            stream_sink_->close(std::nullopt);
+            return new_context;
         }
-        // 切片输出值推送至 sink
-        std::string text = new_context[node->output_keys[0]].dump();
-        // 2026-12-10（stream-redaction-gate，design D4.1）：`dsl_call` 回放**也**过闸。
-        // ⚠️ 该路径外发的是 **LLM 工具**的文本输出，而 LLM 工具经 `register_llm_tool` 注册、
-        //    不携带 `ToolMetadata` ⇒ **无法判定敏感性** ⇒ 这里**不适用**「敏感 ⇒ 不产流」
-        //    （否则所有 `stream: true` 的 LLM 流式会被整体抑制），只适用「有 redactor ⇒ 基础扫描」。
-        RedactionContext rc{node->llm_tool_name.empty() ? node->path : node->llm_tool_name,
-                            false, SensitivityBasis::kExplicitFalse};
-        // Phase 2.3：按 UTF-8 码点边界切片（固定字节数会切断 CJK/emoji ⇒ 乱码）。
-        for (auto& chunk : agenticdsl::utf8_chunks(text, kStreamChunkSize)) {
-            std::string piece = std::move(chunk);
-            if (stream_redactor_ != nullptr && !stream_redactor_->redact(piece, rc)) {
-                continue;  // 拒绝 ⇒ 该块不出现
+
+        // ===== 真流式路径（Q1① / Q3① / Q4① / Q5）=====
+
+        // Q4①：同一 sink **同时只允许一个活动流** ⇒ 并行流式节点串行化
+        //（消除「两条长流交错 + 先结束者 close() 让后一节点后续 push 失效」）
+        {
+            std::unique_lock<std::mutex> gate_lock(stream_gate_mu_);
+            stream_gate_cv_.wait(gate_lock, [this] { return !stream_active_; });
+            stream_active_ = true;
+        }
+        struct StreamGateGuard {
+            NodeExecutor* self;
+            ~StreamGateGuard() {
+                {
+                    std::lock_guard<std::mutex> lock(self->stream_gate_mu_);
+                    self->stream_active_ = false;
+                }
+                self->stream_gate_cv_.notify_one();
             }
-            stream_sink_->push(std::move(piece));
+        } stream_gate_guard{this};
+
+        const std::string rendered_prompt = InjaTemplateRenderer::render(node->prompt_template, ctx);
+
+        // Q3①：sink 继续收 **JSON 字符串编码** ⇒ 增量分片须能拼回合法 JSON 字符串
+        JsonStringStreamEncoder encoder;
+        std::string pending_ws;    // Q5：前导纯空白**暂存**（不外发）
+        std::string full;          // 终态全文（**原始**，未脱敏 —— 与回放路径一致）
+        bool released = false;     // 是否已释放过内容
+        bool pushed_any = false;   // 是否已推出过字节（决定首块引号与末块引号）
+
+        RedactionContext rc{node->llm_tool_name, false, SensitivityBasis::kExplicitFalse};
+        auto push_encoded = [&](std::string encoded) {
+            if (encoded.empty()) return;
+            if (!pushed_any) {
+                encoded = JsonStringStreamEncoder::prefix() + encoded;   // 首块：起始引号
+                pushed_any = true;
+            }
+            stream_sink_->push(std::move(encoded));
+        };
+        auto emit_raw = [&](const std::string& raw) {
+            if (raw.empty()) return;
+            std::string payload = raw;
+            if (stream_redactor_ != nullptr) {
+                // 过闸（与回放路径同口径）：拒绝 ⇒ 该块不出现
+                if (!stream_redactor_->redact(payload, rc)) return;
+            }
+            push_encoded(encoder.feed(payload));
+        };
+        auto on_chunk = [&](std::string raw) {
+            if (!released) {
+                const bool all_ws = !raw.empty() && std::all_of(raw.begin(), raw.end(),
+                    [](unsigned char c){ return std::isspace(c); });
+                if (all_ws) {
+                    pending_ws += raw;   // Q5：前导纯空白先暂存
+                    return;
+                }
+                released = true;
+                emit_raw(pending_ws);    // 按原顺序释放暂存的空白
+                pending_ws.clear();
+            }
+            full += raw;               // 终态累加**原始**文本
+            emit_raw(raw);
+        };
+
+        const LlmStreamOutcome outcome = streaming_registry->call_llm_tool_stream(
+            node->llm_tool_name, rendered_prompt, node->llm_params, on_chunk);
+
+        if (!outcome.ok) {
+            // Q5：失败 / 取消 ⇒ **已发部分保留**（不可撤回），但**不**推结束引号（内容不完整），
+            //     用 `close(err)` 收尾 ⇒ 消费方 drain 后可由 `error()` 区分失败。
+            const LLMError::Code code = outcome.cancelled ? LLMError::Code::Cancelled
+                                                           : LLMError::Code::Unknown;
+            stream_sink_->close(LLMError(code, outcome.error.empty()
+                                                    ? "LLM streaming failed" : outcome.error));
+            throw std::runtime_error("LLM generation failed: " +
+                (outcome.error.empty() ? std::string("Unknown error") : outcome.error));
+        }
+
+        // Q5：整份纯空白 ⇒ **零 chunk 外发** + 错误关闭（此时 pending_ws 从未释放 ⇒ 没外发过字节）
+        const bool blank = full.empty() || std::all_of(full.begin(), full.end(),
+            [](unsigned char c){ return std::isspace(c); });
+        if (blank) {
+            stream_sink_->close(LLMError(LLMError::Code::Unknown,
+                "LLM call returned null/empty/whitespace response (stream path)"));
+            throw std::runtime_error(
+                "LLM call returned null/empty/whitespace response for node '" +
+                node->path + "' output_key '" + node->output_keys[0] + "' "
+                "(stream path). Check provider model availability or response format.");
+        }
+
+        // 成功：提交终态（**原始**文本，与回放路径一致）
+        new_context[node->output_keys[0]] = full;
+        // 收尾：flush 编码器 carry（UTF-8 残缺尾部）+ 结束引号
+        {
+            const std::string tail = encoder.finish();
+            if (!tail.empty()) {
+                std::string payload = tail;
+                if (stream_redactor_ != nullptr) {
+                    if (!stream_redactor_->redact(payload, rc)) {
+                        stream_sink_->close(LLMError(LLMError::Code::Unknown, "redactor rejected tail"));
+                        throw std::runtime_error("LLM streaming failed: redactor rejected tail");
+                    }
+                }
+                push_encoded(payload);
+            }
+        }
+        if (pushed_any) {
+            stream_sink_->push(JsonStringStreamEncoder::suffix());   // 末块：结束引号
         }
         stream_sink_->close(std::nullopt);
         return new_context;

@@ -5,8 +5,20 @@
 **主题**: 工具事件的**契约统一** —— `session_id` 键位两位置 + 缺省语义差异、DSL 无事件路径、`dsl_call` 仅回放，三件事收进同一份「事件契约」
 **Baseline items**: #35（工具生命周期 start/update/end —— 事件面与命名**不变**，只统一承载与覆盖面）
 
-## Status: 🟡 PARTIAL（partially shipped: 工作项 ①「payload 键位统一」与 ②「DSL 无事件路径覆盖面」已 ship；③「`dsl_call` 实时化」未开始）
+## Status: ✅ SHIPPED（2026-12-11；工作项 ①②③ 全部完成）
 
+> **工作项 ③ 已 ship（2026-12-11，change `2026-12-11-dsl-call-realtime-streaming`）**：
+> `dsl_call` 的流式从「完成后切片回放」改为「**边生成边推**」的真流式 —— 走**既有 provider 侧通路**
+> （`ProviderLLMTool` 实现**独立**的 `ILLMToolStreaming` ⇒ provider 的 `generate_stream` delta），
+> **不是**把工具侧拉成 pull（amendment D1/D2 的落点）。
+> ⚠️ **真流式**依赖 LLM 工具**提供**流式能力：不能提供时退化为「一次性交出」（≡ 回放）⇒
+> 契约与实现都**不**宣称「一定实时」，调用方靠逐次返回的 `delivery_mode`（`kLiveDelta`/`kOneShot`）判断。
+> Q3①：sink 仍收 **JSON 字符串编码**（首块起始引号 + 末块结束引号）⇒ 与回放**逐字节一致**；
+> Q4①：同一 sink 同时只允许一个活动流（并行流式节点串行化）；Q5：前导纯空白暂存 / 整份空白零外发 + 错误关闭 /
+> 失败保留已发部分 + `close(error)` / 取消 `close(Cancelled)`。
+> 守卫：`tests/test_dsl_call_realtime_streaming.cpp` 4 cases / 10 assertions + **突变体实测变红**
+> （改回「先拿全文再切片」⇒ 首块早于终态的断言红）。
+>
 > **工作项 ② 已 ship（2026-12-11，change `2026-12-11-dsl-no-event-path-decision` 已归档）**：
 > 「DSL + 无 coordinator / 无 bus / `dsl_call` 三条路径**不补发** `tool.execution.*` 事件」——
 > **裁决为设计决定（非缺陷）**，理由：① **单点发射**是 ADR-0068 的核心契约（`NodeExecutor` 再发就成了两个

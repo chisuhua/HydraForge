@@ -1650,8 +1650,16 @@ class MockLLMProvider : public ILLMProvider {
     | DSL `tool_call` + coordinator + bus | ✅（coordinator **包裹** `ctx.stream_chunk`，sink 仍收到） | ✅（需 `stream:true && sink!=nullptr`） | 工具产增量时实时，否则回退回放 | **是** |
     | DSL `tool_call` + coordinator，**无 bus** | ❌（coordinator 仅在 `bus_` 非空时包装回调） | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
     | DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
-    | DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） | **否**（设计决定，**非缺陷**） |
+    | DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **真流式**（若该 LLM 工具支持；否则一次性交出 ≡ 回放） | **否**（设计决定，**非缺陷**） |
     ⇒ **「边跑边看」由 `stream_sink` 承担**；事件通道覆盖面取决于 `bus` 与 coordinator 两个条件。
+    - **⚠️ `dsl_call` 的流式是「真流式」，但**依赖 LLM 工具提供流式能力**（change
+      `2026-12-11-dsl-call-realtime-streaming`）：能提供时**边生成边推**（provider 的 delta）；
+      **不能**提供时退化为「一次性交出全文」（≡ 今天的回放语义）。
+      ⇒ **不得**宣称「`dsl_call` 一定实时」；**调用方靠逐次返回的 `delivery_mode` 判断**
+      （`kLiveDelta` = 本次真流式 / `kOneShot` = 本次一次性）——
+      仓内已实证「**有流接口 ≠ 真流式**」（部分 provider 的 `generate_stream` 是「先取全文再切片」）。
+      ⚠️ sink 收到的仍是 **JSON 字符串编码**（首块带起始引号、末块带结束引号）⇒ 与回放路径**逐字节一致**。
+      ⚠️ 同一 sink **同时只允许一个活动流**（并行流式节点串行化）—— 避免两条长流交错。
     ✅ **决策（2026-12-11）**：上表「否」的三行**不补发射**，且**不是缺陷** —— 理由：① **单点发射**是
     ADR-0068 的核心契约（执行回路 MUST NOT 重复发射）⇒ `NodeExecutor` 再发就成两个发射点；
     ② 事件的价值在**跨会话 / 跨进程**观察（审计 / 多订阅方 / TUI），DSL 单进程内的实时输出由 `stream_sink` 提供；

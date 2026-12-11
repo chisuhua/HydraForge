@@ -101,7 +101,7 @@ LlamaIndex / Agents SDK **全部是 push**；唯一 pull 反例（Semantic Kerne
 | DSL `tool_call` + coordinator + bus | ✅（coordinator **包裹** `ctx.stream_chunk`，sink 仍收到） | ✅（需 `stream:true && sink!=nullptr`） | 工具产增量时实时，否则回退回放 | **是** |
 | DSL `tool_call` + coordinator，**无 bus** | ❌（coordinator 仅在 `bus_` 非空时包装回调） | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
 | DSL `tool_call`，**无 coordinator** | ❌ | ✅（同上） | 工具产增量时实时，否则回退回放 | **否**（设计决定，**非缺陷**） |
-| DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **仅回放**（同步 `call_llm_tool` 后切片，**非实时**） | **否**（设计决定，**非缺陷**） |
+| DSL `dsl_call` | ❌（不经 coordinator） | ✅（同上） | **真流式**（若该 LLM 工具支持；否则一次性交出 ≡ 回放） | **否**（设计决定，**非缺陷**） |
 
 ⇒ **「边跑边看」由 `stream_sink` 承担**；事件通道覆盖面取决于 `bus` 与 coordinator 两个条件。
 
