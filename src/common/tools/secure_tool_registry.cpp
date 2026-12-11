@@ -367,6 +367,29 @@ nlohmann::json SecureToolRegistry::call_llm_tool(
   return nlohmann::json{{"error", "registry_ref_ is null"}};
 }
 
+// 流式扩展 (2026-12-11, Q2①) — 委托到 wrapped registry；
+// wrapped 不实现流式扩展 ⇒ 返回失败（**不流**，调用方自然回退既有路径）。
+
+LlmStreamOutcome SecureToolRegistry::call_llm_tool_stream(
+    const std::string& name, const std::string& prompt, const LLMParams& params,
+    const std::function<void(std::string)>& on_chunk) {
+  if (registry_ref_) {
+    if (auto* streaming = dynamic_cast<IToolRegistryStreaming*>(registry_ref_)) {
+      return streaming->call_llm_tool_stream(name, prompt, params, on_chunk);
+    }
+  }
+  return LlmStreamOutcome{false, "streaming is not supported by the wrapped registry", 0,
+                          LlmDeliveryMode::kOneShot, false};
+}
+
+bool SecureToolRegistry::supports_llm_streaming(const std::string& name) const {
+  if (!registry_ref_) return false;
+  if (auto* streaming = dynamic_cast<const IToolRegistryStreaming*>(registry_ref_)) {
+    return streaming->supports_llm_streaming(name);
+  }
+  return false;
+}
+
 // 成本回调 (1) — 委托到 wrapped ToolRegistry
 
 void SecureToolRegistry::set_cost_callback(CostCallback cb) {

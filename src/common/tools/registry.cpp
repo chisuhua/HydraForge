@@ -297,6 +297,69 @@ const LLMParams& ToolRegistry::get_llm_params(const std::string& name) const {
   return it->second.default_params;
 }
 
+namespace {
+// LLM 参数合并（defaults + overrides 的「非默认值才覆盖」口径）—— 抽出来供两条调用路径共用。
+LLMParams merge_llm_params(const LLMParams& defaults, const LLMParams& overrides) {
+  const LLMParams kDefaults{};
+  LLMParams merged = defaults;
+  if (overrides.temperature != kDefaults.temperature) merged.temperature = overrides.temperature;
+  if (overrides.max_tokens != kDefaults.max_tokens) merged.max_tokens = overrides.max_tokens;
+  if (overrides.top_p != kDefaults.top_p) merged.top_p = overrides.top_p;
+  if (overrides.n_ctx != kDefaults.n_ctx) merged.n_ctx = overrides.n_ctx;
+  if (overrides.n_threads != kDefaults.n_threads) merged.n_threads = overrides.n_threads;
+  if (!overrides.model.empty()) merged.model = overrides.model;
+  return merged;
+}
+}  // namespace
+
+LlmStreamOutcome ToolRegistry::call_llm_tool_stream(
+    const std::string& name, const std::string& prompt, const LLMParams& params,
+    const std::function<void(std::string)>& on_chunk) {
+  auto it = llm_tools_.find(name);
+  if (it == llm_tools_.end()) {
+    return LlmStreamOutcome{false, "LLM tool not found: " + name, 0, LlmDeliveryMode::kOneShot, false};
+  }
+
+  try {
+    const LLMParams merged_params = merge_llm_params(it->second.default_params, params);
+
+    // 工具是否提供**真流式**？⇒ 动态探测 `ILLMToolStreaming`（独立接口 ⇒ 既有工具零改动）
+    if (auto* streaming = dynamic_cast<ILLMToolStreaming*>(it->second.tool.get())) {
+      LlmStreamOutcome outcome = streaming->generate_stream_delta(prompt, merged_params, on_chunk);
+      if (outcome.ok && cost_callback_) {
+        try {
+          cost_callback_(outcome.tokens_generated, merged_params.model);
+        } catch (...) {
+        }
+      }
+      return outcome;
+    }
+
+    // 不支持流式 ⇒ **一次性**交出全文（mode = kOneShot ⇒ 调用方不得称其为实时）
+    auto result = it->second.tool->generate(prompt, merged_params);
+    if (result.success) {
+      if (on_chunk) on_chunk(result.text);
+      if (cost_callback_) {
+        try {
+          cost_callback_(result.tokens_generated, merged_params.model);
+        } catch (...) {
+        }
+      }
+    }
+    return LlmStreamOutcome{result.success, result.error, result.tokens_generated,
+                            LlmDeliveryMode::kOneShot, false};
+  } catch (const std::exception& e) {
+    return LlmStreamOutcome{false, std::string("LLM tool execution failed: ") + e.what(), 0,
+                            LlmDeliveryMode::kOneShot, false};
+  }
+}
+
+bool ToolRegistry::supports_llm_streaming(const std::string& name) const {
+  auto it = llm_tools_.find(name);
+  if (it == llm_tools_.end()) return false;
+  return dynamic_cast<const ILLMToolStreaming*>(it->second.tool.get()) != nullptr;
+}
+
 nlohmann::json ToolRegistry::call_llm_tool(const std::string& name, const std::string& prompt, const LLMParams& params) {
   auto it = llm_tools_.find(name);
   if (it == llm_tools_.end()) {
@@ -304,14 +367,8 @@ nlohmann::json ToolRegistry::call_llm_tool(const std::string& name, const std::s
   }
 
   try {
-    const LLMParams kDefaults{};
-    LLMParams merged_params = it->second.default_params;
-    if (params.temperature != kDefaults.temperature) merged_params.temperature = params.temperature;
-    if (params.max_tokens != kDefaults.max_tokens) merged_params.max_tokens = params.max_tokens;
-    if (params.top_p != kDefaults.top_p) merged_params.top_p = params.top_p;
-    if (params.n_ctx != kDefaults.n_ctx) merged_params.n_ctx = params.n_ctx;
-    if (params.n_threads != kDefaults.n_threads) merged_params.n_threads = params.n_threads;
-    if (!params.model.empty()) merged_params.model = params.model;
+    // 参数合并**抽成 helper** ⇒ `call_llm_tool` 与 `call_llm_tool_stream` **同口径**（不各自漂移）
+    const LLMParams merged_params = merge_llm_params(it->second.default_params, params);
 
     auto result = it->second.tool->generate(prompt, merged_params);
 

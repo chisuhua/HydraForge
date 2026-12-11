@@ -22,6 +22,7 @@
 #include <nlohmann/json.hpp>
 
 #include "agenticdsl/contract/itool_registry.h"  // P1.T2: IToolRegistry 抽象接口
+#include "agenticdsl/contract/itool_registry_streaming.h"  // 2026-12-11: 流式扩展（Q2① 独立可选接口）
 #include "common/llm/llm_tool.h"
 
 namespace agenticdsl {
@@ -33,7 +34,10 @@ namespace agenticdsl {
  * C4 Phase 4.0 DB1 (2026-09-21): 加 unregister_tool_function (第 10 个虚函数, 供 harness-rsi-pilot tools_remove 路径用)
  * register_tool<Func> 模板保持 (非虚), 内部委托到 register_tool_function 虚函数.
  */
-class ToolRegistry : public IToolRegistry {
+// 2026-12-11（Q2①）：实现**独立的**流式扩展接口 ⇒ `IToolRegistry` 的 vtable **一个槽位都不动**
+// （既有实现 / 独立仓插件零影响）。⚠️ `ToolRegistry` 自身是多继承 ⇒ 它自己的 vtable 变了，
+// 但它是**具体类**（宿主内），**没有**外部实现继承它 ⇒ 安全。
+class ToolRegistry : public IToolRegistry, public IToolRegistryStreaming {
 public:
     // === Cost tracking 回调签名 (从 IToolRegistry 继承 CostCallback) ===
     using CostCallback = IToolRegistry::CostCallback;
@@ -83,6 +87,19 @@ void register_tool(std::string name, ToolMetadata meta, Func&& func) {
         const std::string& name,
         const std::string& prompt,
         const LLMParams& params = {}) override;
+
+    // === 2026-12-11 流式扩展（`IToolRegistryStreaming`，Q2① 独立可选接口）===
+    // 语义：`call_llm_tool_stream` 在 LLM 工具支持时**边生成边**回调增量（`mode = kLiveDelta`），
+    // 否则**一次性**回调全文（`mode = kOneShot`）⇒ 调用方**必须**看 `mode` 判断是否实时
+    // （仓内已实证「有流接口 ≠ 真流式」：部分 provider 的 `generate_stream` 是全文后回放）。
+    LlmStreamOutcome call_llm_tool_stream(
+        const std::string& name,
+        const std::string& prompt,
+        const LLMParams& params,
+        const std::function<void(std::string)>& on_chunk) override;
+
+    /// @brief 该 LLM 工具**是否**支持真流式（静态提示，**不可**替代逐次的 `mode`）
+    bool supports_llm_streaming(const std::string& name) const override;
 
     // 成本回调 (1)
     void set_cost_callback(CostCallback cb) override { cost_callback_ = std::move(cb); }

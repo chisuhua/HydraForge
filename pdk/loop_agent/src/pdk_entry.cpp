@@ -46,7 +46,14 @@ namespace {
 // ProviderLLMTool — 桥接父引擎 LLM provider 到子引擎
 // 提取自 loop/run lambda 内部类（C1 重构为文件级 static，供 4 工具复用）
 // ============================================================
-class ProviderLLMTool : public ::agenticdsl::ILLMTool {
+// 2026-12-11（Q1①）：真流式 —— 额外实现**独立的** `ILLMToolStreaming` 接口
+// （`ILLMTool` 的 vtable 一个槽位都不动 ⇒ 既有实现零影响）。
+// ⚠️ 实现契约（见 `ILLMToolStreaming` 的注释）：
+//   ① 请求构造**复用** `build_request`（不复制后漂移）；
+//   ② 只在能保证**严格 append-only** 时才走流式；另加一道**累计型**防护
+//      （见 `generate_stream_delta`）⇒ 遇到回传累计文本的实现时只发新增后缀。
+class ProviderLLMTool : public ::agenticdsl::ILLMTool,
+                        public ::agenticdsl::ILLMToolStreaming {
  public:
     ProviderLLMTool(::agenticdsl::ILLMProvider& p, std::stop_token tok,
                     std::vector<::agenticdsl::ToolSpec> tools = {},
@@ -55,20 +62,55 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool {
           cancellation_token_(std::move(tok)),
           tools_(std::move(tools)),
           messages_(std::move(messages)) {}
+    /// @brief 真流式：逐块交付 provider 的 **delta**（严格 append-only）
+    ::agenticdsl::LlmStreamOutcome generate_stream_delta(
+        const std::string& prompt,
+        const ::agenticdsl::LLMParams& params,
+        const std::function<void(std::string)>& on_chunk) override {
+        ::agenticdsl::LlmStreamOutcome out;
+        out.mode = ::agenticdsl::LlmDeliveryMode::kLiveDelta;
+        auto req = build_request(prompt, params);
+        auto stream = provider_.generate_stream(req, cancellation_token_);
+        if (!stream) {
+            out.ok = false;
+            out.error = "Provider does not provide a generation stream";
+            out.mode = ::agenticdsl::LlmDeliveryMode::kOneShot;
+            return out;
+        }
+        std::string full;
+        while (stream->is_active()) {
+            auto piece = stream->next(cancellation_token_);
+            if (!piece.has_value()) break;   // 流结束
+            if (piece->empty()) continue;
+            std::string chunk = *piece;
+            // **累计型 provider 防护**：若新块以「已交付全文」为前缀 ⇒ 它回传的是**累计文本**
+            // ⇒ 只发新增后缀（否则调用方累加会得到重复全文）。
+            // ⚠️ 该判定只在「确定是累计型」时生效（`full` 是新块的**前缀**）⇒
+            //    不会误删「合法重复的正文」（重复正文不满足前缀关系）。
+            if (!full.empty() && chunk.size() > full.size() &&
+                chunk.compare(0, full.size(), full) == 0) {
+                chunk = chunk.substr(full.size());
+                if (chunk.empty()) continue;
+            }
+            if (on_chunk) on_chunk(chunk);
+            full += chunk;
+        }
+        if (auto err = stream->error(); err.has_value()) {
+            out.ok = false;
+            out.error = err->message;
+            out.cancelled = cancellation_token_.stop_requested();
+            return out;
+        }
+        out.ok = true;
+        out.tokens_generated = 0;   // provider 的 delta 流不逐块给 token 计数
+        return out;
+    }
+
     ::agenticdsl::LLMResult generate(
         const std::string& prompt,
         const ::agenticdsl::LLMParams& params) override {
         ::agenticdsl::LLMResult out;
-        ::agenticdsl::GenerationRequest req(prompt);
-        req.params = params;
-        // ADR-0091 §二.1：把声明集与对话消息真正带进 provider 请求。
-        // 没有这一步，模型永远看不到工具清单（1.2 的核心收益）。
-        req.tools = tools_;
-        req.messages = messages_;
-        auto avail = provider_.available_models();
-        if (!avail.empty()) {
-            req.params.model = avail.front().name;
-        }
+        auto req = build_request(prompt, params);
         auto res = provider_.generate(req, cancellation_token_);
         if (res.has_value()) {
             out.text = std::move(res).value().text;
@@ -96,6 +138,21 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool {
     bool is_available() const override { return true; }
     std::string name() const override { return "loop-agent-provider-bridge"; }
  private:
+    /// @brief 请求构造（**两条调用路径共用** ⇒ 语义不会漂移）
+    /// ADR-0091 §二.1：把声明集与对话消息真正带进 provider 请求。
+    ::agenticdsl::GenerationRequest build_request(
+        const std::string& prompt, const ::agenticdsl::LLMParams& params) const {
+        ::agenticdsl::GenerationRequest req(prompt);
+        req.params = params;
+        req.tools = tools_;
+        req.messages = messages_;
+        auto avail = provider_.available_models();
+        if (!avail.empty()) {
+            req.params.model = avail.front().name;
+        }
+        return req;
+    }
+
     ::agenticdsl::ILLMProvider& provider_;
     std::stop_token cancellation_token_;
     std::vector<::agenticdsl::ToolSpec> tools_;

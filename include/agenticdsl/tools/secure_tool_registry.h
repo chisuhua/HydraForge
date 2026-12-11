@@ -13,6 +13,7 @@
 #pragma once
 
 #include "agenticdsl/contract/itool_registry.h"  // P1.T2: IToolRegistry 抽象接口
+#include "agenticdsl/contract/itool_registry_streaming.h"  // 2026-12-11: 流式扩展（Q2① 独立可选接口）
 #include "agenticdsl/policy/path_policy.h"
 
 #include <nlohmann/json.hpp>
@@ -48,7 +49,9 @@ class ToolRegistry;  // 前向声明 (用于引用场景)
  *  - 持有 ToolRegistry 引用，生命周期由调用方保证
  *  - 线程安全：内部用 std::mutex 保护 disabled_tools_ / tool_policies_
  */
-class SecureToolRegistry : public IToolRegistry {
+// 2026-12-11（Q2①）：实现**独立的**流式扩展接口 ⇒ `IToolRegistry` 的 vtable 一个槽位都不动。
+// ⚠️ `secure_tool_registry.h` **不在** PDK 契约清单 ⇒ 改动不波及独立仓。
+class SecureToolRegistry : public IToolRegistry, public IToolRegistryStreaming {
  public:
   // 装饰结果：成功（has_value=true）或拒绝（has_value=false, error 填充）
   struct Result {
@@ -167,6 +170,12 @@ class SecureToolRegistry : public IToolRegistry {
       const LLMParams& default_params = {}) override;
   bool is_llm_tool(const std::string& name) const override;
   const LLMParams& get_llm_params(const std::string& name) const override;
+  // === 2026-12-11 流式扩展（Q2①）：委托到 wrapped registry；wrapped 不支持 ⇒ 返回失败（不流）===
+  LlmStreamOutcome call_llm_tool_stream(
+      const std::string& name, const std::string& prompt, const LLMParams& params,
+      const std::function<void(std::string)>& on_chunk) override;
+  bool supports_llm_streaming(const std::string& name) const override;
+
   nlohmann::json call_llm_tool(
       const std::string& name,
       const std::string& prompt,

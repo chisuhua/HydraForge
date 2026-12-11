@@ -1,0 +1,22 @@
+schema: spec-driven
+created: 2026-12-11
+goal: 让 `dsl_call` 节点的流式输出从「完成后切片回放」变为「边生成边推送」的真流式
+affected_areas:
+  - src/common/llm
+  - include/agenticdsl/contract
+  - src/common/tools
+  - src/modules/executor
+  - tests
+  - docs/specs
+x-priority: p2
+x-kind: feature
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0072-amendment-d1-scope.md
+  - docs/adr/adr-0068-event-emission-contract.md
+x-source-proposal: .rdrf/improvements/tool-execution-event-contract-unification.md
+x-scope-slice: 工作项 ③（`dsl_call` 实时化）—— ①② 已分别由 2026-12-10-tool-event-payload-unification /
+  2026-12-11-dsl-no-event-path-decision 交付
+x-review:
+  oracle: 待
+  critic: 待
