@@ -54,7 +54,7 @@
 | F3 | post-hook 收 stream | **未实现**；`apply_post_hooks` 只在工具返回后跑一次，`PostHook` 无流参数 |
 | F4 | 「复用 `ILLMProvider::generate_stream()` 模式」 | **只在形状上参照**：consumer pull 形状（`next/is_active/error`）相同，但 `i_stream_handle.h:4` 明写「**独立于** IGenerationStream（per ADR-0001）」，工具推送实际是 `std::function<void(std::string)>` ⇒ **不是代码复用** |
 | F5 | 覆盖口径 | 事件与 sink 的覆盖面**都带必要条件**（事件需 `bus != nullptr`；`dsl_call` **不经 coordinator** ⇒ 无事件，且其流式分支仍是**同步 `call_llm_tool` 后切片回放**，非实时） |
-| F6 | 流式脱敏 | **当前零保证**：生产者原样推（`pdk/shell_tools/src/pdk_entry.cpp:135-148` 只处理 UTF-8 边界）；Coordinator **先向 bus 发、再调 sink**（`tool_coordinator.cpp:749-763`）；agent 回路直发原 chunk（`tool_call_executor.h:368-375`）；post-hook 在工具返回后才跑 ⇒ **两消费通道都可能在 post-hook 前看到原文**，已渲染/已记录即不可撤回 |
+| F6 | 流式脱敏 | ~~**当前零保证**~~（2026-12-10 闸口落地后**降级为 best-effort**：跨块不保证、已流出不可撤回、终态仍进模型与落盘 ⇒ **不**等于「已保证」）：生产者原样推（`pdk/shell_tools/src/pdk_entry.cpp:135-148` 只处理 UTF-8 边界）；Coordinator **先向 bus 发、再调 sink**（`tool_coordinator.cpp:749-763`）；agent 回路直发原 chunk（`tool_call_executor.h:368-375`）；post-hook 在工具返回后才跑 ⇒ **两消费通道都可能在 post-hook 前看到原文**，已渲染/已记录即不可撤回 |
 
 **外部事实**（librarian，2026-12-09）：工具输出的增量在 MCP / A2A / OpenAI / Anthropic / LangChain /
 LlamaIndex / Agents SDK **全部是 push**；唯一 pull 反例（Semantic Kernel `InvokeStreamingAsync`）要求函数本身是
@@ -118,7 +118,7 @@ payload 的 `session_id`：✅ **2026-12-10 已归一**（工作项 ① / change
 `2026-12-10-tool-event-payload-unification`）—— **唯一位置 = `meta`**（回到 §决策 4 的字面口径），
 缺省语义 = **空则省略键**；此前 agent 回路放 `args`、Coordinator 放 `meta` 的「两位置」形态**已消除**。
 
-### D4 — ③ post-hook 收 stream / 流式脱敏：**写实当前零保证**，目标契约待实现
+### D4 — ③ post-hook 收 stream / 流式脱敏：~~**当前零保证**~~（**已订正** 2026-12-10：闸口落地后为 **best-effort**，非「已保证」）
 
 - **As-built（当前事实）**：流式路径**不执行任何 redaction** ⇒ **单块内也不保证**；两个消费通道
   （bus 订阅方、sink 消费方）都可能在 post-hook 之前看到原文，已渲染/已记录**不可撤回**。
@@ -139,7 +139,7 @@ payload 的 `session_id`：✅ **2026-12-10 已归一**（工作项 ① / change
 - ⚠️ **与 ADR-0069 的关系**：ADR-0069 的「审计必须反映**真实生效结果**」**只约束终态**（`audit.completed`
   记 post-hook 后的最终结果、`tool.execution.end` 在 post_hooks 之后）；**chunk 通道不适用**它
   ⇒ 二者不冲突，但**不得**读成「chunk 也被审计覆盖」。
-- **风险 owner**：`adr-0072-d1-stream-redaction`（4 外发面、当前零保证、可验收出口）。
+- **风险 owner**：`adr-0072-d1-stream-redaction`（4 外发面、**已 ship 2026-12-10** ⇒ 闸口已落地；残余：跨块不保证 / 已流出不可撤回 / 终态仍外流）。
 
 ### D5 — 复活文本 MUST 同 batch 清除（3 处）
 
@@ -182,7 +182,7 @@ ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** �
 | E. 原地扩写 ADR-0072 §D1 决策块 | ❌ 否决 | §D1 已 53 行，附录 A 自引「Decision 章 ≤ 40 行」契约 ⇒ 原地长违反**它自己声明的规则**；仓内先例是独立 amendment 文件（ADR-0089 v1.4） |
 | F. 连带把 ADR-0072 翻 ✅ | ❌ 否决 | **post-hook 收 stream 未决** ⇒ 翻 ✅ 无依据（与 D6 冲突）。⚠️ 2026-12-10 更新：原并列理由「Evidence Gate 未做」**已消除**（已做真实 3 模型重测 = FAIL） |
 | G. 只写注释、不改文档、不加守卫 | ❌ 否决 | 仓内先例（ADR-0072 2026-12-09 的「注释不算工单」）证明注释不产生约束 |
-| H. 因「当前零 redaction」⇒ 敏感工具**默认关闭流式** | ⏸ **待决，已指派 owner** | 本 amendment **不处置**该风险：改运行时默认属代码变更，且「哪些工具算敏感」本身需先定义敏感性来源（见 D4）。⇒ **owner = `adr-0072-d1-stream-sensitive-tool-optout`**（作者 **2026-12-10 裁决「H 另立提案」**；该提案第一件事就是定义敏感性来源，再在三选一里裁决默认方向）。⚠️ 不指派给 `adr-0072-d1-stream-redaction`（其 Out of Scope 明确排除运行时默认变更 —— 硬指派会自相矛盾）：两者分工 = **它管「chunk 怎么脱敏」，H 管「要不要产生 chunk」** |
+| H. ~~因「当前零 redaction」⇒ 敏感工具**默认关闭流式**~~ | ✅ **已裁决（2026-12-10 作者）：默认方向 = B2（允许但强制过闸）+ fail-closed 降级**，owner = `adr-0072-d1-stream-sensitive-tool-optout` | 本 amendment **不处置**该风险：改运行时默认属代码变更，且「哪些工具算敏感」本身需先定义敏感性来源（见 D4）。⇒ **owner = `adr-0072-d1-stream-sensitive-tool-optout`**（作者 **2026-12-10 裁决「H 另立提案」**；该提案第一件事就是定义敏感性来源，再在三选一里裁决默认方向）。⚠️ 不指派给 `adr-0072-d1-stream-redaction`（其 Out of Scope 明确排除运行时默认变更 —— 硬指派会自相矛盾）：两者分工 = **它管「chunk 怎么脱敏」，H 管「要不要产生 chunk」** |
 
 ---
 
@@ -196,9 +196,13 @@ ADR-0060 与 ADR-0072 不再并存相反指令；覆盖矩阵按**执行路径 �
 
 1. **「不承载活跃流」是本信封的局部不变量** ⇒ 未来确有「结果携带流」需求时**必须另开 amendment** 并付新代价
    （D1「落点」条款的用意：不是禁止，是**指路**）。
-2. **覆盖矩阵暴露既有缺口**（`dsl_call` 仅回放 / 无 coordinator 或无 bus 路径无事件）⇒ **只登记、不修**；
+2. **覆盖矩阵暴露既有缺口** ⇒ **只登记、不修**。⚠️ **2026-12-11 订正**：`dsl_call` 已改**真流式**
+   （change `2026-12-11-dsl-call-realtime-streaming`，依赖 LLM 工具能力）；「无 coordinator / 无 bus 路径无事件」
+   已**裁决为设计决定（非缺陷）**（change `2026-12-11-dsl-no-event-path-decision`）；
    ⚠️ 登记 MUST 标明「as-built 已知缺口，非被接受的目标设计」。
-3. **payload 两位置 + 缺省语义差异短期共存** ⇒ 订阅方需按两套语义解析。
+3. ~~**payload 两位置 + 缺省语义差异短期共存** ⇒ 订阅方需按两套语义解析。~~
+   ✅ **2026-12-10 已归一**：`session_id` **唯一位置 = `meta`**、缺省语义 = **空则省略键**
+   （change `2026-12-10-tool-event-payload-unification`；ADR-0068 附录 A 三行同步）。
 4. **当前流式路径零 redaction** ⇒ 泄漏面是**已存在的现状**（不制造也不修）⇒ 修复归
    `adr-0072-d1-stream-redaction`，其存在是**签批前置**。
 5. **守卫维护面新增**（1 脚本 + 1 ctest + 编译期断言）⇒ ADR-0060/0072 改动时须同步更新判据。
@@ -247,18 +251,19 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
   旧事件名每次出现带「已被取代 / superseded」；ADR-0072 §D1 清单与 §影响范围 两处旧路径带订正标记。
 ### 组 B｜**签批后必须满足**（落地项，由 change `2026-12-09-adr-0072-d1-scope-closure` 承担）
 
-- [ ] **B1**（↔ AC-1/AC-2/AC-3）本 amendment 六段齐备；§D1 决策块**只加指针**（未就地扩写）。
-- [ ] **B2**（↔ AC-4）ADR-0060 每处 `stream_handle` 提及 MUST 带否定词 —— **不禁止该字面量**
+- [x] **B1**（↔ AC-1/AC-2/AC-3）本 amendment 六段齐备；§D1 决策块**只加指针**（未就地扩写）。
+- [x] **B2**（↔ AC-4）ADR-0060 每处 `stream_handle` 提及 MUST 带否定词 —— **不禁止该字面量**
   （否定句自然含它；按「字面量不存在」判会确定性变红）。
-- [ ] **B3**（↔ AC-5）`docs/specs/dsl.md` MUST 写「**当前零 redaction**」（不得写成「只保证单块内可判定」 ——实现落地前那是**假话**），并含 D3 的矩阵（含 `dsl_call` 仅回放、事件需 `bus != nullptr`）。 - [ ] **B4**（↔ AC-6）ADR-0068 附录 A：`session_id` MUST 进 **payload 栏** + 注明**两个位置 + 缺省语义差异**；
+- [x] **B3**（↔ AC-5）`docs/specs/dsl.md` MUST 写实脱敏现状：~~「**当前零 redaction**」~~ ⇒ **2026-12-10 订正为「闸口已落地 + best-effort」**（跨块不保证 / 已流出不可撤回 / 终态仍外流；仍不得写成「只保证单块内可判定」—— 那仍是**假话**），并含 D3 的矩阵（`dsl_call` **真流式**（依赖工具能力）、事件需 `bus != nullptr`）。
+- [x] **B4**（↔ AC-6）ADR-0068 附录 A：`session_id` MUST 进 **payload 栏** + ~~注明**两个位置 + 缺省语义差异**~~ ⇒ **2026-12-10 已归一：唯一位置 = `meta`、空则省略键**（三行同步 + 「已归一」标记）；
   `start`/`end` 同源偏差一并登记。
-- [ ] **B5**（↔ AC-8，**签批前置**）两个后续提案 MUST 先进索引：`adr-0072-d1-stream-redaction`
-  （规范序 ③ 的代码、4 外发面、当前零保证、可验收出口）与 `tool-execution-event-contract-unification`
+- [x] **B5**（↔ AC-8，**签批前置**）两个后续提案 MUST 先进索引：`adr-0072-d1-stream-redaction`
+  （规范序 ③ 的代码、4 外发面、~~当前零保证~~（**已订正** 2026-12-10：闸口已落地 ⇒ best-effort）、可验收出口）与 `tool-execution-event-contract-unification`
   （① payload 归一 ② DSL 补发射 ③ `dsl_call` 实时化 —— 三项**独立**，不得合并）。
-- [ ] **B6**（↔ AC-7）守卫 MUST 覆盖 **≥4 种负向对照**（注入 `unique_ptr` / `shared_ptr` /
+- [x] **B6**（↔ AC-7）守卫 MUST 覆盖 **≥4 种负向对照**（注入 `unique_ptr` / `shared_ptr` /
   恢复 ADR-0060 肯定句 / 恢复旧事件名 / 删除 amendment 指针，**各实测变红一次**）；
   只测一种已知 mutant **不算**通过。
-- [ ] **B7**（↔ AC-9）全量门禁零回归（root `ctest -LE must_realllm`、examples、`adr_lint`、
+- [x] **B7**（↔ AC-9）全量门禁零回归（root `ctest -LE must_realllm`、examples、`adr_lint`、
   `docs_drift_audit` 0/0、`check_spec_baseline`、`rddf_status`、索引 `--check`）。
 
 ### 组 C｜失效条件（不是禁令，是「改了要回来重审」）
@@ -278,9 +283,9 @@ amendment 的**存在与措辞**写死 ⇒ 回滚 amendment 必然连带红 `hou
 
 | # | 残留 | 归属 |
 |---|---|---|
-| 1 | DSL `dsl_call` **仅回放**（不实时、不经 coordinator ⇒ 无事件） | `tool-execution-event-contract-unification` 工作项 ③（**实时化**未开始） |
+| 1 | ~~DSL `dsl_call` **仅回放**（不实时、不经 coordinator ⇒ 无事件）~~ ✅ **2026-12-11 已改真流式**（change `2026-12-11-dsl-call-realtime-streaming`；依赖 LLM 工具提供流式能力，否则退化为一次性交出） | ✅ 已闭 |
 | 2 | ~~DSL **无 coordinator / 无 bus** 路径无 `tool.execution.update` 事件~~ ✅ **2026-12-11 已裁决：不补发射（非缺陷）** —— 理由见 §D3「决策」 | ✅ 已闭（原归工作项 ②） |
-| 3 | **payload 两位置 + 缺省语义差异**（agent 省略空 `session_id` 键 / Coordinator 写空串） | 同上 工作项 ① |
+| 3 | ~~**payload 两位置 + 缺省语义差异**（agent 省略空 `session_id` 键 / Coordinator 写空串）~~ ✅ **2026-12-10 已归一**：唯一位置 = `meta`、空则省略键（change `2026-12-10-tool-event-payload-unification`） | ✅ 已闭（原归工作项 ①） |
 | 4 | **当前流式路径零 redaction**（单块内也不保证） | `adr-0072-d1-stream-redaction`（**签批前置**） |
 | 5 | DSL 路径 `tool_call_id` 缺席 ⇒ 并发同工具调用在 TUI 合并为一条流（`event_handler.cpp:56-58` 回退到 `tool` 名作 key） | 上述两个提案 |
 | 6 | ~~Evidence Gate（真实 3 模型重测）未做~~ ✅ **2026-12-10 已做**（`parse_valid` 38% ⇒ FAIL，见 [baseline](../../audits/2026-12-10-execution-baseline-real.md)） | ✅ 已闭（原归 D6） |

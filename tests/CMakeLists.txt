@@ -544,6 +544,12 @@ add_test(NAME housekeeping_tool_event_payload
          COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-tool-event-payload.sh
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# 流式口径一致性守卫（change 2026-12-11-stream-contract-consistency-sync）
+# 6 条口径判据 + 2 个突变体自检（脚本内 --self-test）
+add_test(NAME housekeeping_stream_contract_consistency
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-stream-contract-consistency.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 add_executable(stream_redaction_bench support/stream_redaction_bench.cpp)
 target_link_libraries(stream_redaction_bench PRIVATE agenticdsl_core)
 set_target_properties(stream_redaction_bench PROPERTIES

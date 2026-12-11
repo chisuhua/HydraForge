@@ -1,0 +1,17 @@
+schema: spec-driven
+created: 2026-12-11
+goal: 一致性复核 —— 把 ADR-0072 / ADR-0068 / dsl.md / 生效 spec 之间**过时**的流式口径改成与实现一致，并加机判守卫防再漂
+affected_areas:
+  - docs/adr
+  - docs/specs
+  - openspec/specs
+  - scripts
+  - tests/CMakeLists.txt
+x-priority: p2
+x-kind: documentation
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0072-amendment-d1-scope.md
+  - docs/adr/adr-0068-event-emission-contract.md
+x-review:
+  critic: 待
