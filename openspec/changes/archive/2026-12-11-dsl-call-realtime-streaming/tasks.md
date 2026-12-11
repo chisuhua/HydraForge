@@ -45,7 +45,7 @@
 
 ## 5. 门禁与收口
 
-- [ ] 5.1 root `ctest -LE must_realllm` / examples / evolution 零回归（既有测试零断言修改）。
-- [ ] 5.2 `adr_lint` / `docs_drift_audit` / `check_spec_baseline` / `rddf_status` / 索引 / `openspec validate --strict`。
-- [ ] 5.3 `scripts/sync-pdk.sh` 同步（`itool_registry.h` 改了 ⇒ 独立仓必须同步）。
-- [ ] 5.4 归档 + 提案 `## Status`（工作项 ① ② ③ 全完成 ⇒ 提案 → ✅ SHIPPED）+ 索引同 commit。
+- [x] 5.1 root `ctest -LE must_realllm` / examples / evolution 零回归（既有测试零断言修改）。
+- [x] 5.2 `adr_lint` / `docs_drift_audit` / `check_spec_baseline` / `rddf_status` / 索引 / `openspec validate --strict`。
+- [x] 5.3 `scripts/sync-pdk.sh` 同步（`itool_registry.h` 改了 ⇒ 独立仓必须同步）。
+- [x] 5.4 归档 + 提案 `## Status`（工作项 ① ② ③ 全完成 ⇒ 提案 → ✅ SHIPPED）+ 索引同 commit。

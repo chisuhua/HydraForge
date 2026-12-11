@@ -29,6 +29,13 @@
 5. **契约写明能力依赖**：真流式**依赖 LLM 工具提供流式能力**；否则退化为「一次性交出」（≡ 今天的回放）
    ⇒ **不得**宣称「`dsl_call` 一定实时」。
 
+## 与既有主 spec 的关系（MODIFIED delta 的理由）
+
+主 spec `openspec/specs/adr-0072-stream-runtime/spec.md` 的 Requirement「2 类节点 (tool_call / dsl_call)
+运行时流式触发」里写着「**V1 诚实化语义**：节点仍走同步执行路径 … 真流式 (incremental) 依赖
+IToolRegistry streaming API, **V2 阶段交付**」—— **本 change 就是那个 V2** ⇒ 归档时必须同时提供
+`## MODIFIED Requirements`，否则两个主 spec 会互相否定（一个说「同步 + 切片回放」，一个说「边生成边推」）。
+
 ## Out of Scope
 
 - 把工具侧拉成 pull（`IStreamHandle`）—— **违反** amendment D1/D2 的落点。
