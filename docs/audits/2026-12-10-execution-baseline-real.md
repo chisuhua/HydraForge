@@ -24,6 +24,10 @@
    是**旧格式**断言（`P:## auth.approve_permissions` 这类 heading 片段），而当前 parser 只认
    `# AgenticDSL \`/path\`` + fenced yaml + `# --- BEGIN/END AgenticDSL ---`。
    ⇒ 两个格式不兼容，`task_success` 这一维**本次不可用**（只记录，不作能力结论）。
+   > **订正（2026-12-11）**：格式不兼容是**必要但不充分**条件。实证（[诊断](2026-12-11-golden-task-compat-diagnosis.md)）：
+   > 162 条响应**含 `output_keys` 的为 0/162**（prompt 骨架未要求，parser 却强制）；
+   > 且 51/54 个 golden 任务的 `input` 推不出 `expected_output` 的值（如「加载模型。」→ 期望 `qwen-7b`/`q4`）。
+   > ⇒ 「只改判据前缀 + 重跑」无法产生有效 `task_success`（离线重算仅 10.5%）。
 2. **38% 主要是 prompt 未给字段约束，不是模型不可用**（见 §三 的对照实验：同一模型加字段 schema 后 0.333 → 0.600）。
 3. **本数字不可与 mock 0.8824 直接比较**：那次用的是既有 prompt 版本（v3 系列），本次是**新写的
    格式约束 prompt**（v1_schema 的简化版，无 few-shot）。ADR-0074 把 prompt 版本当作被测变量，

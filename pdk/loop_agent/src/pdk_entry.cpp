@@ -95,10 +95,18 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool,
             if (on_chunk) on_chunk(chunk);
             full += chunk;
         }
+        if (cancellation_token_.stop_requested()) {
+            // 取消是**可识别终态**：不能因为 error() 恰好为空就报成功
+            // （ADR-0001「Cancelled 区分用户主动取消 vs 错误取消」）。
+            out.ok = false;
+            out.cancelled = true;
+            out.error = "cancelled by caller";
+            return out;
+        }
         if (auto err = stream->error(); err.has_value()) {
             out.ok = false;
             out.error = err->message;
-            out.cancelled = cancellation_token_.stop_requested();
+            out.cancelled = (err->code == ::agenticdsl::LLMError::Code::Cancelled);
             return out;
         }
         out.ok = true;

@@ -37,6 +37,8 @@ class ControlledStreamingTool : public ILLMTool, public ILLMToolStreaming {
   std::function<void()> after_first_chunk;
   /// 是否实现真流式（false ⇒ 模拟「不支持流式的既有工具」）
   bool streaming_capable = true;
+  /// 取消型结果（true ⇒ 交出 chunks 后返回 cancelled=true / ok=false）
+  bool cancel_outcome = false;
 
   LLMResult generate(const std::string&, const LLMParams& = {}) override {
     LLMResult r;
@@ -54,6 +56,12 @@ class ControlledStreamingTool : public ILLMTool, public ILLMToolStreaming {
     for (std::size_t i = 0; i < chunks.size(); ++i) {
       on_chunk(chunks[i]);
       if (i == 0 && after_first_chunk) after_first_chunk();
+    }
+    if (cancel_outcome) {
+      out.ok = false;
+      out.cancelled = true;
+      out.error = "cancelled by caller";
+      return out;
     }
     out.ok = true;
     return out;
@@ -232,4 +240,28 @@ TEST_CASE("blank response yields zero chunks and an error", "[executor][dsl-call
   std::string seen;
   while (auto c = sink.next(std::stop_token{})) seen += *c;
   REQUIRE(seen.empty());
+}
+
+// ── C1：取消 ⇒ 可识别为 Cancelled（而非被当成正常 EOF）────────────────────────
+// 背景：B3 端到端验证（2026-12-11）发现 `CloudLLMAdapter` 取消时 `error()` 为空、
+//       `ProviderLLMTool` 因此把取消报成 `ok=true` ⇒ 上层无法区分「正常结束」与「用户取消」。
+//       ADR-0001 明写「Cancelled 区分用户主动取消 vs 错误取消」⇒ 本用例锁该契约。
+TEST_CASE("dsl_call surfaces cancellation as Cancelled, not normal EOF",
+          "[executor][dsl-call][cancel]") {
+  StreamingTestRegistry reg;
+  reg.tool.chunks = {"partial"};
+  reg.tool.cancel_outcome = true;
+
+  NodeExecutor executor(reg);
+  BufferedStreamHandle sink;
+  executor.set_stream_sink(&sink);
+
+  DSLNode node = make_dsl_node(reg.tool.name());
+  Context ctx;
+  REQUIRE_THROWS_AS(executor.execute_node(&node, ctx), std::runtime_error);
+
+  // 已发部分保留（不可撤回），但终态错误码必须是 Cancelled
+  const auto err = sink.error();
+  REQUIRE(err.has_value());
+  CHECK(err->code == LLMError::Code::Cancelled);
 }

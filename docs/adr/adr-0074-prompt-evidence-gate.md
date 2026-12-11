@@ -301,6 +301,19 @@ D4 此前只有 **mock** 数据（2026-09-02 决议 = Conditional，依据 `pars
 ⚠️ **D4 的 Go 条件（task-success 三档）至今没有有效数据** —— 若要让 Wave 3 推进，需在**修好 golden 期望格式**
 之后重跑（属独立工作项）。
 
+> **订正（2026-12-11）：这条「修好格式后再重跑」的路径比写入时估计的更复杂。** 实证
+> （[诊断](../audits/2026-12-11-golden-task-compat-diagnosis.md)）：
+> ① 184 条判据中 **56 条**是旧方言专项（`P:##…` / `P:->`），在当前 parser 输出中**结构上不可达**；
+> ② 2026-12-10 的 162 条真实响应里**含 `output_keys` 的样本为 0/162** —— prompt 骨架未要求它，
+>    而 parser 对 `tool_call` / `assign` **强制**要求 ⇒ 字段级判据恒不命中；
+> ③ `expected_output` 的 107 个值 token 中，只有 **3/54** 个任务的 `input` 能覆盖全部期望值
+>    （模型只看 `input`，不可能输出它推不出的值，例：`inference_02` input=「加载模型。」，期望 `qwen-7b`/`q4`）。
+> ⇒ **只改 `validation_rules` 前缀不够**：离线用「温和升级判据」重算仅得 **10.5%**（且 25/54 任务 best=0）。
+> 有效修复需**重设计 golden 任务集（input 补足参数 + `expected_output` 升级新方言）
+> + prompt 补每类节点必需字段 + 登记新 `prompt_version` + 重跑**；
+> 是否采用（或改用「结构合规」口径）属**作者裁决** —— 本订正只登记事实与代价，不代替决策。
+> ⚠️ 阈值与判定规则**未改**（FAIL 档仍按 `parse_valid < 85%`）。
+
 ### D5. 两阶段 Prompt 注入 (subgraphs 选择 → 生成, ≤8k prefix)
 
 **目标**: Prompt prefix tokens ≤8k, 同时保留所有 20+ stdlib subgraph 可发现性。

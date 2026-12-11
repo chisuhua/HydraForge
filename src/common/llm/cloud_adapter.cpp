@@ -85,6 +85,10 @@ public:
       return std::nullopt;
     }
     if (token.stop_requested()) {
+      // ADR-0001：「Cancelled 区分用户主动取消 vs 错误取消」⇒ 取消必须可被调用方识别。
+      // 此前只置 active_=false ⇒ error() 恒 nullopt ⇒ 调用方误判为正常 EOF
+      // （change 2026-12-11-dsl-call-realtime-streaming 的 B3/C1 端到端验证发现）。
+      err_ = LLMError{LLMError::Code::Cancelled, "cancelled by caller"};
       active_ = false;
       return std::nullopt;
     }
@@ -128,10 +132,13 @@ public:
 
   bool is_active() const override { return active_; }
 
+  std::optional<LLMError> error() const override { return err_; }
+
 private:
   std::string response_body_;
   bool parse_sse_;
   bool active_;
+  std::optional<LLMError> err_;
   std::unique_ptr<SSEDecoder> decoder_;
 };
 
@@ -199,6 +206,9 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
     for (;;) {
       if (token.stop_requested()) {
         cancel_.store(true);
+        // 同 CloudGenerationStream：取消必须是**可识别**的终态（ADR-0001）；
+        // 否则调用方只看到 nullopt ⇒ 误判正常 EOF（B3/C1 端到端验证发现）。
+        err_ = LLMError{LLMError::Code::Cancelled, "cancelled by caller"};
         active_ = false;
         cv_.notify_all();
         return std::nullopt;
