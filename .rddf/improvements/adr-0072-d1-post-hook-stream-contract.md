@@ -6,7 +6,13 @@
 **主题**: post-hook 与 `stream` 的交互契约（hook 是否/如何消费流）+ 流终止语义
 **Baseline items**: （无；架构契约）
 
-## Status: 🔴 OPEN
+## Status: 🟡 PARTIAL（决策已出、实现未做）
+
+> **ADR 已起草并双审**：`docs/adr/adr-0072-d1-post-hook-stream-contract.md`（**🔍 Proposed**，
+> oracle 2 轮 + critic 2 轮，第 1 轮 REJECT 的 BLOCKER 已全部闭合、复审 APPROVE_WITH_CONDITIONS 0 BLOCKER）。
+> 审稿留痕：`.rddf/reviews/adr-0072-d1-post-hook-stream-contract.md`。
+> **未做（本提案的剩余部分）**：D4.2 目标契约（入口取消 ⇒ `Cancelled` + `start`/`end` 成对）与
+> D5 的 `on_stream_end` 四调用点落地 + 守卫 ⇒ 属**实现 change**；**ADR-0072 仍为 🟡 Partial**。
 
 ## Why
 
