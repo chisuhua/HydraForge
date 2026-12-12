@@ -251,6 +251,14 @@ success_criteria:
   - Prompt prefix > 8k → 强化 D5 两阶段注入
   - 失败事件缺失 → 强制要求 D7 实施
 
+> **⚠️ task-success 维度的读数口径注记（作者 2026-12-12 裁决）**：上表「task-success」的定义是
+> 「**执行** LLM 输出后达成 `success_criteria`」（line 185）。2026-12-11 v2 实测的 `task_success`
+> 实为**子串代理**（判「模型输出是否包含每个判据字符串」），**不**满足该定义 ⇒
+> v2 的 PASS 只能读作「**格式与参数搬运**正确」。
+> 作者已裁决**接受代理口径**（Wave 3 放行按此读数），但「执行达成」口径**仍标为未验证** ⇒
+> 上表 Go 条件在执行达成口径下**仍无有效数据**。**阈值与判定规则本身未改**（仅登记读数口径）。
+> 完整裁决见 **§D4.2**。
+
 **Conditional Go** (特定子 Wave 推进):
 
 - 仅 parse-valid ≥85% 但 task-success 不足 → Wave 3a (MCP server) 推进, Wave 3b (JSON IR) 推迟
@@ -324,6 +332,48 @@ D4 此前只有 **mock** 数据（2026-09-02 决议 = Conditional，依据 `pars
 > 现按各难度档的样本数计算。详见 [v2 审计](../audits/2026-12-11-execution-baseline-real-v2.md)。
 > **本记录不构成 Wave 3 放行决定** —— 是否接受「代理判据」口径，属作者裁决；
 > 若要「执行期」判定，需另立工作项（用引擎跑输出 + 检查 `output_keys` 结果）。
+
+### D4.2 — `task_success` 口径裁决（作者 2026-12-12：**接受代理口径**）
+
+**裁决**：作者于 2026-12-12 明确选择 —— **接受「子串代理」口径**，即 v2 baseline 的 PASS
+按「**格式与参数搬运**」层面读取；**不**另立工作项做「执行期判定」。
+（替代路径「用 DSL 引擎跑输出 + 检查 `output_keys`」**未被选择**，不是被否决 —— 记录在案以备未来复用；
+`parse_valid_probe` 可复用为执行期判定的解析侧组件。）
+
+**裁决的三个组成部分**：
+
+| # | 项 | 裁决结果 |
+|---|---|---|
+| 1 | v2 PASS 的**适用范围** | 读作「格式与参数搬运正确」（`parse_valid 0.994` + 参数搬运命中），**不**读作「模型能自主完成这些任务」 |
+| 2 | Wave 3 放行的**依据** | 以该口径放行；**明示**这不构成「执行后达成 `success_criteria`」的证据 |
+| 3 | 「执行达成」口径的**状态** | **仍标为未验证** —— 不因接受代理口径而声称已验证 |
+
+**不改变的内容（明确边界）**：
+- ⚠️ **D4 的阈值与判定规则未改**：`parse-valid ≥85%` / `task-success L1 ≥70%` / L2 ≥50% / L3 ≥30%
+  及其测量方法（line 232-243）**原文有效**，本裁决只登记**读数口径**，不调阈值、不改规则。
+- ⚠️ **`task_success` 的定义（line 185：「执行 LLM 输出后达成 success_criteria」）未被满足** ——
+  代理判据测的是「模型输出是否包含每个判据字符串」。⇒ D4 的 Go 条件在「执行达成」口径下
+  **仍无有效数据**（与 line 301 的既有记录一致），本裁决**不关闭**该缺口。
+- ⚠️ 代理判据的**已知局限**（v2 审计 §三）：判据值全部来自 `input` ⇒ 模型照搬输入参数即命中 ⇒
+  该 PASS **不能**被引用为模型自主任务完成能力的证据。
+- ⚠️ v1（2026-12-10，`format-only` prompt）FAIL 与 v2 PASS **不可直接比较**（prompt 与任务集双换了，
+  per D3「prompt 版本是被测变量」）。
+
+**下游影响（本次裁决的实际效力）**：
+- **ADR-0072 D2 触发条件不成立** ⇒ D2 维持 ⏸ N/A（终态，非未决）⇒ ADR-0072 已于 2026-12-12
+  翻为 `✅ Approved`（依据见 `adr-0072-dsl-node-extensions.md` §2026-12-12 翻牌记录）。
+- **Phase 7a 启动条件**（`docs/active-status.md` §四 item #1「Evidence Gate 真实 PASS」）：
+  按本口径 = PASS ⇒ 该项不再是阻塞；**Phase 7a 本身仍按 `docs/active-status.md` 的既有裁决
+  （⏸ 暂缓 / 多项条件未满足）执行**，本裁决**不单独**解除 Phase 7a 的暂缓状态。
+
+**⚠️ 本裁决的撤销条件**（未来若要升级到「执行达成」口径）：
+需另立 change 实现「执行期判定」（DSL 引擎跑模型输出 + 检查 `output_keys` 结果），
+并重跑 baseline 产生**执行达成**口径的有效数据；届时本节的「接受代理口径」结论失效，
+§D4 的 Go 条件按真实数据重新裁决。`parse_valid_probe` 可复用（解析侧）。
+
+**证据**：[v2 审计 §三/§五](../audits/2026-12-11-execution-baseline-real-v2.md) ·
+[ADR-0074 §D4.1 记录](adr-0074-prompt-evidence-gate.md) ·
+[ADR-0072 §2026-12-12 翻牌记录](adr-0072-dsl-node-extensions.md)。
 
 ### D5. 两阶段 Prompt 注入 (subgraphs 选择 → 生成, ≤8k prefix)
 
@@ -512,6 +562,11 @@ Evidence Gate 输入: parse_valid × 3 + task_success × 3 + tokens + few-shot +
 Evidence Gate 输出: GO | NO-GO | CONDITIONAL
 Evidence Gate 不可绕过 — 任何 Wave 推进必须附 Evidence Gate 决议文档
 ```
+> ⚠️ **2026-12-12 口径注记（作者裁决）**：`task_success × 3` 这三个输入在 2026-12-11 v2 实测中
+> 实为**子串代理**（不满足 line 185「执行 LLM 输出后达成 success_criteria」的定义）⇒
+> 依该输入得出的 GO 只能读作「格式与参数搬运正确」。作者已裁决**接受代理口径**，
+> 但「执行达成」口径**仍无有效数据**。**不可绕过的性质与输入结构未变**（仅读数口径受限）——
+> 见 §D4.2。
 
 ### 两阶段注入不变 (与 §决策 D5 一致)
 
@@ -663,6 +718,12 @@ Stage 2 必须含至少 1 个 few-shot example (从 D1)
 - **Wave 2 → Wave 3 Evidence Gate 通过时**: 本 ADR 状态从 🟡 Partial → ✅ Approved (D4 阈值全部达成)
 - **Wave 3 MCP server ship 时**: 交叉验证 MCP `inputSchema` ↔ D3 baseline 任务
 - **Wave 5+ Fine-tune ship 时**: 交叉验证 JSONL → Fine-tune API round-trip
+- **2026-12-12 口径裁决（作者签批）**: `task_success` **接受子串代理口径**（见 §D4.2）——
+  Wave 3 放行按「格式与参数搬运」读数；「执行达成」口径**仍标为未验证**。
+  ⚠️ 上一条「Wave 2 → Wave 3 Evidence Gate 通过时: 本 ADR 状态从 🟡 Partial → ✅ Approved」
+  在本 ADR 上**不存在**（本 ADR 于 2026-08-03 Promotion 时已达 ✅ Approved，per 下方「决议不变量保持」
+  与 STATUS-GLOSSARY「Proposed = 未到实施阶段」定义）⇒ 2026-12-12 的实际裁决是**口径**而非**状态翻转**。
+  原文保留，仅作历史留痕。
 
 ### Evidence Gate 决议实证记录 (2026-09-02 C4 ship)
 
