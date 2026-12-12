@@ -224,21 +224,45 @@ nlohmann::json ToolRegistry::call_tool_with_context(
         return call_tool(name, args);
     }
     // 闸口包裹（敏感工具无 redactor ⇒ 抑制；有 redactor ⇒ 逐块过闸）
-    ToolCallContext gated = ctx;
+    // ⚠️ metadata 也用于**流结束**时重建 `RedactionContext`（ADR-0072 D5 的 R1），
+    //    所以这里把指针留到 tail flush（不复制 ToolMetadata）。
+    const ToolMetadata* gate_meta = nullptr;
+    ToolMetadata fallback_meta;
     if (auto mit = snap->metadata.find(name); mit != snap->metadata.end()) {
-        gated = apply_stream_gate(ctx, mit->second);
+        gate_meta = &mit->second;
     } else {
         // 没登记 metadata ⇒ 按「未表态 ⇒ 敏感」保守处理（与 classify_tool_sensitivity 同口径）
-        ToolMetadata fallback;
-        fallback.name = name;
-        fallback.sensitive_output = std::nullopt;
-        gated = apply_stream_gate(ctx, fallback);
+        fallback_meta.name = name;
+        fallback_meta.sensitive_output = std::nullopt;
+        gate_meta = &fallback_meta;
     }
+    ToolCallContext gated = apply_stream_gate(ctx, *gate_meta);
+
+    nlohmann::json result;
     try {
-        return it->second(args, gated);
+        result = it->second(args, gated);
     } catch (const std::exception& e) {
-        return nlohmann::json{{"error", std::string("Tool execution failed: ") + e.what()}};
+        result = nlohmann::json{{"error", std::string("Tool execution failed: ") + e.what()}};
     }
+
+    // ===== ADR-0072 D5 的 R1：流结束时交还 redactor 自己的 carry =====
+    // 前置条件（ADR D2 五态）：必须有 redactor（态②/③不调）且必须有消费者。
+    // ⚠️ tail 走**原始** `ctx.stream_chunk`（未包裹）：走 gated 会二次 redact + 误加 offered。
+    if (ctx.stream_redactor != nullptr && ctx.stream_chunk) {
+        const ToolSensitivity sens = classify_tool_sensitivity(*gate_meta);
+        RedactionContext rc{name, sens.sensitive, sens.basis};
+        std::string tail;
+        if (ctx.stream_redactor->on_stream_end(tail, rc) && !tail.empty()) {
+            std::string piece = std::move(tail);
+            if (ctx.stream_redactor->redact(piece, rc)) {
+                if (ctx.stream_counters) ctx.stream_counters->emitted.fetch_add(1);
+                ctx.stream_chunk(std::move(piece));
+            } else if (ctx.stream_counters) {
+                ctx.stream_counters->rejected.fetch_add(1);
+            }
+        }
+    }
+    return result;
 }
 
 void ToolRegistry::validate_registration_locked(const Snapshot& current, const std::string& name,

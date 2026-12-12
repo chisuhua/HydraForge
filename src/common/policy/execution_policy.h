@@ -258,8 +258,10 @@ struct ToolCallContext {
  //    非敏感工具 + 无 redactor ⇒ 行为与改动前逐字节一致。
  IStreamRedactor* stream_redactor = nullptr;
 
- // 本次调用的闸口计数（见上）。调用方 MUST 在构造 ctx 时分配 ——
- // 为空时闸口按「不可回放」处理（保守侧）。
+ // 本次调用的闸口计数（见上）。**凡安装 `stream_chunk` 或需要流审计的路径** MUST 非空；
+ // 为空 = **ObservationUnavailable**（ADR-0072 D2 五态中的态①）—— **不是**「没有流」、
+ // **不是**「零计数」、**不是**「可回放」。（2026-12-12 订正：原文「为空时闸口按不可回放处理」
+ // 在代码中**无对应实现** —— P2 回放门控读的是 `NodeExecutor` 的局部 counters。）
  std::shared_ptr<StreamGateCounters> stream_counters;
 };
 

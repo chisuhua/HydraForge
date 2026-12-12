@@ -136,6 +136,10 @@ public:
 ### 5. 与 ADR-0068 的协同
 
 - `tool.execution.start` 发射点 = pre_hooks 之后、layer check 之前(含最终生效 args); `tool.execution.end` = post_hooks 之后 (含最终生效 result)。
+  > **订正（2026-12-12，change `2026-12-12-adr0072-post-hook-stream-impl`）**：**入口取消路径例外** ——
+  > 取消发生在 pre-hooks **之前**，此时 `start` 仍须发射（ADR-0091 §二.2.4「每个调用都有终态事件」），
+  > 其 `args` 为**原始值**（未生效）；`end` 携带 `error_code = "Cancelled"`。
+  > 理由：取消意味着**不进入处理**，为满足次序而在取消时跑一遍 pre-hook 既无意义也可能有副作用。
 - hook 的 Deny 必须 emit `tool.audit.denied` (reason = hook 名 + deny_reason), 审计链完整。
 
 ### 6. 与 ADR-0031 §8 defer 项的协调

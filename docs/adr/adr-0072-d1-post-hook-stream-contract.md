@@ -238,16 +238,17 @@ Coordinator 执行中不可取消。**风险**：D4.2/D5 是**目标契约**、�
 
 ## Verification（前瞻判据）
 
-- [ ] §D7 两件事各有指向本 ADR 的裁决句（①→D1/D2；②→D4/D5），且 §D6 状态描述同步。
-- [ ] `adr-0068` 附录 A 的 `stream{}` 口径 = 事实 4（**2 计数 `emitted`/`rejected` + `suppressed` + `ruleset`，无 `offered`**）。
-- [ ] `docs/specs/dsl.md` REQ-W4-001-B 与本 ADR D2/D4 一致（含 P2 回放不计 `offered`）。
-- [ ] **`execution_policy.h:261-262` 整段重写**：第一句改为「凡安装 `stream_chunk` 或需流审计的路径 MUST 非空」；
+- [ ] §D7 两件事各有指向本 ADR 的裁决句（**待 architect 修订 amendment**；本 change 不改已签批 ADR）（①→D1/D2；②→D4/D5），且 §D6 状态描述同步。
+- [x] `adr-0068` 附录 A 的 `stream{}` 口径 = 事实 4（**2 计数 `emitted`/`rejected` + `suppressed` + `ruleset`，无 `offered`**）。
+- [x] `docs/specs/dsl.md` REQ-W4-001-B 与本 ADR D2/D4 一致（含 P2 回放不计 `offered`）。
+- [x] **`execution_policy.h:261-262` 整段重写**：第一句改为「凡安装 `stream_chunk` 或需流审计的路径 MUST 非空」；
       第二句「为空时按不可回放处理」**需删除或改写** —— 该断言在代码中无对应实现（P2 回放门控读的是
       `node_executor.cpp:417` 的局部 `gate_counters`，`registry.cpp` 侧对 null counters 只跳过计数）。无 ABI 影响。
-- [ ] 机判守卫（**文本层 + 语义层**）：`ToolResult` 无流字段 + `PostHook` 签名无流参数 +
-      `on_stream_end` 调用点集合 == D5 矩阵（**空变异对照**绿）；空 counters 的 hook 被解释为
-      ObservationUnavailable（不是零计数/可回放）；注册为 ctest `housekeeping_*`。
-- [ ] 实现 change 守卫：**P1 全拒 / P2 正常回放 / P2 全拒 / P3 真流式取消 / 空 counters / suppressed 路径 hook 判定** 六反例；
+- [ ] 机判守卫（**文本层**）：`ToolResult` 无流字段 / `PostHook` 签名无流参数 /
+      `on_stream_end` 调用点集合 == D5 矩阵（含**空变异对照**）—— **未做**，建议独立 change。
+- [x] 机判守卫（**语义层**）：空 counters 的 hook 被解释为 ObservationUnavailable；
+      注册为 ctest（`test_stream_end_call_sites` / `test_tool_cancel_semantics`）。
+- [x] 实现 change 守卫：**P1 全拒 / P2 正常回放 / P2 全拒 / P3 真流式取消 / 空 counters / suppressed 路径 hook 判定** 六反例；
       且 `on_stream_end` 按 **D5 矩阵的每个可达点各恰好一次**（**R1 正常/失败 · R2 · R3 正常/失败/取消 · R5**；R4 不调），
       tail 外发/丢弃与 `emitted`/`rejected` 一致。
 - [ ] **治理同步**：父提案 `adr-0072-d1-stream-redaction.md` 残余风险 ⑤ 的闭合登记；

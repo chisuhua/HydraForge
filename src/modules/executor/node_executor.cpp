@@ -30,6 +30,32 @@
 
 namespace agenticdsl {
 
+namespace {
+
+/// ADR-0072 D5（change 2026-12-12-adr0072-post-hook-stream-impl）：交出 redactor 自己的 carry。
+///
+/// - `redactor == nullptr` ⇒ **不调**（ADR D2 五态中的态②/③：无闸口 / 被抑制）；
+/// - `on_stream_end` 返回 false 或 tail 为空 ⇒ 无事可做；
+/// - 过闸通过 ⇒ 交 `push` 外发（`counters` 非空时计 `emitted`）；被拒 ⇒ 计 `rejected` 且不外发。
+///
+/// ⚠️ 刻意**不**处理工具自身的 UTF-8 carry（那归生产者）；`encoder.finish()` 的尾帧也**不**走这里（ADR D5 的 R4）。
+void flush_redactor_carry(IStreamRedactor* redactor, const RedactionContext& rc,
+                          const std::function<void(std::string)>& push,
+                          StreamGateCounters* counters = nullptr) {
+  if (redactor == nullptr || !push) return;
+  std::string tail;
+  if (!redactor->on_stream_end(tail, rc) || tail.empty()) return;
+  std::string piece = std::move(tail);
+  if (redactor->redact(piece, rc)) {
+    if (counters != nullptr) counters->emitted.fetch_add(1);
+    push(std::move(piece));
+  } else if (counters != nullptr) {
+    counters->rejected.fetch_add(1);
+  }
+}
+
+}  // namespace
+
 // C₁.2 迁移：构造函数从 LlamaAdapter* 改为 ILLMProvider*
 // Stage 4 Task 20: 此构造函数保留为 shim，内部创建默认 MarkdownParser 并委托给主构造函数
 // Phase 1 Sprint 1b (S1b.T3): 透传 bus 参数（默认 nullptr 走原有静默路径）
@@ -192,6 +218,9 @@ Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx, 
                 }
                 stream_sink_->push(std::move(piece));
             }
+            // ADR D5 的 R2：`dsl_call` 回放结束后交还 redactor carry（无 counters ⇒ 不计闸口计数）
+            flush_redactor_carry(stream_redactor_, rc,
+                                 [this](std::string c) { stream_sink_->push(std::move(c)); });
             stream_sink_->close(std::nullopt);
             return new_context;
         }
@@ -265,6 +294,9 @@ Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx, 
         if (!outcome.ok) {
             // Q5：失败 / 取消 ⇒ **已发部分保留**（不可撤回），但**不**推结束引号（内容不完整），
             //     用 `close(err)` 收尾 ⇒ 消费方 drain 后可由 `error()` 区分失败。
+            // ADR D5 的 R3：取消/失败**也必须**先交出 redactor carry（否则取消分支会静默跳过 tail）。
+            flush_redactor_carry(stream_redactor_, rc,
+                                 [&](std::string c) { push_encoded(std::move(c)); });
             const LLMError::Code code = outcome.cancelled ? LLMError::Code::Cancelled
                                                            : LLMError::Code::Unknown;
             stream_sink_->close(LLMError(code, outcome.error.empty()
@@ -277,6 +309,9 @@ Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx, 
         const bool blank = full.empty() || std::all_of(full.begin(), full.end(),
             [](unsigned char c){ return std::isspace(c); });
         if (blank) {
+            // ADR D5 的 R3：空白失败同属「终态失败」⇒ 同样交出 carry（默认实现无 tail，不破坏 Q5 的零外发）
+            flush_redactor_carry(stream_redactor_, rc,
+                                 [&](std::string c) { push_encoded(std::move(c)); });
             stream_sink_->close(LLMError(LLMError::Code::Unknown,
                 "LLM call returned null/empty/whitespace response (stream path)"));
             throw std::runtime_error(
@@ -301,6 +336,10 @@ Context NodeExecutor::execute_dsl_node(const DSLNode* node, const Context& ctx, 
                 push_encoded(payload);
             }
         }
+        // ADR D5 的 R3（成功路径）：编码器尾帧之后、结束引号之前交还 redactor carry
+        // （R4 = 编码器尾帧本身**不**走 `on_stream_end`，它是编码器 carry 不是 redactor carry）
+        flush_redactor_carry(stream_redactor_, rc,
+                             [&](std::string c) { push_encoded(std::move(c)); });
         if (pushed_any) {
             stream_sink_->push(JsonStringStreamEncoder::suffix());   // 末块：结束引号
         }
@@ -445,6 +484,10 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
                 gate_counters->emitted.fetch_add(1);
                 stream_sink_->push(std::move(piece));
             }
+            // ADR D5 的 R5：V1 回放结束后交还 redactor carry（计入本调用的闸口计数）
+            flush_redactor_carry(stream_redactor_, rc,
+                                 [this](std::string c) { stream_sink_->push(std::move(c)); },
+                                 gate_counters.get());
         }
         stream_sink_->close(std::nullopt);
         return new_context;

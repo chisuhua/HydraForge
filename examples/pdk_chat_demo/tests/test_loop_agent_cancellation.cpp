@@ -59,6 +59,11 @@ TEST_CASE("ToolCoordinator short-circuits on cancelled token + emits audit event
   std::vector<BusEvent> events;
   bus->subscribe("tool.audit.denied",
                  [&](const BusEvent& ev) { events.push_back(ev); });
+  // ADR-0072 D4.2（change 2026-12-12-adr0072-post-hook-stream-impl）：入口取消也必须
+  // `tool.execution.start` / `end` 成对（ADR-0091 §二.2.4「每个调用都有终态事件」）。
+  std::vector<BusEvent> exec_events;
+  bus->subscribe("tool.execution.start", [&](const BusEvent& ev) { exec_events.push_back(ev); });
+  bus->subscribe("tool.execution.end", [&](const BusEvent& ev) { exec_events.push_back(ev); });
 
   ToolMetadata meta;
   meta.name = "test_tool";
@@ -83,7 +88,8 @@ TEST_CASE("ToolCoordinator short-circuits on cancelled token + emits audit event
   // Verify short-circuit behavior
   REQUIRE(result.ok == false);
   REQUIRE(result.error_code.has_value());
-  REQUIRE(result.error_code.value() == ErrorCode::PermissionDenied);
+  // ADR-0072 D4.2：取消用 `Cancelled`（不再用 `PermissionDenied` 冒充）
+  REQUIRE(result.error_code.value() == ErrorCode::Cancelled);
   REQUIRE(result.meta["error_message"] == "cancelled");
 
   // Verify audit event was emitted
@@ -92,6 +98,13 @@ TEST_CASE("ToolCoordinator short-circuits on cancelled token + emits audit event
   REQUIRE(events[0].topic == "tool.audit.denied");
   REQUIRE(events[0].payload.data["reason"] == "cancelled");
   REQUIRE(events[0].payload.data["tool"] == "test_tool");
+
+  // ADR-0072 D4.2：start/end 成对，且 end 携带 Cancelled
+  REQUIRE(exec_events.size() == 2);
+  REQUIRE(exec_events[0].topic == "tool.execution.start");
+  REQUIRE(exec_events[1].topic == "tool.execution.end");
+  REQUIRE(exec_events[1].payload.data["ok"] == false);
+  REQUIRE(exec_events[1].payload.data["error_code"] == "Cancelled");
 }
 
 TEST_CASE("ToolCoordinator accepts non-cancelled token and proceeds",

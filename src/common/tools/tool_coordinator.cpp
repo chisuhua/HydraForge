@@ -468,17 +468,30 @@ ToolResult ToolCoordinator::execute(
   ToolCoordinatorNestingGuard nesting_guard(tool_name, bus_);
 
   // Phase B Step 3: 收到取消请求时提前返回并发射 audit denied 事件
+  // ADR-0072 D4.2（change 2026-12-12-adr0072-post-hook-stream-impl）：
+  //   ① 错误码 `Cancelled`（不再用 `PermissionDenied` 冒充）；
+  //   ② `tool.execution.start` / `end` **成对发射**（ADR-0091 §二.2.4「每个调用都有终态事件」）。
+  // ⚠️ 本路径的 `start` 在 pre-hooks **之前**发射，args 为**原始值**（未生效）——
+  //    取消意味着不进入处理；该例外已写入 ADR-0069 §5 的订正注记。
   if (token.stop_requested()) {
+    const std::string cancel_request_id = generate_request_id();
+    emit_tool_execution_event(bus_, "tool.execution.start", tool_name,
+                              ctx.caller_layer, cancel_request_id, ctx.session_id,
+                              ctx.tool_call_id, /*ok=*/true, 0);
     if (bus_) {
       nlohmann::json denied_meta = audit_meta(
-          "tool.audit.denied", generate_request_id(), tool_name,
+          "tool.audit.denied", cancel_request_id, tool_name,
           to_string(meta.category), ctx.caller_layer, ctx.session_id);
       bus_->emit(EventBuilder("tool.audit.denied",
-          ToolResult::error(ErrorCode::PermissionDenied, "cancelled", std::move(denied_meta)))
+          ToolResult::error(ErrorCode::Cancelled, "cancelled", std::move(denied_meta)))
           .args(nlohmann::json{{"tool", tool_name}, {"reason", "cancelled"}})
           .build());
     }
-    return ToolResult::error(ErrorCode::PermissionDenied, "cancelled");
+    emit_tool_execution_event(bus_, "tool.execution.end", tool_name,
+                              ctx.caller_layer, cancel_request_id, ctx.session_id,
+                              ctx.tool_call_id, /*ok=*/false, 0,
+                              std::optional<std::string>("Cancelled"));
+    return ToolResult::error(ErrorCode::Cancelled, "cancelled");
   }
 
   const std::string request_id = generate_request_id();

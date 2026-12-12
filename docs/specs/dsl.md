@@ -1716,6 +1716,11 @@ class MockLLMProvider : public ILLMProvider {
       （与 `ok`/`error_code` **分开**表达 —— 后两个只描述工具结果）；无活动时**省略该键**（既有载荷不变）。
       ⚠️ `tool.execution.update` 的 `seq` 只在**接受后**分配 ⇒ 被拒的块造成序号不连续，这是**预期**的；
       **不得**用 `seq` 空洞反推被拒块数。
+    - **终止 carry（2026-12-12，ADR-0072 D5）**：redactor 自己的 carry MUST 由 `on_stream_end` 在
+      **四个调用点**各交出**恰好一次** —— R1 实时 push / R2 `dsl_call` 回放 / R3 `dsl_call` 真流式
+      （含成功/失败/取消）/ R5 `tool_call` V1 回放；**编码器尾帧（R4）与无 redactor 路径不调**。
+      tail 再过一次 `redact` 后作为最后一帧外发（计 `emitted`），被拒则丢弃（计 `rejected`）。
+      ⚠️ 工具自身的 UTF-8 carry 不归 redactor。
   - **scope**: 2 类节点 (tool_call / dsl_call); shell_exec NodeType 不存在 (W5 parser 提案)
 - **触发条件**:
   - `metadata["stream"] == true` (JSON 布尔) AND `stream_sink_ != nullptr` → 流式分支
