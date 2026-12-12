@@ -560,6 +560,11 @@ add_test(NAME housekeeping_stream_redaction_perf
          COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-stream-redaction-perf.sh
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# ADR-0072 D5 文本层守卫：on_stream_end 调用点集合 == 矩阵（R1/R2/R3×3/R5，R4 不调）
+add_test(NAME housekeeping_stream_end_call_sites
+         COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/check-stream-end-call-sites.sh
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 add_executable(parse_valid_probe support/parse_valid_probe.cpp)
 target_link_libraries(parse_valid_probe PRIVATE agenticdsl_core)
 set_target_properties(parse_valid_probe PROPERTIES
