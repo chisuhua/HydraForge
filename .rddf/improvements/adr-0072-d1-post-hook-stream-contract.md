@@ -6,13 +6,16 @@
 **主题**: post-hook 与 `stream` 的交互契约（hook 是否/如何消费流）+ 流终止语义
 **Baseline items**: （无；架构契约）
 
-## Status: 🟡 PARTIAL（决策已出、实现未做）
+## Status: ✅ SHIPPED（2026-12-12，change `2026-12-12-adr0072-post-hook-stream-impl` 已归档）
 
-> **ADR 已起草并双审**：`docs/adr/adr-0072-d1-post-hook-stream-contract.md`（**🔍 Proposed**，
-> oracle 2 轮 + critic 2 轮，第 1 轮 REJECT 的 BLOCKER 已全部闭合、复审 APPROVE_WITH_CONDITIONS 0 BLOCKER）。
-> 审稿留痕：`.rddf/reviews/adr-0072-d1-post-hook-stream-contract.md`。
-> **未做（本提案的剩余部分）**：D4.2 目标契约（入口取消 ⇒ `Cancelled` + `start`/`end` 成对）与
-> D5 的 `on_stream_end` 四调用点落地 + 守卫 ⇒ 属**实现 change**；**ADR-0072 仍为 🟡 Partial**。
+> **已落地**：ADR-0072 **D4.2**（入口取消 ⇒ `Cancelled` + `start`/`end` 成对）与 **D5**
+> （`on_stream_end` 四个 MUST 调用点 R1/R2/R3/R5；R4 与无 redactor 路径不调；tail 过闸后计 `emitted`/`rejected`）。
+> 守卫：`tests/test_stream_end_call_sites.cpp`（9 cases / 24 assertions）+ `tests/test_tool_cancel_semantics.cpp`
+> （2 cases / 16 assertions）+ 5 个单点突变体（各自实测变红）。commit `41c13108`。
+> ⚠️ **2 项残留（已登记、不阻塞本提案的「实现」目标）**：
+> ① ADR-0072 amendment **§D7 的指针改写**（需 **architect** 修订已签批 ADR，builder 不单方面改决策文字）；
+> ② `on_stream_end` 调用点集合的**文本层机判守卫**（建议独立 change，与 ① 一并做）。
+> ⇒ **ADR-0072 是否可 `🟡 Partial` → `✅ Approved` 由作者裁决**（实质实现已落地，剩 §D7 指针与文本守卫）。
 
 ## Why
 
