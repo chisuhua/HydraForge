@@ -169,8 +169,8 @@ function(add_catch_test TEST_NAME)
     # 注册为 CTest 测试
     add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
 
-    # test_cloud_llm_live 需真实 API key，标记为 live 标签，CI 默认不跑
-    if(TEST_NAME STREQUAL "test_cloud_llm_live")
+    # test_cloud_llm_live / test_cloud_llm_third_party 需真实 API key，标记为 live 标签，CI 默认不跑
+    if(TEST_NAME STREQUAL "test_cloud_llm_live" OR TEST_NAME STREQUAL "test_cloud_llm_third_party")
         set_tests_properties(${TEST_NAME} PROPERTIES LABELS "live")
         # 当 AGENTICDSL_ENABLE_LIVE_TESTS=ON 时，启用真实 API 调用测试
         # 默认 OFF → 编译 disabled 占位 case (no-op)，保证文件仍被识别为有效 Catch2 测试源

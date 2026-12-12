@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <optional>
+#include <utility>
 
 // Phase 4.2（#45/#46）：thinking 级别与采样覆盖的类型来自 L3 契约层（header-only）。
 #include "agenticdsl/contract/model_catalog.h"
@@ -80,6 +81,34 @@ struct LLMConfig {
   int timeout_seconds = 60;
   /// 网络错误时的最大重试次数
   int max_retries = 3;
+
+  // === 自定义请求头（additive，v3.1）===
+  //
+  /// 用途：某些 OpenAI 兼容网关要求**除 Authorization / Accept 之外**的额外头才能放行。
+  /// 典型：opencode 网关要求 `x-opencode-session`（缺失 ⇒ HTTP 400 MissingSessionID）
+  /// 与非默认 `User-Agent`（默认 Python UA ⇒ Cloudflare 403 code 1010）。
+  /// Cloudflare/网关对 UA 有要求，但 CloudLLMAdapter 无 User-Agent 字段 ⇒ 走本通道。
+  //
+  /// 语义（**additive，零行为变更**）：
+  /// - **不设**（空 vector）⇒ 请求头与改动前**逐字节相同**（默认路径零影响）。
+  /// - **同名头**：本通道的条目**覆盖**适配器内建同名头（Authorization / Accept /
+  ///   OpenAI-Organization）—— 调用方显式指定即视为覆盖意图。
+  /// - **顺序**：内建头在前，自定义头在后（httplib 按 vector 顺序发出）。
+  /// - ⚠️ **不要在这里放 Content-Type**：httplib 的 `Post(headers, body, content_type)`
+  ///   会用 content_type 参数再写一条 ⇒ 两条同名 Content-Type ⇒ 服务端回 HTTP 415
+  ///   （2026-11-28 实测复现）。Content-Type 由适配器统一管理。
+  ///
+  /// ABI：本字段是**尾部追加**，既有字段偏移不变 ⇒ 旧 DSO 传旧布局仍可工作
+  /// （读取本字段仅发生在新代码路径）。⚠️ 但**任何持有 LLMConfig 的 .so 必须重编**
+  /// （本仓 pdk/provider_agent 有值拷贝 ⇒ 见其 CMake 依赖）。
+  std::vector<std::pair<std::string, std::string>> custom_headers;
+
+  // === 环境变量覆盖（可选）===
+  /// 自定义请求头来源的环境变量名（每行一条 `Key: Value`）。
+  /// 与 `custom_headers` 同时存在时：环境变量的条目**追加**在其后（同名时环境变量覆盖）。
+  /// 用途：把「需要 secret 的头」（如 session token）留在环境里，不写进配置文件。
+  /// 未设置 ⇒ 不生效。
+  std::optional<std::string> custom_headers_env;
 
   /**
    * @brief 解析并返回实际可用的 API Key

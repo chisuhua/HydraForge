@@ -17,8 +17,11 @@
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <random>
+#include <sstream>
 #include <stop_token>
 #include <thread>
 #include <utility>
@@ -27,6 +30,18 @@
 #include <mutex>
 
 namespace agenticdsl {
+
+// 头名大小写不敏感比较（HTTP 头名按 RFC 7230 不区分大小写）。
+// 用于 custom_headers 的「同名覆盖」判定 —— 自定义头必须能覆盖内建头。
+static bool iequals_ci(const std::string& a, const std::string& b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    const unsigned char ca = static_cast<unsigned char>(a[i]);
+    const unsigned char cb = static_cast<unsigned char>(b[i]);
+    if (std::tolower(ca) != std::tolower(cb)) return false;
+  }
+  return true;
+}
 
 // 指数退避 + ±25% 抖动 — 计算下一次重试延迟（毫秒）
 static int compute_backoff(int attempt, int base_ms, int max_ms, std::mt19937& rng) {
@@ -399,6 +414,63 @@ CloudLLMAdapter::build_headers(bool stream) const {
   }
   if (config_.organization.has_value() && !config_.organization->empty()) {
     headers.emplace_back("OpenAI-Organization", *config_.organization);
+  }
+  // ── 自定义请求头（additive，零行为变更）────────────────────────────
+  // 用途：opencode 网关要求 `x-opencode-session`（缺失 ⇒ 400 MissingSessionID）
+  // 与非默认 User-Agent（Cloudflare 1010）；CloudLLMAdapter 无 User-Agent 字段。
+  //
+  // 语义：
+  // - **未配置 ⇒ 请求头与改动前逐字节相同**（本段是纯追加，默认路径零影响）。
+  // - **同名头覆盖**：自定义条目覆盖内建同名头（Authorization / Accept /
+  //   OpenAI-Organization）⇒ 调用方显式指定即视为覆盖意图。
+  // - **顺序**：内建在前、自定义在后（httplib 按 vector 顺序发出）。
+  // - ⚠️ **Content-Type 被显式排除**：httplib 的 content_type 参数会再写一条 ⇒
+  //   两条同名 Content-Type ⇒ HTTP 415（2026-11-28 实测）。此处拦掉避免误配。
+  const auto apply_custom = [&headers](
+                                 const std::vector<std::pair<std::string, std::string>>& extra) {
+    for (const auto& kv : extra) {
+      const std::string& key = kv.first;
+      const std::string& value = kv.second;
+      if (key.empty()) continue;
+      // Content-Type 由 httplib 的 content_type 参数统一管理 ⇒ 不接受自定义覆盖。
+      if (iequals_ci(key, "Content-Type")) continue;
+      auto it = std::find_if(
+          headers.begin(), headers.end(),
+          [&key](const std::pair<std::string, std::string>& kv2) {
+            return iequals_ci(kv2.first, key);
+          });
+      if (it != headers.end()) {
+        it->second = value;  // 同名覆盖
+      } else {
+        headers.emplace_back(key, value);
+      }
+    }
+  };
+
+  apply_custom(config_.custom_headers);
+
+  // 环境变量来源（每行一条 `Key: Value`）—— 便于把 secret 头留在环境里。
+  if (config_.custom_headers_env.has_value() && !config_.custom_headers_env->empty()) {
+    if (const char* env_val = std::getenv(config_.custom_headers_env->c_str())) {
+      std::vector<std::pair<std::string, std::string>> from_env;
+      std::string line;
+      std::istringstream iss(env_val);
+      while (std::getline(iss, line)) {
+        // 跳过空行与以 # 开头的注释行。
+        const size_t start = line.find_first_not_of(" \t\r\n");
+        if (start == std::string::npos) continue;
+        if (line[start] == '#') continue;
+        const size_t sep = line.find(':', start);
+        if (sep == std::string::npos) continue;
+        const std::string key = line.substr(start, sep - start);
+        size_t vstart = line.find_first_not_of(" \t", sep + 1);
+        if (vstart == std::string::npos) continue;
+        const std::string value = line.substr(vstart);
+        if (key.empty()) continue;
+        from_env.emplace_back(key, value);
+      }
+      apply_custom(from_env);  // 环境变量条目在后 ⇒ 同名时覆盖 custom_headers
+    }
   }
   return headers;
 }

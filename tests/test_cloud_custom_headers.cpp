@@ -1,0 +1,276 @@
+// tests/test_cloud_custom_headers.cpp
+/**
+ * @file test_cloud_custom_headers.cpp
+ * @brief LLMConfig::custom_headers / custom_headers_env 的端到端守卫
+ * @date 2026-12-13
+ *
+ * 背景（P3 真第三方 provider 端到端的前置）：
+ * opencode 网关要求 `x-opencode-session`（缺失 ⇒ HTTP 400 MissingSessionID）与
+ * 非默认 `User-Agent`（Cloudflare 1010），而 CloudLLMAdapter 原先**没有任何**通道
+ * 传这两个头 ⇒ 只能用本地 SSE 验证，无法打真实第三方网关。
+ * ⇒ 新增 additive 的 `LLMConfig::custom_headers`（+ `custom_headers_env`），
+ *   在 `CloudLLMAdapter::build_headers()` 合并。
+ *
+ * 覆盖用例：
+ * - 不设 custom_headers ⇒ 请求头与改动前**逐字节相同**（零行为变更）
+ * - custom_headers 里的头真实到达服务端（黑盒：mock server 回读 req.header）
+ * - 同名头**覆盖**内建头（Authorization / Accept）
+ * - **Content-Type 被显式排除**（双 Content-Type ⇒ HTTP 415，见 2026-11-28 实测）
+ * - custom_headers_env：每行 `Key: Value` 解析；空行/注释行跳过；同名覆盖
+ * - env 通道与 vector 通道叠加：env 在后 ⇒ 同名覆盖
+ *
+ * 断言策略：**黑盒**（从服务端回读实际收到的头），不依赖 build_headers 的内部结构。
+ */
+
+#include "catch_amalgamated.hpp"
+
+#include "common/llm/cloud_adapter.h"
+#include "common/llm/llm_config.h"
+#include "test_helpers/http_mock_server.h"
+
+#include <cstdlib>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+using namespace agenticdsl;
+using agenticdsl::test::HttpMockServer;
+
+namespace {
+
+/// @brief 起一个回显请求头的 mock server；handler 把收到的关键头写进 out。
+struct HeaderEcho {
+  HttpMockServer server;
+  std::string authorization;
+  std::string accept;
+  std::string session_id;
+  std::string user_agent;
+  std::string content_type;
+  int content_type_count = 0;
+
+  HeaderEcho() {
+    server.server().Post("/v1/chat/completions",
+                         [this](const httplib::Request& req, httplib::Response& res) {
+                           if (req.has_header("Authorization")) {
+                             authorization = req.get_header_value("Authorization");
+                           }
+                           if (req.has_header("Accept")) {
+                             accept = req.get_header_value("Accept");
+                           }
+                           if (req.has_header("x-opencode-session")) {
+                             session_id = req.get_header_value("x-opencode-session");
+                           }
+                           if (req.has_header("User-Agent")) {
+                             user_agent = req.get_header_value("User-Agent");
+                           }
+                           // httplib::Headers::get() 返回所有同名值 ⇒ 计数可测「双 Content-Type」
+                           content_type_count = 0;
+                           for (const auto& h : req.headers) {
+                             if (h.first == "Content-Type") content_type_count++;
+                           }
+                           if (req.has_header("Content-Type")) {
+                             content_type = req.get_header_value("Content-Type");
+                           }
+                           res.set_content(
+                               R"({"choices":[{"message":{"role":"assistant","content":"pong"}}]})",
+                               "application/json");
+                         });
+  }
+
+  std::string base_url() const {
+    return "http://127.0.0.1:" + std::to_string(server.port());
+  }
+};
+
+/// @brief 构造一个指向 mock server 的 CloudLLMAdapter。
+CloudLLMAdapter make_adapter(const HeaderEcho& echo, const std::string& endpoint) {
+  LLMConfig cfg;
+  cfg.provider = "openai";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.api_url = echo.base_url();
+  cfg.api_endpoint = endpoint;
+  cfg.timeout_seconds = 10;
+  cfg.max_retries = 0;
+  return CloudLLMAdapter(cfg);
+}
+
+GenerationRequest make_request() {
+  GenerationRequest req;
+  req.prompt = "ping";
+  req.params.model = "test-model";
+  return req;
+}
+
+}  // namespace
+
+// ================================
+// 零行为变更（默认路径）
+// ================================
+
+TEST_CASE("custom_headers unset ⇒ request headers unchanged from baseline",
+          "[cloud_llm][custom_headers]") {
+  HeaderEcho echo;
+  auto adapter = make_adapter(echo, "/v1/chat/completions");
+  auto result = adapter.generate(make_request(), {});
+  REQUIRE(result.has_value());
+
+  // 内建头照旧发出
+  REQUIRE(echo.authorization == "Bearer test-key");
+  REQUIRE(echo.accept == "application/json");
+  // ⚠️ 未设置 custom_headers ⇒ **不出现**任何自定义头
+  REQUIRE(echo.session_id.empty());
+  // Content-Type 恰好一条（httplib 的 content_type 参数写的那条）
+  REQUIRE(echo.content_type_count == 1);
+}
+
+// ================================
+// custom_headers 通道
+// ================================
+
+TEST_CASE("custom_headers are sent to server (x-opencode-session + User-Agent)",
+          "[cloud_llm][custom_headers]") {
+  HeaderEcho echo;
+  LLMConfig cfg;
+  cfg.provider = "openai";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.api_url = echo.base_url();
+  cfg.api_endpoint = "/v1/chat/completions";
+  cfg.timeout_seconds = 10;
+  cfg.max_retries = 0;
+  cfg.custom_headers = {
+      {"x-opencode-session", "sess-abc-123"},
+      {"User-Agent", "opencode/1.0"},
+  };
+  CloudLLMAdapter adapter(cfg);
+
+  auto result = adapter.generate(make_request(), {});
+  REQUIRE(result.has_value());
+
+  // 自定义头真实到达服务端（黑盒验证）
+  REQUIRE(echo.session_id == "sess-abc-123");
+  REQUIRE(echo.user_agent == "opencode/1.0");
+  // 内建头不受影响
+  REQUIRE(echo.authorization == "Bearer test-key");
+}
+
+TEST_CASE("custom_headers same name overrides built-in header",
+          "[cloud_llm][custom_headers]") {
+  HeaderEcho echo;
+  LLMConfig cfg;
+  cfg.provider = "openai";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.api_url = echo.base_url();
+  cfg.api_endpoint = "/v1/chat/completions";
+  cfg.timeout_seconds = 10;
+  cfg.max_retries = 0;
+  // 覆盖内建 Authorization（大小写不敏感匹配）
+  cfg.custom_headers = {{"authorization", "Bearer override-key"}};
+  CloudLLMAdapter adapter(cfg);
+
+  auto result = adapter.generate(make_request(), {});
+  REQUIRE(result.has_value());
+  REQUIRE(echo.authorization == "Bearer override-key");
+}
+
+TEST_CASE("custom_headers cannot inject Content-Type (would cause HTTP 415)",
+          "[cloud_llm][custom_headers]") {
+  HeaderEcho echo;
+  LLMConfig cfg;
+  cfg.provider = "openai";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.api_url = echo.base_url();
+  cfg.api_endpoint = "/v1/chat/completions";
+  cfg.timeout_seconds = 10;
+  cfg.max_retries = 0;
+  // 试图注入 Content-Type ⇒ 必须被排除（双 Content-Type ⇒ 服务端 415）
+  cfg.custom_headers = {{"Content-Type", "text/plain"}};
+  CloudLLMAdapter adapter(cfg);
+
+  auto result = adapter.generate(make_request(), {});
+  REQUIRE(result.has_value());
+  REQUIRE(echo.content_type_count == 1);
+  REQUIRE(echo.content_type == "application/json");
+}
+
+// ================================
+// custom_headers_env 通道
+// ================================
+
+TEST_CASE("custom_headers_env parses Key: Value lines and skips blanks/comments",
+          "[cloud_llm][custom_headers]") {
+  HeaderEcho echo;
+  const char* env_name = "HYDRAFORGE_TEST_CUSTOM_HEADERS";
+  ::setenv(env_name,
+           "# a comment line\n"
+           "\n"
+           "x-opencode-session: sess-from-env\n"
+           "User-Agent: opencode/9.9\n",
+           1);
+
+  LLMConfig cfg;
+  cfg.provider = "openai";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.api_url = echo.base_url();
+  cfg.api_endpoint = "/v1/chat/completions";
+  cfg.timeout_seconds = 10;
+  cfg.max_retries = 0;
+  cfg.custom_headers_env = env_name;
+  CloudLLMAdapter adapter(cfg);
+
+  auto result = adapter.generate(make_request(), {});
+  ::unsetenv(env_name);
+  REQUIRE(result.has_value());
+  REQUIRE(echo.session_id == "sess-from-env");
+  REQUIRE(echo.user_agent == "opencode/9.9");
+}
+
+TEST_CASE("custom_headers_env absent env ⇒ no extra headers (zero behavior change)",
+          "[cloud_llm][custom_headers]") {
+  HeaderEcho echo;
+  LLMConfig cfg;
+  cfg.provider = "openai";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.api_url = echo.base_url();
+  cfg.api_endpoint = "/v1/chat/completions";
+  cfg.timeout_seconds = 10;
+  cfg.max_retries = 0;
+  cfg.custom_headers_env = "HYDRAFORGE_TEST_ABSENT_ENV_VAR";
+  CloudLLMAdapter adapter(cfg);
+
+  auto result = adapter.generate(make_request(), {});
+  REQUIRE(result.has_value());
+  REQUIRE(echo.session_id.empty());
+  REQUIRE(echo.authorization == "Bearer test-key");
+}
+
+TEST_CASE("custom_headers_env overrides same name from custom_headers",
+          "[cloud_llm][custom_headers]") {
+  HeaderEcho echo;
+  const char* env_name = "HYDRAFORGE_TEST_CUSTOM_HEADERS_OVERRIDE";
+  ::setenv(env_name, "x-opencode-session: sess-env-wins\n", 1);
+
+  LLMConfig cfg;
+  cfg.provider = "openai";
+  cfg.api_key = "test-key";
+  cfg.model = "test-model";
+  cfg.api_url = echo.base_url();
+  cfg.api_endpoint = "/v1/chat/completions";
+  cfg.timeout_seconds = 10;
+  cfg.max_retries = 0;
+  cfg.custom_headers = {{"x-opencode-session", "sess-vector-loses"}};
+  cfg.custom_headers_env = env_name;
+  CloudLLMAdapter adapter(cfg);
+
+  auto result = adapter.generate(make_request(), {});
+  ::unsetenv(env_name);
+  REQUIRE(result.has_value());
+  // env 通道在后 ⇒ 同名覆盖 vector
+  REQUIRE(echo.session_id == "sess-env-wins");
+}
