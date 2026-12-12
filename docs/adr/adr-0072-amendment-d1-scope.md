@@ -161,6 +161,13 @@ ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** �
 > 禁止逃逸、**D4** 流终止语义（现行 / 目标两表）、**D5** `on_stream_end` 的四调用点矩阵；
 > 其中 D4.2 / D5 已由 change `2026-12-12-adr0072-post-hook-stream-impl` **落地**（commit `41c13108`）。
 > ⇒ 本 amendment 的「维持 Partial」**不再成立**；ADR-0072 的整体状态由作者裁决（见本文件末「状态裁决待办」）。
+>
+> **订正（2026-12-12 作者签批）**：作者已于 **2026-12-12** 批准 ADR-0072 翻为 `✅ Approved`
+> （依据见 `adr-0072-dsl-node-extensions.md` §2026-12-12 翻牌记录：post-hook 收 stream 已由补充 ADR
+> [`adr-0072-d1-post-hook-stream-contract.md`](adr-0072-d1-post-hook-stream-contract.md) 裁决 +
+> change `2026-12-12-adr0072-post-hook-stream-impl` 落地（commit `41c13108`）/ D2 达终态 N/A（触发条件未达）/
+> D3·D4·D5 已 ship / D6 维持 OFF）。⇒ 本 amendment §D6 的「维持 Partial」结论**最终失效**；
+> 上文 2026-12-09 更新与 2026-12-12 订正两段**原文保留不改**，仅作历史留痕。
 
 ### D7 — 规范序 ③（post-hook 收 stream）**不在本 amendment 的 scope 内**（契约与代码均留后）
 

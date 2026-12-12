@@ -6,6 +6,9 @@
 
 > **签批依据**：oracle 2 轮 + critic 2 轮（第 1 轮 REJECT 的 2 个 BLOCKER 已闭合；复审 APPROVE_WITH_CONDITIONS / **0 BLOCKER**；9 SHOULD_FIX + 4 NITS 全处置）。审稿留痕见 `.rddf/reviews/adr-0072-d1-post-hook-stream-contract.md`。
 > ⚠️ **「已批准」≠「已落地」**：D4.2（入口取消 ⇒ `Cancelled` + `start`/`end` 成对）与 D5（`on_stream_end` 四调用点）属实现 change ⇒ **ADR-0072 仍为 🟡 Partial**。
+> → **2026-12-12 已落地并签批**：D4.2/D5 由 change `2026-12-12-adr0072-post-hook-stream-impl` 落地（commit `41c13108` /
+> `1447ab51`）⇒ 作者于 2026-12-12 签批 **ADR-0072 翻为 `✅ Approved`**（依据见
+> `adr-0072-dsl-node-extensions.md` §2026-12-12 翻牌记录）。上段原文保留，仅作历史留痕。
 
 > 本 ADR 只闭合 [ADR-0072 v1.1 amendment](adr-0072-amendment-d1-scope.md) **§D7 的两件事**（① chunk 与 post-hook 的关系；② 流终止 / 审计语义），不重开 §D1–§D6（`stream_handle` 永不引入、per-chunk post-hook 已否决）。
 
@@ -15,7 +18,7 @@
 
 | 项 | 值 |
 |---|---|
-| Status | **✅ Approved**（2026-12-12 作者批准；双审 0 BLOCKER；**ADR-0072 仍为 🟡 Partial**，见 Verification 末项） |
+| Status | **✅ Approved**（2026-12-12 作者批准；双审 0 BLOCKER；**ADR-0072 已于 2026-12-12 一并签批翻为 ✅ Approved**，见 Verification 末项） |
 | Date | 2026-12-11 |
 | Author | HydraForge（architect 会话产出） |
 | Parent | `docs/adr/adr-0072-amendment-d1-scope.md` §D7 |
@@ -254,4 +257,9 @@ Coordinator 执行中不可取消。**风险**：D4.2/D5 是**目标契约**、�
 - [ ] **治理同步**：父提案 `adr-0072-d1-stream-redaction.md` 残余风险 ⑤ 的闭合登记；
       本 improvement Status（当前 🔴 OPEN）与索引（`gen-improvement-index --check`）；
       `docs/active-status.md` ADR 计数 91→92。
-- [ ] **ADR-0072 状态**：本 ADR 签批后**仍为 🟡 Partial**，直到 D4.2/D5 实现与守卫落地。
+- [x] **ADR-0072 状态**：本 ADR 签批后**仍为 🟡 Partial**，直到 D4.2/D5 实现与守卫落地。
+      → **2026-12-12 已闭合**：D4.2/D5 由 change `2026-12-12-adr0072-post-hook-stream-impl` 落地（commit `41c13108` /
+      `1447ab51`），文本层守卫 `scripts/check-stream-end-call-sites.sh`（ctest `housekeeping_stream_end_call_sites`）+
+      语义层守卫 `test_stream_end_call_sites` / `test_tool_cancel_semantics` 均已注册 ⇒
+      作者于 2026-12-12 签批 ADR-0072 翻为 `✅ Approved`（依据见 `adr-0072-dsl-node-extensions.md`
+      §2026-12-12 翻牌记录）。本条原文保留，勾选为闭合记录。
