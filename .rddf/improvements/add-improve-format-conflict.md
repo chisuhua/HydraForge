@@ -6,7 +6,7 @@
 **主题**: `add-improve` skill 的 Phase-2 门禁（frontmatter + 7 段 + roadmap 主题）与本仓 104 份提案约定互斥
 **Baseline items**: （无；流程治理）
 
-## Status: 🔴 OPEN
+## Status: ⛔ CANCELLED（2026-12-13 复核后关闭：修的是**从未触发**的路径，且 AC-1 判据错位；详见文末「结案记录」）
 
 ## Why
 
@@ -142,3 +142,52 @@ for f in "$root"/.rddf/roadmap/phases/*.md "$root"/.rddf/roadmap/features/*.md; 
 本次是一次**真实撞门**：如果只按"绕过就完事"处理，下一个 agent 会再撞一次，并且很可能选择
 「按 skill 格式写 → 索引脚本报错 → 手补 Status」这条最差路径，产出第三种格式。
 把它记下来，才能让"格式"这件事有单一真源，而不是靠每个会话各读一遍 104 份文件反推。
+
+---
+
+## 结案记录（2026-12-13，追加，不改上文历史）
+
+**结论：关闭（CANCELLED）。上文 Why 段的事实全部成立，但目标判据错位、且修的是一条从未被触发的路径。**
+
+### 1. 双审结论（均否决当前形态）
+
+| 审查者 | 判定 | 关键 findings |
+|---|---|---|
+| oracle（治理面） | **BLOCK** | F1 门禁接受 `Acceptance Criteria` 但下游 `generate_full_proposal.py:370,375` 只认 `["验收","验收标准","Acceptance"]` ⇒ P0 静默把真实验收项回退成 `TBD`；**选段规则未定义**（多别名并存时取哪段）。F2 **「110/110 通过」与「Why 保留 FAIL」数学互斥**（`## Why` 仅 49/110）。F3 上游仓 0 份提案有 `## Status:`（用 frontmatter `状态:`）⇒ 硬加该段会打挂上游自身。F4 `count_checkboxes` 是全文 grep ⇒ 跨段/代码块凑 checkbox 可过。 |
+| critic | **REJECT**（mergeable: no，scope_exceeded: true） | B1 三处 acceptance 段解析（门禁 / generator / verifier）**别名集两两不等 + 选段规则未定义**；加别名治不了 F1 的真形态（上游 `from_roadmap.py:114-138` 同一文件并存 `## 验收标准`(占位) 与 `## Acceptance`(3 checkbox)）。B2 门禁强制集（Why/What Changes/Capabilities/Impact）与上游两套 SKILL.md 模板（5 段 / 7 段 frontmatter）**互斥** ⇒ 改后仍拒绝上游自己的产物。B3 本仓「创建」侧无定义（上游 skill 不写 `## Status:`）。B4 本仓守卫未钉 SHA 且 CI 不 clone 上游 ⇒ CI 上守卫不存在或假绿。B5 改上游判据未走 ADR-0065 修订/取代流程。 |
+
+### 2. 关闭的核心论据：瞄错了摩擦路径
+
+摩擦有**两条**路径，本提案只修其中一条 —— 且**不是真正发生过的那条**：
+
+| 路径 | 触发器 | 历史是否触发 | 本提案（改 `pre_create_brainstorm_check.sh`）能修吗 |
+|---|---|---|---|
+| ① `add-improve` skill 的 HARD-GATE | 走该 skill 新建提案 | **从未**（110 份提案全为手写 Pattern #10 hygiene 风格） | ✅ 能 |
+| ② `rdd-builder` P0 的 5-segment 校验 | 立项时 | **触发过 1 次**（commit `fc5749f`，手工重写 improvement 为 5-segment） | ❌ **不能** |
+
+⇒ 改门禁脚本**不会**让 `fc5749f` 那类返工消失。实际付过代价的是 ②，而 ② 属于 `rdd-builder` 内部逻辑。
+
+### 3. AC-1 判据错位（不只是数学不可达）
+
+`pre_create_brainstorm_check.sh` 是**创建时**的门，不该要求 104 份**存量**提案通过它。
+oracle F2 的「数学不可达」（Why 仅 49/110 ⇒ 104/104 不可能）只是表层症状；深层是这条 AC 把
+「创建门」当成了「存量校验门」。即使把 Why 降为 WARN 让数字达标，也等于掏空强制力。
+
+### 4. 为什么没选方案 A / B
+
+- **方案 A（让门禁适配本仓）不成立**：`add-improve` 在本仓 `available[]` 里（`rdd-skills.sh --json` 实测），
+  只要有人用它就会进门禁。文档化「本仓不依赖上游门禁」阻止不了 skill 行为 ⇒ 属自欺。
+- **方案 B（让本仓适配门禁）不成立**：104 文件批量改写 + 建主题表，且对多数 200 行以内的单点修复
+  提案无内容可填 ⇒ 结构性灌水。且 critic B2 指出门禁强制集本身就是 HydraForge 之外的方言。
+
+### 5. 上游跟踪项（不属于本仓，交上游自演进）
+
+- `_lib/` 缺**单一真源**的 acceptance 段解析（候选集 + 括号正则 + **选段规则**），门禁 / `generate_full_proposal.py` / `rdd-verifier` 三处应收敛（critic B1）。
+- 上游两套互斥的产出模板（`rdd-workflow-brainstorm` 5 段 vs `add-improve` 7 段 frontmatter）需统一（critic B2）—— 上游自己已登记（`.rddf/improvements/add-skill-onboarding.md:107`）。
+- 上游 ADR-0065 `:40` 写死「7 段 + ≥3 checkbox」⇒ 判据变更须走 ADR 修订/取代（critic B5）。
+
+### 6. 本仓真正该做的那一块已拆出
+
+critic B3（本仓「创建」侧写入路径缺失：补 `## Status:` + 跑 `gen-improvement-index.py` + 定向更新
+`improvement-suggestions.md` 手写表）**不依赖上游**，已拆为独立提案
+`.rddf/improvements/improvement-creation-ledger-wiring.md`。
