@@ -538,20 +538,26 @@ TEST_CASE("7.8c mid-run cancel detected within poll granularity",
     test::MockBus bus;
     SkillInterpreter interpreter(tools, bus, nullptr, nullptr);
 
-    std::string skill = create_temp_skill(
-        "---\n"
-        "name: mid-run-cancel\n"
-        "version: 0.1\n"
-        "description: test mid-run stop_token\n"
-        "---\n"
-        "call_tool(\"fs.read\", {\"path\": \"a.txt\"})\n"
-        "call_tool(\"fs.read\", {\"path\": \"b.txt\"})\n"
-        "call_tool(\"fs.read\", {\"path\": \"c.txt\"})\n");
+    // SKILL 需足够长，保证 child 存活 > cancel 延迟（2026-12-13 修 flaky）。
+    // 原先只有 3 个 call_tool：MockToolRegistry 同步返回，child 常在 1ms 内跑完并
+    // 正常退出 ⇒ canceller 的 request_stop 迟到 ⇒ result.success == true ⇒
+    // CHECK_FALSE / error_code==Abort 两条断言偶发失败（本机 1/5 轮）。
+    // 200 个 call 让 child 存活约数十毫秒，远大于 1ms 的 cancel 延迟。
+    std::ostringstream skill_ss;
+    skill_ss << "---\n"
+                "name: mid-run-cancel\n"
+                "version: 0.1\n"
+                "description: test mid-run stop_token\n"
+                "---\n";
+    for (int i = 0; i < 200; ++i) {
+        skill_ss << "call_tool(\"fs.read\", {\"path\": \"" << i << ".txt\"})\n";
+    }
+    std::string skill = create_temp_skill(skill_ss.str());
     REQUIRE(!skill.empty());
 
     SkillCapability cap;
     cap.allowed_tools = {"fs.read"};
-    cap.max_steps = 100;  // 避免 max_steps SIGKILL 干扰
+    cap.max_steps = 600;  // 避免 max_steps SIGKILL 干扰（需 > 200 个 call）
     cap.timeout_ms = std::chrono::milliseconds(30000);  // 长 timeout
 
     std::stop_source ss;
@@ -987,8 +993,18 @@ TEST_CASE("7.S29-1 timer-driven deadline reached SIGKILL",
   std::atomic<bool> fired{false};
   std::atomic<bool> fire_success{false};
   std::thread firer([&]() {
-    std::this_thread::sleep_for(Ms(1));
-    auto ids = fake_timer.registered_oneshots();
+    // 轮询等 timer **真正注册**，而不是用固定睡眠猜时机（2026-12-13 修 flaky）：
+    // 父线程要先 parse 500 行 skill 才进 IPC loop 注册 deadline timer。缓存热的全量跑
+    // 里，原先固定 sleep(1ms) 结束时 registered_oneshots() 仍为空 ⇒ 根本不 fire
+    // ⇒ fire_success=false ⇒ 后面 4 条断言级联失败（实测 2/3 轮失败；单跑却过）。
+    // 有界轮询到注册为止（上限 3s，远大于 parse 开销），注册后立即 fire。
+    const auto wait_deadline = std::chrono::steady_clock::now() + Ms(3000);
+    decltype(fake_timer.registered_oneshots()) ids;
+    while (std::chrono::steady_clock::now() < wait_deadline) {
+      ids = fake_timer.registered_oneshots();
+      if (!ids.empty()) break;
+      std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
     if (!ids.empty()) {
       fire_success.store(fake_timer.fire_oneshot(ids[0]));
     }
