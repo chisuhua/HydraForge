@@ -36,7 +36,16 @@ struct LLMConfig {
 
   // === 连接配置 ===
   /// API 基础 URL（云端默认 OpenAI，本地默认 llama.cpp server）
-  std::string api_url = "https://api.openai.com/v1";
+  ///
+  /// ⚠️ **只放 scheme + host**（可含端口），**不要带 path**。
+  /// 原因：`httplib::Client(scheme_host_port)` 只保留 scheme/host/port，
+  /// **静默丢弃 URL 的 path 部分**（httplib.h:17078-17115）⇒ 写在这里的 path
+  /// 不生效，请求会打到 `api_endpoint` 单独给出的路径上（只得到 404/405）。
+  /// 全部路径（含 `/v1` 之类前缀）请写进 `api_endpoint`。
+  /// 历史：本字段曾为 "https://api.openai.com/v1"（含 path），靠 api_endpoint
+  /// 也带 `/v1` 才碰巧正确；2026-12-13 实测 405 后改为不带 path 的正确形态
+  /// （行为逐字节不变，见 tests/test_cloud_custom_headers.cpp 的 URL 守卫）。
+  std::string api_url = "https://api.openai.com";
   /// API 端点路径（默认 /v1/chat/completions；本地服务可自定义）
   std::string api_endpoint = "/v1/chat/completions";
   /// 直填 API Key（最低优先级，仅作旧版兼容；不推荐在配置文件中明文保存）

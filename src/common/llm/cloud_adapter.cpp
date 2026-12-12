@@ -43,6 +43,33 @@ static bool iequals_ci(const std::string& a, const std::string& b) {
   return true;
 }
 
+// 取 URL 中 scheme+host 之后的部分（含前导 '/'）；无 path 时返回空串。
+static std::string url_path_part(const std::string& url) {
+  const size_t scheme_end = url.find("://");
+  const size_t host_start = (scheme_end == std::string::npos) ? 0 : scheme_end + 3;
+  const size_t slash = url.find('/', host_start);
+  if (slash == std::string::npos) return {};
+  return url.substr(slash);
+}
+
+// api_url 带 path 时报警（**不改请求行为**，纯诊断）。
+//
+// 为什么必须报：`httplib::Client(scheme_host_port)` 只保留 scheme/host/port，
+// **静默丢弃 path**（httplib.h:17078-17115）⇒ 用户把网关基址
+// （如 https://host/inference/go/openai/v1）填进 api_url 时，那截 path 不生效，
+// 请求会打到 api_endpoint 单独给出的路径上 ⇒ 只得到 404/405，**且毫无提示**。
+// 2026-12-13 排障实录：为此烧了 3 轮（先怀疑网关、再怀疑产品，最后才发现是
+// 这里丢弃 path）。
+static void warn_if_api_url_has_path(const std::string& api_url) {
+  const std::string path = url_path_part(api_url);
+  if (path.empty() || path == "/") return;
+  LOG_WARN("[llm] LLMConfig::api_url contains a path ('"
+           << path
+           << "') but it is IGNORED: httplib::Client keeps only scheme/host/port. "
+              "Move the full path into LLMConfig::api_endpoint (otherwise requests "
+              "hit the wrong URL, typically HTTP 404/405).");
+}
+
 // 指数退避 + ±25% 抖动 — 计算下一次重试延迟（毫秒）
 static int compute_backoff(int attempt, int base_ms, int max_ms, std::mt19937& rng) {
   int delay_ms = std::min(max_ms, base_ms << attempt);
@@ -345,13 +372,16 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
 // =====================================================================
 CloudLLMAdapter::CloudLLMAdapter(LLMConfig config)
     : config_(std::move(config)),
-      resolved_api_key_(config_.resolve_api_key()) {}
+      resolved_api_key_(config_.resolve_api_key()) {
+  warn_if_api_url_has_path(config_.api_url);
+}
 
 CloudLLMAdapter::~CloudLLMAdapter() = default;
 
 void CloudLLMAdapter::update_config(const LLMConfig& new_config) {
   config_ = new_config;
   resolved_api_key_ = config_.resolve_api_key();
+  warn_if_api_url_has_path(config_.api_url);
 }
 
 bool CloudLLMAdapter::is_available() const {

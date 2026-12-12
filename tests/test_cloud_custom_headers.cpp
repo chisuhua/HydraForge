@@ -274,3 +274,56 @@ TEST_CASE("custom_headers_env overrides same name from custom_headers",
   // env 通道在后 ⇒ 同名覆盖 vector
   REQUIRE(echo.session_id == "sess-env-wins");
 }
+
+// ================================
+// api_url / api_endpoint 分工（2026-12-13 405 排障产出）
+// ================================
+//
+// 背景：`httplib::Client(scheme_host_port)` 只保留 scheme/host/port，
+// **静默丢弃 URL 的 path**（httplib.h:17078-17115）。实测踩坑：api_url 写成
+// `.../inference/go/openai/v1` + endpoint `/chat/completions` ⇒ 实际请求
+// `https://host/chat/completions` ⇒ HTTP 405，且无任何提示。
+// ⇒ 契约：api_url 只放 scheme+host，全部 path 写进 api_endpoint。
+
+TEST_CASE("LLMConfig default api_url carries no path (path would be silently dropped)",
+          "[cloud_llm][url]") {
+  const LLMConfig def;
+  // 默认必须是 scheme+host —— 带 path 的话会被 httplib 静默丢弃。
+  // 历史：曾为 "https://api.openai.com/v1"，靠 api_endpoint 也带 /v1 才碰巧正确。
+  REQUIRE(def.api_url == "https://api.openai.com");
+  REQUIRE(def.api_url.find('/', def.api_url.find("://") + 3) == std::string::npos);
+  REQUIRE(def.api_endpoint == "/v1/chat/completions");
+}
+
+TEST_CASE("api_url path is IGNORED ⇒ api_endpoint alone decides the request path",
+          "[cloud_llm][url]") {
+  HeaderEcho echo;  // 只注册 /v1/chat/completions
+
+  // 正常形态：api_url 不带 path ⇒ 请求打到 api_endpoint
+  {
+    auto adapter = make_adapter(echo, "/v1/chat/completions");
+    auto result = adapter.generate(make_request(), {});
+    INFO("正常形态（api_url 无 path）应立即成功");
+    REQUIRE(result.has_value());
+  }
+
+  // 带 path 的 api_url：那截 path 必须被**丢弃**，请求仍只打 api_endpoint。
+  // 若本断言变红 ⇒ httplib 行为变了（开始保留 path）⇒ 必须同步更新
+  // cloud_adapter.cpp 里 warn_if_api_url_has_path 的诊断逻辑。
+  {
+    LLMConfig cfg;
+    cfg.provider = "openai";
+    cfg.api_key = "test-key";
+    cfg.model = "test-model";
+    cfg.api_url = echo.base_url() + "/inference/go/openai/v1";  // 带 path
+    cfg.api_endpoint = "/v1/chat/completions";
+    cfg.timeout_seconds = 10;
+    cfg.max_retries = 0;
+    CloudLLMAdapter adapter(cfg);
+
+    auto result = adapter.generate(make_request(), {});
+    INFO("api_url 的 path 应被 httplib 丢弃，请求只打 api_endpoint；"
+         "若失败说明 httplib 开始保留 path，需更新 api_url 诊断逻辑");
+    REQUIRE(result.has_value());
+  }
+}
