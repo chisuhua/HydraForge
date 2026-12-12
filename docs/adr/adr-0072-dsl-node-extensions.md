@@ -29,6 +29,13 @@
 **⚠️ 2026-12-09 订正**：D4 已于 2026-09-03 ship（见上表 D4 行）；D1 见上表 D1 行（生产未接线）。
 ADR 维持 `🟡 Partial` 的原因（**2026-12-10 更新**）—— D1 仍不完整（**post-hook 收 stream 未决**，见 v1.1 amendment §D7）。⚠️ 原列的第二条理由「Evidence Gate 真实 3 模型重测未做」**已消除**：2026-12-10 已完成（`parse_valid` 38% ⇒ FAIL），见 [baseline](../../audits/2026-12-10-execution-baseline-real.md)。
 
+> **订正（2026-12-12）**：最后这条理由**也已消除** —— post-hook 收 stream 已由
+> [`adr-0072-d1-post-hook-stream-contract.md`](adr-0072-d1-post-hook-stream-contract.md)（✅ Approved 2026-12-12）
+> 裁决（D1/D2/D4/D5），且 D4.2/D5 已由 change `2026-12-12-adr0072-post-hook-stream-impl` 落地（commit `41c13108`）。
+> ⇒ **本 ADR 已无「未决」项**；整体状态 `🟡 Partial` → `✅ Approved` 的翻牌由作者裁决
+> （状态与理由的最终写法以作者签批为准）。⚠️ 补充 ADR 的 D1 明确：post-hook **不参与流**（只能读 `stream_counters`），
+> 因此「D1 已完整」的判据是**裁决已出 + 实现已落**，不是「hook 能消费流」。
+
 ## 领域
 
 L0 运行时 / DSL 语言演进 / 节点族扩展 / LLM-DSL 协同

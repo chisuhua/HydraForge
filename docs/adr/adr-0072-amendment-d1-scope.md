@@ -51,7 +51,7 @@
 |---|---|---|
 | F1 | `ToolResult.stream_handle`（拉式句柄） | **未实现**；ADR-0060:276（修改前）仍写着「可以在 `call_tool` 返回值上加 `stream_handle` 字段」 |
 | F2 | `tool.execution.stream.chunk` 事件 | **未实现**；实际事件名是 `tool.execution.update`（ADR-0068 附录 A v2.2）。⚠️ ADR-0072 附录 A 的「LLM 训练数据价值」段**至今仍写旧事件名** |
-| F3 | post-hook 收 stream | **未实现**；`apply_post_hooks` 只在工具返回后跑一次，`PostHook` 无流参数 |
+| F3 | post-hook 收 stream | **已裁决并落地**（2026-12-12）：补充 ADR `adr-0072-d1-post-hook-stream-contract.md` 的 **D1/D2/D4/D5**；实现 change `2026-12-12-adr0072-post-hook-stream-impl`。~~**未实现**；`apply_post_hooks` 只在工具返回后跑一次，`PostHook` 无流参数~~（该 as-built 仍成立；补充 ADR 裁决 post-hook **不参与**流，只能读 `stream_counters`） |
 | F4 | 「复用 `ILLMProvider::generate_stream()` 模式」 | **只在形状上参照**：consumer pull 形状（`next/is_active/error`）相同，但 `i_stream_handle.h:4` 明写「**独立于** IGenerationStream（per ADR-0001）」，工具推送实际是 `std::function<void(std::string)>` ⇒ **不是代码复用** |
 | F5 | 覆盖口径 | 事件与 sink 的覆盖面**都带必要条件**（事件需 `bus != nullptr`；`dsl_call` **不经 coordinator** ⇒ 无事件，且其流式分支仍是**同步 `call_llm_tool` 后切片回放**，非实时） |
 | F6 | 流式脱敏 | ~~**当前零保证**~~（2026-12-10 闸口落地后**降级为 best-effort**：跨块不保证、已流出不可撤回、终态仍进模型与落盘 ⇒ **不**等于「已保证」）：生产者原样推（`pdk/shell_tools/src/pdk_entry.cpp:135-148` 只处理 UTF-8 边界）；Coordinator **先向 bus 发、再调 sink**（`tool_coordinator.cpp:749-763`）；agent 回路直发原 chunk（`tool_call_executor.h:368-375`）；post-hook 在工具返回后才跑 ⇒ **两消费通道都可能在 post-hook 前看到原文**，已渲染/已记录即不可撤回 |
@@ -155,6 +155,13 @@ ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** �
 见 [baseline](../../audits/2026-12-10-execution-baseline-real.md)）⇒ 该理由消除，但 **post-hook 未决仍成立**
 ⇒ **不得**因 scope 收敛或 Evidence Gate 完成而顺手翻 ✅。
 
+> **订正（2026-12-12）**：上述「唯一剩余理由」**已消除**。③ 已由补充 ADR
+> [`adr-0072-d1-post-hook-stream-contract.md`](adr-0072-d1-post-hook-stream-contract.md)
+> （✅ Approved 2026-12-12）裁决 —— **D1** 分三路径定义时序、**D2** hook 可观测性 = `stream_counters` 五态 +
+> 禁止逃逸、**D4** 流终止语义（现行 / 目标两表）、**D5** `on_stream_end` 的四调用点矩阵；
+> 其中 D4.2 / D5 已由 change `2026-12-12-adr0072-post-hook-stream-impl` **落地**（commit `41c13108`）。
+> ⇒ 本 amendment 的「维持 Partial」**不再成立**；ADR-0072 的整体状态由作者裁决（见本文件末「状态裁决待办」）。
+
 ### D7 — 规范序 ③（post-hook 收 stream）**不在本 amendment 的 scope 内**（契约与代码均留后）
 
 - **不裁决** post-hook 是否收 stream，也**不定义**它的契约边界。**明确未定义的两件事**：① chunk 与 post-hook
@@ -168,6 +175,14 @@ ADR-0072 维持 **🟡 Partial**：规范序 **③（post-hook 收 stream）** �
     `tool-execution-event-contract-unification`。
 - ⚠️ **不得**在任何文档写「规范序 ③ 的契约已定」——本 amendment 只定义**流式脱敏**的 as-built 与目标契约
   （D4），**不定义** post-hook 收 stream 的契约。
+
+> **订正（2026-12-12）**：本节的两个未定义项**已各自有裁决** ——
+> ① chunk 与 post-hook 的关系 → 补充 ADR 的 **D1/D2**；② 流终止 / 审计语义 → **D4/D5**（含 `on_stream_end`
+> 的四调用点）。**owner 已改派**：从 `adr-0072-d1-stream-redaction` 工作项 7 改为
+> `backlog: adr-0072-d1-post-hook-stream-contract`（已 ✅ SHIPPED，见
+> `.rddf/improvements/adr-0072-d1-post-hook-stream-contract.md`）。
+> ⚠️ 上述「不得写『③ 的契约已定』」的禁令**针对本 amendment 自身**（它确实没定义）；补充 ADR 已定义，
+> 两者不冲突。
 
 ---
 
