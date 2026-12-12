@@ -1471,14 +1471,24 @@ void ChatSession::Impl::input_thread_main() {
             [this] {
                 in_flight_callbacks_.fetch_add(1, std::memory_order_acq_rel);
                 // RAII: 即使 body 抛异常, 析构仍 decrement + notify (避免 deadlock)
+                //
+                // ⚠️ decrement 必须**持 in_flight_mutex_**（2026-12-13 修丢失唤醒，
+                // 与 workflow_callback_channel.cpp 同一处修正）：~Impl() 的 barrier 是
+                // `cv_.wait(lock, [&]{ return in_flight == 0; })` ⇒ 存在「pred() 已判假、
+                // 尚未阻塞」的窗口。fetch_sub/notify 若不持同一把锁，callback 可在该窗口
+                // 内完成并 notify —— 通知丢失，waiter 永久阻塞（并行负载放大窗口）。
                 struct CallbackGuard {
                     std::atomic<int>* ctr;
                     std::condition_variable* cv;
+                    std::mutex* mtx;
                     ~CallbackGuard() {
-                        ctr->fetch_sub(1, std::memory_order_acq_rel);
+                        {
+                            std::lock_guard<std::mutex> lk(*mtx);
+                            ctr->fetch_sub(1, std::memory_order_acq_rel);
+                        }
                         cv->notify_all();
                     }
-                } guard{&in_flight_callbacks_, &in_flight_cv_};
+                } guard{&in_flight_callbacks_, &in_flight_cv_, &in_flight_mutex_};
                 shutdown_check_pending_.store(true, std::memory_order_release);
                 if (input_) {
                     input_->wake();

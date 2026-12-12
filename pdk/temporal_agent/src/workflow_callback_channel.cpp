@@ -53,14 +53,26 @@ void WorkflowCallbackChannel::start_polling(
       kPollInterval, [this] {
         in_flight_callbacks_.fetch_add(1, std::memory_order_acq_rel);
         // RAII: 异常路径仍 decrement + notify (避免 deadlock)
+        //
+        // ⚠️ decrement 必须**持 in_flight_mutex_**（2026-12-13 修丢失唤醒）：
+        // stop() 的 barrier 是 `cv_.wait(lock, [&]{ return in_flight == 0; })`，
+        // 展开为 `while (!pred()) wait(lock);` ⇒ 存在「pred() 已判假、尚未阻塞」
+        // 的窗口。若 fetch_sub/notify 不持同一把锁，callback 可在该窗口内完成并
+        // notify —— 通知丢失，waiter 随后永久阻塞（并行负载放大窗口 ⇒ 单跑不挂、
+        // -j4 挂）。持锁后两者互斥，窗口消失。
+        // 对照 InMemoryBus::dispatch_loop（那边本来就是对的：{lock; --n; notify;}）。
         struct CallbackGuard {
           std::atomic<int>* ctr;
           std::condition_variable* cv;
+          std::mutex* mtx;
           ~CallbackGuard() {
-            ctr->fetch_sub(1, std::memory_order_acq_rel);
+            {
+              std::lock_guard<std::mutex> lk(*mtx);
+              ctr->fetch_sub(1, std::memory_order_acq_rel);
+            }
             cv->notify_all();
           }
-        } guard{&in_flight_callbacks_, &in_flight_cv_};
+        } guard{&in_flight_callbacks_, &in_flight_cv_, &in_flight_mutex_};
         poll_once();
       }), std::memory_order_release);
 }

@@ -137,3 +137,48 @@ TEST_CASE("WorkflowCallbackChannel stop is idempotent (safe to call multiple tim
   channel.stop();
   REQUIRE_FALSE(channel.is_running());
 }
+
+// ============================================================
+// 丢失唤醒回归守卫（2026-12-13）
+// ============================================================
+//
+// 修的是什么：CallbackGuard 的 `fetch_sub` 原先**不持 in_flight_mutex_**，
+// 而 stop() 的 barrier 是 `cv_.wait(lock, [&]{ return in_flight == 0; })`
+// （展开为 `while (!pred()) wait(lock);`）⇒ 存在「pred() 已判假、尚未阻塞」
+// 的窗口。callback 若在该窗口内 `fetch_sub + notify_all`，通知**丢失**，
+// waiter 随后永久阻塞。
+//
+// 为什么单跑抓不到：窗口只有几条指令；并行 ctest（-j4）的线程抢占把它放大。
+// 历史记录：2026-11-29 修过 TimerService 的**同类**丢失唤醒（dtor 内
+// request_stop 与 notify 顺序），但这两处 CallbackGuard 漏了。
+//
+// 判别力边界（2026-12-13 实测，**必须如实读**）：
+// - 临时回退修复（把 decrement 改回不持锁）后，本机 **120/120 未命中**窗口。
+//   原因：InMemoryTemporalBackend::consume_signals 无信号时立即返回 ⇒ callback 在
+//   in_flight==1 上只停留 ~1µs，而 timer 周期 50ms ⇒ 命中率 ≈ 0.002%。
+// - ⇒ **本用例不是该修复的充分证据**，它只在慢机 / 高并行负载（ctest -j4 与其它
+//   360 个测试竞争 CPU）下提高暴露概率。
+// - 修复的正确性主要靠两条：① 与 `InMemoryBus::dispatch_loop` 的**正确形态**对齐
+//   （那边本来就是 `{lock; --n; notify;}`）；② 窗口消失的代码级论证 —— 持同一把锁
+//   后，`pred()` 检查与 `fetch_sub` 互斥，不存在「判假后、阻塞前」的间隙。
+TEST_CASE("WorkflowCallbackChannel survives rapid create/start/stop (lost-wakeup guard)",
+          "[temporal_agent][lost_wakeup][fix-timer-callback-dtor-race]") {
+  // 覆盖 timer 周期（kPollInterval = 50ms）的边界：让 stop() 有机会恰好落在
+  // 「callback 正在执行 / 即将 fetch_sub」的时刻 ⇒ 命中检查-阻塞窗口。
+  constexpr int kIters = 120;
+  for (int i = 0; i < kIters; ++i) {
+    const std::string wf_id = "wf-lost-wakeup-" + std::to_string(i);
+    auto backend = std::make_shared<InMemoryTemporalBackend>();
+    backend->start_workflow_async("TestWorkflow", "task-queue", "{}", wf_id);
+
+    WorkflowCallbackChannel channel(wf_id);
+    channel.on_signal("noop", [](const json&) {});
+    channel.start_polling(backend);
+
+    // 45..54ms —— 横跨 timer 触发点，让 overlap 概率最大化。
+    std::this_thread::sleep_for(std::chrono::milliseconds(45 + (i % 10)));
+    channel.stop();  // 若丢失唤醒 ⇒ 在此永久阻塞（ctest 超时暴露）
+  }
+  // 走到这里 = 120 次 barrier 都没有丢失唤醒。
+  REQUIRE(true);
+}
