@@ -375,7 +375,11 @@ if [ $FAILED -eq 0 ]; then
   echo "  2. 更新 docs/active-status.md 活跃变更看板"
   echo "  3. 跑 openspec archive <change> 归档已 ship changes"
   echo "  4. 更新 Master plan §十/§十一/§十二 (如有 drift/调整/转向)"
-  echo "  5. 更新 AGENTS.md § Recent Changes 追加 Sprint 收官记录"
+  echo "  5. 确认 ship 记录**三处**齐备（⚠️ 不要写进 AGENTS.md —— §Recent Changes 已于"
+  echo "     2026-12-13 退役，由 tools/check_agents_md_shape.py 守卫）:"
+  echo "       a) commit message 含 [Reverse Indicator] 五字段"
+  echo "       b) openspec archive <change>（spec 提升必须与归档同 commit）"
+  echo "       c) .rddf/improvements/<name>.md 的 ## Status: 更新 + 跑 gen-improvement-index.py"
   echo ""
   exit 0
 else
