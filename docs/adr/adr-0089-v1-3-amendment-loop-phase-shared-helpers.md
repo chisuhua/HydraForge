@@ -252,6 +252,10 @@ registry.register_tool_function("loop/run_verify", ..., [](args) {
 7. archive OpenSpec change + ADR flip to ✅ Approved
 8. AGENTS.md Recent Changes 登记
 
+> **2026-12-13 落点退役**（ADR-0093 D5.2）：ship 记录只落 commit `[Reverse Indicator]` /
+> `openspec/changes/archive/` / 提案 `## Status:` 三处；本文上述清单里的
+> 「AGENTS.md Recent Changes 登记」自本日起不再执行。
+
 ---
 
 ## 替代方案 (排除)

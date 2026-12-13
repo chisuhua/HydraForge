@@ -281,6 +281,10 @@ namespace hydraforge::pdk {
 7. **archive**: 本 amendment 状态翻牌 → ✅ Approved; AGENTS.md Recent Changes 登记
 8. **Follow-up**: `.rddf/improvements/fork_join_dsl_migration.md` 观察 1-2 月后由用户决定是否启动
 
+> **2026-12-13 落点退役**（ADR-0093 D5.2）：ship 记录只落 commit `[Reverse Indicator]` /
+> `openspec/changes/archive/` / 提案 `## Status:` 三处；上述清单第 7 步里的
+> 「AGENTS.md Recent Changes 登记」自本日起不再执行。
+
 ---
 
 ## 替代方案 (排除)
@@ -345,6 +349,12 @@ namespace hydraforge::pdk {
 | ForkJoinLoop 4-worker benchmark 在未来 regression | 立即触发 fork-join-dsl-migration change 评估（DomainWorkerPool 原语保护） |
 | DEFINE_AGENT macro 后续若被外部 repo 引用（虽本会话确认无） | 撤销 D6/D7 deprecation，恢复原始公开 API，向 PDK Dual-Repo 用户发出通知 |
 | Pattern #10 fresh-deploy regression 检测 (未来 ship 后审计) | 走 AGENTS.md §verification-before-completion skill + 隔离 HOME / tmpdir fixture |
+
+> **2026-12-13 落点退役**（ADR-0093 D5.2）：ship 记录只落 commit `[Reverse Indicator]` /
+> `openspec/changes/archive/` / 提案 `## Status:` 三处；上表第一行里的
+> 「AGENTS.md Recent Changes 登记」自本日起不再执行。
+> （豁免依据：该行 trigger「本 amendment 翻牌 ✅ Approved」已於 2026-10-10 烧完 ⇒ 历史行；
+> 且它属文档维护口径，不改变 0089 v1.4 的 D1–D9 决策语义。见 ADR-0093 §附.1。）
 
 ---
 

@@ -651,9 +651,9 @@ M3 调用前释放快照引用 ⇒ ASan heap-use-after-free。
 
 ---
 
-## 16. RAII 计数 + `condition_variable` barrier：decrement 必须持锁
+#### 16. RAII 计数 + `condition_variable` barrier：decrement 必须持锁
 
-### 触发条件
+**触发条件**:
 
 任何「后台线程持 `[this]` 回调 + 宿主用 barrier 等它归零」的模式：
 
@@ -665,13 +665,13 @@ std::condition_variable in_flight_cv_;
 
 典型宿主：`stop()` / `~Impl()` / 析构前的「等 in-flight 结束」。
 
-### 症状
+**症状**:
 
 - **单跑 100% PASS，`ctest -j4` / 高负载下偶发 hang**（不是失败，是挂死到超时）。
 - 挂死点永远在 `in_flight_cv_.wait(lock, pred)`。
 - 改成串行（`-j1`）就再也不会出现。
 
-### 根因
+**根因**:
 
 `cv_.wait(lock, pred)` 的标准展开是：
 
@@ -683,7 +683,7 @@ while (!pred()) wait(lock);   // ① 检查 → ② 释放锁并阻塞
 完成 `fetch_sub + notify_all()` —— 通知**丢失**（此时 waiter 还没挂到 cv 上），随后
 waiter 阻塞且 `pred()` 再也不会被求值 ⇒ **永久阻塞**。
 
-### 正确形态 vs 错误形态
+**正确形态 vs 错误形态**:
 
 ```cpp
 // ❌ 错：减计数不持锁 ⇒ 与 wait 的 pred() 检查之间无 happens-before
@@ -714,7 +714,7 @@ struct CallbackGuard {
 **本仓的正确参考实现**：`src/common/contract/inmemory_bus.cpp::dispatch_loop()` ——
 `{ lock; in_flight_callbacks_--; cv_.notify_all(); }`。
 
-### 如何发现
+**如何发现**:
 
 1. **记录一条 flaky**：测试在 `-j4` 下 hang、`-j1` 下必过。
 2. **grep 同族实现逐个核对**：`grep -rn "in_flight" src/ pdk/`，把每个 barrier 与每个
@@ -723,7 +723,7 @@ struct CallbackGuard {
    只有一处是对的（`InMemoryBus`），另两处（`WorkflowCallbackChannel` / `ChatSession`）
    都漏了锁 —— flaky 只报了其中一个。
 
-### 判别力边界（**必读，避免过度声称**）
+**判别力边界（必读，避免过度声称）**:
 
 - **压力测试不是充分证据**。2026-12-13 实例：临时回退修复后，新增的 120 轮
   create/start/stop 压力用例 **120/120 未命中**窗口 —— 因为回调在
@@ -733,7 +733,7 @@ struct CallbackGuard {
   ② 「持锁后 `pred()` 检查与 `fetch_sub` 互斥 ⇒ 窗口消失」的代码级论证。
   压力/功能用例只能**提高暴露概率**，不得当成「已证明修复」。
 
-### 反模式
+**反模式**:
 
 - 「减计数用 `atomic` 就够了，锁是多余的」—— `atomic` 保证单次读写的原子性，**不**建立
   与 `cv_.wait` 的 happens-before。丢失唤醒正是由此而来。
@@ -742,14 +742,14 @@ struct CallbackGuard {
 - 「只修被 flaky 报到的那一处」—— 见「如何发现」第 3 步。
 - 「用 `sleep` 让它不那么容易命中」—— 掩盖问题，且会让 CI 变慢。
 
-### 何时不适用
+**何时不适用**:
 
 - 若没有 barrier（宿主不等回调归零），则减计数不需要锁 —— 但此时**必须有别的**生命周期
   保证（如回调不捕获 `this`）。
 - 若用 `std::latch` / `std::barrier`（C++20）替代手写 cv barrier，则把「减计数 + 到达」
   交给标准库，本模式不适用（**优先选标准库**）。
 
-### 关联
+**关联**:
 
 - 同族修复（历史）：2026-11-29 `~TimerService()` 的「先 `request_stop()` 再 `notify_all()`」
   —— 同一个「通知时序错位导致永久阻塞」的根因族，但形态不同（那是 dtor 顺序，不是锁一致性）。

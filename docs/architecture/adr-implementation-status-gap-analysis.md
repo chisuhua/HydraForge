@@ -13,7 +13,7 @@
 > **生成日期**: 2026-08-03
 > **最后更新**: 2026-09-02 — Q2a-4 同步: ADR-0072 翻牌 🟡 Partial + ADR-0073 stale 引用清零 + 计数口径段补完
 > **分析范围**: 102 个 ADR（67 主 + 1 plugin + 15 skill 子项 + 19 archive）vs 代码库实施状态；可复现命令 `python3 tools/adr_lint.py`
-> **数据源**: `docs/adr/` 目录、`tools/adr_lint.py` 输出、AGENTS.md Recent Changes、Oracle session `ses_037e12115ffeLkeR1QTIko0BHb`、代码库架构扫描、`docs/active-status.md §四`、code-review-graph
+> **数据源**: `docs/adr/` 目录、`tools/adr_lint.py` 输出、`docs/archive/AGENTS-md-worklog-2026.md`（原 `AGENTS.md` §Recent Changes，2026-12-13 治理第 1 期退役归档）、Oracle session `ses_037e12115ffeLkeR1QTIko0BHb`、代码库架构扫描、`docs/active-status.md §四`、code-review-graph
 
 ---
 
