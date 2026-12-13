@@ -122,8 +122,19 @@ MAX_SLACK = 20
 DATE_SECTION_RE = re.compile(r"^#{2,4}\s+\d{4}-\d{2}-\d{2}\b")
 
 # 改名绕过的流水账节（判据 2 只认日期，这条堵别名）
+# ⚠️ **级别覆盖 `##`–`####`**（与 DATE_SECTION_RE 同口径）—— ADR-0093 §D6 点名的
+#    「`###` 级标题不命中」这条缝在此堵上（原式 `^##\s+` 遇 `###` 因 `#` 非空白而不匹配）。
+# ⚠️ 别名逐条来自 ADR-0093 §D6 点名的缺口 + 其同族词（大小写不敏感）：
+#    `## Change History` / `## Journal` / `## Change Log`（§D6 点名）+
+#    Changelog / Ship Log / Ship History / Journal + 中文 日志 / 流水账 / 变更记录 / 变更历史。
+#    ⚠️ ADR-0093 §D6 已声明「**防复发非穷尽式** —— 别名表是有限枚举」⇒ 本表仍是
+#    有限枚举，**新增别名须同步**（否则又是一个「改名即绕过」的洞）。
 LOGBOOK_SECTION_RE = re.compile(
-    r"^##\s+.*(Changelog|Ship ?Log|Ship ?History|日志|流水账|变更记录)", re.IGNORECASE
+    r"^#{2,4}\s+.*("
+    r"Changelog|Change ?Log|Change ?History|Ship ?Log|Ship ?History|Journal"
+    r"|日志|流水账|变更记录|变更历史"
+    r")",
+    re.IGNORECASE,
 )
 
 # ⚠️ 不区分大小写 + 别名：`## recent changes` 原会同时逃过 RECENT_HEADING_RE（大小写敏感）
@@ -209,7 +220,9 @@ def check_file(
             )
         elif LOGBOOK_SECTION_RE.match(line):
             v.append(
-                f"{name}:{i}: 节 `{line.strip()[:60]}` 是流水账别名（Changelog / Ship Log / 日志…）"
+                f"{name}:{i}: 节 `{line.strip()[:60]}` 是流水账别名"
+                f"（Changelog / Change Log / Change History / Ship Log / Ship History /"
+                f" Journal / 日志 / 流水账 / 变更记录 / 变更历史）"
                 f"—— 判据 2 只认日期，别名同样禁止"
             )
 
@@ -327,9 +340,9 @@ def _self_test() -> int:
     | 用例 | 断言 |
     |---|---|
     | T1 | 合规的会话记录文件 ⇒ 无违规 |
-    | T2 | 追加 `## Changelog` ⇒ 报「流水账别名」 |
-    | T3 | 追加 `### 2026-12-13 …` ⇒ 报「会话工作日志的指纹」 |
-    | T4 | **未登记**的新文件 ⇒ 报「未在 TARGETS 登记」 |
+    | T2 | 追加别名节（`## Changelog` / `## Change History` / `## Journal` / `### Journal`）⇒ 报「流水账别名」 |
+    | T3 | 追加日期形态节（`##` / `###` / `####` 三级）⇒ 报「会话工作日志的指纹」 |
+    | T4 | **未登记**的新文件 ⇒ 报「未在 TARGETS 登记」（走 `check()` 全流程 ⇒ 接线一起覆盖） |
     | T5 | 突变体对照：把 LOG_DIRS 置空 ⇒ T4 变绿 ⇒ 证明 T4 有判别力（非恒绿断言） |
     """
     import shutil
@@ -351,21 +364,25 @@ def _self_test() -> int:
         else:
             print("✓ T1 合规的会话记录 ⇒ 无违规")
 
-        # T2 别名节
-        f.write_text("# 夹具\n\n正文。\n\n## Changelog\n\n- x\n", encoding="utf-8")
-        v = check_file(f, 3, is_agents=False, label="fixture", kind="log")
-        if not any("流水账别名" in x for x in v):
-            failures.append(f"T2 失败: `## Changelog` 未被报为别名节（violations={v}）")
+        # T2 别名节（ADR-0093 §D6 点名的三个缺口 + 同族词）
+        for alias in ("## Changelog", "## Change History", "## Journal", "### Journal"):
+            f.write_text(f"# 夹具\n\n正文。\n\n{alias}\n\n- x\n", encoding="utf-8")
+            v = check_file(f, 3, is_agents=False, label="fixture", kind="log")
+            if not any("流水账别名" in x for x in v):
+                failures.append(f"T2 失败: `{alias}` 未被报为别名节（violations={v}）")
+                break
         else:
-            print("✓ T2 `## Changelog` ⇒ 报流水账别名")
+            print("✓ T2 别名节（## Changelog / ## Change History / ## Journal / ### Journal）⇒ 报流水账别名")
 
-        # T3 日期形态节
-        f.write_text("# 夹具\n\n正文。\n\n### 2026-12-13 盘点\n\n- x\n", encoding="utf-8")
-        v = check_file(f, 3, is_agents=False, label="fixture", kind="log")
-        if not any("会话工作日志的指纹" in x for x in v):
-            failures.append(f"T3 失败: `### 2026-12-13 …` 未被报为日期形态节（violations={v}）")
+        # T3 日期形态节（`##`–`####` 四级都要命中）
+        for date_head in ("## 2026-12-13 x", "### 2026-12-13 x", "#### 2026-12-13 x"):
+            f.write_text(f"# 夹具\n\n正文。\n\n{date_head}\n\n- x\n", encoding="utf-8")
+            v = check_file(f, 3, is_agents=False, label="fixture", kind="log")
+            if not any("会话工作日志的指纹" in x for x in v):
+                failures.append(f"T3 失败: `{date_head}` 未被报为日期形态节（violations={v}）")
+                break
         else:
-            print("✓ T3 `### 2026-12-13 …` ⇒ 报日期形态节")
+            print("✓ T3 日期形态节（## / ### / #### 三级）⇒ 报日期形态节")
 
         # T4 未登记的新文件 ⇒ 必须报「未在 TARGETS 登记」
         #    ⚠️ 走 **check() 全流程**（不是只调 _check_log_dirs）⇒ 连「check() 有没有
