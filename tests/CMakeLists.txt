@@ -501,6 +501,16 @@ add_test(NAME housekeeping_adr_status_parity
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_adr_status_parity.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# docs_drift_audit 场景 4 的**状态门槛**判别力自检（2026-12-13 修「提到 ≠ 声明」缺陷）：
+# 场景 4 原来用「全文搜 ✅ Approved / 🟡 Partial」当扫描门槛 ⇒ ADR 正文里**引用他文档**
+# 或**描述未来翻牌**的状态字样会被当成本文档的声明（实测 adr-0002 / adr-0076 / adr-0089-v1-3
+# 三份 ADR 因此被误扫）。现改为读 `## 状态` 章节（复用 tools/adr_relationships.py 的规范解析器）。
+# 判据：① 引用他文档状态的 ADR 不报 drift；② 本文档自称 Approved 且类缺失**仍须**报 DRIFT；
+# ③ 突变体对照（把门槛退回全文搜状态词）⇒ ① 变红 ⇒ 证明 ① 有判别力（非恒绿断言）。
+add_test(NAME housekeeping_docs_drift_scenario4_status_gate
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/docs_drift_audit.py --self-test
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # change 2026-12-09-adr-0072-d1-scope-closure：
 # ADR-0072 v1.1 amendment D1 的**文本层**守卫。
 # ① tool_result.h 无指针式所有权成员 ② 无 ToolStreamHandle ③ apply_post_hooks 签名未变

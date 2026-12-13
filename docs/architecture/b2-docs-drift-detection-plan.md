@@ -259,6 +259,17 @@ def test_scenario7_regression_v1_1_1():
 | **D5** | 每周 CI cron + 自动开 Issue？ | **否决（冻结）** | sprint-closeout 已是最优检查频率；批次性文档在 Sprint 之间不会自发漂移（只在 ship/评审时变化，而这两个时刻都有 sprint-closeout 覆盖）；cron 只会产生噪音 |
 | **D6** | ADR 状态解析归属？ | **收敛到 `tools/adr_lint.py`（格式层）+ `docs_drift_audit.py` 场景 4（语义层）**，**禁止第三处** | 三处 ADR 状态正则会相互漂移，制造元漂移；B.2 Scenario 7 必须复用场景 4 的 `STATUS_LINE_PATTERN`，不新写 ADR 解析器 |
 
+> **2026-12-13 注（加注，原文不改写）**：D6 提到的 `STATUS_LINE_PATTERN` 已于 2026-12-13 移除 ——
+> 它只做「全文搜状态词」，**不区分「本文档自己声明的状态」与「正文里引用他文档的状态」**
+> （实测 `adr-0002` 的「状态由 "✅ Approved" 调整为 "❌ Not Implemented"」、
+> `adr-0076` 的「本 ADR 状态从 🔍 Proposed → 🟡 Partial」、`adr-0089-v1-3` 的
+> 「ADR flip to ✅ Approved」三处因此被场景 4 误扫）。
+> 现由 `tools/docs_drift_audit.py::own_status_of()` 读 `## 状态` 章节得出，
+> **复用** `tools/adr_relationships.py::parse_adr`（既有规范解析器，与 `tools/doc_metrics.py`
+> 由 `tools/check_adr_status_parity.py` 逐文件对拍）—— 仍是「复用既有解析器」，
+> **不是** D6 禁止的「第三处」。
+> D6 的其余约定（语义层归场景 4、格式层归 `tools/adr_lint.py`）不变。
+
 ### D4-D6 解冻条件（D4/D5）
 
 - **D4 patcher 解冻**：场景 7 连续 2 Sprint 误报率 <10% + 人工同步实测 >1 小时/Sprint

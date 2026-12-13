@@ -206,6 +206,11 @@ def parse_adr(path: Path) -> dict | None:
         "path": path,
         "title": title,
         "status": status,
+        # 状态声明所在的行号（0-based；None = 未定位到）。
+        # 供消费方（如 tools/docs_drift_audit.py 场景 4）指认「本文档自己在哪一行
+        # 声明了这个状态」—— 不用它就只能全文搜状态词，那会把「引用他文档的状态」
+        # 误当成本文档的声明（2026-12-13 实测缺陷）。
+        "status_line_idx": status_line_idx,
         "date": date,
         "depends_on": depends_on,
         "supersedes": supersedes,

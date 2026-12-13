@@ -27,6 +27,7 @@ CLI 用法：
 """
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -546,15 +547,60 @@ def scan_scenario3(root: Path) -> List[Dict[str, Any]]:
 # ============================================================================
 
 ADR_PATTERN = re.compile(r"^adr-(\d{4})-.*\.md$")
-STATUS_LINE_PATTERN = re.compile(
-    r"(?:✅\s*Approved|🟡\s*Partial)(?:\s*\([^)]*\))?",
-    re.MULTILINE,
-)
-# ADR 状态行："❌ Not Implemented" / "❌ 未实施"
-NOT_IMPLEMENTED_PATTERN = re.compile(
-    r"❌\s*(?:Not\s*Implemented|未实施)",
-    re.IGNORECASE,
-)
+
+# 「本文档自称已实现 / 部分实现」的状态标签集合。
+# ⚠️ 这是**本文档自己的**状态（见 own_status_of），不是正文里出现过的任何状态字样。
+APPROVED_LIKE_STATUSES = frozenset({"✅ Approved", "🟡 Partial"})
+
+_ADR_RELATIONSHIPS: Any = None
+
+
+def _adr_relationships() -> Any:
+    """加载 tools/adr_relationships.py（复用既有 ADR 状态解析器，不复制正则）。
+
+    ⚠️ 为什么复用而不是本地再写一份：`docs/architecture/b2-docs-drift-detection-plan.md`
+    §D6 明确「ADR 状态解析**禁止第三处**」——三处正则会各自漂移，制造元漂移。
+    `adr_relationships.parse_adr` 是**按 `## 状态` 章节解析**的规范实现，且与
+    `tools/doc_metrics.py` 的解析结果由 `tools/check_adr_status_parity.py`
+    （ctest `housekeeping_adr_status_parity`）逐文件对拍。
+    """
+    global _ADR_RELATIONSHIPS
+    if _ADR_RELATIONSHIPS is None:
+        path = Path(__file__).resolve().parent / "adr_relationships.py"
+        spec = importlib.util.spec_from_file_location("_drift_adr_relationships", path)
+        if spec is None or spec.loader is None:  # pragma: no cover - 环境异常
+            raise RuntimeError(f"无法加载 {path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _ADR_RELATIONSHIPS = module
+    return _ADR_RELATIONSHIPS
+
+
+def own_status_of(adr_path: Path) -> Tuple[Optional[str], Optional[int]]:
+    """返回 **（本文档自己声明的状态标签, 该状态声明所在行号）**；无法判定 → (None, None)。
+
+    与「全文搜状态词」的区别（这正是 2026-12-13 修的判据缺陷）：
+    正文里**引用他文档 / 描述状态沿革 / 描述未来翻牌条件**的状态字样
+    **不算**本文档的声明。三条实测反例：
+
+    · adr-0002：正文「状态由 "✅ Approved" 调整为 "❌ Not Implemented"」
+      ⇒ 本文档状态是 ❌ Not Implemented（**不是** Approved）。
+    · adr-0076：正文「本 ADR 状态从 🔍 Proposed → 🟡 Partial (D1+D2+D3 已实施)」
+      ⇒ 本文档状态是 🔍 Proposed（那是**未来**的翻牌条件）。
+    · adr-0089-v1-3：正文「archive OpenSpec change + ADR flip to ✅ Approved」
+      ⇒ 本文档状态是 🔍 Proposed。
+    """
+    try:
+        parsed = _adr_relationships().parse_adr(adr_path)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None, None
+    if not parsed:
+        return None, None
+    status = parsed.get("status")
+    if not status or status == "Unknown":
+        return None, None
+    idx = parsed.get("status_line_idx")
+    return status, (idx + 1 if isinstance(idx, int) else None)
 
 
 # 被 ADR 以反引号提及、但**不是「已实现类」**的具名符号。
@@ -592,8 +638,15 @@ NON_IMPLEMENTED_SYMBOLS = {
 
 def extract_classes_from_adr(text: str) -> List[str]:
     """
-    从 ADR 正文中提取描述的类名（PascalCase）。
-    仅提取在 ## 决策 或 ## 背景 章节中、且被多次提及或带"class"/"struct"前缀的。
+    从 ADR **全文**提取描述的类名（PascalCase）。
+
+    入选条件：显式 `class`/`struct` 前缀（权重 5），或反引号包裹的 CamelCase
+    标识符且**全文出现 ≥ 2 次**。
+
+    ⚠️ **不做章节作用域限定**：ADR 的「背景 / 复审节点 / 未来计划」等章节提到的类
+    未必是本文档声称已实现的类 ⇒ 按章节过滤会**漏报**真实漂移。本仓的既定做法是
+    **逐个具名豁免**（见 NON_IMPLEMENTED_SYMBOLS，每条带具体理由），
+    而不是章节级粗筛。
     """
     classes: Dict[str, int] = {}
     # 1. 显式 class/struct 定义
@@ -649,13 +702,14 @@ def scan_scenario4(root: Path) -> List[Dict[str, Any]]:
             continue
         file_rel = rel(adr_path, root)
 
-        # 提取状态
-        approved_match = STATUS_LINE_PATTERN.search(text)
-        not_impl_match = NOT_IMPLEMENTED_PATTERN.search(text)
-        if not approved_match:
+        # 状态门槛：**本文档自己**声明的状态。
+        # ⚠️ 不能用「全文搜状态词」—— 正文里引用他文档 / 描述沿革 / 描述未来
+        #    翻牌条件的状态字样会被误当成本文档的声明（见 own_status_of 的三条实测反例）。
+        own_status, status_line_no = own_status_of(adr_path)
+        if own_status not in APPROVED_LIKE_STATUSES:
             # 没有 Approved/Partial 状态 → 跳过（不属于本场景）
             continue
-        status_line = approved_match.group(0).strip()
+        status_line = own_status
 
         # 提取类名
         candidates = extract_classes_from_adr(text)
@@ -687,7 +741,7 @@ def scan_scenario4(root: Path) -> List[Dict[str, Any]]:
             scenario=4,
             severity=SEVERITY_DRIFT,
             file=file_rel,
-            line=text.count("\n", 0, approved_match.start()) + 1,
+            line=status_line_no or 1,
             summary=(
                 f"ADR 声称 {status_line}，但 {len(missing)}/{len(candidates)} 个描述的类未在 src/include 中找到"
             ),
@@ -958,8 +1012,10 @@ def _check_d2_adr_approved(root: Path, adr_ref: str) -> Optional[Path]:
     for p in (root / "docs" / "adr").glob(f"adr-{adr_num}-*.md"):
         if "-impl-scope" in p.name:
             continue
-        text = read_text(p)
-        if text and STATUS_LINE_PATTERN.search(text):
+        # 「该 ADR 是否已 Approved/Partial」= **本文档自己**声明的状态
+        # （不是正文里出现过状态字样 —— 见 own_status_of）。
+        status, _ = own_status_of(p)
+        if status in APPROVED_LIKE_STATUSES:
             return p
     return None
 
@@ -1157,8 +1213,8 @@ def _scan_section9_reference_table(
              if "-impl-scope" not in p.name),
             None,
         )
-        adr_text = read_text(adr_path) if adr_path else None
-        if adr_text is not None and STATUS_LINE_PATTERN.search(adr_text):
+        adr_status = own_status_of(adr_path)[0] if adr_path else None
+        if adr_status in APPROVED_LIKE_STATUSES:
             line_no = text[:text.find(line)].count("\n") + 1
             findings.append(make_finding(
                 scenario=7, severity=SEVERITY_DRIFT, file=file_rel, line=line_no,
@@ -1320,6 +1376,89 @@ def format_json_report(findings: List[Dict[str, Any]], root: Path) -> str:
 
 
 # ============================================================================
+# 自检：场景 4 状态门槛的判别力
+# ============================================================================
+
+def _self_test() -> int:
+    """场景 4 状态门槛的判别力自检（2 用例 + 1 组突变体对照）。
+
+    判据（对应 2026-12-13 修的「提到 ≠ 声明」缺陷）：
+      T1「引用他文档状态」：本文档状态 = 🔍 Proposed，正文出现别处的
+         "✅ Approved" 字样 ⇒ **不得**报 drift。
+      T2「本文档真声明」：本文档状态 = ✅ Approved 且声称实现一个不存在的类
+         ⇒ **必须**报 drift（不能把检测本身关掉）。
+      T3「突变体对照」：把门槛退回「全文搜状态词」（修复前的行为）⇒ T1 变红
+         ⇒ 证明 T1 有判别力（不是恒绿断言）。
+
+    夹具：tools/tests/fixtures/scenario4-status-gate/（自带 docs/adr/，无 src/include
+    ⇒ 夹具里提到的类一律「找不到」，正好用来区分「被扫描且有缺失」与「根本没被扫描」）。
+    """
+    fixture_root = (
+        Path(__file__).resolve().parent / "tests" / "fixtures" / "scenario4-status-gate"
+    )
+    if not fixture_root.is_dir():
+        print(f"ERROR: 夹具目录不存在: {fixture_root}", file=sys.stderr)
+        return 2
+
+    quote_file = "docs/adr/adr-9001-quoted-status-not-own-declaration.md"
+    own_file = "docs/adr/adr-9002-own-approved-missing-class.md"
+
+    findings = scan_scenario4(fixture_root)
+    by_file = {f["file"]: f for f in findings}
+    failures: List[str] = []
+
+    # T1：引用他文档的状态 ⇒ 不得报 drift
+    if quote_file in by_file:
+        failures.append(
+            f"T1 失败: 引用他文档状态的 ADR 被报了 drift —— {by_file[quote_file]['summary']}"
+        )
+    else:
+        print("✓ T1 引用他文档的状态 ⇒ 未报 drift")
+
+    # T2：本文档自称 Approved + 类缺失 ⇒ 必须报 DRIFT
+    own = by_file.get(own_file)
+    if own is None:
+        failures.append("T2 失败: 本文档自称 Approved 且类缺失 ⇒ 未报 drift（检测被关掉了？）")
+    elif own["severity"] != SEVERITY_DRIFT:
+        failures.append(f"T2 失败: severity={own['severity']} ≠ DRIFT")
+    else:
+        missing = own["details"].get("missing_classes") or []
+        if "GhostClassBeta" not in missing:
+            failures.append(f"T2 失败: missing_classes={missing} 不含 GhostClassBeta")
+        else:
+            print("✓ T2 本文档自称 Approved + 类缺失 ⇒ 报 DRIFT")
+
+    # T3：突变体对照 —— 退回「全文搜状态词」⇒ T1 必须变红
+    global own_status_of
+    original_gate = own_status_of
+
+    def _legacy_gate(path: Path) -> Tuple[Optional[str], Optional[int]]:
+        """修复前的行为：全文搜状态词（不区分本文档声明 / 引用他文档的状态）。"""
+        text = read_text(path) or ""
+        m = re.search(r"(?:✅\s*Approved|🟡\s*Partial)", text)
+        return (m.group(0).strip() if m else None), None
+
+    try:
+        own_status_of = _legacy_gate  # type: ignore[assignment]
+        legacy_files = {f["file"] for f in scan_scenario4(fixture_root)}
+    finally:
+        own_status_of = original_gate  # type: ignore[assignment]
+
+    if quote_file not in legacy_files:
+        failures.append("T3 失败: 突变体（退回全文搜状态词）没让 T1 变红 ⇒ T1 无判别力")
+    else:
+        print("✓ T3 突变体对照: 退回「全文搜状态词」⇒ T1 变红（有判别力）")
+
+    if failures:
+        for msg in failures:
+            print(f"✗ {msg}", file=sys.stderr)
+        print(f"FAIL: {len(failures)} 项", file=sys.stderr)
+        return 1
+    print("OK: 场景 4 状态门槛自检通过（2 用例 + 1 组突变体对照）")
+    return 0
+
+
+# ============================================================================
 # 主入口
 # ============================================================================
 
@@ -1352,7 +1491,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         action="store_true",
         help="输出 JSON 格式报告",
     )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="运行场景 4 状态门槛的判别力自检（2 用例 + 1 组突变体对照）",
+    )
     args = parser.parse_args(argv)
+
+    if args.self_test:
+        return _self_test()
 
     root = Path(args.project_root).resolve()
     if not root.exists():

@@ -31,6 +31,19 @@ assert len(drifts) == 12, f'expected 12 drifts, got {len(drifts)}'
 | 文件 | 对应 commit | 期望 drift 数 | 说明 |
 |------|-------------|--------------|------|
 | `defect-truth-table-v1.1.1.md` | `e1422c8` (docs/adr-0073 Wave-1 followup P1 closure) | 12 | v1.1.1 文档状态，共12 处漂移对应修复 v1.1.2 修订项 |
+| `scenario4-status-gate/` | 2026-12-13 (场景 4 状态门槛判别力自检) | 1 | 目录型夹具（自带 `docs/adr/`，**无** `src/`/`include/` ⇒ 提到的类一律「找不到」）。两份 ADR：① 本文档状态 🔍 Proposed 但正文引用别处的 "✅ Approved" ⇒ **不得**报 drift；② 本文档状态 ✅ Approved 且声称的类缺失 ⇒ **必须**报 1 条 DRIFT |
+
+## 目录型夹具（`scenario4-status-gate/`）
+
+与 `defect-truth-table-v1.1.1.md` 不同，它是**一棵迷你仓**（`docs/adr/*.md`），
+供 `tools/docs_drift_audit.py --self-test` 用 `scan_scenario4(<夹具根>)` 扫描。
+
+- 判定「被扫描且有缺失」与「根本没被扫描」的**区别**：夹具里刻意不放 `src/`、`include/`
+  ⇒ 任何被提到的类都算「找不到」。
+- 自检还含**突变体对照**：把状态门槛退回「全文搜状态词」⇒ 用例 ① 变红
+  ⇒ 证明用例 ① 有判别力（不是恒绿断言）。
+- 运行：`python3 tools/docs_drift_audit.py --self-test`
+  （ctest `housekeeping_docs_drift_scenario4_status_gate`）
 
 ## 扩展指南
 
