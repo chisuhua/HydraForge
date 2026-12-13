@@ -107,7 +107,7 @@ LLM 生成 prompt_delta
 - [ ] AC-11: `ctest --test-dir build -L must_realllm` 0 失败 (本地有 key)
 - [ ] AC-12: TSan / ASan 0 新增 error (尤其 UAF / race 路径)
 - [ ] AC-13: ctest `--rerun-failed` 验证 flaky < 5% (per 2026-09-12 经验)
-- [ ] AC-14: AGENTS.md §Recent Changes 段登记本 ship (含 R3 元指标实证 claim)
+- [ ] AC-14: AGENTS.md §Recent Changes 段登记本 ship (含 R3 元指标实证 claim) —— ⚠️ 落点已退役（ADR-0093 D5.2）：ship 记录落 commit `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:`，本 AC 不再执行
 
 ## Capabilities
 
@@ -140,7 +140,7 @@ LLM 生成 prompt_delta
 
 **Spec / docs (2 files)**:
 - `openspec/specs/.../spec.md` 新增 R3 元指标实证验收场景 (per L2 spec §R3 引用)
-- `AGENTS.md §Recent Changes` 本 ship 登记 (含 R3 元指标实证 claim + drop_ratio 物理不可行 ack)
+- ~~`AGENTS.md §Recent Changes` 本 ship 登记~~ → 落点已退役（ADR-0093 D5.2）；等价记录为 commit `[Reverse Indicator]` 五字段 + `openspec/changes/archive/2026-10-15-harness-mutation-commit-real-llm/`
 
 **Non-goals**:
 - 不动 0 源代码 (Harness / IGenomeRegistry / MutationGate 实现层)

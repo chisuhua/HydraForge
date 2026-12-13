@@ -55,7 +55,7 @@ HydraForge 当前存在"双循环架构 (C1 决策矩阵)":
 
 **Oracle Major M1**: `plan_phase` / `verify_phase` 显式 `req.params.model.clear()` (`plan_execute_loop.h:225, 289` — `fix-generation-request-model-default` 修复点) 与 DSL `llm_call` 节点走 ProviderLLMTool (`pdk_entry.cpp:56-58` `req.params.model = avail.front().name`) 语义分歧, 是 must_realllm 回归点。
 
-**Metis DB-3**: `test_plan_execute_realllm.cpp` 3 cases (must_realllm) 断言精确 C++ 字符串 `"PlanExecuteLoop: completed successfully"` + `result.retries_used <= 3`, 无 DSL 等价目标。AGENTS.md §FULL REGRESSION TEST FLOW 阶段 2 强制 10/10 PASS。
+**Metis DB-3**: `test_plan_execute_realllm.cpp` 3 cases (must_realllm) 断言精确 C++ 字符串 `"PlanExecuteLoop: completed successfully"` + `result.retries_used <= 3`, 无 DSL 等价目标。[`docs/guides/testing.md`](../../guides/testing.md) 阶段 2（原 `AGENTS.md §FULL REGRESSION TEST FLOW`，ADR-0093 D3） 强制 10/10 PASS。
 
 ### 三个收敛点 (Metis + Oracle 独立交叉验证)
 

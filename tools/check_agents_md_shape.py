@@ -47,7 +47,8 @@ TARGETS: list[tuple[str, int]] = [
     # 2026-12-13 第 1 期（流水账退役）：2154 -> 1303
     # 2026-12-13 第 2 期（ENGINEERING PATTERNS 迁入 engineering-patterns.md）：1303 -> 721
     # 2026-12-13 第 3 期（操作手册迁入 docs/guides/testing.md）：721 -> 371
-    ("AGENTS.md", 371),
+    # 2026-12-13（ADR-0093 缺项 B：删 §Recent Changes 退役段 12 行 -> 3 行紧凑指针）：371 -> 363
+    ("AGENTS.md", 363),
     # ADR-0093 D3 的三个路由落点，各给上限（= 迁入时的实测值，只减不增）
     ("docs/architecture/engineering-patterns.md", 758),
     ("docs/guides/testing.md", 379),

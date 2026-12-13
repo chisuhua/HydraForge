@@ -113,4 +113,4 @@ ls tools/scan_pii.py
 - `src/common/llm/finetune_provider.h/cpp` — D7 Phase 1 stub 实现
 - `src/common/llm/llm_provider_factory.cpp:52-56` — D7 stub 注册
 - `tests/test_provider_factory.cpp` (12 cases) + 8 其他测试 binary — Phase 1 测试覆盖
-- AGENTS.md §Sprint 36 (Wave 3 Phase 1 ship 详细记录) + §Pattern #11 (Async Worker + Dual Oracle SHIP-with-fixes cycle)
+- [`docs/archive/AGENTS-md-worklog-2026.md`](../../archive/AGENTS-md-worklog-2026.md) 的 Sprint 36 ship 记录（原 `AGENTS.md` 会话日志段，2026-12-13 治理第 1 期退役归档） + §Pattern #11 (Async Worker + Dual Oracle SHIP-with-fixes cycle)

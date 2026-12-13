@@ -2,7 +2,7 @@
 
 > **核心原则**: 每一个 `.md` 文件要么**驱动一个任务**，要么被**一个任务更新**，要么被**归档**。
 >
-> **最后更新**: 2026-07-31 (增补 §一.5 分析层 — docs/architecture/ 治理规则)
+> **最后更新**: 2026-12-13 (增补 §一.6 Agent 契约层 — ADR-0093；并补记 2026-07-31 §1.5 的漏登)
 > **下次审视**: 2026-09-30 (季审视)
 
 ---
@@ -74,6 +74,26 @@ proposals/ ──提升──▶ docs/architecture/ ──结论吸收──▶ 
 - 孤儿文档：无任何其他文档引用、未挂接 Master Plan 的分析文档（必须在上表索引登记 + 至少一个下游任务引用）
 - 手写计数：ctest/ADR/百分比等数字未附验证命令（曾造成 83/93/106、31/32/33 三处漂移）
 - 状态双写：在多份文档各自维护 ADR 状态表
+
+### 1.6 Agent 契约层 (`AGENTS.md`) — 2026-12-13 增补
+
+> 依据 [ADR-0093](adr/adr-0093-agents-md-agent-contract.md)。此前根 `AGENTS.md`
+> **不在本文件的任何层内**，且无机械校验 ⇒ 成了未受治理的堆放场：2026-12-13
+> 实测 2154 行里 865 行（40%）是 ship 流水账与会话工作日志。
+
+| 项 | 规则 |
+|----|------|
+| 定位 | **agent 每轮都要读的运行时契约**（项目结构 / 关键符号 / 约定 / 反模式 / 构建 / 硬规则）+ 指向各层的入口索引 |
+| 合并条件 | `python3 tools/check_agents_md_shape.py` 全绿（注册为 ctest `housekeeping_agents_md_shape`）：行数 ratchet 只减不增 + 禁 `##`–`####` 级 `<日期>` 形态节 + `## Recent Changes` 条目数为 0 + 模式索引表与正文一致 |
+| 数据纪律 | **不得维护状态副本**（`ctest N/N`、ADR 总数等）⇒ 计数类快照落 `docs/active-status.md`；ship 记录落 commit `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:` |
+| 落点路由 | 判据正文 → `docs/architecture/engineering-patterns.md`；操作手册 → `docs/guides/testing.md`；模块/测试陷阱 → 各目录 `AGENTS.md`；会话日志 → `.rddf/audits/` 或 `.rddf/handoffs/` |
+| 生命周期 | 治理分三期完成（2026-12-13：2154 → 1303 → 721 → 363）；旧流水账归档 `docs/archive/AGENTS-md-worklog-2026.md` |
+| 实施记录 | 治理三期 = `f8ab3317`（第 1 期）/ `4b2fd742` + `ffb4d952`（守卫）/ `fa713c39`（第 2 期）/ `dee51e33`（第 3 期）/ `f2f994c9`（掐断指令源）；**无 OpenSpec change**（治理面直接实施，见 ADR-0093 元数据） |
+
+**反模式**（本次实测，禁止复发）：
+- 流水账入契约文件：把 ship 记录/会话日志写进 agent 每轮都读的文件（40% 的实际成因）
+- 状态副本：在契约文件里维护 `ctest N/N` 之类数字（已漂移过：`184/184` stale 而实测 364）
+- 改名绕过：用 `## Changelog` / `## 日志` 等别名承载流水账
 
 ---
 
@@ -221,3 +241,5 @@ claimed=$(grep "OpenSpec active" docs/active-status.md | grep -oP '\d+')
 | 日期 | 修订 | 理由 |
 |------|------|------|
 | 2026-07-22 | 初始版本 | Debt audit: 建立 docs → tasks 驱动流程 |
+| 2026-07-31 | 增补 §一.5 分析层（`docs/architecture/`） | 五层之外设证据输入层。**补记**：当时未按 §五.1 登记，2026-12-13 补 |
+| 2026-12-13 | 增补 §一.6 Agent 契约层（根 `AGENTS.md`） | ADR-0093：`AGENTS.md` 此前**不属于本文件任何层**且无守卫 ⇒ 实测 2154 行里 40% 是流水账。治理三期后 363 行 + 机械守卫 |

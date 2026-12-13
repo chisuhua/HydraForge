@@ -8,6 +8,10 @@
 > 手工维护的只有上面的「当前路线图工作流」表（Phase/优先级以路线图为准）；状态一律看下方生成段或提案文件本身。
 > 校验：`python3 tools/gen-improvement-index.py --check`（漂移 exit 1）；任何提案缺/多 `## Status` 行 → exit 2。
 
+> ⚠️ **提案的 AC 不得再写「AGENTS.md §Recent Changes 登记」**（ADR-0093 D5.2）：
+> ship 记录只落 commit `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:` 三处。
+> 历史上多个已 SHIPPED 提案的 AC/正文里有该表述 —— 它们是**记录不是指令**，勿照抄。
+
 ## 当前路线图工作流（手写；Phase/优先级以路线图为准）
 
 > 目标与路线图: `docs/architecture/2026-11-27-coding-agent-objective.md` · `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md`

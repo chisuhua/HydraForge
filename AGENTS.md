@@ -225,21 +225,13 @@ HydraForge/
 - **构建预设**: `CMakePresets.json` (cmake --preset debug|release|asan|tsan|tests)
 - **`compile_commands.json`** 根目录软链接 (Stage 5 / Task 23, 指向 `build/compile_commands.json`)
 - **GitHub Actions CI**: `.github/workflows/ci.yml` (Stage 5 / Task 25, 2 presets × 2 compilers matrix)
-- **2026-08-25 ground truth**: `ctest --output-on-failure` = **184/184 PASS, 0 failures** (cap-map L385 实证 2026-08-25, T14 + T16 ship 后). 后续 Sprint 25+ 详见 Recent Changes.
-- **cpp-httplib CVE 升级** (2026-09-10, vendored 0.18.4 → v0.54.1): 覆盖 4 client 侧 advisory (CVE-2026-33745 High 7.4 + 3 GHSA). 守卫脚本 `scripts/check-httplib-no-follow-location.sh` (sentinel 注入→FAIL 验证). 详见 Recent Changes.
+- **计数类状态（`ctest N/N`、ADR 总数等）不在本文件维护副本**（ADR-0093 D1）—— 权威值以
+  `ctest --test-dir build-test -N` 与 `docs/active-status.md` 的实测为准；本文件只留指针。
+- **cpp-httplib CVE 升级** (2026-09-10, vendored 0.18.4 → v0.54.1): 覆盖 4 client 侧 advisory (CVE-2026-33745 High 7.4 + 3 GHSA). 守卫脚本 `scripts/check-httplib-no-follow-location.sh` (sentinel 注入→FAIL 验证). 详见 [`docs/archive/AGENTS-md-worklog-2026.md`](docs/archive/AGENTS-md-worklog-2026.md)。
 - **sandbox bash 网络限制**: `curl`/`wget` 无外网 (IPv4 timeout 30s). 大文件 vendored 升级 (~30k+ 行如 httplib.h) 经验: **优先 fire `category=deep` agent + Python urllib 一次性写入** (走 libssl+glibc resolver 绕过 sandbox), 避免 webfetch 受 435 行 truncation 限制.
 - **禁止 `cmake -B build/<subdir>` 嵌套 configure**: 只允许顶层 `cmake -S . -B build` + 子 build 目录 `cmake -S <example> -B build/<example>`。嵌套 configure 会污染 CTestTestfile 致 `ctest` 从 project root 报 `No tests were found!!!`。守卫脚本 `scripts/check-no-nested-configure.sh` (注册为 ctest `housekeeping_no_nested_configure`，per L2 finalization T0.1)。污染时 fix: `rm -rf build/tests build/examples-tests` (CI/CD 应始终从 clean start)。
-## Recent Changes（已退役，2026-12-13）
-
-> **本段已归档到 [`docs/archive/AGENTS-md-worklog-2026.md`](docs/archive/AGENTS-md-worklog-2026.md)。不要再往这里追加。**
->
-> ship 记录的权威落点是**三处，各自有守卫**：
-> 1. commit message 的 `[Reverse Indicator]` 五字段（强制）
-> 2. `openspec/changes/archive/<date>-<name>/`（每个 ship 一份 proposal/design/tasks/spec）
-> 3. `.rddf/improvements/<name>.md` 的 `## Status:` 行（`check_rddf_status.py` 守卫）
->
-> 本段曾是第 4 套且**无守卫** ⇒ 必然漂移（实证：`tool-registry-read-safety` 提案曾漂移成 OPEN，
-> 靠 2026-10-14 人工审计才修回）。查历史用 `git log` 或上面的归档文件。
+> **ship 记录落点**（ADR-0093 D3）：commit `[Reverse Indicator]` 五字段 / `openspec/changes/archive/<date>-<name>/` / 提案 `## Status:`。
+> 历史流水账与旧条目见 [`docs/archive/AGENTS-md-worklog-2026.md`](docs/archive/AGENTS-md-worklog-2026.md)。**本文件不承载 ship 记录。**
 
 <!-- code-review-graph MCP tools -->
 ## MCP Tools: code-review-graph
