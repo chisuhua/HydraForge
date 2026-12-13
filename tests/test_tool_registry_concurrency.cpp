@@ -331,6 +331,12 @@ TEST_CASE("ToolRegistry hot read path stays cheap after COW (AC-5 before/after n
   if (timed) CHECK(best_ns < 1.0e6);
 
   // 另一个可复算量：单线程 3000 次整表读的总耗时（ms），改前/改后各测一组。
+  // ⚠️ 只**报数**，不断言（2026-12-13 修 flaky）：这是绝对时间，与并行环境强耦合 ——
+  // 实测在 6 个 CPU 压力线程下可从常态涨到 >3000ms（ctest -j4 全量即等价场景）。
+  // 绝对上界判据由下面两条承担且**不重复**：
+  //   ① `best_ns < 1e6` —— 单次整表读的**量级**守卫（防病态实现：锁跨遍历持有 / 每次重建快照）
+  //   ② `best_ns < raw_ns * 2.0` —— **同一次运行内的比值**，与机器快慢无关，是 AC-5 真正承重的那条
+  // 本行的绝对 batch 时间不提供这两条之外的判别力 ⇒ 断言移除，数字保留供人工对照。
   const auto batch_start = std::chrono::steady_clock::now();
   for (int i = 0; i < kIterations; ++i) (void)registry.list_metadata();
   const auto batch_ms =
@@ -338,8 +344,7 @@ TEST_CASE("ToolRegistry hot read path stays cheap after COW (AC-5 before/after n
                                                             batch_start)
           .count() /
       1000.0;
-  INFO("3000 次整表读总计 = " << batch_ms << " ms");
-  if (timed) CHECK(batch_ms < 3000.0);  // 同量级上界，防病态实现
+  INFO("3000 次整表读总计 = " << batch_ms << " ms（报数不断言：绝对时间与并行度强耦合）");
 
   // === 成本分解（同一次运行内可比，不受"改前那个二进制"重编时序影响）===========
   // COW 相对旧实现只多两件事：① 一次 mutex lock/unlock ② 一次 shared_ptr 原子引用计数。

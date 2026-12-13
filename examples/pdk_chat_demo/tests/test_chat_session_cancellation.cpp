@@ -21,7 +21,7 @@ using agenticdsl::GenerationRequest;
 using agenticdsl::ILLMProvider;
 using agenticdsl::LLMError;
 
-TEST_CASE("MockBlockingProvider cancels within 100ms on stop_requested",
+TEST_CASE("MockBlockingProvider cancels within 500ms on stop_requested",
           "[cancellation][e2e][mock]") {
   MockBlockingProvider provider(std::chrono::seconds(5));
   std::stop_source source;
@@ -38,7 +38,10 @@ TEST_CASE("MockBlockingProvider cancels within 100ms on stop_requested",
 
   canceller.join();
 
-  CHECK(elapsed < std::chrono::milliseconds(100));
+  // 阈值 500ms（原 100ms，2026-12-13 修 flaky）：provider 阻塞 5s，cancel 在 30ms 后发出
+  // ⇒ 500ms 仍足以证明「cancel 让 generate 提前返回」，且留足 OS 调度 / CPU 竞争 buffer
+  // （实测并行 -j4 下 elapsed 抖动到 101–111ms，仅超原阈值 1–11%）。
+  CHECK(elapsed < std::chrono::milliseconds(500));
   CHECK_FALSE(result.has_value());
   if (!result.has_value()) {
     CHECK(result.error().code == LLMError::Code::Cancelled);
@@ -95,7 +98,8 @@ TEST_CASE("CancellationRegistry end-to-end token propagation",
   request_thread.join();
 
   CHECK(cancelled.load());
-  CHECK(elapsed < std::chrono::milliseconds(100));
+  // 同上（原 100ms → 2026-12-13 修 flaky）：并行下实测 101–111ms，阈值留 buffer。
+  CHECK(elapsed < std::chrono::milliseconds(500));
   CHECK_FALSE(result.has_value());
 }
 
