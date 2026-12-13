@@ -72,7 +72,7 @@
 | 1. 实测验证 4 AC | ✅ 完成 | 3 个 git/grep 验证 + 1 个 ctest 实跑 |
 | 2. 追加 ## Status: ✅ SHIPPED 段 | ✅ 完成 | 提案文件末尾 |
 | 3. 新建决策登记 | ✅ 本文件 | `.rddf/state/decisions/2026-10-14-parser-string-template-args-shipped.md` |
-| 4. AGENTS.md Recent Changes 段 | ⏳ 待执行 | 本次 commit 包含 |
+| 4. AGENTS.md Recent Changes 段 | ⛔ 落点已退役（ADR-0093 D3）；当时实际落 commit `[Reverse Indicator]` | 本次 commit 包含 |
 | 5. 1 atomic commit | ⏳ 待执行 | commit message 含 [Reverse Indicator] 5 字段 |
 | 6. ctest 零回归验证 | ⏳ 待执行 | pre-commit hook |
 

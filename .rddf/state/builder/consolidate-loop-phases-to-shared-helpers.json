@@ -59,7 +59,7 @@
       "P1.5 deps + exec_mode (post-P1)",
       "P2 execute (5 atomic commits, post-P1.5)",
       "P2.5 Oracle SHIP-with-fixes review (post-P2)",
-      "P3 archive + AGENTS.md Recent Changes sync (post-P2.5 APPROVE)"
+      "P3 archive + ship 记录三处落点（commit [Reverse Indicator] / archive / 提案 ## Status:；AGENTS.md 落点已退役 ADR-0093 D3）(post-P2.5 APPROVE)"
     ]
   },
   "plan_summary": {

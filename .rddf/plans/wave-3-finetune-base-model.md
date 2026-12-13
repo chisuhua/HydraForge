@@ -53,7 +53,7 @@
 
 | File | Responsibility |
 |---|---|
-| `AGENTS.md` | Recent Changes 条目 (Wave 3 Phase 1 ship 后) |
+| ~~`AGENTS.md`~~ | ~~Recent Changes 条目~~ → **落点已退役**（ADR-0093 D3）：改落 commit `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:` |
 | `docs/audits/2026-09-21-harness-rsi-pilot-go-no-go.md` | §3 摩擦段同步 (摩擦 1 已 resolved, 无新增摩擦) + §5.1 4-Gate 序列 → Wave 3 Phase 1 容量评估段落新增 |
 | `.rddf/roadmap/2026-09-21-pre-wave3-to-wave3-execution-plan.md` | Decision Record §5.1 (GO closed → Wave 3 Phase 1 SHIPPED) + §3 摩擦列表更新 |
 | `.rddf/improvement-suggestions.md` | (若存在) Wave 3 Phase 1 立项条目添加 |
@@ -158,12 +158,12 @@
 - [ ] **Step 8.3:** Apply SHIP-with-fixes fixes (per verdict + Critical/Major 排序清单) → 新增 atomic commit (mode #4 atomicity, 不 amend baseline)
 - [ ] **Step 8.4:** 验证 fix commit 不破坏既有 test (focused ctest 再次跑)
 
-### Step 9 — merge → main + cleanup worktree + AGENTS.md sync (0.5h)
+### Step 9 — merge → main + cleanup worktree + ship 记录落点 (0.5h)（原「AGENTS.md sync」，落点已退役见 ADR-0093 D3）
 
 - [ ] **Step 9.1:** `git worktree remove --force .rddf/wt/wave-3-finetune-base-model/` + `git branch -D feat/wave-3-finetune-base-model`
 - [ ] **Step 9.2:** Merge worktree branch to main (`git checkout main && git merge --no-ff feat/wave-3-finetune-base-model -m "merge Wave 3 finetune-base-model Phase 1 per Oracle SHIP verdict"`) — 保留 worktree branch history per AGENTS.md mode #11 step 7
 - [ ] **Step 9.3:** Re-build main working tree (`cmake --build build -j$(nproc)`) — worktree merge 不自动 sync main working tree (per AGENTS.md mode #11 教训)
-- [ ] **Step 9.4:** Modify `AGENTS.md` Recent Changes 条目 (Wave 3 Phase 1 ship — commit hash + archive path + Oracle verdict + 12 AC 验证)
+- [ ] ~~**Step 9.4:** Modify `AGENTS.md` Recent Changes 条目~~ → ⚠️ **不再执行**（ADR-0093 D3/D5.2）：Wave 3 Phase 1 的 ship 记录落 commit `[Reverse Indicator]` + `openspec/changes/archive/2026-09-23-wave-3-phase-1-*` + 提案 `## Status:`
 - [ ] **Step 9.5:** Modify `.rddf/state/builder/wave-3-finetune-base-model.json::post_impl_execute_summary` + `post_impl_review_outcome` (主会话补, per AGENTS.md mode #11 step 8)
 
 ---

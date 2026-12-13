@@ -53,7 +53,7 @@
     "decision_point_1": "D3 schema migration 选项 A/B/C (per LLM concern #1)",
     "decision_point_2": "D3 schema migration 选项 final (dual-agent review 后)",
     "decision_point_3": "LLMProviderFactory API 名称勘误 (register_dynamic vs register_provider)",
-    "tdd_5step_structure": "Step 1-9 (ADR 翻牌 → OpenSpec 4 件套 + dual-agent review → TDD RED → GREEN → D1 评分 → 既有 test 验证 → archive → Oracle post-impl → merge + cleanup + AGENTS.md sync)"
+    "tdd_5step_structure": "Step 1-9 (ADR 翻牌 → OpenSpec 4 件套 + dual-agent review → TDD RED → GREEN → D1 评分 → 既有 test 验证 → archive → Oracle post-impl → merge + cleanup + ship 记录三处落点（AGENTS.md 落点已退役，ADR-0093 D3）)"
   },
   "post_impl_review_plan": {
     "review_type": "Oracle SHIP-with-fixes",
@@ -73,7 +73,7 @@
     "next_cooling_off_timer": "Wave 3 cooling-off 自 Wave 3 merge 起算 (链式合规 AC-12)"
   },
   "next_phase_ready": "phase-2",
-  "next_phase_entry_action": "P2 worktree + execute: (1) 主会话预先 cut worktree (per mode #11 pre-flight); (2) 派 Sisyphus-Junior async worker 后台跑 TDD 5 步 + 1 atomic commit + 4-file archive on worktree branch; (3) 主会话 critical self-examination (worker final report 经常误导, per mode #11 教训 d); (4) 主会话派 Oracle post-impl SHIP-with-fixes review (background, prompt 引用 post_impl_review_prompt 字段); (5) apply SHIP-with-fixes fixes (新 atomic commit, 不 amend); (6) merge → main + cleanup worktree + re-build main + AGENTS.md sync.",
+  "next_phase_entry_action": "P2 worktree + execute: (1) 主会话预先 cut worktree (per mode #11 pre-flight); (2) 派 Sisyphus-Junior async worker 后台跑 TDD 5 步 + 1 atomic commit + 4-file archive on worktree branch; (3) 主会话 critical self-examination (worker final report 经常误导, per mode #11 教训 d); (4) 主会话派 Oracle post-impl SHIP-with-fixes review (background, prompt 引用 post_impl_review_prompt 字段); (5) apply SHIP-with-fixes fixes (新 atomic commit, 不 amend); (6) merge → main + cleanup worktree + re-build main + 三处落点登记（commit [Reverse Indicator] / openspec archive / 提案 ## Status:；AGENTS.md 落点已于 2026-12-13 退役，ADR-0093 D3）.",
   "post_impl_execute_summary": {
     "change_name": "wave-3-finetune-base-model",
     "branch": "feat/wave-3-finetune-base-model",
@@ -109,7 +109,7 @@
     "fixes_applied": [
       "C1 (Critical): 6 test assertions updated for ctor 自注册 baseline (design D7-3) + rationale 注释",
       "M1 (Major): D1 yaml 5/5 weighted_score 算术修正 (gpt-4=5.8 / claude=5.25 / llama=8.2 / qwen=8.45 / deepseek=7.35) + deepseek passed_all_filters false 修复",
-      "Mi1 (Minor): AGENTS.md Recent Changes 同步 (本 commit 接手)",
+      "Mi1 (Minor): ship 记录三处落点同步 (本 commit 接手；AGENTS.md 落点已退役 ADR-0093 D3)",
       "Mi2 (Minor): openspec validate AC-3 不可复现 (已 archive), 接受 G1-G4 同模式 NOT-VERIFIED 标记",
       "Mi3 (Minor): .rddf/state/builder/wave-3-finetune-base-model.json git-track (本 commit 接手)",
       "Mi4 (Minor): tasks.md Step 2 '4 件套' 措辞 (实际 5 文件含 .openspec.yaml), 接受 G1 同模式"

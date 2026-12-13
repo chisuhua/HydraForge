@@ -396,7 +396,7 @@ Expected: 4/4 PASS, 0 new ASan errors.
 
 ## Task 9: Documentation Sync
 
-- [ ] **Step 1: Update AGENTS.md**
+- [ ] **Step 1: Update AGENTS.md** —— ⚠️ 落点已退役（ADR-0093 D3/D5.2）：ship 记录落 commit `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:`；本 Step 不再执行
 
 Add Wave 3-A Phase A ship record (template similar to Phase 0 entry).
 

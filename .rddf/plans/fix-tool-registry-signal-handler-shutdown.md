@@ -360,7 +360,7 @@ Expected: 2/2 PASS, 0 new ASan errors.
 
 ## Task 6: Documentation Sync
 
-- [ ] **Step 1: Update AGENTS.md Recent Changes**
+- [ ] **Step 1: Update AGENTS.md Recent Changes** —— ⚠️ 落点已退役（ADR-0093 D3/D5.2）：ship 记录落 commit `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:`；本 Step 不再执行
 
 Add new entry at top of "## Recent Changes" section:
 

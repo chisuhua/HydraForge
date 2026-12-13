@@ -13,7 +13,7 @@
   },
   "tasks": {
     "T6.1_AGENTS_md_Recent_Changes": {
-      "action": "Add AGENTS.md Recent Changes entry with 5-field Reverse Indicator block",
+      "action": "Write ship record as 5-field [Reverse Indicator] commit block + openspec archive + 提案 ## Status:（AGENTS.md 落点已退役，ADR-0093 D3）",
       "template": {
         "+ new_up": "L2 reference example fully shipped (Phase B+C, no scope qualifier)",
         "- old_down": "drop_ratio semantic still mock-mode-empty (real LLM-driven evaluation is Wave 3 D4 scope)",
