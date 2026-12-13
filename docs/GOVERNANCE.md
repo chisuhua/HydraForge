@@ -84,7 +84,7 @@ proposals/ ──提升──▶ docs/architecture/ ──结论吸收──▶ 
 | 项 | 规则 |
 |----|------|
 | 定位 | **agent 每轮都要读的运行时契约**（项目结构 / 关键符号 / 约定 / 反模式 / 构建 / 硬规则）+ 指向各层的入口索引 |
-| 合并条件 | `python3 tools/check_agents_md_shape.py` 全绿（注册为 ctest `housekeeping_agents_md_shape`）：行数 ratchet 只减不增 + 禁 `##`–`####` 级 `<日期>` 形态节 + `## Recent Changes` 条目数为 0 + 模式索引表与正文一致 |
+| 合并条件 | `python3 tools/check_agents_md_shape.py` 全绿（ctest `housekeeping_agents_md_shape`）：行数 ratchet 只减不增 **且 `CEILINGS` 硬顶 400 行不可越过**（ADR-0093 D2 第二层，改常量不能绕过）+ 禁 `##`–`####` 级 `<日期>` 节与 Changelog/日志/流水账等**别名** + 退役段必须**纯指针**（非 blockquote 行数 = 0）+ 模式索引表与正文编号**多重集**一致 |
 | 数据纪律 | **不得维护状态副本**（`ctest N/N`、ADR 总数等）⇒ 计数类快照落 `docs/active-status.md`；ship 记录落 commit `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:` |
 | 落点路由 | 判据正文 → `docs/architecture/engineering-patterns.md`；操作手册 → `docs/guides/testing.md`；模块/测试陷阱 → 各目录 `AGENTS.md`；会话日志 → `.rddf/audits/` 或 `.rddf/handoffs/` |
 | 生命周期 | 治理分三期完成（2026-12-13：2154 → 1303 → 721 → 363）；旧流水账归档 `docs/archive/AGENTS-md-worklog-2026.md` |

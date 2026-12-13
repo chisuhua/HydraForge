@@ -3,6 +3,7 @@
 ## 状态
 
 ✅ Approved（**作者 2026-12-13 签批**）。审稿链：oracle 1 轮（R1–R7 全处置）→ critic 2 轮（第 1 轮 REJECT 5 BLOCKER 全闭；第 2 轮 **APPROVE_WITH_CONDITIONS，0 BLOCKER**）。明细见 [`.rddf/reviews/adr-0093.md`](../../.rddf/reviews/adr-0093.md)。
+**口径**：Approved 指 **D1–D7 已全部落地**；§Verification 末尾 3 个未勾项是 D1–D7 **之外**的登记项。
 
 ## 元数据
 
@@ -14,6 +15,7 @@
 | Parent | 无（新决策）。**不取代** `docs/GOVERNANCE.md` §一 的 5 层分层，但**要求**其增补 §1.6（见 D4） |
 | 关联 change | 无 OpenSpec change（治理面直接实施）。已落地：`f8ab3317`（第 1 期）/ `4b2fd742`+`9ca4ce57`（守卫）/ `fa713c39`（第 2 期）/ `dee51e33`（第 3 期）/ `f2f994c9`（提防复发）/ `113ff834`+`97fe7f16`（本 ADR + 门槛整改）/ `52790dad`（D5 活指令源）。**未落地项见 §Verification 与 `.rddf/reviews/adr-0093.md` §4** |
 | 影响 baseline | 无（Pi 能力清单 #n 不涉及文档治理） |
+| Tracking | ⏳ tracking: shipped —— D1–D7 已全部落地（逐 commit 见上行「已落地」清单）；**不用** `代码 ship: N/A (docs-only)`，因为本 ADR 的产物（守卫 + GOVERNANCE §1.6）是真实施 |
 
 ## 背景与问题
 
@@ -92,7 +94,7 @@
 
 **裁决**：AGENTS.md 属「Agent 契约层」，该层必须在 `docs/GOVERNANCE.md` §一 中可见。
 
-**决策**：GOVERNANCE 增补 `### 1.6 Agent 契约层`（定位 / 合并条件 = 守卫三判据全绿 /
+**决策**：GOVERNANCE 增补 `### 1.6 Agent 契约层`（定位 / 合并条件 = 守卫判据全绿，判据见 D6 /
 数据纪律 = 不得维护状态副本），并在 `## 修订记录` 追加一行（GOVERNANCE §五.1「Amend 而非 Replace」）。
 
 **执行状态**：**已落地**（2026-12-13，`97fe7f16`）。本 ADR 记录决策，实际写入 GOVERNANCE
@@ -117,6 +119,8 @@
 > ⚠️ 点名的 `.rddf/state/.planner-handoff.json:17` 经复核**不属活指令**：该文件无
 > `next_phase_entry_action` 字段；`:17` 是 `proposals_archived[0].ship_commits[]` 里的
 > commit subject ⇒ 归 D5.2（历史记录）。
+>
+> 表外另 2 处已处理/已执行、未单列：`decisions/2026-10-14-parser-string-template-args-shipped.md:75`（已加注退役）、`builder/l2-evolution-a3-tsan-instructions.md:57`（对应写入已由 `b1fbda2b` 完成）。
 >
 > **上游 vs 本仓的边界**：本表全部为**本仓可写**文件（`.gitignore` 明示
 > `.rddf/state/builder/` intentionally tracked）⇒ 已就地处理。**上游模板**
@@ -159,7 +163,7 @@
 
 | 决策 | 触发条件（何时回滚） | 撤销顺序 | 不可回滚项 |
 |---|---|---|---|
-| **D2 硬顶 400 + ratchet**（已进默认 ctest 门禁，事故期会挡人不挡事） | 某个仓的**合法**内容增长被误挡（新增必要契约段后仍需 > 400 行），或历史上调后无法下调回来 | ① 在 `CEILINGS` 上调该文件硬顶并**注明理由**；② 同时把 `TARGETS` 下调到实测值（两步必须同 commit）；③ 在 `.rddf/reviews/adr-0093.md` §5「基线上调记录」表登记一行（**三步须同 commit**） | 已归档的 `docs/archive/AGENTS-md-worklog-2026.md`（数据已迁走，回滚不会把它搬回 AGENTS.md） |
+| **D2 硬顶 400 + ratchet**（已进默认 ctest 门禁，事故期会挡人不挡事） | 某个仓的**合法**内容增长被误挡（新增必要契约段后仍需 > 400 行），或历史上调后无法下调回来 | ① 在 `CEILINGS` 上调该文件硬顶并**注明理由**；② 把 `TARGETS` 下调到实测值；③ 在 `.rddf/reviews/adr-0093.md` §5「基线上调记录」登记一行 —— **①②③ 三步必须同 commit** | 已归档的 `docs/archive/AGENTS-md-worklog-2026.md`（数据已迁走，回滚不会把它搬回 AGENTS.md） |
 | **D3 落点路由**（判据正文在 `engineering-patterns.md`、手册在 `guides/testing.md`） | 分发形态要求单文件（例如制品/离线包只带 AGENTS.md），或模式库需整体回迁 | 把 `#### N.` 正文搬回 AGENTS.md，并把索引表方向反转（AGENTS.md 变正文、`engineering-patterns.md` 变指针）；**搬回时编号不得重排** | **`#5` 重复 / `#13`,`#14` 空缺 / `#16` 编号本身** —— 268 处「模式 #N」出向引用依赖它们，回迁亦须保号 |
 | **D1「不承担计数类状态副本」** | 出现只读 AGENTS.md 的消费者（外部 agent / 制品），拿不到 `active-status.md` | 在 AGENTS.md 恢复计数副本，且**必须同时**在 `docs/active-status.md` 标注「副本位置 + 权威值仍在 `ctest -N`」 | 无（纯副本，可随时删） |
 
@@ -182,11 +186,9 @@
 
 **负面 / 代价**
 
-- 读者多一次跳转（按指针进入）。接受：这些内容不是每轮都读。
-- 入向引用维护面：`AGENTS.md §X` 形式实测 **20 处** dangling（第 1/3 期遗留）⇒ 缺项 A 已处理，
-  5 处历史报告/计划按 D5.2 保留（记录非指令）。
-- 三个路由落点（模式库 / 手册 / 索引表）此前**无守卫** ⇒ oracle 判为设计缺陷而非「已知残留」；
-  缺项 C/E 已补（守卫现覆盖 8 个落点，含 `src/**/AGENTS.md`）。
+- 读者多一次跳转（按指针进入）；这些内容不是每轮都读，接受。
+- 入向引用维护面：`AGENTS.md §X` 实测 **20 处** dangling ⇒ 缺项 A 已处理（5 处历史按 D5.2 保留）。
+- 三个路由落点此前**无守卫**（oracle 判为设计缺陷）⇒ 缺项 C/E 已补，守卫覆盖 8 个落点。
 
 **风险**
 
@@ -228,9 +230,8 @@
 
 ## 复审节点
 
-- **A**：硬顶 400 被正当需求突破，或某文件行数需上调 ⇒ 走 §D7 的三步（`CEILINGS` → `TARGETS`
-  → **基线上调记录**），**不得**单方面改守卫常量。
-- **B**：`engineering-patterns.md` > 1200 行 ⇒ 评估二级拆分（按决策层 / 治理层 / 工程层）。
+- **A**：硬顶 400 被正当需求突破，或某文件行数需上调 ⇒ 走 §D7 三步（`CEILINGS` → `TARGETS` →
+  基线上调记录），**不得**单方面改守卫常量。**B**：`engineering-patterns.md` > 1200 行 ⇒ 评估二级拆分。
 - **C**：任何文档想「顺手记一笔 ship 记录」⇒ 按 D3 表选落点；D3 未覆盖则先补表再写。
 
 ## 附.1 — D5.2 的豁免判据
@@ -244,6 +245,6 @@
 
 ## 附.2 — 审稿记录去向
 
-oracle 第 1 轮的 R1–R7 逐条处置、门槛整改的 commit 证据、豁免判定修正 —— 均落
+oracle R1–R7 逐条处置、门槛整改 commit 证据、critic 三轮结论、豁免判定修正 —— 均落
 [`.rddf/reviews/adr-0093.md`](../../.rddf/reviews/adr-0093.md)（过程日志不进 ADR 正文）。
 

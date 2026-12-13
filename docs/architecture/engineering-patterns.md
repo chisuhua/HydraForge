@@ -4,8 +4,8 @@
 **最后验证**: 2026-12-13（15 个 `#### N.` 与 `AGENTS.md` 模式索引表 15 行一致，
 由 `tools/check_agents_md_shape.py` 机判）
 **作者**: Architecture Working Group
-**状态**: 🔍 **Proposed**（随 [`../adr/adr-0093-agents-md-agent-contract.md`](../adr/adr-0093-agents-md-agent-contract.md)
-起草；形态守卫已进默认 ctest 门禁 `housekeeping_agents_md_shape`）
+**状态**: ✅ **Approved**（[ADR-0093](../adr/adr-0093-agents-md-agent-contract.md) 2026-12-13 签批；
+形态守卫 `housekeeping_agents_md_shape` 已进默认 ctest 门禁）
 
 **定位**: `docs/GOVERNANCE.md` §1.5 分析层。根 `AGENTS.md` 的 `## ENGINEERING PATTERNS`
 正文已于 **2026-12-13 治理第 2 期逐字迁入本文件**（连同 268 处「模式 #N」引用所依赖的编号）。

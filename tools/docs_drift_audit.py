@@ -605,6 +605,13 @@ def extract_classes_from_adr(text: str) -> List[str]:
         # 过滤明显不是类的（标题、章节前缀）
         if name in {"ADR", "FTXUI", "TODO", "NOTE", "API", "JSON", "YAML", "URL"}:
             continue
+        # ADR 的**决策编号**（`D1`–`D<n>`）结构上永远不是类名 —— 这是本函数
+        # 「逐条理由、不做通用规则」原则的**唯一结构例外**：编号是语义封闭的有限模式，
+        # 不像 `DECLARE_SHORTCUT` 那样需要个案判断。没有它时，任何 ADR 只要在正文用
+        # 反引号写两次 `D6`/`D7` 就会被当成「声称实现但代码里没有的类」（ADR-0093 实测
+        # 触发过 `D5`；注释声称「同理适用于任何 D<n>」而代码只列了 D5 ⇒ 已补此过滤）。
+        if re.fullmatch(r"D\d+", name):
+            continue
         # 逐个具名的「非实现类」符号 —— 每条都有具体理由，不做通用规则
         # （通用规则如「排除全大写 token」会连带静默其它 ADR 真实的宏级漂移，
         #   例如 ADR-0070 的 `DECLARE_SHORTCUT` —— 它确实不存在，但 ADR 明写
