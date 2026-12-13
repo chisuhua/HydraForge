@@ -461,11 +461,16 @@ add_test(NAME housekeeping_improvement_index
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/gen-improvement-index.py --check
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
-# AGENTS.md 治理第 1 期（2026-12-13）：
-# 根 AGENTS.md 不在 docs/GOVERNANCE.md §一 的 5 层文档分层内且此前无守卫
-# ⇒ 实测 2154 行里 865 行（40%）是流水账。第 1 期退役后加本守卫防复发：
-# ① 行数 ratchet 只减不增；② 禁止 `## <日期>` 形态的会话日志节；
-# ③ `## Recent Changes` 若存在，条目数 ≤ 5（该段已退役为指针）。
+# AGENTS.md 治理（ADR-0093，2026-12-13）：
+# 根 AGENTS.md 此前不在 docs/GOVERNANCE.md §一 的分层内且无任何守卫
+# ⇒ 实测 2154 行里 865 行（40%）是流水账。判据（详见 tools/check_agents_md_shape.py docstring）：
+# ① 行数 ratchet 只减不增（cap 还受 CEILINGS 硬顶约束，改常量不能越过 400）
+# ② 禁 `##`–`####` 级 `<日期>` 形态节 + 禁 Changelog / Ship Log / 日志 / 流水账等别名
+# ③ 退役段（Recent Changes 及其别名，大小写不敏感）必须是**纯指针**：非 blockquote 行数 = 0
+# ④ 模式索引表编号**多重集** == 正文 `#### N.`（防删契约换行数、防删掉重复编号一份）
+# ⑤ MAX_SLACK：cap 比实测高 >20 行 ⇒ 提示下调基线（防 ratchet 静默放宽）
+# 覆盖 8 个路由落点（ADR-0093 D3）：根 AGENTS.md / engineering-patterns / guides/testing /
+# tests/AGENTS.md / src 下 4 个模块 AGENTS.md
 add_test(NAME housekeeping_agents_md_shape
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_agents_md_shape.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})

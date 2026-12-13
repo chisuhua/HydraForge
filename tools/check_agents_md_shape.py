@@ -37,6 +37,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import pathlib
 import re
 import sys
@@ -53,7 +54,18 @@ TARGETS: list[tuple[str, int]] = [
     ("docs/architecture/engineering-patterns.md", 758),
     ("docs/guides/testing.md", 379),
     ("tests/AGENTS.md", 286),
+    # D3 把「模块/测试目录专属陷阱」路由到各目录 AGENTS.md ⇒ 它们同样会被往里堆内容
+    # （critic SHOULD_FIX：D3 路由表的落点若无守卫，会成新的无守卫堆放场）
+    ("src/common/llm/AGENTS.md", 65),
+    ("src/common/tools/AGENTS.md", 17),
+    ("src/modules/executor/AGENTS.md", 30),
+    ("src/modules/scheduler/AGENTS.md", 23),
 ]
+
+# ── 硬顶（ADR-0093 D2 第二层）：cap 不得越过此值 ──────────────────────────────
+# ⚠️ 没有这一层时，D2 的「任何时刻 ≤ 400 行」只是纸面承诺 —— TARGETS 是可编辑常量，
+# 单改一个数字即可越过 400 而全绿（critic SHOULD_FIX）。
+CEILINGS: dict[str, int] = {"AGENTS.md": 400}
 
 # 余量超过此值 ⇒ 提示下调基线（防止「忘记下调」让 ratchet 静默放宽）
 MAX_SLACK = 20
@@ -66,37 +78,39 @@ LOGBOOK_SECTION_RE = re.compile(
     r"^##\s+.*(Changelog|Ship ?Log|Ship ?History|日志|流水账|变更记录)", re.IGNORECASE
 )
 
-RECENT_HEADING_RE = re.compile(r"^##\s+Recent Changes\b")
+# ⚠️ 不区分大小写 + 别名：`## recent changes` 原会同时逃过 RECENT_HEADING_RE（大小写敏感）
+# 与 LOGBOOK_SECTION_RE（不含 Recent Changes）⇒ 整段流水账不触发任何判据（critic BLOCKER 4a）。
+RECENT_HEADING_RE = re.compile(
+    r"^##\s+(Recent ?Changes|Change ?Log|Changelog|变更记录)\b", re.IGNORECASE
+)
 
 # AGENTS.md 的模式索引表编号集合（ADR-0093：`#5` 重复两次、`#13`/`#14` 空缺，均逐字保留）
 EXPECTED_PATTERN_IDS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16}
 
-# 「条目」的四形态：无序列表 / 有序列表 / 表格行 / 缩进续行
-ENTRY_RE = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|\|)")
+def _pattern_index_ids(lines: list[str]) -> collections.Counter:
+    """从 `## ENGINEERING PATTERNS` 段内的索引表提取编号**多重集**。
 
-
-def _is_entry(line: str) -> bool:
-    return bool(ENTRY_RE.match(line))
-
-
-def _pattern_index_ids(lines: list[str]) -> set[int]:
-    """从 `## ENGINEERING PATTERNS` 段内的索引表提取编号集合。"""
+    ⚠️ 用 Counter 而非 set：`#5` 在决策层与治理层各出现一次（既有编号形态），
+    set 比较无法发现「删掉其中一份」（critic SHOULD_FIX）。
+    """
     try:
         a = next(i for i, l in enumerate(lines) if l.startswith("## ENGINEERING PATTERNS"))
     except StopIteration:
         return set()
     b = next((i for i, l in enumerate(lines[a + 1 :], a + 1) if l.startswith("## ")), len(lines))
-    ids: set[int] = set()
+    ids: collections.Counter = collections.Counter()
     for line in lines[a:b]:
         m = re.match(r"^\|\s*(\d+)\s*\|", line)
         if m:
-            ids.add(int(m.group(1)))
+            ids[int(m.group(1))] += 1
     return ids
 
 
-def _pattern_body_ids(text: str) -> set[int]:
-    """从工程模式库正文提取 `#### N.` 编号集合。"""
-    return {int(m.group(1)) for m in re.finditer(r"^#### (\d+)\.", text, re.MULTILINE)}
+def _pattern_body_ids(text: str) -> collections.Counter:
+    """从工程模式库正文提取 `#### N.` 编号**多重集**（同 `_pattern_index_ids` 的理由）。"""
+    return collections.Counter(
+        int(m.group(1)) for m in re.finditer(r"^#### (\d+)\.", text, re.MULTILINE)
+    )
 
 
 def check_file(
@@ -139,26 +153,31 @@ def check_file(
             )
 
     if is_agents:
-        # ④ Recent Changes 条目数必须为 0（该段已退役为指针）
+        # ④ 退役段必须是**纯指针**：只允许 blockquote（> …）与空行。
+        #    ⚠️ 原实现只数 `- `/`* `/有序/表格 ⇒ **裸段落不计**（critic BLOCKER 4b），
+        #    而 ADR D6 自己就把该条列为待闭缝隙 ⇒ 现改为「非指针内容行数必须为 0」。
         start = next((i for i, l in enumerate(lines) if RECENT_HEADING_RE.match(l)), None)
         if start is not None:
-            entries = 0
+            bad = 0
             for line in lines[start + 1 :]:
                 if line.startswith("## "):
                     break
-                if _is_entry(line):
-                    entries += 1
-            if entries > 0:
+                st = line.strip()
+                if not st or st.startswith(">"):
+                    continue
+                bad += 1
+            if bad > 0:
                 v.append(
-                    f"{name}: `## Recent Changes` 下有 {entries} 条条目（要求 0）—— "
-                    f"该段已于治理第 1 期退役为指针，见 docs/archive/AGENTS-md-worklog-2026.md"
+                    f"{name}: `{lines[start].strip()[:44]}` 段内有 {bad} 行**非指针内容**"
+                    f"（列表/表格/裸段落都算；要求 0）—— 该段已于治理第 1 期退役为指针，"
+                    f"见 docs/archive/AGENTS-md-worklog-2026.md"
                 )
 
         # ⑤ 模式索引表构成判据
         idx_ids = _pattern_index_ids(lines)
-        if idx_ids != EXPECTED_PATTERN_IDS:
+        if set(idx_ids) != EXPECTED_PATTERN_IDS:
             v.append(
-                f"{name}: 模式索引表编号集合 {sorted(idx_ids)} ≠ 期望 "
+                f"{name}: 模式索引表编号集合 {sorted(set(idx_ids))} ≠ 期望 "
                 f"{sorted(EXPECTED_PATTERN_IDS)} —— 索引表是 268 处「模式 #N」出向引用的"
                 f"唯一锚点，不得增删条目（新增模式须同步本守卫的 EXPECTED_PATTERN_IDS）"
             )
@@ -173,6 +192,12 @@ def check(root: pathlib.Path) -> list[str]:
         if not p.is_file():
             violations.append(f"{rel}: 文件不存在（TARGETS 里的路径过期？）")
             continue
+        ceiling = CEILINGS.get(rel)
+        if ceiling is not None and max_lines > ceiling:
+            violations.append(
+                f"{rel}: TARGETS 上限 {max_lines} > 硬顶 {ceiling}（ADR-0093 D2 第二层）—— "
+                f"硬顶不随迁移订正，越过它即等于单方面放宽了本 ADR 的决策值"
+            )
         violations += check_file(p, max_lines, is_agents=(rel == "AGENTS.md"))
 
     # ⑤ 续：索引表 ↔ 工程模式库正文 双向一致
@@ -181,9 +206,10 @@ def check(root: pathlib.Path) -> list[str]:
     if agents.is_file() and body.is_file():
         idx = _pattern_index_ids(agents.read_text(encoding="utf-8").splitlines())
         ids = _pattern_body_ids(body.read_text(encoding="utf-8"))
-        if idx != ids:
+        if set(idx) != set(ids) or idx != ids:
             violations.append(
-                f"索引表 {sorted(idx)} ≠ engineering-patterns.md 的 `#### N.` {sorted(ids)} —— "
+                f"索引表 {sorted(idx.elements())} ≠ engineering-patterns.md 的 `#### N.` "
+                f"{sorted(ids.elements())} —— "
                 f"两者是同一模式集的锚点与正文，必须一致（防「删契约换行数」）"
             )
     return violations
@@ -210,7 +236,11 @@ def main(argv: list[str]) -> int:
         except ValueError:
             pass
         max_lines = dict(TARGETS).get(rel or "", 10**9)
-        violations = check_file(p, max_lines, is_agents=(p.name == "AGENTS.md"))
+        # ⚠️ 必须 check_slack=False：--path 是突变体探针入口，上限可能是 10**9
+        # （文件不在 TARGETS 内）⇒ slack 判据必然触发，会淹没目标规则（critic BLOCKER 5）。
+        violations = check_file(
+            p, max_lines, is_agents=(p.name == "AGENTS.md"), check_slack=False
+        )
         print(f"{p.name}: {len(p.read_text(encoding='utf-8').splitlines())} 行 / 上限 {max_lines}")
         for x in violations:
             print(f"VIOLATION: {x}", file=sys.stderr)
