@@ -67,12 +67,11 @@
 
 三层，各司其职：
 
-1. **规则（可判）**：有上限、**只减不增**、三条形态判据（行数 / 禁止 `## <日期>` 节 /
-   `## Recent Changes` 条目数应为 0）。执行者 = `tools/check_agents_md_shape.py`
-   （ctest `housekeeping_agents_md_shape`）。
+1. **规则（可判）**：有上限、**只减不增**，判据见 D6（此处不复述条数以免与实现漂移）。
+   执行者 = `tools/check_agents_md_shape.py`（ctest `housekeeping_agents_md_shape`）。
 2. **硬顶（本 ADR 的决策值，不随迁移订正）**：**任何时刻 ≤ 400 行**。
 3. **快照（显式可漂移，非约束）**：2026-12-13 实测 **363 行**。**与脚本冲突时以脚本
-   的 `MAX_LINES` 为准**，本 ADR 不因其下调而订正。
+   的 `TARGETS` 为准**，本 ADR 不因其下调而订正。
 
 > 硬顶与快照的分工：硬顶是**决策值**（不随迁移订正 ⇒ 不产生元数据膨胀）；快照随治理推进
 > 变化，故显式标注「可漂移、冲突以脚本为准」，避免读者把它当约束。
@@ -125,7 +124,7 @@
 > 新建 change 时仍可能生成含「AGENTS.md sync」的 next action，需在上游侧改（登记于
 > `.rddf/reviews/adr-0093.md` §4）。
 
-#### D5.2 历史记录（**不改原文**，追加日期化注）
+#### D5.2 历史记录（**不改写原文**；按行分别是「加日期化注 / 改指向 / 加警示」）
 
 | # | 位置 | 豁免依据（见 §附.1） |
 |---|---|---|
@@ -147,7 +146,9 @@
 
 ### D6 — 防复发
 
-1. **掐断指令来源**：D5.1 全部落地后，无任何自动/半自动文本再指示写入 AGENTS.md。
+1. **掐断指令来源**：**D5.1 所列活指令源已清零**（逐行标 commit）。边界：`.rddf/state/builder/*.json`
+   里仍有**已完成的执行记录**（见 §Verification 仍待办 1）。**防复发非穷尽式** —— 别名表是有限
+   枚举（`## Change History` / `## Journal` / `###` 级标题不命中）⇒ 新增别名须同步。
 2. **机械守卫**：`tools/check_agents_md_shape.py`，覆盖 8 个路由落点，五条判据：
    ① 行数 ratchet（cap 另受 `CEILINGS` 硬顶约束 —— 改常量不能越过 400）；② 禁 `##`–`####`
    级 `<日期>` 节与 Changelog/Ship Log/日志/流水账等别名（大小写不敏感）；③ 退役段必须是
@@ -158,7 +159,7 @@
 
 | 决策 | 触发条件（何时回滚） | 撤销顺序 | 不可回滚项 |
 |---|---|---|---|
-| **D2 硬顶 400 + ratchet**（已进默认 ctest 门禁，事故期会挡人不挡事） | 某个仓的**合法**内容增长被误挡（新增必要契约段后仍需 > 400 行），或历史上调后无法下调回来 | ① 在 `CEILINGS` 上调该文件硬顶并**注明理由**；② 同时把 `TARGETS` 下调到实测值（两步必须同 commit）；③ 在本 ADR 的「基线上调记录」表登记一行 | 已归档的 `docs/archive/AGENTS-md-worklog-2026.md`（数据已迁走，回滚不会把它搬回 AGENTS.md） |
+| **D2 硬顶 400 + ratchet**（已进默认 ctest 门禁，事故期会挡人不挡事） | 某个仓的**合法**内容增长被误挡（新增必要契约段后仍需 > 400 行），或历史上调后无法下调回来 | ① 在 `CEILINGS` 上调该文件硬顶并**注明理由**；② 同时把 `TARGETS` 下调到实测值（两步必须同 commit）；③ 在 `.rddf/reviews/adr-0093.md` §5「基线上调记录」表登记一行（**三步须同 commit**） | 已归档的 `docs/archive/AGENTS-md-worklog-2026.md`（数据已迁走，回滚不会把它搬回 AGENTS.md） |
 | **D3 落点路由**（判据正文在 `engineering-patterns.md`、手册在 `guides/testing.md`） | 分发形态要求单文件（例如制品/离线包只带 AGENTS.md），或模式库需整体回迁 | 把 `#### N.` 正文搬回 AGENTS.md，并把索引表方向反转（AGENTS.md 变正文、`engineering-patterns.md` 变指针）；**搬回时编号不得重排** | **`#5` 重复 / `#13`,`#14` 空缺 / `#16` 编号本身** —— 268 处「模式 #N」出向引用依赖它们，回迁亦须保号 |
 | **D1「不承担计数类状态副本」** | 出现只读 AGENTS.md 的消费者（外部 agent / 制品），拿不到 `active-status.md` | 在 AGENTS.md 恢复计数副本，且**必须同时**在 `docs/active-status.md` 标注「副本位置 + 权威值仍在 `ctest -N`」 | 无（纯副本，可随时删） |
 
@@ -211,13 +212,15 @@
 - [x] **C** 模式索引表构成判据：编号**多重集** == 正文 `#### N.`，双向一致
 - [x] **D** 守卫 5 条语义缝隙 + `MAX_SLACK`：6 组变异全部命中，含 1 组对照不误伤
 - [x] **E** 多文件守卫：**8 个**路由落点（含 `src/**/AGENTS.md`）
-- [x] **F** 活指令源 7 处已处理；**上游模板无写权**已单独登记
+- [x] **F** D5.1 表 **5 行 / 涉 8 处**已处理（逐行标 commit）；**上游模板无写权**单独登记
 - [x] **G** GOVERNANCE §1.6 成文 + 修订记录（含补记 §1.5 漏登）
 
 **仍待办（不得在本 ADR 内声称已决）**
 
-- [ ] `.rddf/state/builder/*.json` 等**历史 state 里**的「AGENTS.md Recent Changes」表述
-      —— 判定为执行记录不改；若将来 rdd-builder 恢复它们，需在上游模板侧改（**本仓无写权**）
+- [ ] **D5.1 表外**的 builder JSON 历史描述（`harness-mutation-commit-real-llm.json:94`、
+      `l2-evolution-real-llm-provider.json:34/:125`）—— 已完成的执行记录，不改；
+      **上游模板**（`skills/rdd-builder/**` 生成 `next_phase_entry_action` 的逻辑）本仓无写权，
+      新建 change 时仍可能生成含「AGENTS.md sync」的 next action ⇒ 需上游侧改
 - [ ] 守卫「逐字性」验证脚本（第 2/3 期用的 list 比对）**未落成 ctest** ⇒ 第三方目前只能
       trust commit message，无法复现
 - [ ] `docs/audits/` 与 `docs/superpowers/` 中 5 处 dangling 引用（历史保留，若要求可读性
@@ -244,5 +247,3 @@
 oracle 第 1 轮的 R1–R7 逐条处置、门槛整改的 commit 证据、豁免判定修正 —— 均落
 [`.rddf/reviews/adr-0093.md`](../../.rddf/reviews/adr-0093.md)（过程日志不进 ADR 正文）。
 
-本文只保留**结论性**影响：D2 三层、D5 live/历史二分、D4 改为「要求 GOVERNANCE 增补」、
-选项表方案 4/5 理由订正 —— 见各节 ⚠️ 标记。
