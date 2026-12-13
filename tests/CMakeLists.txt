@@ -475,6 +475,15 @@ add_test(NAME housekeeping_agents_md_shape
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_agents_md_shape.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# ADR-0093 §Verification 未勾项：迁移**逐字性**可复现判据。
+# 治理第 2/3 期把 609 行判据正文 + 363 行操作手册从 AGENTS.md 迁出；迁移时逐次做了
+# 「Python list 完全相等」比对但脚本没留下 ⇒ 只能 trust commit message。
+# 判据：git show <迁移前 commit>:AGENTS.md 的源段 == 当前目标文件的迁入段（list 相等）。
+# 退化：历史 commit 不可得（浅克隆 / squash）⇒ SKIP + exit 0，不判失败（不是内容错了）。
+add_test(NAME housekeeping_agents_migration_fidelity
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/verify_agents_migration.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # change 2026-12-09-adr-index-audit-status-alignment：
 # 同一批 ADR 的状态被 adr_relationships.py / doc_metrics.py / adr_lint.py 各自解析，
 # 历史上三份正则不同 ⇒ relationships.md 与 active-status.md 的计数互相矛盾。
