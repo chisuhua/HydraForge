@@ -206,6 +206,11 @@
 - [x] **C** 模式索引表构成判据：编号**多重集** == 正文 `#### N.`，双向一致
 - [x] **D** 守卫 5 条语义缝隙 + `MAX_SLACK`：6 组变异全部命中，含 1 组对照不误伤
 - [x] **E** 多文件守卫：**8 个**路由落点（含 `src/**/AGENTS.md`）
+- [x] **E′** D3 的两个「会话工作日志」落点（`.rddf/audits/` 7 份 + `.rddf/handoffs/` 14 份
+      = **21 份**）也已纳入同一守卫（`tools/check_agents_md_shape.py` 判据 ⑦）：
+      **逐文件**登记上限（= 登记时实测行数，不一刀切：121 ~ 417 行形态各异）；
+      目录里的**新文件必须登记**才受约束（显式清单的洞已封）；
+      判别力经 ctest `housekeeping_agents_md_shape_selftest`（5 用例 + 1 组突变体对照）验证
 - [x] **F** D5.1 表 **5 行 / 涉 8 处**已处理（逐行标 commit）；**上游模板无写权**单独登记
 - [x] **G** GOVERNANCE §1.6 成文 + 修订记录（含补记 §1.5 漏登）
 - [x] **迁移逐字性**已落成 ctest `housekeeping_agents_migration_fidelity`（`8cacb9c7`）：

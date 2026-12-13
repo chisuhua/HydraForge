@@ -475,6 +475,16 @@ add_test(NAME housekeeping_agents_md_shape
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_agents_md_shape.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# 同上守卫的**判别力自检**（2026-12-13 新增判据 ⑦：ADR-0093 D3 的两个会话记录落点
+# `.rddf/audits/` + `.rddf/handoffs/` 此前零守卫 ⇒ D3 把「会话工作日志」路由过去后，
+# 它们就是下一个无守卫堆放场）。
+# 判据：① 合规文件不报；② `## Changelog` 报别名；③ `### 2026-12-13 …` 报日期形态；
+# ④ 未登记的新文件报「未在 TARGETS 登记」（显式清单外的新文件不得从约束下溜走）；
+# ⑤ 突变体对照（LOG_DIRS 置空）⇒ ④ 变绿 ⇒ 证明 ④ 有判别力（非恒绿断言）。
+add_test(NAME housekeeping_agents_md_shape_selftest
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_agents_md_shape.py --self-test
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # ADR-0093 §Verification 未勾项：迁移**逐字性**可复现判据。
 # 治理第 2/3 期把 609 行判据正文 + 363 行操作手册从 AGENTS.md 迁出；迁移时逐次做了
 # 「Python list 完全相等」比对但脚本没留下 ⇒ 只能 trust commit message。

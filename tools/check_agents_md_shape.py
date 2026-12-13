@@ -7,6 +7,10 @@
 
 **范围（多文件）**：ADR-0093 D3 把内容路由到多个文件，若只守 AGENTS.md，被迁出的
 `engineering-patterns.md` / `testing.md` 就会成为新的无守卫堆放场。
+D3 的路由表共 **10 个落点**：
+  ① 根 `AGENTS.md` ② `docs/architecture/engineering-patterns.md`
+  ③ `docs/guides/testing.md` ④ `tests/AGENTS.md` ⑤–⑧ `src/**/AGENTS.md`（4 个）
+  ⑨ `.rddf/audits/` ⑩ `.rddf/handoffs/`（D3 的「会话工作日志」落点，2026-12-13 纳入）。
 
 判据：
 
@@ -25,6 +29,12 @@
    总量不变但构成已坏（oracle R2.d）。
 6. **余量提示（MAX_SLACK）**：行数比上限低超过 `MAX_SLACK` ⇒ exit 1 并提示下调基线。
    否则「忘记下调」会让 ratchet 变成「允许回升到旧值」的口子（oracle：未完成项 2 机判化）。
+7. **ADR-0093 D3 的两个会话记录落点**（`.rddf/audits/` + `.rddf/handoffs/`）：
+   每个 `*.md` 都过判据 2/3（禁日期形态节 + 禁别名节），且**必须登记**在
+   `TARGETS` 里（上限 = 登记时的行数，**逐文件**不一刀切）。
+   ⚠️ 「必须登记」是刚需：`TARGETS` 是显式清单 ⇒ 只登记已知文件时，**新增文件
+   完全不受任何约束**（连判据 2/3 都不跑）⇒ 那正是「无守卫堆放场」的成因。
+   语义 = **增长的显式承认**（会话记录天然会长 ⇒ 上限不是「不许长」的内容限额）。
 
 用法：
     python3 tools/check_agents_md_shape.py            # 违规 exit 1
@@ -38,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import os
 import pathlib
 import re
 import sys
@@ -62,7 +73,42 @@ TARGETS: list[tuple[str, int]] = [
     ("src/common/tools/AGENTS.md", 17),
     ("src/modules/executor/AGENTS.md", 30),
     ("src/modules/scheduler/AGENTS.md", 23),
+    # ── ADR-0093 D3 的两个「会话工作日志」路由落点 ────────────────────────────
+    # ⚠️ 这两个目录此前**完全无守卫** ⇒ D3 把「会话工作日志」路由过去之后，
+    #    它们就是下一个无守卫堆放场（engineering-patterns.md 当初就是这样长成 609 行）。
+    #    上限 = 登记时的实测行数（**逐文件**，不一刀切：形态各异，121 ~ 417 行都有）。
+    #    语义 = **增长的显式承认**：会话记录天然会长 ⇒ 上限不是「不许长」的内容限额，
+    #    而是「长了必须显式登记」的可见性开关（见 check() 里 LOG_DIRS 的未登记判据）。
+    (".rddf/audits/2026-10-14-p0-proposals-dual-agent-review.md", 121),
+    (".rddf/audits/2026-10-14-rddf-improvements-audit.md", 123),
+    (".rddf/audits/2026-10-15-r13-4-confidential-redaction-real-llm-dual-agent-review.md", 146),
+    (".rddf/audits/2026-10-15-rsi-anti-cheat-real-llm-dual-agent-review.md", 131),
+    (".rddf/audits/2026-10-16-r13-4-env-vars-pre-impl-dual-agent-review.md", 294),
+    (".rddf/audits/2026-11-27-pi-alignment-coverage.md", 178),
+    (".rddf/audits/2026-11-27-rddf-status-review.md", 164),
+    (".rddf/handoffs/2026-11-30-pi-alignment-continuation.md", 311),
+    (".rddf/handoffs/2026-12-01-pi-alignment-phase2-continuation.md", 319),
+    (".rddf/handoffs/2026-12-02-pi-alignment-phase3-remaining.md", 417),
+    (".rddf/handoffs/2026-12-03-pi-alignment-phase3-closure.md", 235),
+    (".rddf/handoffs/2026-12-03-pi-alignment-phase3-completion.md", 263),
+    (".rddf/handoffs/2026-12-03-pi-alignment-phase3-exit.md", 290),
+    (".rddf/handoffs/2026-12-04-pi-alignment-phase4-start.md", 116),
+    (".rddf/handoffs/2026-12-05-pi-alignment-phase4-1-mcp.md", 265),
+    (".rddf/handoffs/2026-12-06-pi-alignment-next-units.md", 176),
+    (".rddf/handoffs/2026-12-07-phase4-session-ux-trust-t1.md", 143),
+    (".rddf/handoffs/2026-12-08-pi-alignment-remaining-tasks.md", 265),
+    (".rddf/handoffs/2026-12-08-yolo-turn-loop-e2e.md", 224),
+    (".rddf/handoffs/2026-12-12-remaining-tasks.md", 92),
+    (".rddf/handoffs/2026-12-13-agents-md-governance-tail.md", 160),
 ]
+
+# ── 目录型落点（ADR-0093 D3）：每个 *.md 都要过形态判据，且必须登记 ──────────
+# ⚠️ TARGETS 是**显式清单** ⇒ 只登记已知文件时，**新增文件会完全不受约束**
+#    （判据 2/3 也不跑）⇒ 这正是「无守卫堆放场」的成因。
+#    故这两个目录下的每个 *.md 都必须：
+#      ① 过判据 2/3（禁日期形态节 + 禁别名节）；
+#      ② 在 TARGETS 里登记（上限 = 登记时的行数）⇒ 增长必须显式承认。
+LOG_DIRS: list[str] = [".rddf/audits", ".rddf/handoffs"]
 
 # ── 硬顶（ADR-0093 D2 第二层）：cap 不得越过此值 ──────────────────────────────
 # ⚠️ 没有这一层时，D2 的「任何时刻 ≤ 400 行」只是纸面承诺 —— TARGETS 是可编辑常量，
@@ -116,22 +162,35 @@ def _pattern_body_ids(text: str) -> collections.Counter:
 
 
 def check_file(
-    path: pathlib.Path, max_lines: int, *, is_agents: bool, check_slack: bool = True
+    path: pathlib.Path,
+    max_lines: int,
+    *,
+    is_agents: bool,
+    check_slack: bool = True,
+    label: str | None = None,
+    kind: str = "contract",
 ) -> list[str]:
     # 用 splitlines() 而非 split("\n")：后者对以换行结尾的文件会多出一个空项，
     # 与 `wc -l` 的语义（数换行符）差 1 ⇒ 守卫会恒报超限 1 行。
     lines = path.read_text(encoding="utf-8").splitlines()
-    name = path.name
+    name = label or path.name
     v: list[str] = []
     total = len(lines)
 
     # ① 行数 ratchet
     if total > max_lines:
-        v.append(
-            f"{name}: 行数 {total} > 上限 {max_lines}（ratchet 只减不增）—— "
-            f"是 agent 运行时契约，不是流水账。ship 记录写进 commit [Reverse Indicator] / "
-            f"openspec archive / 提案 ## Status:；会话日志不要进本文件。"
-        )
+        if kind == "log":
+            v.append(
+                f"{name}: 行数 {total} > 登记上限 {max_lines} —— 会话记录的增长必须"
+                f"**显式承认**：要么把新增内容挪到提案 / commit message，要么更新本守卫"
+                f"TARGETS 里该文件的上限"
+            )
+        else:
+            v.append(
+                f"{name}: 行数 {total} > 上限 {max_lines}（ratchet 只减不增）—— "
+                f"是 agent 运行时契约，不是流水账。ship 记录写进 commit [Reverse Indicator] / "
+                f"openspec archive / 提案 ## Status:；会话日志不要进本文件。"
+            )
     # ⑥ 余量过大 ⇒ 基线该下调了
     #    与「形态」判据解耦：这是对 TARGETS 维护的建议，突变体探针（上限=HUGE）须跳过。
     elif check_slack and max_lines - total > MAX_SLACK:
@@ -187,8 +246,40 @@ def check_file(
     return v
 
 
+def _check_log_dirs(root: pathlib.Path, listed: set[str]) -> list[str]:
+    """目录型落点的判据：每个 *.md 过形态判据（2/3）+ **必须登记**在 TARGETS 里。
+
+    抽出成独立函数 ⇒ `--self-test` 能拿一棵临时夹具树直接验证它有判别力。
+    """
+    violations: list[str] = []
+    for d in LOG_DIRS:
+        dpath = root / d
+        if not dpath.is_dir():
+            violations.append(f"{d}: 目录不存在（ADR-0093 D3 的路由落点没了？）")
+            continue
+        for p in sorted(dpath.glob("*.md")):
+            rel_p = p.relative_to(root).as_posix()
+            if rel_p in listed:
+                continue  # 已在 TARGETS 里（行数 ratchet + 形态判据都由 check() 的主循环跑过）
+            violations += check_file(
+                p,
+                10**9,
+                is_agents=False,
+                check_slack=False,
+                label=rel_p,
+                kind="log",
+            )
+            violations.append(
+                f"{rel_p}: 未在 TARGETS 登记 —— 会话记录的**上限必须显式登记**"
+                f"（请加一行 TARGETS 条目，上限 = 当前行数 "
+                f"{len(p.read_text(encoding='utf-8').splitlines())}）"
+            )
+    return violations
+
+
 def check(root: pathlib.Path) -> list[str]:
     violations: list[str] = []
+    listed = {rel for rel, _ in TARGETS}
     for rel, max_lines in TARGETS:
         p = root / rel
         if not p.is_file():
@@ -200,7 +291,14 @@ def check(root: pathlib.Path) -> list[str]:
                 f"{rel}: TARGETS 上限 {max_lines} > 硬顶 {ceiling}（ADR-0093 D2 第二层）—— "
                 f"硬顶不随迁移订正，越过它即等于单方面放宽了本 ADR 的决策值"
             )
-        violations += check_file(p, max_lines, is_agents=(rel == "AGENTS.md"))
+        kind = "log" if rel.startswith(tuple(LOG_DIRS)) else "contract"
+        violations += check_file(
+            p, max_lines, is_agents=(rel == "AGENTS.md"), label=rel, kind=kind
+        )
+
+    # ⑦ 目录型落点：清单外的**新文件**也必须过形态判据，且必须登记
+    #    （TARGETS 是显式清单 ⇒ 不登记就完全不受约束 ⇒ 无守卫堆放场的成因）
+    violations += _check_log_dirs(root, listed)
 
     # ⑤ 续：索引表 ↔ 工程模式库正文 双向一致
     agents = root / "AGENTS.md"
@@ -217,15 +315,112 @@ def check(root: pathlib.Path) -> list[str]:
     return violations
 
 
+def _scratch_root() -> str:
+    """临时目录根（与 scripts/*.sh 的 `mktemp -d "${TMPDIR:-/tmp/opencode}/…"` 同口径）。"""
+    root = os.environ.get("TMPDIR") or "/tmp/opencode"
+    return root if os.path.isdir(root) else tempfile.gettempdir()
+
+
+def _self_test() -> int:
+    """判别力自检（5 用例 + 1 组突变体对照）—— 覆盖 ADR-0093 D3 会话记录落点的新判据。
+
+    | 用例 | 断言 |
+    |---|---|
+    | T1 | 合规的会话记录文件 ⇒ 无违规 |
+    | T2 | 追加 `## Changelog` ⇒ 报「流水账别名」 |
+    | T3 | 追加 `### 2026-12-13 …` ⇒ 报「会话工作日志的指纹」 |
+    | T4 | **未登记**的新文件 ⇒ 报「未在 TARGETS 登记」 |
+    | T5 | 突变体对照：把 LOG_DIRS 置空 ⇒ T4 变绿 ⇒ 证明 T4 有判别力（非恒绿断言） |
+    """
+    import shutil
+    import tempfile
+
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="agents-shape-selftest-", dir=_scratch_root()))
+    failures: list[str] = []
+    try:
+        d = tmp / ".rddf" / "audits"
+        d.mkdir(parents=True)
+        f = d / "2026-12-14-selftest.md"
+        f.write_text("# 夹具\n\n正文。\n", encoding="utf-8")
+        listed = {".rddf/audits/2026-12-14-selftest.md"}
+
+        # T1 基线：合规文件 ⇒ 无违规
+        v = check_file(f, 3, is_agents=False, label="fixture", kind="log")
+        if v:
+            failures.append(f"T1 失败: 合规文件被报违规 {v}")
+        else:
+            print("✓ T1 合规的会话记录 ⇒ 无违规")
+
+        # T2 别名节
+        f.write_text("# 夹具\n\n正文。\n\n## Changelog\n\n- x\n", encoding="utf-8")
+        v = check_file(f, 3, is_agents=False, label="fixture", kind="log")
+        if not any("流水账别名" in x for x in v):
+            failures.append(f"T2 失败: `## Changelog` 未被报为别名节（violations={v}）")
+        else:
+            print("✓ T2 `## Changelog` ⇒ 报流水账别名")
+
+        # T3 日期形态节
+        f.write_text("# 夹具\n\n正文。\n\n### 2026-12-13 盘点\n\n- x\n", encoding="utf-8")
+        v = check_file(f, 3, is_agents=False, label="fixture", kind="log")
+        if not any("会话工作日志的指纹" in x for x in v):
+            failures.append(f"T3 失败: `### 2026-12-13 …` 未被报为日期形态节（violations={v}）")
+        else:
+            print("✓ T3 `### 2026-12-13 …` ⇒ 报日期形态节")
+
+        # T4 未登记的新文件 ⇒ 必须报「未在 TARGETS 登记」
+        #    ⚠️ 走 **check() 全流程**（不是只调 _check_log_dirs）⇒ 连「check() 有没有
+        #    真的把目录判据接上」一起覆盖。临时树里没有仓库的那些 TARGETS 文件 ⇒
+        #    会多出「文件不存在」噪音 ⇒ 只取与夹具文件有关的违规。
+        def fixture_violations() -> list[str]:
+            return [x for x in check(tmp) if "selftest" in x]
+
+        v = fixture_violations()
+        if not any("未在 TARGETS 登记" in x for x in v):
+            failures.append(f"T4 失败: 未登记文件未被报（violations={v}）")
+        else:
+            print("✓ T4 未登记的新文件 ⇒ 报「未在 TARGETS 登记」（含 check() 接线）")
+
+        # T5 突变体对照：LOG_DIRS 置空 ⇒ T4 变绿 ⇒ 证明 T4 有判别力
+        global LOG_DIRS
+        original = LOG_DIRS
+        try:
+            LOG_DIRS = []
+            v_mut = fixture_violations()
+        finally:
+            LOG_DIRS = original
+        if v_mut:
+            failures.append(f"T5 失败: 突变体（LOG_DIRS 置空）仍报违规 ⇒ T4 无判别力（{v_mut}）")
+        else:
+            print("✓ T5 突变体对照: LOG_DIRS 置空 ⇒ T4 变绿（有判别力）")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    if failures:
+        for msg in failures:
+            print(f"✗ {msg}", file=sys.stderr)
+        print(f"FAIL: {len(failures)} 项", file=sys.stderr)
+        return 1
+    print("OK: 形态守卫判别力自检通过（5 用例 + 1 组突变体对照）")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--quiet", action="store_true", help="仅违规时输出")
     parser.add_argument(
         "--path", default=None, help="只检查该文件（突变体探针用；跳过跨文件判据）"
     )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="运行判别力自检（5 用例 + 1 组突变体对照）",
+    )
     args = parser.parse_args(argv)
 
     root = pathlib.Path(__file__).resolve().parent.parent
+
+    if args.self_test:
+        return _self_test()
 
     if args.path:
         p = pathlib.Path(args.path)
@@ -240,8 +435,14 @@ def main(argv: list[str]) -> int:
         max_lines = dict(TARGETS).get(rel or "", 10**9)
         # ⚠️ 必须 check_slack=False：--path 是突变体探针入口，上限可能是 10**9
         # （文件不在 TARGETS 内）⇒ slack 判据必然触发，会淹没目标规则（critic BLOCKER 5）。
+        kind = "log" if rel and rel.startswith(tuple(LOG_DIRS)) else "contract"
         violations = check_file(
-            p, max_lines, is_agents=(p.name == "AGENTS.md"), check_slack=False
+            p,
+            max_lines,
+            is_agents=(p.name == "AGENTS.md"),
+            check_slack=False,
+            label=rel or p.name,
+            kind=kind,
         )
         print(f"{p.name}: {len(p.read_text(encoding='utf-8').splitlines())} 行 / 上限 {max_lines}")
         for x in violations:
