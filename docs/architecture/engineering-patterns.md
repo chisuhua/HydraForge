@@ -1,5 +1,12 @@
 # 工程模式库（engineering patterns）
 
+**生成日期**: 2026-12-13（新建 — 承载根 `AGENTS.md` `## ENGINEERING PATTERNS` 迁出的判据正文）
+**最后验证**: 2026-12-13（15 个 `#### N.` 与 `AGENTS.md` 模式索引表 15 行一致，
+由 `tools/check_agents_md_shape.py` 机判）
+**作者**: Architecture Working Group
+**状态**: 🔍 **Proposed**（随 [`../adr/adr-0093-agents-md-agent-contract.md`](../adr/adr-0093-agents-md-agent-contract.md)
+起草；形态守卫已进默认 ctest 门禁 `housekeeping_agents_md_shape`）
+
 **定位**: `docs/GOVERNANCE.md` §1.5 分析层。根 `AGENTS.md` 的 `## ENGINEERING PATTERNS`
 正文已于 **2026-12-13 治理第 2 期逐字迁入本文件**（连同 268 处「模式 #N」引用所依赖的编号）。
 

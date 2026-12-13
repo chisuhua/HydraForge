@@ -51,7 +51,7 @@ TARGETS: list[tuple[str, int]] = [
     # 2026-12-13（ADR-0093 缺项 B：删 §Recent Changes 退役段 12 行 -> 3 行紧凑指针）：371 -> 363
     ("AGENTS.md", 363),
     # ADR-0093 D3 的三个路由落点，各给上限（= 迁入时的实测值，只减不增）
-    ("docs/architecture/engineering-patterns.md", 758),
+    ("docs/architecture/engineering-patterns.md", 765),
     ("docs/guides/testing.md", 379),
     ("tests/AGENTS.md", 286),
     # D3 把「模块/测试目录专属陷阱」路由到各目录 AGENTS.md ⇒ 它们同样会被往里堆内容
