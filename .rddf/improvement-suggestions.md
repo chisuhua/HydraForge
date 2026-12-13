@@ -90,6 +90,7 @@
 | [h-d-m-transition-guard](h-d-m-transition-guard.md) | ✅ SHIPPED（2026-09-20 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN「真待 ship」` 是**审计快照过期**） | P0 | phase-6c | H→D→M Transition Guard — MetaRSI-v1 关键规则强制状态机 |
 | [harness-mutation-commit-real-llm](harness-mutation-commit-real-llm.md) | ✅ SHIPPED (2026-10-15, archive 已存在) | 🔴 P0 |  | Harness mutation commit + IGenomeRegistry persist 真实 LLM 端到端 (Genome wiring 闭环第 7 环实证) |
 | [harness-rsi-remove-governance](harness-rsi-remove-governance.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
+| [improvement-creation-ledger-wiring](improvement-creation-ledger-wiring.md) | ✅ SHIPPED（2026-12-13：守卫 `tools/check_improvement_ledger.py`（ctest | 🟠 P2（工具链：新建提案后的台账接线无定义 ⇒ 漏一步就让两个 housekeeping 门禁变红） | governance | 新建提案后「补 `## Status:` + 跑索引生成 + 更新手写表」缺单一入口 |
 | [l2-evolution-real-llm-provider](l2-evolution-real-llm-provider.md) | ✅ SHIPPED (2026-10-14 audit verification) | ✅ shipped (commit 7fc6d46, 2026-10-07) |  |  |
 | [mcp-transport-hardening-gaps](mcp-transport-hardening-gaps.md) | ✅ SHIPPED（2026-12-06：三条缺口全部落地；AC-1..AC-8 全绿） | 🟠 P1（含一条违反已签批硬约束的安全面） | pi-alignment P4 后续（Phase 4.1 收口后发现） | MCP 两个 transport 的上限/帧终止符/扫描复杂度三处缺口 |
 | [parser-string-template-args](parser-string-template-args.md) | ✅ SHIPPED (2026-10-15 audit verification, per 早 session 2026-10-14 审计) |  |  |  |
@@ -126,7 +127,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [improvement-creation-ledger-wiring](improvement-creation-ledger-wiring.md) | 🔴 OPEN | 🟠 P2（工具链：新建提案后的台账接线无定义 ⇒ 漏一步就让两个 housekeeping 门禁变红） | governance | 新建提案后「补 `## Status:` + 跑索引生成 + 更新手写表」缺单一入口 |
 | [from-roadmap-phase-7-control-client](from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
 | [from-roadmap-phase-7-control-prompts](from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](from-roadmap-phase-7-control-resources.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | MCP resources；stdlib subgraph URI |
@@ -155,7 +155,7 @@
 | [intent-classification-router](intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 111 份** — SHIPPED 66 · PARTIAL 17 · OPEN 1 · GATED 6 · SUPERSEDED 12 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 111 份** — SHIPPED 67 · PARTIAL 17 · GATED 6 · SUPERSEDED 12 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

@@ -49,7 +49,9 @@ TARGETS: list[tuple[str, int]] = [
     # 2026-12-13 第 2 期（ENGINEERING PATTERNS 迁入 engineering-patterns.md）：1303 -> 721
     # 2026-12-13 第 3 期（操作手册迁入 docs/guides/testing.md）：721 -> 371
     # 2026-12-13（ADR-0093 缺项 B：删 §Recent Changes 退役段 12 行 -> 3 行紧凑指针）：371 -> 363
-    ("AGENTS.md", 363),
+    # 2026-12-13 提案 ledger-wiring：新增「新建提案」入口指针 1 行（合法内容增长，
+    # CEILINGS 硬顶 400 未动；登记见 .rddf/reviews/adr-0093.md §5）
+    ("AGENTS.md", 364),
     # ADR-0093 D3 的三个路由落点，各给上限（= 迁入时的实测值，只减不增）
     ("docs/architecture/engineering-patterns.md", 765),
     ("docs/guides/testing.md", 379),

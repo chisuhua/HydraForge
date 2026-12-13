@@ -231,6 +231,7 @@ HydraForge/
 - **sandbox bash 网络限制**: `curl`/`wget` 无外网 (IPv4 timeout 30s). 大文件 vendored 升级 (~30k+ 行如 httplib.h) 经验: **优先 fire `category=deep` agent + Python urllib 一次性写入** (走 libssl+glibc resolver 绕过 sandbox), 避免 webfetch 受 435 行 truncation 限制.
 - **禁止 `cmake -B build/<subdir>` 嵌套 configure**: 只允许顶层 `cmake -S . -B build` + 子 build 目录 `cmake -S <example> -B build/<example>`。嵌套 configure 会污染 CTestTestfile 致 `ctest` 从 project root 报 `No tests were found!!!`。守卫脚本 `scripts/check-no-nested-configure.sh` (注册为 ctest `housekeeping_no_nested_configure`，per L2 finalization T0.1)。污染时 fix: `rm -rf build/tests build/examples-tests` (CI/CD 应始终从 clean start)。
 > **ship 记录落点**（ADR-0093 D3）：commit `[Reverse Indicator]` 五字段 / `openspec/changes/archive/<date>-<name>/` / 提案 `## Status:`。
+> **新建提案**：`python3 tools/new-improvement.py <name> --priority "🟠 P2" --topic "…"` —— 一条命令做齐三步（`## Status:` / 生成段 / 手写路线图表）；漏任一步 `housekeeping_improvement_index` 或 `housekeeping_improvement_ledger` 会红。
 > 历史流水账与旧条目见 [`docs/archive/AGENTS-md-worklog-2026.md`](docs/archive/AGENTS-md-worklog-2026.md)。**本文件不承载 ship 记录。**
 
 <!-- code-review-graph MCP tools -->

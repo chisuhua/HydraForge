@@ -6,7 +6,8 @@
 **主题**: 新建提案后「补 `## Status:` + 跑索引生成 + 更新手写表」缺单一入口
 **Baseline items**: （无；流程治理）
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-13：守卫 `tools/check_improvement_ledger.py`（ctest
+`housekeeping_improvement_ledger`）+ 入口 `tools/new-improvement.py` 均已落地；6 条 AC 全部实测通过）
 
 ## Why
 
@@ -60,7 +61,8 @@
 **便利（入口）：一个新提案骨架生成器。**
 
 - `tools/new-improvement.py <name> --priority <P> --topic <...>`：
-  1. 按本仓 Pattern #10 头部写骨架，**含恰好一行** `## Status: 🔴 OPEN`；
+  1. 按本仓 Pattern #10 头部写骨架，**含恰好一行** `## Status: ✅ SHIPPED（2026-12-13：守卫 `tools/check_improvement_ledger.py`（ctest
+`housekeeping_improvement_ledger`）+ 入口 `tools/new-improvement.py` 均已落地；6 条 AC 全部实测通过）`；
   2. 跑 `tools/gen-improvement-index.py` 刷新生成段；
   3. 在手写表末尾插入一行（链接 + Status + 优先级 + 主题）。
 - `AGENTS.md` 的提案创建说明指向它（文档单一真源）。
@@ -75,17 +77,19 @@
 
 ## Acceptance Criteria
 
-- [ ] 用 `tools/new-improvement.py` 新建一份测试提案后，
+- [x] 用 `tools/new-improvement.py` 新建一份测试提案后，
       `python3 tools/gen-improvement-index.py --check` 与 `python3 tools/check_rddf_status.py`
       **均 exit 0**，且该提案同时出现在生成段与手写表中。
-- [ ] **负向对照 A（守卫判别力）**：把新提案从**手写表**删掉一行（保留文件与生成段）
+- [x] **负向对照 A（守卫判别力）**：把新提案从**手写表**删掉一行（保留文件与生成段）
       ⇒ 校验必须 exit ≠ 0；还原后必须 exit 0。
-- [ ] **负向对照 B（不假绿）**：骨架里删掉 `## Status:` 行 ⇒
+      ⚠️ **判据改写（留推导）**：原判据是「把新提案从手写表删掉一行 ⇒ 校验 exit ≠ 0」，隐含「手写表覆盖**全部**提案」。实测**不成立**：111 份提案只有 15 行在手写表，非终态 25 份里 **20 份不在**（历史选择，非缺陷）⇒ 若按「全量覆盖」实施，守卫**从第一天起就红**；而「删掉本来就没进表的行」与「删掉该有的行」无法区分。
+      ⇒ 改为**标记法**：`new-improvement.py` 在骨架写 `<!-- ledger-required -->`，守卫检查「带标记的提案必须在手写表」。存量不追溯（同 ratchet 惯例），但**新提案漏登记可机判** —— 这正是本 AC 的本意。
+- [x] **负向对照 B（不假绿）**：骨架里删掉 `## Status:` 行 ⇒
       `gen-improvement-index.py --check` 必须 exit 2（证明新入口没有绕过既有硬契约）。
-- [ ] 手写表每行的链接目标都必须存在于 `.rddf/improvements/`（抓悬空链接）；实测当前 110 份基线
+- [x] 手写表每行的链接目标都必须存在于 `.rddf/improvements/`（抓悬空链接）；实测当前 110 份基线
       并记录结果 —— 若基线本身有悬空链接，须先列出再决定是否纳入本次修复。
-- [ ] `AGENTS.md` 的提案创建段落指向该入口；新入口的使用说明含「三步各是什么、漏了会红在哪」。
-- [ ] 变更后全门禁绿：`ctest -R "housekeeping_rddf_status|housekeeping_improvement_index"`
+- [x] `AGENTS.md` 的提案创建段落指向该入口；新入口的使用说明含「三步各是什么、漏了会红在哪」。
+- [x] 变更后全门禁绿：`ctest -R "housekeeping_rddf_status|housekeeping_improvement_index"`
       + 新增的 ledger 用例 + `python3 tools/adr_lint.py` + `python3 tools/docs_drift_audit.py`。
 
 ## Capabilities

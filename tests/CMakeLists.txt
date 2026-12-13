@@ -484,6 +484,15 @@ add_test(NAME housekeeping_agents_migration_fidelity
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/verify_agents_migration.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# 提案台账守卫（提案 `improvement-creation-ledger-wiring`）：
+# 新建提案要动三处（提案 `## Status:` / 生成段 / 手写路线图表），前两处各有守卫，
+# 手写表此前**零守卫** ⇒ 实测过「提案已 CANCELLED、手写表仍 OPEN」。
+# 判据：手写表无悬空链接、无重复；带 `<!-- ledger-required -->` 标记（new-improvement.py 写入）
+# 的提案必须已登记手写表。
+add_test(NAME housekeeping_improvement_ledger
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_improvement_ledger.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # change 2026-12-09-adr-index-audit-status-alignment：
 # 同一批 ADR 的状态被 adr_relationships.py / doc_metrics.py / adr_lint.py 各自解析，
 # 历史上三份正则不同 ⇒ relationships.md 与 active-status.md 的计数互相矛盾。
