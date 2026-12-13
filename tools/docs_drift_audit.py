@@ -577,6 +577,16 @@ NON_IMPLEMENTED_SYMBOLS = {
     # ADR-0072 v1.1 amendment D1 理由 4 提到它 ⇒ 若不加进本集合，Scenario 4 的
     # 「类提取」会把它当成待实现的类并报 drift（实测 2026-12-09）。
     "PDK_CONTRACT_DEPS",
+    # ADR-0093（AGENTS.md 定位为 agent 运行时契约）引用的两类符号，均非 C++ 类：
+    #   TARGETS / CEILINGS / MAX_SLACK —— 文档治理守卫 tools/check_agents_md_shape.py 的
+    #       **配置常量**（行数基线 / 硬顶 / 余量阈值），ADR 用反引号精确引用它们的语义 ⇒
+    #       加进本集否则被当成待实现类（实测 2026-12-13，ADR-0093 转 Approved 后触发）。
+    #   D5 —— ADR-0093 **自身的决策编号**（D1–D7 系列）。ADR 正文有「不可裸写 `D5`」
+    #       这类防歧义说明 ⇒ 反引号提取把编号当类名。同理适用于任何 D<n>。
+    "TARGETS",
+    "CEILINGS",
+    "MAX_SLACK",
+    "D5",
 }
 
 

@@ -2,13 +2,13 @@
 
 ## 状态
 
-🔍 Proposed（2026-12-13 起草；oracle 第 1 轮给出根因 R1–R7 已逐条处置，见各节 ⚠️ 标记）
+✅ Approved（**作者 2026-12-13 签批**）。审稿链：oracle 1 轮（R1–R7 全处置）→ critic 2 轮（第 1 轮 REJECT 5 BLOCKER 全闭；第 2 轮 **APPROVE_WITH_CONDITIONS，0 BLOCKER**）。明细见 [`.rddf/reviews/adr-0093.md`](../../.rddf/reviews/adr-0093.md)。
 
 ## 元数据
 
 | 项 | 值 |
 |---|---|
-| Status | **🔍 Proposed** |
+| Status | **✅ Approved**（作者 2026-12-13 签批） |
 | Date | 2026-12-13 |
 | Author | HydraForge（草案由 build 会话产出，签批人 = 作者） |
 | Parent | 无（新决策）。**不取代** `docs/GOVERNANCE.md` §一 的 5 层分层，但**要求**其增补 §1.6（见 D4） |
