@@ -39,7 +39,9 @@ import sys
 
 # ── ratchet 基线：每期迁移完成后下调 ──────────────────────────────────────────
 # 2026-12-13 第 1 期（流水账退役）：2154 -> 1303
-MAX_LINES = 1303
+# 2026-12-13 第 2 期（ENGINEERING PATTERNS 609 行迁入 docs/architecture/
+#                     engineering-patterns.md）：1303 -> 721
+MAX_LINES = 721
 
 # `## Recent Changes` 下的列表条目上限（该段已退役为指针，正常应为 0）
 MAX_RECENT_ENTRIES = 5
