@@ -92,6 +92,11 @@ Sprint 10 完成后:
 └─────────────────────────────────────────────────────────────┘
 ```
 
+> **2026-12-13 加注**（ADR-0093 D5.2）：上图 Phase 3 引用的
+> `AGENTS.md §Recent Changes` 已**退役**为纯指针（治理第 1 期，2026-12-13）⇒
+> ship 记录现只落 commit `[Reverse Indicator]` / `openspec/changes/archive/` /
+> 提案 `## Status:` 三处。原文未改。
+
 ### 2.3 修复策略决策矩阵
 
 | 修复点 | 方案 | 适用场景 | 风险 |
@@ -260,6 +265,11 @@ ASan/TSan build artifacts 隔离:
     [ ] P2.x: 1-3 atomic commits (按 P2.2 决策)
     [ ] P3: 1 batch commit (文档同步)
 ```
+
+> **2026-12-13 加注**（ADR-0093 D5.2）：上方清单「文档同步」项引用的
+> `AGENTS.md §Recent Changes` 已**退役**为纯指针（治理第 1 期，2026-12-13）⇒
+> ship 记录现只落 commit `[Reverse Indicator]` / `openspec/changes/archive/` /
+> 提案 `## Status:` 三处。原文未改。
 
 ### 5.3 Non-goals
 

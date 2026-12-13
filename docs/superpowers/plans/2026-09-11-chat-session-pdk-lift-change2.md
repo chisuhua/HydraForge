@@ -789,6 +789,10 @@ ctest --test-dir build-tsan -R 'test_pdk_chat_session_recovery' --output-on-fail
 ctest --test-dir build-tsan -j4 2>&1 | grep -E 'FAILED|tests passed'
 ```
 
+> **2026-12-13 加注**（ADR-0093 D5.2）：上述第 2 条引用的 `AGENTS.md §Recent Changes`
+> 已**退役**为纯指针（治理第 1 期，2026-12-13）⇒ ship 记录现只落 commit
+> `[Reverse Indicator]` / `openspec/changes/archive/` / 提案 `## Status:` 三处。原文未改。
+
 **若出现 NO 新增 TSan 警告**(即只有上述 3 项 pre-existing):
 - 检查 `chat_session.cpp` 是否违反锁顺序契约(steering/follow_up → messages → session_writer.file_mutex_,禁止反向)
 - 检查 `SessionWriter::flush_sync` 的 `file_lock` 获取位置(必须先于 `snapshot.empty()` 检查,这是 2026-09-13 fix 的核心)

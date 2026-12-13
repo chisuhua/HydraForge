@@ -226,6 +226,11 @@
 | **新风险**: 7 个排除 ADR 在后续 Sprint 中被误判为"待翻转"导致重复劳动 | C17 scope-fix | §十一 Adjustment Log 追加排除列表 + 排除原因, AGENTS.md §Recent Changes 注明 C17 Metis 审查后 scope-fix | C17 |
 | **新风险**: ADR-0045/0046 实施率 20-25% 但用户/团队可能误认为已 Approved | C17 scope-fix | §十一 明确标注实施率 + 后续行动指向 Phase 6, 在 C18 Strategic Gate 评估时纳入 Phase 6 候选方向 | C17 + C18 |
 
+> **2026-12-13 加注**（ADR-0093 D5.2）：上表「Mitigation」列引用的
+> `AGENTS.md §Recent Changes` 已**退役**为纯指针（治理第 1 期，2026-12-13）⇒
+> ship 记录现只落 commit `[Reverse Indicator]` / `openspec/changes/archive/` /
+> 提案 `## Status:` 三处。原文未改。
+
 ---
 
 ## 七、维护规则

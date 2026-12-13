@@ -759,6 +759,11 @@ All tests passed (14 assertions in 3 test cases)
 
 ### 12.8 实测命令（维护者重跑，2026-09-30 更新覆盖全部 10 个 must_realllm binaries）
 
+> **2026-12-13 加注**（ADR-0093 D5.2 / 治理第 3 期）：下文块内注释引用的
+> `AGENTS.md §FULL REGRESSION TEST FLOW` 已**迁出**至
+> [`docs/guides/testing.md`](../guides/testing.md) —— 两阶段 CI 的判据正文现址。
+> 原文未改（块内注释仍指旧路径）。
+
 ```bash
 # Real LLM 测试 (需要 DEEPSEEK_API_KEY 已设且余额 >0)
 # 全部 10 个 must_realllm test binary (per §6.4 改造清单):
