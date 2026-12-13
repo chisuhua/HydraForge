@@ -461,6 +461,15 @@ add_test(NAME housekeeping_improvement_index
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/gen-improvement-index.py --check
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# AGENTS.md 治理第 1 期（2026-12-13）：
+# 根 AGENTS.md 不在 docs/GOVERNANCE.md §一 的 5 层文档分层内且此前无守卫
+# ⇒ 实测 2154 行里 865 行（40%）是流水账。第 1 期退役后加本守卫防复发：
+# ① 行数 ratchet 只减不增；② 禁止 `## <日期>` 形态的会话日志节；
+# ③ `## Recent Changes` 若存在，条目数 ≤ 5（该段已退役为指针）。
+add_test(NAME housekeeping_agents_md_shape
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_agents_md_shape.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # change 2026-12-09-adr-index-audit-status-alignment：
 # 同一批 ADR 的状态被 adr_relationships.py / doc_metrics.py / adr_lint.py 各自解析，
 # 历史上三份正则不同 ⇒ relationships.md 与 active-status.md 的计数互相矛盾。
