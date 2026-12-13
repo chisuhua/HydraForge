@@ -199,14 +199,6 @@
 
 ## Verification（可勾选验收判据）
 
-**已完成**
-
-- [x] `python3 tools/check_agents_md_shape.py` exit 0（8 文件全绿，AGENTS.md 363/363）
-- [x] 第 2 期 609 行 / 第 3 期 365 行迁移均通过 **list 完全相等** 验证
-- [x] `#16` 结构已与既有 14 个模式同构（`#### N.` + 加粗段落）⇒ 索引表 15 行 == `#### N.` **15** 个
-- [x] `ctest -R housekeeping_agents_md_shape` 绿，已进入默认门禁（364 tests）
-- [x] `sprint-closeout.sh:378` 已改（`f2f994c9`）
-
 **已完成（门槛项 A–G；逐条证据与探针明细见 `.rddf/reviews/adr-0093.md` §2–§3）**
 
 - [x] **A** 入向引用：dangling 实测 20 处（非估算 55）；活文档改 3 + 加注 1；5 处历史按 D5.2 保留
@@ -216,6 +208,9 @@
 - [x] **E** 多文件守卫：**8 个**路由落点（含 `src/**/AGENTS.md`）
 - [x] **F** D5.1 表 **5 行 / 涉 8 处**已处理（逐行标 commit）；**上游模板无写权**单独登记
 - [x] **G** GOVERNANCE §1.6 成文 + 修订记录（含补记 §1.5 漏登）
+- [x] **迁移逐字性**已落成 ctest `housekeeping_agents_migration_fidelity`（`8cacb9c7`）：
+      `git show <迁移前>:AGENTS.md` 的源段 vs 当前迁入段 **list 完全相等**（609 / 363 行）；
+      判别力经 3 组突变体验证（改 1 字符必红 / 历史不可得必 SKIP 而不假红）
 
 **仍待办（不得在本 ADR 内声称已决）**
 
@@ -223,8 +218,6 @@
       `l2-evolution-real-llm-provider.json:34/:125`）—— 已完成的执行记录，不改；
       **上游模板**（`skills/rdd-builder/**` 生成 `next_phase_entry_action` 的逻辑）本仓无写权，
       新建 change 时仍可能生成含「AGENTS.md sync」的 next action ⇒ 需上游侧改
-- [ ] 守卫「逐字性」验证脚本（第 2/3 期用的 list 比对）**未落成 ctest** ⇒ 第三方目前只能
-      trust commit message，无法复现
 - [ ] `docs/audits/` 与 `docs/superpowers/` 中 5 处 dangling 引用（历史保留，若要求可读性
       再议）
 
