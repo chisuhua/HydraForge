@@ -1,0 +1,14 @@
+{
+  "verify_commands": [
+    ["python3", "tools/adr_lint.py"],
+    ["python3", "tools/docs_drift_audit.py"],
+    ["python3", "tools/check_adr_status_parity.py"],
+    ["python3", "tools/gen-improvement-index.py", "--check"],
+    ["python3", "tools/check_rddf_status.py"],
+    ["python3", "tools/check_agents_md_shape.py"],
+    ["python3", "tools/verify_agents_migration.py"],
+    ["python3", "tools/check_improvement_ledger.py"],
+    ["openspec", "validate", "--specs"]
+  ],
+  "timeout_ms": 300000
+}
