@@ -513,6 +513,25 @@ add_test(NAME housekeeping_improvement_ledger_selftest
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_improvement_ledger.py --self-test
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# SDK 归档清单漂移守卫（D1 / 形态 3b，2026-12-14）：
+# `AGENTICDSL_INSTALL_SDK=ON` 走「头 + 归档 + 手写 Config」，**不走** install(EXPORT)
+# ⇒ 归档清单在根 CMakeLists 的 `_hf_sdk_static_libs` 与
+#   `cmake/hydraforgeConfig.cmake.in` 的 `_hydraforge_sdk_archives` 各写一份。
+# 两处漂移的后果是**静默的**：Config 少一项 ⇒ 下游 find_package 成功但链接期
+# undefined reference；多一项 ⇒ 只在**下游**构建时 FATAL_ERROR。
+# 判据：J1 两处集合双向相等；J2 每个名字都是真实 `add_library(... STATIC)`
+# （防拼写错 —— 该错误只在 AGENTICDSL_INSTALL_SDK=ON 时才暴露，CI 默认 OFF 跑不到）；
+# J3 Config 必须带 CPPHTTPLIB_OPENSSL_SUPPORT 的 INTERFACE 契约（ODR 防线）。
+add_test(NAME housekeeping_sdk_archive_list
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_sdk_archive_list.py
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
+# 同上守卫的判别力自检：Config 少 1 项 ⇒ J1 红；两处同错名 ⇒ J2 红；
+# 去掉 ODR 宏契约 ⇒ J3 红（三个突变体，证明不是恒绿断言）。
+add_test(NAME housekeeping_sdk_archive_list_selftest
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_sdk_archive_list.py --self-test
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # change 2026-12-09-adr-index-audit-status-alignment：
 # 同一批 ADR 的状态被 adr_relationships.py / doc_metrics.py / adr_lint.py 各自解析，
 # 历史上三份正则不同 ⇒ relationships.md 与 active-status.md 的计数互相矛盾。

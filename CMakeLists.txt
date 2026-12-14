@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(AgenticDSL LANGUAGES CXX)
+# VERSION 供 SDK 打包（`AGENTICDSL_INSTALL_SDK=ON`）生成 hydraforgeConfigVersion.cmake；
+# 与 hydraforge-pdk 的 0.1.x 对齐（D1：下游 `find_package(hydraforge)` ⇒ find_dependency(pdk 0.1)）。
+project(AgenticDSL VERSION 0.1.0 LANGUAGES CXX)
 
 option(AGENTICDSL_BUILD_TESTS "Build unit tests" OFF)
 option(AGENTICDSL_BUILD_EXAMPLES "Build example programs (agent_basic / agent_simple / agent_loop / slice_01 / phase1_*)" OFF)
@@ -319,3 +321,103 @@ target_include_directories(agenticdsl_headers INTERFACE
 )
 
 target_compile_features(agenticdsl_headers INTERFACE cxx_std_23)
+
+# ============================================================
+# SDK 打包（D1）—— opt-in，默认 OFF
+#
+# 目标：下游独立仓（AgentForge）只写一行
+#     find_package(hydraforge REQUIRED)
+#     target_link_libraries(app PRIVATE hydraforge::runtime)
+# 即可消费 Runtime（含 pi 对齐 Phase 0-4 的全部能力），不必 FetchContent 整个 monorepo。
+#
+# 形态：**头 + 归档 + 手写 Config 造 IMPORTED target**（作者 2026-12-14 裁定 3b）。
+#   不走 install(EXPORT)：那要求把约 20 个 CMakeLists 里的 70 处裸 source-dir
+#   include 路径逐条包进 $<BUILD_INTERFACE:>，diff 与回归面不成比例。
+#   代价是归档清单在 cmake/hydraforgeConfig.cmake.in 里手工维护 —— 新增静态库时
+#   必须同步更新那里的 `_hydraforge_sdk_archives`（Config 会在缺失时 FATAL_ERROR，
+#   不会静默漏库）。
+#
+# 默认 OFF ⇒ 常规构建（含 ctest / examples）行为**完全不变**，零回归风险。
+# ============================================================
+option(AGENTICDSL_INSTALL_SDK
+       "Generate install rules for a find_package(hydraforge) SDK (D1)" OFF)
+
+if(AGENTICDSL_INSTALL_SDK)
+  include(CMakePackageConfigHelpers)
+  include(GNUInstallDirs)
+
+  # --- 归档（静态库）---
+  # ⚠️ 必须是 STATIC（INTERFACE 库没有归档，install(TARGETS) 对它们只装 header 语义）
+  set(_hf_sdk_static_libs
+      agenticdsl_common
+      agenticdsl_contract
+      agenticdsl_core
+      agenticdsl_cross_cutting
+      agenticdsl_distillation
+      agenticdsl_evolution
+      agenticdsl_governance
+      agenticdsl_policy
+      agenticdsl_runtime
+      agenticdsl_secure_tools
+      agenticdsl_modules_budget
+      agenticdsl_modules_cognitive
+      agenticdsl_modules_context
+      agenticdsl_modules_executor
+      agenticdsl_modules_ir
+      agenticdsl_modules_library
+      agenticdsl_modules_parser
+      agenticdsl_modules_pdk
+      agenticdsl_modules_plugin
+      agenticdsl_modules_prompt
+      agenticdsl_modules_scheduler
+      agenticdsl_modules_skill_interpreter
+      agenticdsl_modules_system
+      agenticdsl_modules_testing
+      agenticdsl_modules_trace
+      yaml-cpp)
+  install(TARGETS ${_hf_sdk_static_libs}
+          ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+
+  # --- 公共头（agenticdsl/*）---
+  install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+  # --- 内部头中**已事实成为公共面**的部分 ---
+  # 依据：tools/check_pdk_closure.py 的 J1 实测 —— 公共头（agenticdsl/contract/*、
+  # agenticdsl/pdk/*）只依赖 src/{core,common} 下的这些头，不依赖 src/modules。
+  # ⇒ 安装树里以 <core/...> / <common/...> 路径暴露（与源码内 include 写法一致）。
+  install(DIRECTORY src/core/
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/core
+          FILES_MATCHING PATTERN "*.h")
+  install(DIRECTORY src/common/
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/common
+          FILES_MATCHING PATTERN "*.h")
+
+  # --- 第三方头（随包分发 ⇒ 下游零额外依赖；作者选定 yaml-cpp 方案 (ii) 静态吞并）---
+  install(DIRECTORY external/nlohmann_json/include/
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(DIRECTORY external/inja/include/
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(FILES external/cpp-httplib/httplib.h
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(DIRECTORY external/yaml-cpp/include/
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(DIRECTORY external/taskflow/taskflow
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+  # --- Config / ConfigVersion ---
+  set(_hf_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/hydraforge")
+  configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/hydraforgeConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/hydraforgeConfig.cmake"
+    INSTALL_DESTINATION "${_hf_cmake_dir}")
+  write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/hydraforgeConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMinorVersion)
+  install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/hydraforgeConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/hydraforgeConfigVersion.cmake"
+    DESTINATION "${_hf_cmake_dir}")
+
+  message(STATUS "AgenticDSL: SDK install rules enabled (find_package(hydraforge) -> hydraforge::runtime)")
+endif()

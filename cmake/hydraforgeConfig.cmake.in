@@ -1,0 +1,93 @@
+# cmake/hydraforgeConfig.cmake.in
+#
+# HydraForge SDK 的 CMake 包配置（D1：下游只写一行 `find_package(hydraforge REQUIRED)`）。
+#
+# 形态选择（2026-12-14，作者裁定 3b）：
+#   不走 `install(EXPORT)` 全量导出 —— 那要求把约 20 个 CMakeLists 里的 **70 处**
+#   裸 source-dir include 路径逐条包进 `$<BUILD_INTERFACE:>`，diff 与回归面都不成比例。
+#   改为「头 + 归档 + 手写 Config 造 IMPORTED target」：改动只在根 CMakeLists + 本模板。
+#   代价：链接列表手工维护（见 `_hydraforge_sdk_archives`）；收益：**能显式携带 ODR 宏契约**。
+#
+# ⚠️ ODR 宏契约（本 Config 存在的关键理由之一）：
+#   根 CMakeLists 用 `add_compile_definitions(CPPHTTPLIB_OPENSSL_SUPPORT)` 统一定义该宏，
+#   但那是**目录级**作用域、**不挂在任何 target 上** ⇒ 即使做 `install(EXPORT)` 也不会
+#   传给下游。而 cpp-httplib 是 header-only，宏会改变 `Client/SSLClient` 的类布局与
+#   inline 函数体 —— 不同 TU 认知不一致 ⇒ ODR 违例（实测后果：`CloudLLMAdapter::generate`
+#   在 `httplib::ClientImpl` 析构里 SIGSEGV，见根 CMakeLists :27-32 的注释）。
+#   ⇒ 本 Config 通过 `INTERFACE_COMPILE_DEFINITIONS` 强制下游 TU 带同一个宏。
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+if(CMAKE_VERSION VERSION_LESS "3.24")
+  message(FATAL_ERROR
+    "HydraForge SDK 要求 CMake >= 3.24（需要 \$<LINK_GROUP:RESCAN,...> 解决静态库链接顺序）。"
+    "当前: ${CMAKE_VERSION}")
+endif()
+
+find_dependency(Threads)
+find_dependency(OpenSSL)
+find_dependency(hydraforge_pdk 0.1)
+
+set(_hydraforge_libdir "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@")
+set(_hydraforge_incdir "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_INCLUDEDIR@")
+
+# 归档清单（手工维护 —— 3b 的已知代价）。
+# 顺序不敏感：下面用 $<LINK_GROUP:RESCAN,...> 让链接器对整组做重复扫描，
+# 避免「依赖方排在被依赖方之后」的静态链接顺序陷阱。
+set(_hydraforge_sdk_archives
+    "${_hydraforge_libdir}/libagenticdsl_core.a"
+    "${_hydraforge_libdir}/libagenticdsl_common.a"
+    "${_hydraforge_libdir}/libagenticdsl_contract.a"
+    "${_hydraforge_libdir}/libagenticdsl_policy.a"
+    "${_hydraforge_libdir}/libagenticdsl_governance.a"
+    "${_hydraforge_libdir}/libagenticdsl_secure_tools.a"
+    "${_hydraforge_libdir}/libagenticdsl_runtime.a"
+    "${_hydraforge_libdir}/libagenticdsl_cross_cutting.a"
+    "${_hydraforge_libdir}/libagenticdsl_distillation.a"
+    "${_hydraforge_libdir}/libagenticdsl_evolution.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_parser.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_context.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_budget.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_scheduler.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_executor.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_trace.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_library.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_system.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_cognitive.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_prompt.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_plugin.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_pdk.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_skill_interpreter.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_ir.a"
+    "${_hydraforge_libdir}/libagenticdsl_modules_testing.a"
+    "${_hydraforge_libdir}/libyaml-cpp.a")
+
+set(_hydraforge_missing "")
+foreach(_a IN LISTS _hydraforge_sdk_archives)
+  if(NOT EXISTS "${_a}")
+    list(APPEND _hydraforge_missing "${_a}")
+  endif()
+endforeach()
+if(_hydraforge_missing)
+  message(FATAL_ERROR "HydraForge SDK 安装不完整，缺少归档:\n  ${_hydraforge_missing}")
+endif()
+
+string(JOIN "," _hydraforge_link_group ${_hydraforge_sdk_archives})
+
+if(NOT TARGET hydraforge::runtime)
+  add_library(hydraforge::runtime INTERFACE IMPORTED)
+  set_target_properties(hydraforge::runtime PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_hydraforge_incdir}"
+    # ODR 契约：所有下游 TU 必须与 Runtime 使用同一个 httplib 宏配置
+    INTERFACE_COMPILE_DEFINITIONS "CPPHTTPLIB_OPENSSL_SUPPORT"
+    INTERFACE_LINK_LIBRARIES
+      "Threads::Threads;OpenSSL::SSL;OpenSSL::Crypto;\$<LINK_GROUP:RESCAN,${_hydraforge_link_group}>")
+endif()
+
+# 便捷别名：`hydraforge::runtime` 是正式名；`hydraforge::hydraforge` 不提供（避免同名混淆）
+set(hydraforge_SDK_LIBRARIES hydraforge::runtime)
+set(hydraforge_SDK_INCLUDE_DIRS "${_hydraforge_incdir}")
+
+check_required_components(hydraforge)
