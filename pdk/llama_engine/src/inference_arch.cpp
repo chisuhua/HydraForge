@@ -60,8 +60,11 @@ void register_arch_tools(::agenticdsl::IToolRegistry& registry) {
         bool enabled = args.value("enabled", true);
         int max_size = args.value("max_size", 512);
 
-        // TODO: C14 编码 — 委托 llama.cpp 内置 prefix cache
-        // llama_set_prefix_cache_params(ctx, enabled, max_size);
+        // 实现边界（2026-12-14 明确，替代此前的 `TODO: C14 编码`）：
+        // 本工具按 C13 schema / ADR-0038 §决策 的 L3a 参数层只做**校验 + 回显**，
+        // 不改 llama.cpp 内部状态。真正把参数下发给 llama_context
+        // （`llama_set_prefix_cache_params`）取决于 ADR-0038 的「生效时机分类」定稿 ——
+        // 该 ADR 仍是 🔍 Proposed ⇒ 此处没有接线代码，不是半截实现。
 
         return {
           {"status", enabled ? "ok" : "disabled"},
@@ -101,8 +104,11 @@ void register_arch_tools(::agenticdsl::IToolRegistry& registry) {
         std::string evict_policy = args.value("evict_policy", "lru");
         double max_size_gb = args.value("max_size_gb", 4.0);
 
-        // TODO: C14 编码 — 委托 llama.cpp KV cache 策略
-        // llama_set_kv_cache_params(ctx, evict_policy, max_size_gb);
+        // 实现边界（2026-12-14 明确，替代此前的 `TODO: C14 编码`）：
+        // 本工具按 C13 schema / ADR-0038 §决策 的 L3a 参数层只做**校验 + 回显**，
+        // 不改 llama.cpp 内部状态。真正把参数下发给 llama_context
+        // （`llama_set_kv_cache_params`）取决于 ADR-0038 的「生效时机分类」定稿 ——
+        // 该 ADR 仍是 🔍 Proposed ⇒ 此处没有接线代码，不是半截实现。
 
         return {
           {"status", "ok"},
@@ -160,8 +166,11 @@ void register_arch_tools(::agenticdsl::IToolRegistry& registry) {
           sampler = "greedy";
         }
 
-        // TODO: C14 编码 — 委托 llama.cpp sampling API
-        // llama_set_sampling_params(ctx, temperature, top_p, top_k, repeat_penalty, sampler);
+        // 实现边界（2026-12-14 明确，替代此前的 `TODO: C14 编码`）：
+        // 本工具按 C13 schema / ADR-0038 §决策 的 L3a 参数层只做**校验 + 回显**，
+        // 不改 llama.cpp 内部状态。真正把参数下发给 llama_context
+        // （`llama_set_sampling_params`）取决于 ADR-0038 的「生效时机分类」定稿 ——
+        // 该 ADR 仍是 🔍 Proposed ⇒ 此处没有接线代码，不是半截实现。
 
         return {
           {"status", "ok"},

@@ -9,7 +9,10 @@
 // 设计依据：ADR-0015（IPER 闭环）+ ADR-0019（IInteractionBus）+ plan §6。
 //          + openspec/changes/2026-06-15-residual-engine-h-decoupling T2 v3
 // 作者：AgenticDSL Phase 0 / Track B + Phase 1 P1
-// 最后修改日期：2026-07-03 [Phase 4.5: @internal 标记, TODO(mvp) 清理]
+// 最后修改日期：2026-07-03 [Phase 4.5: @internal 标记]
+//   2026-12-14: 去掉元数据行里的 `TODO(mvp) 清理` 标记。该类是 ADR-0020 记录的
+//   已 ship @internal 组件（CognitiveWorker / PDK ReactLoop 内部委托），不是待清理的
+//   MVP 残留；且 review-debt 只扫 .py/.sh/.bats ⇒ 这个标记从来没有被任何人看见。
 //
 // 关于接口的说明：
 // - Pre-Phase 已定义 agenticdsl::ICognitiveOrchestrator（process 回调为 ExecutionResult），
