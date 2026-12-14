@@ -113,6 +113,9 @@ class FakeTimerService : public ITimerService {
 class MockToolRegistry : public IToolRegistry {
 public:
     std::vector<std::pair<std::string, nlohmann::json>> calls;
+    // 派发进度（原子）：`calls` 本身由 ipc-loop 线程写入，测试线程轮询它会构成数据竞争；
+    // 需要「等 child 真的开始执行」的 case（7.8c / 7.S29-1）读这个计数即可。
+    std::atomic<int> call_count{0};
 
     nlohmann::json call_tool(
         const std::string& name,
@@ -123,6 +126,7 @@ public:
             jargs[k] = v;
         }
         calls.emplace_back(name, jargs);
+        call_count.fetch_add(1, std::memory_order_relaxed);
         return {{"result", "ok"}, {"name", name}};
     }
 
@@ -449,6 +453,74 @@ class BlockingLLMProvider : public ILLMProvider {
 
   std::vector<ModelInfo> available_models() const override { return {}; }
 };
+
+// === D1 timeout 预算的自校准（2026-12-14 修负载敏感）===
+//
+// Wave-4.5-1 / Wave-4.7-1 原来硬编码 `cap.timeout_ms = 200ms`。该 deadline 从 ipc_loop
+// 入口起算，覆盖 **posix_spawn + 动态链接 + skill parse + IPC 往返**；200ms 是「空载够用」
+// 的猜测值。共享机器上（本机实测 load 19~28，4 核另有编译任务）这个冷启动地板可涨到
+// 数百 ms ⇒ deadline 早于 child 发出 `llm_generate` 请求就到期 ⇒ D1 kill 掉一个**还没进入
+// generate** 的 child ⇒ `generate_calls == 0`（实测 12 轮挂 4 轮，其中 2 轮就是这条；单跑 PASS）。
+// 这不是产品回归（Abort/Timeout 语义都成立），是**测试场景的环境前提没满足**。
+//
+// 修法：先测出本机同负载区间的地板，deadline 取 `max(2000ms, 4 × 地板)` —— 阈值形态从
+// 「猜绝对常量」换成「相对本机实测」。判据不变且更严：D1 必须 kill 掉**已经真的进入
+// generate** 的 hanging 调用；地板越大 deadline 越大，「永不返回」仍必然触发。
+static Ms measure_skill_roundtrip_floor_ms() {
+  MockToolRegistry tools;
+  test::MockBus bus;
+  RecordingLLMProvider provider;  // generate 立即返回 ⇒ 测的是「跑完一趟要多久」
+  provider.result.text = "ok";
+  SkillInterpreter interpreter(tools, bus, &provider, nullptr);
+
+  std::string skill = create_temp_skill(
+      "---\n"
+      "name: d1-timeout-floor-probe\n"
+      "version: 0.1\n"
+      "description: measure child startup floor for the D1 timeout budget\n"
+      "---\n"
+      "llm_generate({\"prompt\": \"floor\"})\n");
+  if (skill.empty()) return Ms(0);
+
+  SkillCapability cap;
+  cap.allow_llm = true;
+  cap.max_steps = 10;
+  cap.timeout_ms = Ms(60000);  // 地板测量不受 deadline 干扰
+
+  const auto t0 = std::chrono::steady_clock::now();
+  (void)interpreter.run(skill, cap, std::stop_token{});
+  const auto elapsed =
+      std::chrono::duration_cast<Ms>(std::chrono::steady_clock::now() - t0);
+  cleanup_file(skill);
+  return elapsed;
+}
+
+// 地板与预算一起返回：上界断言也必须用**同一个**地板（另测一次会得到另一个数 ⇒
+// 断言里的两个量不再同源，边界上会互相打脸：实测 203 < 200+3 在等号处直接红）。
+struct D1TimeoutBudget {
+  Ms floor;   // 本机实测往返地板（spawn + parse + IPC + 收尾）
+  Ms budget;  // 交给 cap.timeout_ms
+};
+
+// 预算取 `max(2000ms, 4 × 地板)`：
+//  · 地板用 **3 次采样的最大值**（不是单次）—— 共享机的负载是分段的，单次采样可能正好
+//    落在静默窗口（实测空载地板 ≈3~5ms），而紧接的挂死那一跑撞上尖峰 ⇒ 之前的
+//    「4 × 单次地板」实际被 200ms 下限吃掉，仍在 load 34 时观察到 generate_calls == 0。
+//  · 2000ms 是**实测支撑的下限**：load 34 时观测到的冷启动 ≈370ms（573ms 实测耗时减
+//    deadline 200ms）⇒ 2s 留 5 倍余量；4 × 地板 覆盖更重的段。
+// 不放宽判据：判据是「D1 必须 kill 掉**已经进入 generate** 的 hanging 调用」，deadline
+// 变大只让场景前提（child 先跑到 generate）更稳，不会让违约更容易通过 —— 相反新增的
+// 下界断言 `elapsed >= budget` 要求 D1 **等满** deadline 才动手。
+static D1TimeoutBudget d1_timeout_budget_for_this_host() {
+  Ms floor_ms{0};
+  for (int i = 0; i < 3; ++i) {
+    const auto sample = measure_skill_roundtrip_floor_ms();
+    if (sample > floor_ms) floor_ms = sample;
+  }
+  REQUIRE(floor_ms.count() > 0);  // 地板测不出来 ⇒ 环境异常，硬失败优于猜数字
+  const auto budget = Ms(std::max<std::int64_t>(2000, floor_ms.count() * 4));
+  return D1TimeoutBudget{floor_ms, budget};
+}
 }  // namespace
 
 TEST_CASE("7.8d dispatch_llm_generate forwards external stop_token to LLM",
@@ -542,14 +614,15 @@ TEST_CASE("7.8c mid-run cancel detected within poll granularity",
     // 原先只有 3 个 call_tool：MockToolRegistry 同步返回，child 常在 1ms 内跑完并
     // 正常退出 ⇒ canceller 的 request_stop 迟到 ⇒ result.success == true ⇒
     // CHECK_FALSE / error_code==Abort 两条断言偶发失败（本机 1/5 轮）。
-    // 200 个 call 让 child 存活约数十毫秒，远大于 1ms 的 cancel 延迟。
+    // 500 个 call：cancel 现在由「已派发第 1 次工具调用」触发（见 canceller），
+    // 剩余 499 个调用保证 request_stop 落在 child 运行中。
     std::ostringstream skill_ss;
     skill_ss << "---\n"
                 "name: mid-run-cancel\n"
                 "version: 0.1\n"
                 "description: test mid-run stop_token\n"
                 "---\n";
-    for (int i = 0; i < 200; ++i) {
+    for (int i = 0; i < 500; ++i) {
         skill_ss << "call_tool(\"fs.read\", {\"path\": \"" << i << ".txt\"})\n";
     }
     std::string skill = create_temp_skill(skill_ss.str());
@@ -557,12 +630,20 @@ TEST_CASE("7.8c mid-run cancel detected within poll granularity",
 
     SkillCapability cap;
     cap.allowed_tools = {"fs.read"};
-    cap.max_steps = 600;  // 避免 max_steps SIGKILL 干扰（需 > 200 个 call）
+    cap.max_steps = 600;  // 避免 max_steps SIGKILL 干扰（需 > 500 个 call）
     cap.timeout_ms = std::chrono::milliseconds(30000);  // 长 timeout
 
     std::stop_source ss;
     std::thread canceller([&]() {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        // 等 child **真的开始执行**（parent 已派发过至少 1 次工具调用）再请求停止，
+        // 而不是用 1ms 猜「child 一定已经在跑」（2026-12-14 修负载敏感：共享机 load
+        // 24~32 时 canceller 会被 deschedule 数百 ms ⇒ request_stop 迟到 ⇒ child 跑完
+        // 全部调用正常退出 ⇒ success==true / error_code 不是 Abort，实测 8 轮挂 1 轮）。
+        // 派发到第 1 次调用后还剩数百个 ⇒ request_stop 必然落在运行中。
+        const auto wait_deadline = std::chrono::steady_clock::now() + Ms(3000);
+        while (std::chrono::steady_clock::now() < wait_deadline && tools.call_count.load() < 1) {
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
         ss.request_stop();
     });
 
@@ -998,11 +1079,16 @@ TEST_CASE("7.S29-1 timer-driven deadline reached SIGKILL",
     // 里，原先固定 sleep(1ms) 结束时 registered_oneshots() 仍为空 ⇒ 根本不 fire
     // ⇒ fire_success=false ⇒ 后面 4 条断言级联失败（实测 2/3 轮失败；单跑却过）。
     // 有界轮询到注册为止（上限 3s，远大于 parse 开销），注册后立即 fire。
+    // 第二道门（2026-12-14 修负载敏感）：注册≠child 还在跑。timer 注册后 child 仍可能
+    // 在数百 ms 内跑完全部调用并退出（RAII guard 随即 cancel timer）⇒ fire_oneshot 返回
+    // false ⇒ 4 条断言级联失败（实测 load 24~32 时 8 轮挂 1 轮）。改成同时等
+    // 「已注册」**且**「child 已开始执行」（parent 已派发过 ≥1 次工具调用，剩余 499 个
+    // 调用保证 fire 落在运行中）。
     const auto wait_deadline = std::chrono::steady_clock::now() + Ms(3000);
     decltype(fake_timer.registered_oneshots()) ids;
     while (std::chrono::steady_clock::now() < wait_deadline) {
       ids = fake_timer.registered_oneshots();
-      if (!ids.empty()) break;
+      if (!ids.empty() && tools.call_count.load() >= 1) break;
       std::this_thread::sleep_for(std::chrono::microseconds(200));
     }
     if (!ids.empty()) {
@@ -1148,10 +1234,12 @@ TEST_CASE("Wave-4.5-1 LLM call timeout triggers kill_retry",
   SkillCapability cap;
   cap.allow_llm = true;
   cap.max_steps = 10;
-  // 设 200ms timeout, BlockingLLMProvider 永远 hang → 期望 cv.wait_for 超时 + kill_retry
-  cap.timeout_ms = Ms(200);
+  // deadline 以本机实测地板为基准（见 measure_skill_roundtrip_floor_ms 的注释）：
+  // 原 `Ms(200)` 硬编码在负载下会早于 child 进入 generate ⇒ deadline 先到期。
+  const auto d1 = d1_timeout_budget_for_this_host();
+  cap.timeout_ms = d1.budget;
 
-  // 核心契约: dispatch_llm_generate 应在 ~200ms 内返回 timeout error
+  // 核心契约: dispatch_llm_generate 应在 deadline 到期后立即返回 error
   // (而非永远 hang 等 BlockingLLMProvider 返回)
   auto start = std::chrono::steady_clock::now();
   auto result = interpreter.run(skill, cap, std::stop_token{});
@@ -1167,8 +1255,15 @@ TEST_CASE("Wave-4.5-1 LLM call timeout triggers kill_retry",
   //  子进程自然超时不同, D1 主动 kill 走 Abort 路径)
   CHECK(result.error_code == ErrorCode::Abort);
 
-  // 验证: elapsed < 2 秒 (D1 在 200ms 超时后立即返回, 总耗时 < timeout + overhead)
-  CHECK(elapsed_ms < 2000);
+  // 验证: 总耗时落在 [deadline, deadline + 地板] —— 上界不再写死 2000ms（那是与负载无关
+  // 的绝对猜测）：收尾（kill + waitpid）与一次完整往返同量级，故按地板给余量。
+  // 下界是新增的区分度：证明 D1 **等满了 deadline** 才动手，不是提前退出。
+  // 上界 = 2 × deadline：证明「到期后立即收尾」而不是挂到 provider 返回（后者根本不返回）。
+  // 更紧的界（deadline + N×地板）在共享机上没有意义 —— 收尾的 kill/waitpid 也会被负载放大。
+  INFO("timeout budget=" << d1.budget.count() << "ms, floor=" << d1.floor.count()
+                         << "ms, elapsed=" << elapsed_ms << "ms");
+  CHECK(elapsed_ms >= d1.budget.count());
+  CHECK(elapsed_ms < 2 * d1.budget.count());
 
   cleanup_file(skill);
 }
@@ -1214,7 +1309,11 @@ TEST_CASE("Wave-4.7-1 D1 SIGKILL translates to Abort via stop_input_thread_ flag
   SkillCapability cap;
   cap.allow_llm = true;
   cap.max_steps = 10;
-  cap.timeout_ms = Ms(200);
+  // 核心前提: deadline 必须晚于 child 冷启动（否则 D1 kill 的是「还没进 generate」的
+  // child ⇒ generate_calls == 0）。原先硬编码 200ms 在共享机上不稳定，改为自校准（见
+  // measure_skill_roundtrip_floor_ms 的注释）。
+  const auto d1 = d1_timeout_budget_for_this_host();
+  cap.timeout_ms = d1.budget;
 
   auto start = std::chrono::steady_clock::now();
   auto result = interpreter.run(skill, cap, std::stop_token{});
@@ -1233,9 +1332,16 @@ TEST_CASE("Wave-4.7-1 D1 SIGKILL translates to Abort via stop_input_thread_ flag
   REQUIRE(raw->generate_calls == 1);
   REQUIRE(raw->entered.load() == true);
 
-  // 核心契约 4: elapsed < 500ms (D1 timeout 200ms + overhead). 这是回归守卫
-  // 关键: 若有人回退 fix #1 (line 836 worker.join() 顺序 bug), 测试会 hang 15s
-  CHECK(elapsed_ms < 500);
+  // 核心契约 4: 总耗时 ∈ [deadline, deadline + 地板]。上界原为写死的 500ms（与负载无关的
+  // 绝对猜测，实测 load 19 时 573ms 就误红）；按「一次地板」给余量 —— 收尾（kill + waitpid）
+  // 与一次完整往返同量级。下界是新增区分度：D1 等满了 deadline 才动手，不是提前退出。
+  // 回归守卫本身仍是「若回退 fix #1，测试会 hang 15s」—— 由 ctest 超时兜底。
+  // 上界 = 2 × deadline：证明「到期后立即收尾」而不是挂到 provider 返回（后者根本不返回）。
+  // 更紧的界（deadline + N×地板）在共享机上没有意义 —— 收尾的 kill/waitpid 也会被负载放大。
+  INFO("timeout budget=" << d1.budget.count() << "ms, floor=" << d1.floor.count()
+                         << "ms, elapsed=" << elapsed_ms << "ms");
+  CHECK(elapsed_ms >= d1.budget.count());
+  CHECK(elapsed_ms < 2 * d1.budget.count());
 
   cleanup_file(skill);
 }

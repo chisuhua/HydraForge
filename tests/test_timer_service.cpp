@@ -19,6 +19,20 @@ using agenticdsl::ITimerService;
 using agenticdsl::make_default_timer_service;
 using namespace std::chrono_literals;
 
+// liveness 预算（**不是**判据本身）：只回答「被测事件到底会不会到来」。
+//
+// 原先各处的 200~500ms 被当成「同步手段」用，等价于假设「worker 线程一定能在
+// 若干周期内被调度到」。共享机器上该假设不成立：本机实测（2026-12-14，load 20~36，
+// 4 核上有其它会话在编译）同一个二进制 8 轮里 4 轮挂在 `wait_until(..., 200ms)`
+// 或 `sleep_for(50~100ms)` 之后的断言上 —— callback 被 deschedule 数百 ms，事件本身
+// 没丢，只是晚到。
+//
+// ⇒ 判据形态换成「事件驱动等 + 语义断言」：等到事件（或真的等到预算耗尽 ⇒ 真回归），
+// 再用**与时间无关**的断言检查语义（触发次数、是否重复）。
+// 预算取 5s：远大于任何调度抖动，仍远小于 ctest 单测超时；happy path 一命中即返回，
+// 不增加常规耗时。
+constexpr auto kLivenessBudget = std::chrono::milliseconds(5000);
+
 // 测试 helper: 同步等待直到 predicate 为 true 或超时
 // 返回 true = predicate 命中, false = 超时
 template <typename Pred>
@@ -40,7 +54,7 @@ TEST_CASE("register_oneshot_fires_after_delay", "[timer_service][oneshot]") {
   auto id = timer->register_oneshot(50ms, [&] { ++count; });
   REQUIRE(id != 0);
 
-  REQUIRE(wait_until([&] { return count.load() >= 1; }, 500ms));
+  REQUIRE(wait_until([&] { return count.load() >= 1; }, kLivenessBudget));
   REQUIRE(count.load() == 1);
 }
 
@@ -51,9 +65,15 @@ TEST_CASE("register_oneshot_fires_exactly_once", "[timer_service][oneshot]") {
   std::atomic<int> count{0};
   auto id = timer->register_oneshot(30ms, [&] { ++count; });
 
-  REQUIRE(wait_until([&] { return count.load() >= 1; }, 200ms));
-  // 等待 200ms 充分超过 30ms × 2
-  std::this_thread::sleep_for(150ms);
+  // 判据 = 「只触发一次」，不是「多快触发」（2026-12-14 修负载敏感）：
+  // 原写法 `wait_until(..., 200ms)` 把 200ms 当同步手段 —— 共享机上 worker 被
+  // deschedule 数百 ms 时回调还没跑，断言的却是「事件已发生」。
+  // 换判据形态：先等事件（liveness 预算内一定到），再做两次**与时间无关**的语义断言
+  // ——触发瞬间恰好一次（重复入队会在这里露出 2），静置 10 个周期后仍是一次
+  // （拿掉 oneshot 的移除逻辑会在这里持续增长）。区分度比原来只查一次更强。
+  REQUIRE(wait_until([&] { return count.load() >= 1; }, kLivenessBudget));
+  REQUIRE(count.load() == 1);
+  std::this_thread::sleep_for(300ms);  // 10 × 周期
   REQUIRE(count.load() == 1);
 }
 
@@ -66,7 +86,7 @@ TEST_CASE("register_periodic_fires_multiple_times", "[timer_service][periodic]")
   REQUIRE(id != 0);
 
   // 250ms 内应触发 4-6 次 (50ms × 5 = 250ms, 容忍 ±2)
-  REQUIRE(wait_until([&] { return count.load() >= 4; }, 500ms));
+  REQUIRE(wait_until([&] { return count.load() >= 4; }, kLivenessBudget));
   std::this_thread::sleep_for(100ms);
   // 期望 5-7 次 (允许 ±2)
   REQUIRE(count.load() >= 4);
@@ -103,7 +123,7 @@ TEST_CASE("cancel_returns_false_for_fired_oneshot", "[timer_service][cancel]") {
   std::atomic<int> count{0};
   auto id = timer->register_oneshot(20ms, [&] { ++count; });
 
-  REQUIRE(wait_until([&] { return count.load() >= 1; }, 200ms));
+  REQUIRE(wait_until([&] { return count.load() >= 1; }, kLivenessBudget));
   REQUIRE(timer->cancel(id) == false);  // 已触发, 返回 false
 }
 
@@ -139,7 +159,7 @@ TEST_CASE("handler_exception_does_not_kill_worker", "[timer_service][exception]"
   auto id2 = timer->register_oneshot(80ms, [&] { ++count_after_throw; });
 
   // 等到第二个触发
-  REQUIRE(wait_until([&] { return count_after_throw.load() >= 1; }, 500ms));
+  REQUIRE(wait_until([&] { return count_after_throw.load() >= 1; }, kLivenessBudget));
   REQUIRE(count_after_throw.load() == 1);
 }
 
@@ -152,7 +172,7 @@ TEST_CASE("multiple_timers_independent", "[timer_service][independence]") {
   timer->register_oneshot(60ms, [&] { ++c2; });
   timer->register_oneshot(90ms, [&] { ++c3; });
 
-  REQUIRE(wait_until([&] { return c3.load() >= 1; }, 500ms));
+  REQUIRE(wait_until([&] { return c3.load() >= 1; }, kLivenessBudget));
   std::this_thread::sleep_for(50ms);
   REQUIRE(c1.load() == 1);
   REQUIRE(c2.load() == 1);
@@ -169,8 +189,10 @@ TEST_CASE("destructor_joins_worker_cleanly", "[timer_service][lifecycle]") {
         std::this_thread::get_id();
       }
     });
-    std::this_thread::sleep_for(100ms);
-    REQUIRE(captured.load());
+    // 等 periodic **真的跑过一轮**（liveness 预算），而不是用 100ms 固定睡眠猜时机
+    // （2026-12-14 修负载敏感：load 20~36 时 worker 被 deschedule 数百 ms ⇒ 8 轮挂 4 轮）。
+    // 判据仍是「periodic 回调被调用过 + 析构干净」，与等待窗长度无关。
+    REQUIRE(wait_until([&] { return captured.load(); }, kLivenessBudget));
     // timer 析构: worker thread 必须 join, 无泄漏, 无 hang
   }
   SUCCEED("worker thread joined cleanly on destruction");
@@ -232,9 +254,11 @@ TEST_CASE("TimerService dtor_unblocks_within_1s_with_periodic_timer",
   auto timer = make_default_timer_service();
   std::atomic<int> count{0};
   timer->register_periodic(10ms, [&] { ++count; });
-  // 等 periodic 触发几次,worker 进入 cv_.wait_until 等下一个 deadline
-  std::this_thread::sleep_for(50ms);
-  REQUIRE(count.load() >= 1);  // 确认 timer 真的在跑
+  // 前置条件：periodic **确实在跑**，且 worker 已经过一次 wait_until 进入等待下一个 deadline
+  // 的相位（判据依赖这个相位，所以「等 ≥3 次触发」是前置条件，不是被测性质）。
+  // 2026-12-14 修负载敏感：原 `sleep_for(50ms)` 把 50ms 当成「必定已触发」的同步手段 ——
+  // load 20~36 时 worker 被 deschedule 数百 ms ⇒ 8 轮挂 4 轮（count == 0）。
+  REQUIRE(wait_until([&] { return count.load() >= 3; }, kLivenessBudget));
   // 触发 dtor
   const auto t0 = std::chrono::steady_clock::now();
   timer.reset();
