@@ -78,6 +78,13 @@
   → **⚠️ 2026-12-12 订正**：按 ADR-0074 §D4.2 的代理口径裁决，真实 3 模型 baseline 已于 2026-12-11 跑完
   （v2 `parse_valid 0.994` ⇒ PASS）⇒ **C5 按代理口径已转 PASS**；⚠️ 但 C1（AgentForge ≥2 agents，**当前 1**）
   仍为结构性 FAIL ⇒ **Phase 7a 仍不启动**（本裁决不单独解除暂缓）
+  → **⚠️ 2026-12-14 订正（订正上一行的「C1 当前 1」）**：C1 已于 **2026-09-03 U4 ship** 转 PASS
+  （见上一行 C1 条目；本行的「当前 1」是 2026-09-02 判定的**残留**）。
+  ⇒ **现状 = C1 ✅ / C2 ❌ / C3 ✅ / C4 ✅ / C5 ✅ / C6 ✅ = 5/6 PASS**，唯一 FAIL 是 C2（外部组织约束）。
+  ⚠️ **Phase 7a 是否启动仍由作者裁决**（本行只订正事实，不解除暂缓）。
+  ⇒ 事实来源：`scripts/control-plane-eval.py --dry-run`（**2026-12-14 已修取数源**：C1 原硬编码
+  `count=1` 且读 2026-09 的 proposal、C5 原 glob 写死 `*evidence-gate-v1.md` ⇒ 两者都报旧结论；
+  修后同命令输出 5/6 PASS，证据指向真实文件:line）
 - C2 (Solo Dev ≥2 人 OR ≥80h/双周) — 外部约束, 不下降即可复评
 
 ---
@@ -481,7 +488,7 @@
 | 顺延项 | 影响 | 启动条件 | 处理方式 |
 |--------|------|:--------:|---------|
 | ⏸ **Phase 6 服务化 (Candidate B)** | **结构性暂缓** — ADR-0050 §启动条件 #4 Solo Dev 容量 + #5 AgentForge 非真正"外部" 双重不满足 | (1) PDK 生产化达 Sprint 25 末里程碑; (2) AgentForge MVP 验证; (3) 服务化范围文档 ≤1 周可完成 (Solo dev 适配) | ADR-0050 Solo Dev 重新评估 (2026-07-15) + 新 plan `2026-07-15-phase6-agentforge-mvp.md` |
-| ⏸ **Phase 7 Control Plane (MCP Server)** | **结构性暂缓 + Phase 7a 不启动** — **Phase 6c 已于 2026-09-02 收官**（Execution Plane ship 完毕，依赖项 #1-3 + #6 已 ✅ PASS）；**实测: 3/6 条件 FAIL** (C1 AgentForge 1 agent ❌, C2 Solo Dev 1人~27h/周 ❌, C5 Evidence Gate Conditional ❌) per [`2026-09-02-control-plane-eval-v1.md`](audits/2026-09-02-control-plane-eval-v1.md); **2026-09-02 决议: Phase 7a 不启动**（结构性 FAIL 项无文档解药）。**⚠️ 2026-12-12 订正**：C5「Evidence Gate 真实 PASS」按代理口径**已达成**（ADR-0074 §D4.2 裁决，v2 `parse_valid 0.994`）⇒ 3/6 FAIL 中 **C5 已转 PASS**；但 **C1（AgentForge ≥2 agent）+ C2（Solo Dev ≥2 人）仍结构性 FAIL** ⇒ **Phase 7a 仍不启动**（本裁决**不**单独解除暂缓） | (1) Phase 6c Evidence Gate 真实 PASS（需 Sprint 25+ 真实 3 模型 baseline 重测）→ **2026-12-12 按代理口径达成**（见 ADR-0074 §D4.2）；(2) ADR-0073 完整 ship ✅ (2026-08-18); (3) ADR-0075 EnvBackend ship ✅ (2026-08-18); (4) AgentForge ≥2 agent (当前 1) ❌; (5) Solo Dev ≥2 人 (当前 1) ❌; (6) ADR-0068 §附录 A amendment ship ✅ | 评估脚本 [`scripts/control-plane-eval.py`](../scripts/control-plane-eval.py) 自动检测 + 决策表; **每 Sprint 收官重跑**, 待 3/6 FAIL 项中**至少 AgentForge 第 2 agent + Evidence Gate 真实 PASS** 两项转 PASS 且 Solo Dev 容量无下降时, 启动 Phase 7a 重新评估 |
+| ⏸ **Phase 7 Control Plane (MCP Server)** | **结构性暂缓 + Phase 7a 不启动** — **Phase 6c 已于 2026-09-02 收官**（Execution Plane ship 完毕，依赖项 #1-3 + #6 已 ✅ PASS）；**实测: 3/6 条件 FAIL** (C1 AgentForge 1 agent ❌, C2 Solo Dev 1人~27h/周 ❌, C5 Evidence Gate Conditional ❌) per [`2026-09-02-control-plane-eval-v1.md`](audits/2026-09-02-control-plane-eval-v1.md); **2026-09-02 决议: Phase 7a 不启动**（结构性 FAIL 项无文档解药）。**⚠️ 2026-12-12 订正**：C5「Evidence Gate 真实 PASS」按代理口径**已达成**（ADR-0074 §D4.2 裁决，v2 `parse_valid 0.994`）⇒ 3/6 FAIL 中 **C5 已转 PASS**；但 **C1（AgentForge ≥2 agent）+ C2（Solo Dev ≥2 人）仍结构性 FAIL** ⇒ **Phase 7a 仍不启动**（本裁决**不**单独解除暂缓）<br>**⚠️ 2026-12-14 订正（订正上一句的「C1 仍结构性 FAIL」）**：**C1 已于 2026-09-03 U4 ship 转 PASS**（AgentForge 有 `coding_assistant` + `doc_writer` 两个已注册 domain agent）⇒ **现状 5/6 PASS，唯一 FAIL 是 C2**（外部组织约束，`--relaxed` 下非阻塞）。⚠️ **Phase 7a 启动与否仍待作者裁决**，本行只订正事实。 | (1) Phase 6c Evidence Gate 真实 PASS（需 Sprint 25+ 真实 3 模型 baseline 重测）→ **2026-12-12 按代理口径达成**（见 ADR-0074 §D4.2）；(2) ADR-0073 完整 ship ✅ (2026-08-18); (3) ADR-0075 EnvBackend ship ✅ (2026-08-18); (4) AgentForge ≥2 agent → **2026-09-03 U4 ship ✅**（2026-12-14 订正）; (5) Solo Dev ≥2 人 (当前 1) ❌; (6) ADR-0068 §附录 A amendment ship ✅ | 评估脚本 [`scripts/control-plane-eval.py`](../scripts/control-plane-eval.py) 自动检测 + 决策表; **每 Sprint 收官重跑**, 待 3/6 FAIL 项中**至少 AgentForge 第 2 agent + Evidence Gate 真实 PASS** 两项转 PASS 且 Solo Dev 容量无下降时, 启动 Phase 7a 重新评估 |
 | ⏸ **Phase 8a Data Plane (gRPC)** | **结构性暂缓** — 依赖 Control Plane ship ≥3 个月 + 路由阈值实测校准需求 | (1) Phase 7 ship ≥3 个月 + 零 critical bug; (2) MCP 路由阈值实测校准需求; (3) 分布式部署需求 OR LLMDataPlane 高频需求 | 路线图 v3 Phase 8a 启动评估 (per ADR-0077 D8) |
 | ➡️ C16 §5 Cloud plugin 顺延 | 持续关注 | 外部触发 (CloudLLMProvider 实施需求) | 独立 OpenSpec change `phase5-illmprovider-call-chain-v3` 跟踪 (受 Phase 6 暂缓影响) |
 | ➡️ C17 排除 ADR-0030 V2 顺延 | Fleet 实施需求 | FleetOrchestrator 解除延迟 (Oracle 2026-06-27 决议) | C19 或后续 ship 时迁移至 🟡 Partial |
