@@ -34,6 +34,7 @@
 | [coding-agent-session-ux-trust](improvements/coding-agent-session-ux-trust.md) | 4 | 🟢 P2 | ✅ SHIPPED | 会话树 UX + 审批 + 项目信任 |
 | [fix-dsl-assert-jump-target](improvements/fix-dsl-assert-jump-target.md) | 0/1 | 🟠 P1 | ✅ SHIPPED | assert 跳转前导空格 + 跳过节点语义 |
 | [dsl-generator-loop-hardening](improvements/dsl-generator-loop-hardening.md) | post-4 | 🟢 P2（D1/D2 为 P1） | 🟡 PARTIAL | generate_subgraph 元循环：ready queue/end/预算/测试 |
+| [pdk-standalone-header-closure](improvements/pdk-standalone-header-closure.md) | post-4 | 🟠 P2 | 🔴 OPEN | PDK 独立仓头闭包不完整：17 个 contract 头里 7 个无法独立编译 |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -127,6 +128,7 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [pdk-standalone-header-closure](improvements/pdk-standalone-header-closure.md) | 🔴 OPEN | 🟠 P2 | post-4 | PDK 独立仓头闭包不完整：17 个 contract 头里 7 个无法独立编译 |
 | [from-roadmap-phase-7-control-client](improvements/from-roadmap-phase-7-control-client.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | 外部MCP client；backend policy |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by Phase 7a/7b (2026-09-02) | P1 | phase-7 | MCP resources；stdlib subgraph URI |
@@ -155,7 +157,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 111 份** — SHIPPED 67 · PARTIAL 17 · GATED 6 · SUPERSEDED 12 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 112 份** — SHIPPED 67 · PARTIAL 17 · OPEN 1 · GATED 6 · SUPERSEDED 12 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
