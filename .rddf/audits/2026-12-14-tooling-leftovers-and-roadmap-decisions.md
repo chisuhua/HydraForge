@@ -162,6 +162,12 @@
 `.rddf/state/.doctor-report.json`（doctor 每次运行的诊断快照）—— 两者都是运行时产物，
 此前会让 `git status` 变脏。
 
+**C4 的处置（同日）**：`tests/KNOWN_FAILURES.txt` 由「缺失」改为**指针文件** —— 文件头写明
+本仓的活登记是 `tests/DSL_KNOWN_DEFECTS.md` + `[!shouldfail]` 标记机制，**不要**在此追加测试名
+（两套登记会漂移）；并补上游要求的 `# === YYYY-MM-DD refresh summary` 行（否则会从
+`missing-file` 变成 `no-refresh-summary`，等于没修）。doctor：`baseline-freshness.healthy` INFO，
+169 → **168 WARNING**。
+
 doctor 基线：**171 WARNING → 169**（B3/B4 各消 1 条）、INFO 6 → 5。
 
 ## R5 / R6（指针，不重复）

@@ -1,0 +1,20 @@
+# KNOWN_FAILURES baseline — 本仓不使用「测试名清单」这种登记方式
+#
+# 为什么会有这个文件（以及它为什么不是第二套登记）
+# ---------------------------------------------------------------
+# rdd-workflow 的 rdd-doctor / baseline-freshness 诊断假定每个项目都有本文件
+# （它来自上游提案 add-known-failures-baseline，2026-08-04 归档）。本仓**没有已知失败的
+# 测试**，而 DSL 层的「已知缺陷」走的是另一套**可翻转**机制：
+#
+#   tests/DSL_KNOWN_DEFECTS.md   +   Catch2 标记 `[!shouldfail][known-defect:<id>]`
+#   守卫   scripts/check-known-defects.py  ->  ctest housekeeping_known_defects
+#
+# 那套机制的要求是「表里的 id 集合 == 源码标记的 id 集合」，缺陷修好会变成 unexpected pass
+# 强制摘牌 ⇒ 它是活登记。本文件**只是指针**：不要在这里追加测试名（两套登记必然漂移）。
+#
+# 当前登记：0 条（`[!shouldfail]` 标记数 = 0；ctest -LE must_realllm 369/369 绿）
+#
+# 本仓相关的另一类基线（真 LLM）见 docs/guides/testing.md：13 个 must_realllm 测试在无 API key
+# 时是**主动 skip**，不是「通过」——它们不进本文件，也不该被当成已知失败。
+#
+# === 2026-12-14 refresh summary — 建立本指针文件（0 条已知失败；权威登记见 tests/DSL_KNOWN_DEFECTS.md）
