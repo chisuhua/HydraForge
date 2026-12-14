@@ -77,7 +77,10 @@ def render(rows):
         "|------|------|--------|------|------|",
     ]
     for r in rows:
-        out.append("| [%s](%s.md) | %s | %s | %s | %s |" % (
+        # 链接必须相对**索引文件所在目录**（.rddf/）⇒ 写 `improvements/<name>.md`。
+        # ⚠️ 旧写法 `[name](name.md)` 从 .rddf/ 解析到 `.rddf/<name>.md`（不存在）
+        #    ⇒ 126 处链接全断；生成器是唯一写入口 ⇒ 在这里修，不手改生成段。
+        out.append("| [%s](improvements/%s.md) | %s | %s | %s | %s |" % (
             r["name"], r["name"], esc(r["raw"]), esc(r["priority"]),
             esc(r["phase"]), esc(r["topic"])))
     counts = {}

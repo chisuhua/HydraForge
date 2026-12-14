@@ -126,7 +126,10 @@ def main(argv: list[str]) -> int:
         name=name, priority=args.priority, phase=args.phase,
         kind=args.kind, topic=args.topic, mark=REQUIRED_MARK,
     )
-    row = f"| [{name}]({name}.md) | {args.phase} | {args.priority} | 🔴 open | {args.topic} |"
+    # 链接相对**索引文件所在目录**（.rddf/）⇒ 必须带 `improvements/` 前缀。
+    # ⚠️ 旧写法 `[name](name.md)` 解析到 `.rddf/<name>.md`（不存在）⇒ 断链。
+    row = (f"| [{name}](improvements/{name}.md) | {args.phase} | {args.priority} "
+           f"| 🔴 open | {args.topic} |")
 
     if args.dry_run:
         print(f"--- 将创建 {path} ---\n{content}")

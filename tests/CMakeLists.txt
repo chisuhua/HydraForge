@@ -503,6 +503,16 @@ add_test(NAME housekeeping_improvement_ledger
          COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_improvement_ledger.py
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
+# 提案台账守卫的**判别力自检**（2026-12-14）：判据 4（链接路径必须解析到真实文件）
+# 落地时补的。判据 1 只比对链接的**文件名 stem** ⇒ 链接**路径写错**照样放行：
+# 实测生成段的 126 处链接写成 `[name](name.md)`，从 `.rddf/` 解析到 `.rddf/<name>.md`
+# （不存在，真实位置在 `.rddf/improvements/`）⇒ 全断而守卫全绿。
+# 判据：① 规范链接不报；② **旧形态**链接（断链）必报；③ 指向不存在文件必报；
+# ④ 突变体对照（判据 4 失效）⇒ ②③ 变绿 ⇒ 证明判据 4 有判别力（非恒绿断言）。
+add_test(NAME housekeeping_improvement_ledger_selftest
+         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_improvement_ledger.py --self-test
+         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
 # change 2026-12-09-adr-index-audit-status-alignment：
 # 同一批 ADR 的状态被 adr_relationships.py / doc_metrics.py / adr_lint.py 各自解析，
 # 历史上三份正则不同 ⇒ relationships.md 与 active-status.md 的计数互相矛盾。

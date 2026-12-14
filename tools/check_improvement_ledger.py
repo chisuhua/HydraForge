@@ -8,12 +8,17 @@
 提案已改 `⛔ CANCELLED`，手写表那一行仍写 `🔴 OPEN`（2026-12-13 `add-improve-format-conflict`
 收尾时撞到，手工同步才补上）。
 
-## 判据（三条）
+## 判据（四条）
 
 1. **手写表的链接目标必须存在**（抓悬空链接 —— 提案被改名/删除后手写表没跟上）；
 2. **手写表内不得重复**同一提案（同一提案两行 ⇒ 状态二义）；
 3. **带 `<!-- ledger-required -->` 标记的提案必须出现在手写表**
-   （新提案由 `tools/new-improvement.py` 写入该标记 ⇒ 「新建后漏登记」可机判）。
+   （新提案由 `tools/new-improvement.py` 写入该标记 ⇒ 「新建后漏登记」可机判）；
+4. **索引文件里每个 `.md` 链接都必须能解析到真实文件**（相对索引文件所在目录）。
+   ⚠️ 判据 1 只比对**文件名 stem** ⇒ 链接**路径写错**照样放行：实测 2026-12-14
+   生成段的 126 处链接写成 `[name](name.md)`，从 `.rddf/` 解析到 `.rddf/<name>.md`
+   （不存在，真实位置是 `.rddf/improvements/<name>.md`）⇒ 全断而守卫全绿。
+   判据 4 按 markdown 相对链接语义解析 ⇒ 路径写错即红（覆盖手写表 + 生成段两处）。
 
 ## 为什么用「标记」而不是「所有提案都必须在手写表」
 
@@ -45,6 +50,8 @@ MANUAL_HEADING = "## 当前路线图工作流"
 
 REQUIRED_MARK = "<!-- ledger-required -->"
 ROW_RE = re.compile(r"^\|\s*\[([^\]]+)\]\(([^)]+)\)\s*\|")
+# 索引文件里的 markdown 链接（只看 .md 目标；http(s)/锚点不解析）
+LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+\.md)\)")
 
 
 def read_manual_rows(path: str) -> list[tuple[int, str, str]]:
@@ -80,13 +87,126 @@ def has_required_mark(name: str) -> bool:
 
 
 def stem_of(target: str) -> str:
-    return target[:-3] if target.endswith(".md") else target
+    """取链接目标的**文件名 stem**（不含目录、不含 .md）。
+
+    ⚠️ 必须用 basename：链接带目录前缀（`improvements/<name>.md`）是**正确形态**，
+    只按整串截 .md 会得到 `improvements/<name>` ⇒ 与提案 stem 对不上（2026-12-14）。
+    """
+    base = os.path.basename(target)
+    return base[:-3] if base.endswith(".md") else base
+
+
+def check_link_paths(index_path: str, text: str) -> list[str]:
+    """判据 4：索引文件里每个 `.md` 链接都必须解析到真实文件。
+
+    按 markdown 相对链接语义：相对**索引文件所在目录**解析。
+    """
+    violations: list[str] = []
+    base = os.path.dirname(os.path.abspath(index_path))
+    for ln, line in enumerate(text.splitlines(), 1):
+        for m in LINK_RE.finditer(line):
+            target = m.group(1)
+            resolved = os.path.normpath(os.path.join(base, target))
+            if not os.path.isfile(resolved):
+                violations.append(
+                    f"{index_path}:{ln}: 链接 `{target}` 解析到 `{resolved}` —— "
+                    f"该文件不存在（链接必须相对索引文件所在目录 `.rddf/`）"
+                )
+    return violations
+
+
+def _self_test() -> int:
+    """判别力自检（3 用例 + 1 组突变体对照）—— 覆盖判据 4（链接路径解析）。
+
+    | 用例 | 断言 |
+    |---|---|
+    | T1 | 规范链接 `improvements/foo.md`（文件存在）⇒ 无违规 |
+    | T2 | **旧形态**链接 `foo.md`（文件在 `improvements/` 下）⇒ 违规（断链被抓住） |
+    | T3 | 指向完全不存在文件的链接 ⇒ 违规 |
+    | T4 | 突变体对照：关掉判据 4 ⇒ T2/T3 变绿 ⇒ 证明判据 4 有判别力 |
+    """
+    import shutil
+    import tempfile
+
+    scratch = os.environ.get("TMPDIR") or "/tmp/opencode"
+    if not os.path.isdir(scratch):
+        scratch = tempfile.gettempdir()
+    tmp = tempfile.mkdtemp(prefix="improvement-ledger-selftest-", dir=scratch)
+    failures: list[str] = []
+    try:
+        idx_dir = os.path.join(tmp, ".rddf")
+        impl_dir = os.path.join(idx_dir, "improvements")
+        os.makedirs(impl_dir)
+        with open(os.path.join(impl_dir, "foo.md"), "w", encoding="utf-8") as f:
+            f.write("# foo\n")
+        index_path = os.path.join(idx_dir, "improvement-suggestions.md")
+
+        def write_index(link: str) -> str:
+            text = (
+                "# Improvement Suggestions\n\n"
+                "## 当前路线图工作流\n\n"
+                f"| [foo]({link}) | 0 | P2 | 🔴 open | t |\n\n"
+                "<!-- BEGIN GENERATED INDEX -->\n"
+                f"| [foo]({link}) | ✅ SHIPPED | P2 | phase-x | t |\n"
+                "<!-- END GENERATED INDEX -->\n"
+            )
+            with open(index_path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return text
+
+        # T1 规范链接 ⇒ 无违规
+        v = check_link_paths(index_path, write_index("improvements/foo.md"))
+        if v:
+            failures.append(f"T1 失败: 规范链接被报违规 {v}")
+        else:
+            print("✓ T1 规范链接 `improvements/foo.md` ⇒ 无违规")
+
+        # T2 旧形态链接（断链）⇒ 必须报
+        v = check_link_paths(index_path, write_index("foo.md"))
+        if not v:
+            failures.append("T2 失败: 旧形态链接 `foo.md` 未被报（断链放行）")
+        else:
+            print("✓ T2 旧形态链接 `foo.md` ⇒ 报断链")
+
+        # T3 指向不存在的文件 ⇒ 必须报
+        v = check_link_paths(index_path, write_index("improvements/nope.md"))
+        if not v:
+            failures.append("T3 失败: 指向不存在文件的链接未被报")
+        else:
+            print("✓ T3 指向不存在文件的链接 ⇒ 报断链")
+
+        # T4 突变体对照：判据 4 失效 ⇒ T2/T3 变绿
+        original = globals()["check_link_paths"]
+        try:
+            globals()["check_link_paths"] = lambda *_a, **_k: []
+            v_mut = check_link_paths(index_path, write_index("foo.md"))
+        finally:
+            globals()["check_link_paths"] = original
+        if v_mut:
+            failures.append(f"T4 失败: 突变体（判据 4 失效）仍报违规 ⇒ T2/T3 无判别力（{v_mut}）")
+        else:
+            print("✓ T4 突变体对照: 判据 4 失效 ⇒ T2/T3 变绿（有判别力）")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    if failures:
+        for msg in failures:
+            print(f"✗ {msg}", file=sys.stderr)
+        print(f"FAIL: {len(failures)} 项", file=sys.stderr)
+        return 1
+    print("OK: 提案台账守卫判别力自检通过（3 用例 + 1 组突变体对照）")
+    return 0
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--list", action="store_true", help="打印手写表与标记提案清单后 exit 0")
+    ap.add_argument("--self-test", action="store_true",
+                    help="运行判别力自检（3 用例 + 1 组突变体对照）")
     args = ap.parse_args(argv)
+
+    if args.self_test:
+        return _self_test()
 
     if not os.path.isdir(IMPL_DIR):
         print(f"ERROR: {IMPL_DIR} 不存在 —— 不是本仓根？", file=sys.stderr)
@@ -138,6 +258,9 @@ def main(argv: list[str]) -> int:
                 f".rddf/improvements/{name}.md: 含 `{REQUIRED_MARK}` 标记，但**未登记进手写表**"
                 f" —— 用 tools/new-improvement.py 创建会同时登记；手工创建请补手写表一行"
             )
+
+    # ④ 链接路径必须能解析到真实文件（覆盖手写表 + 生成段两处）
+    violations += check_link_paths(INDEX, open(INDEX, encoding="utf-8").read())
 
     scale = f"手写表 {len(rows)} 行 / 提案 {len(proposals)} 份 / 带标记 {len(marked)} 份"
     if violations:
