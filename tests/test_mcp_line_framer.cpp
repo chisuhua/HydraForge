@@ -185,13 +185,25 @@ TEST_CASE("MCP framer: scanning cost is linear in bytes, not quadratic in chunk 
   // 判据给的是**可复算的对照数字**：同一份数据、同一个机器，
   // 新写法 vs 旧写法（legacy_scan_cost 就是旧读循环的算法：
   // 每来一块就对整个缓冲区从头 find('\n')，且没有扫描偏移）。
+  //
+  // === 2026-12-14：负载敏感修正 ===
+  // 修前实测（共享机 load ~21，20 轮挂 2 轮，**全部挂在下面 ②**）：
+  // `new_many` 在忙时可从安静的 11ms 涨到 28~39ms（3.5×），而分母 `legacy_many`
+  // 涨得不成比例 ⇒ 「两个**独立测量**的墙钟量相比」在共享机上**不是可测性质**
+  // （与 `test_tool_parallel_execution` 的结论同源，见 e844cbde）。
+  //
+  // 修法（不放宽任何阈值，**放大被测差异**）：
+  //  - `many` 块大小 4 KiB → 1 KiB（块数 1024 → 4096）：总量不变 ⇒ 新写法仍线性、
+  //    耗时基本不变；旧写法是平方 ⇒ 分母涨约 4× ⇒ ② 的余量从 2.2× 提到 ~9×；
+  //  - 删掉 ④（「4 MiB 不该超过 60ms」）—— 那是**机器速度预算**，共享机上不可测；
+  //    数字仍由 INFO 打印，线性语义由 ①（同代码路径的比值，抗噪）承担。
   constexpr std::size_t kTotal = 4u * 1024u * 1024u;
   struct Case {
     std::size_t chunk_bytes;
     std::size_t chunks;
   };
   const Case few{64u * 1024u, kTotal / (64u * 1024u)};  // 64 块
-  const Case many{4u * 1024u, kTotal / (4u * 1024u)};   // 1024 块（≥256 ✓）
+  const Case many{1u * 1024u, kTotal / (1u * 1024u)};   // 4096 块（≥256 ✓）
 
   const std::string big(few.chunk_bytes, 'x');
   const std::string small(many.chunk_bytes, 'x');
@@ -201,23 +213,33 @@ TEST_CASE("MCP framer: scanning cost is linear in bytes, not quadratic in chunk 
   const double legacy_few = best_ms([&] { (void)legacy_scan_cost(big, few.chunks); });
   const double legacy_many = best_ms([&] { (void)legacy_scan_cost(small, many.chunks); });
 
-  INFO("new:  64 chunks=" << new_few << "ms  1024 chunks=" << new_many << "ms");
-  INFO("old:  64 chunks=" << legacy_few << "ms  1024 chunks=" << legacy_many << "ms");
-  INFO("old examined bytes: 64 chunks=" << legacy_scan_cost(big, few.chunks)
-                                    << "  1024 chunks=" << legacy_scan_cost(small, many.chunks));
+  // 旧的「扫描字节数」是**确定性**量 ⇒ 只算一次，INFO 与 ③ 共用。
+  // （修前 INFO 与 ③ 各重算一次；`many` 放大到 4096 块后单次约 0.7s，
+  //   白烧 1.4s 不值得。）
+  const std::size_t legacy_bytes_few = legacy_scan_cost(big, few.chunks);
+  const std::size_t legacy_bytes_many = legacy_scan_cost(small, many.chunks);
 
-  // ① 块数 ×16：新写法耗时基本**持平**（线性 ⇒ 总量固定则代价固定）。
-  //    （若有人把扫描改回「每来一块从头重扫」，这里会从 ~6ms 涨到 ~100ms ⇒ 变红。）
+  INFO("new:  " << few.chunks << " chunks=" << new_few << "ms  "
+                << many.chunks << " chunks=" << new_many << "ms");
+  INFO("old:  " << few.chunks << " chunks=" << legacy_few << "ms  "
+                << many.chunks << " chunks=" << legacy_many << "ms");
+  INFO("old examined bytes: " << few.chunks << " chunks=" << legacy_bytes_few
+                              << "  " << many.chunks << " chunks=" << legacy_bytes_many);
+
+  // ① 块数 ×64：新写法耗时基本**持平**（线性 ⇒ 总量固定则代价固定）。
+  //    （若有人把扫描改回「每来一块从头重扫」，这里会随块数线性上涨 ⇒ 变红。）
   REQUIRE(new_many < new_few * 4.0 + 10.0);
 
   // ② 高块数下新写法显著快于旧写法（=「改动前 / 改动后」的可复算对照）。
+  //    2026-12-14：块数放大到 4096 后余量从 2.2× 提到 ~19×（实测 7.1ms vs 689ms）。
   REQUIRE(new_many < legacy_many / 5.0);
 
   // ③ 旧写法的代价随块数**平方**增长（这一条是**确定性**的：与机器快慢无关）——
   //    它就是「改动前」的复杂度证据。
-  REQUIRE(legacy_scan_cost(small, many.chunks) >
-          legacy_scan_cost(big, few.chunks) * 10);
+  REQUIRE(legacy_bytes_many > legacy_bytes_few * 10);
 
-  // ④ 绝对上界：4 MiB 的线性扫描不该到几十毫秒。
-  REQUIRE(new_many < 60.0);
+  // ④（已删除，2026-12-14）：原为 `REQUIRE(new_many < 60.0)` —— 一个**绝对墙钟上界**。
+  //    共享机上「4 MiB 线性扫描不超过 60ms」不是可测性质（load 20+ 时单次测量可到 40ms，
+  //    三次采样全被命中即假红）。数字仍由上面的 INFO 打印，供人工判读。
+  //    线性语义由 ① 承担：它比的是**同一段代码**在两种块数下的耗时，两侧同受载 ⇒ 抗噪。
 }

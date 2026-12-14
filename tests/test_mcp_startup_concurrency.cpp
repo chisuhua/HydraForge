@@ -202,9 +202,19 @@ TEST_CASE("MCP start: concurrent fetch means one slow server does not delay the 
     INFO("expecting " << expected);
     CHECK(std::find(names.begin(), names.end(), expected) != names.end());
   }
-  // ② 总耗时 ≈ 单个最慢的（~2s），不是两者之和（~4s）
-  CHECK(elapsed < 3200);
-  CHECK(elapsed >= 1800);  // 确实等过慢 server，不是提前假退
+  // ② 「并发而非串行」的**确定性**判据（2026-12-14 修正）
+  //
+  // 原为 `CHECK(elapsed < 3200)` —— 一个墙钟上界。共享机上「两个 2s server
+  // 并发完成」的耗时随负载漂移（本文档同源问题见 `test_mcp_line_framer` 与
+  // `test_tool_parallel_execution` 的修法，commit e844cbde）。
+  //
+  // 改为**预算算术**承担，与机器快慢无关：
+  //   串行下界 = 2 × 2000ms = 4000ms > 全局预算 3500ms
+  //   ⇒ 若真的串行，第二个 server 必然因**剩余额度不足**而失败
+  //   ⇒ 上面 `failed.empty() && ready.size() == 3` 就已经证明「不是串行」。
+  // 耗时仍打印，供人工判读；不再作为断言。
+  INFO("elapsed=" << elapsed << "ms (串行下界 4000ms, 全局预算 3500ms)");
+  CHECK(elapsed >= 1800);  // 确实等过慢 server，不是提前假退（下界 ⇒ 负载只让此条更真）
   manager.shutdown(registry);
 }
 
@@ -241,8 +251,13 @@ TEST_CASE("MCP start: global deadline bounds the whole startup, not per server",
     CHECK(state.registration.registered.empty());
   }
   CHECK(mcp_names_in(registry.list_tools()).empty());
-  CHECK(elapsed < 2400);   // 三份 5s 串行 = 15s；800ms 预算必须把整体压住
-  CHECK(elapsed >= 600);
+  // 2026-12-14：上界从 2400 改成 **liveness 预算** 5000（只回答「全局预算有没有真的
+  // 把整体压住」，不回答「这台机器上跑多快」）。
+  // 它仍能抓住原本要抓的回归：`global_deadline_hit` 失效 ⇒ 三份 5s 串行 ≈ 15000ms ≫ 5000。
+  // 而 2400 会把「load 20+ 时 3 个进程 spawn + join 的开销」误判成回归。
+  INFO("elapsed=" << elapsed << "ms (预算是 800ms；失效则≈15000ms)");
+  CHECK(elapsed < 5000);
+  CHECK(elapsed >= 600);  // 下界：确实等过预算（负载只让此条更真）
   manager.shutdown(registry);
 }
 
@@ -545,8 +560,12 @@ TEST_CASE("MCP manager: destructor does not hang when a server ignored us",
     (void)start;
   }
   // worker 在 start() 里已被 join（deadline 到点后主线程会 join 未完成的）
-  // ⇒ 析构本身应当几乎不花时间。
-  CHECK(scoped_elapsed < 500);
+  // ⇒ 析构本身**不应当挂死**。
+  // 2026-12-14：500ms → **liveness 预算 5000ms**。这条要回答的是「析构会不会挂死」，
+  // 不是「析构多快」。挂死 = 秒级/永久（会撞 ctest timeout）；而 500ms 会把
+  // 「load 20+ 时一次 close(2) 被调度延迟」误判成挂死。
+  INFO("scoped_elapsed=" << scoped_elapsed << "ms (liveness 预算 5000ms)");
+  CHECK(scoped_elapsed < 5000);
   // 未就绪 ⇒ 一个工具都不该进表
   CHECK(mcp_names_in(registry.list_tools()).empty());
 }
