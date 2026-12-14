@@ -19,21 +19,21 @@
 
 | Name | Phase | Priority | Status | 主题 |
 |------|-------|----------|--------|------|
-| [rddf-status-governance](improvements/rddf-status-governance.md) | 0 | 🔴 P0 | 🟡 draft | 状态词表/索引/active change 出口 |
-| [dsl-test-first-harness](improvements/dsl-test-first-harness.md) | 0.7 | 🔴 P0 | 🔴 open | DSL 语义 + 元循环测试先行（known-defect 可翻转） |
-| [coding-agent-turn-loop](improvements/coding-agent-turn-loop.md) | 1 | 🔴 P0 | 🟡 draft（待 ADR D1） | harness turn/run 循环 + 用量账本 |
-| [coding-agent-tool-protocol](improvements/coding-agent-tool-protocol.md) | 1 | 🔴 P0 | 🟡 draft（待 ADR D2） | 原生 tool calling + 并行 + 校验 + 截断 |
-| [coding-agent-tool-discovery-tiering](improvements/coding-agent-tool-discovery-tiering.md) | 1.4 | 🟠 P1 | 🔴 open | 暴露度分层 + 活动集 + 工具搜索（#32/33/40） |
-| [coding-agent-context-assembly](improvements/coding-agent-context-assembly.md) | 2 | 🟠 P1 | 🔴 open | system prompt 分段 + AGENTS.md + 技能按需 |
-| [coding-agent-compaction-v2](improvements/coding-agent-compaction-v2.md) | 2 | 🟠 P1 | 🔴 open | 压缩 entry 化 + 切点白名单 + overflow |
-| [coding-agent-streaming-real](improvements/coding-agent-streaming-real.md) | 2 | 🟠 P1 | 🔴 open | 真流式 + UTF-8 + sink 生命周期 |
-| [coding-agent-interfaces](improvements/coding-agent-interfaces.md) | 3 | 🟠 P1 | 🔴 open | print / JSON / RPC / SDK |
-| [coding-agent-extension-surface](improvements/coding-agent-extension-surface.md) | 3 | 🟠 P1 | 🔴 open | 事件面 + 门控 + 模板 + Skills |
-| [coding-agent-mcp-client](improvements/coding-agent-mcp-client.md) | 4 | 🟢 P2 | 🔴 open | MCP client（stdio + HTTP） |
-| [coding-agent-model-metadata](improvements/coding-agent-model-metadata.md) | 2/4 | 🟢 P2 | 🔴 open | 模型目录 + thinking level + 路由 |
-| [coding-agent-session-ux-trust](improvements/coding-agent-session-ux-trust.md) | 4 | 🟢 P2 | 🔴 open | 会话树 UX + 审批 + 项目信任 |
-| [fix-dsl-assert-jump-target](improvements/fix-dsl-assert-jump-target.md) | 0/1 | 🟠 P1 | 🔴 open | assert 跳转前导空格 + 跳过节点语义 |
-| [dsl-generator-loop-hardening](improvements/dsl-generator-loop-hardening.md) | post-4 | 🟢 P2（D1/D2 为 P1） | 🔴 open | generate_subgraph 元循环：ready queue/end/预算/测试 |
+| [rddf-status-governance](improvements/rddf-status-governance.md) | 0 | 🔴 P0 | ✅ SHIPPED | 状态词表/索引/active change 出口 |
+| [dsl-test-first-harness](improvements/dsl-test-first-harness.md) | 0.7 | 🔴 P0 | ✅ SHIPPED | DSL 语义 + 元循环测试先行（known-defect 可翻转） |
+| [coding-agent-turn-loop](improvements/coding-agent-turn-loop.md) | 1 | 🔴 P0 | 🟡 PARTIAL | harness turn/run 循环 + 用量账本 |
+| [coding-agent-tool-protocol](improvements/coding-agent-tool-protocol.md) | 1 | 🔴 P0 | 🟡 PARTIAL | 原生 tool calling + 并行 + 校验 + 截断 |
+| [coding-agent-tool-discovery-tiering](improvements/coding-agent-tool-discovery-tiering.md) | 1.4 | 🟠 P1 | ✅ SHIPPED | 暴露度分层 + 活动集 + 工具搜索（#32/33/40） |
+| [coding-agent-context-assembly](improvements/coding-agent-context-assembly.md) | 2 | 🟠 P1 | ✅ SHIPPED | system prompt 分段 + AGENTS.md + 技能按需 |
+| [coding-agent-compaction-v2](improvements/coding-agent-compaction-v2.md) | 2 | 🟠 P1 | ✅ SHIPPED | 压缩 entry 化 + 切点白名单 + overflow |
+| [coding-agent-streaming-real](improvements/coding-agent-streaming-real.md) | 2 | 🟠 P1 | ✅ SHIPPED | 真流式 + UTF-8 + sink 生命周期 |
+| [coding-agent-interfaces](improvements/coding-agent-interfaces.md) | 3 | 🟠 P1 | 🟡 PARTIAL | print / JSON / RPC / SDK |
+| [coding-agent-extension-surface](improvements/coding-agent-extension-surface.md) | 3 | 🟠 P1 | 🟡 PARTIAL | 事件面 + 门控 + 模板 + Skills |
+| [coding-agent-mcp-client](improvements/coding-agent-mcp-client.md) | 4 | 🟢 P2 | ✅ SHIPPED | MCP client（stdio + HTTP） |
+| [coding-agent-model-metadata](improvements/coding-agent-model-metadata.md) | 2/4 | 🟢 P2 | ✅ SHIPPED | 模型目录 + thinking level + 路由 |
+| [coding-agent-session-ux-trust](improvements/coding-agent-session-ux-trust.md) | 4 | 🟢 P2 | ✅ SHIPPED | 会话树 UX + 审批 + 项目信任 |
+| [fix-dsl-assert-jump-target](improvements/fix-dsl-assert-jump-target.md) | 0/1 | 🟠 P1 | ✅ SHIPPED | assert 跳转前导空格 + 跳过节点语义 |
+| [dsl-generator-loop-hardening](improvements/dsl-generator-loop-hardening.md) | post-4 | 🟢 P2（D1/D2 为 P1） | 🟡 PARTIAL | generate_subgraph 元循环：ready queue/end/预算/测试 |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
