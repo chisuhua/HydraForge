@@ -1,0 +1,40 @@
+# deferral 豁免台账（存量噪音一次性登记）
+#
+# 约定见上游 `docs/architecture/deferral-registration.md` §存量噪音：
+# 存量文档里的历史无标识 deferral 一次性登记在此（**可审计的账本，不是静默忽略**）；
+# 清单条目不再命中时 doctor 会提示「可清理」⇒ 清单不会静默腐坏。
+#
+# ⚠️ 格式：**每行一个相对仓库根的路径**（路径行不得带行尾注释 —— 解析器只认整行路径，
+#    `#` 开头的整行才是注释）；理由写在上方的独立注释行里。
+# ⚠️ 新写的 deferral 一律带目标标识（「另案（已登记：<slug>）」/「另案（backlog：<topic>）」）
+#    —— 豁免台账只登记**存量**，不构成新 deferral 的免罪符。
+
+# 提案已 ⛔ CANCELLED（2026-11-30，裁决 C：不落盘）；本文的「另行立项」是当时的**历史记录**
+.rddf/improvements/coding-agent-harness-transcript-topics.md
+
+# 2026-12-08 评审报告的历史记录；ADR-0092 组 B 的既有缺陷后续由独立 change 承接
+.rddf/reviews/2026-12-08-adr-0092-group-b-implementation-arch-review.md
+
+# 2026-12-08 评审报告的历史记录（4.3 已显式划出范围外）
+.rddf/reviews/2026-12-08-phase4-mcp-project-config-arch-review.md
+
+# 2026-12-08 评审报告的历史记录（4.3 已显式划出范围外）
+.rddf/reviews/2026-12-08-yolo-turn-loop-e2e-arch-review.md
+
+# ADR-0052 修订评审的历史记录；相关实施项已在 ADR-0052 修订记录与 ADR-0053 不变量表就地登记
+.rddf/reviews/adr-0052-entry-tool-ea.md
+
+# ADR-0069 D3 评审的历史记录；实施项已在 ADR-0052 修订记录登记
+.rddf/reviews/adr-0069-d3.md
+
+# ADR-0079 v1.3 评审的历史记录；`.tmp` 残留已在 D14 就地登记
+.rddf/reviews/adr-0079-v1-3-append-only-compaction.md
+
+# ADR-0090 评审的历史记录；D 条已由 `coding-agent-transcript-enablement` 承接
+.rddf/reviews/adr-0090.md
+
+# ADR-0091 amendment 评审的历史记录（H1–H7 下沉 spec + 另立 ADR 均为当时裁决）
+.rddf/reviews/adr-0091-hook-concurrency-amendment.md
+
+# ADR-0092 oracle 评审的历史记录（provenance 判据问题由作者在 ADR-0092 签批时裁决）
+.rddf/reviews/adr-0092-oracle-review.md

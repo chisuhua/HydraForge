@@ -120,7 +120,7 @@ New value = 1
 | **M 通过 init 注入** | `pdk_plugin_init` 增加 registry 注入，插件改 file-static | 新 ABI 符号 + 插件侧改造，超出本批 |
 
 按提案的前置 gate（metis：若 B 是双所有权 ⇒ **就是两个病，1.5 天打包估时失效**），
-本批只修 A；B 的根因与候选方案在此存档，**另立 change**（建议排在 ADR-0091 V5 之前，
+本批只修 A；B 的根因与候选方案在此存档，**另立 change**（建议排在 ADR-0091 V5 之前，（已登记：chat-session-impl-dtor-race）
 与提案一致），实施前需确认：
 1. 插件（第三方）是否允许要求宿主 `ENABLE_EXPORTS`；
 2. `g_cancellation_registry` 的宿主注入点（`pdk_plugin_init` vs 新 setter）；

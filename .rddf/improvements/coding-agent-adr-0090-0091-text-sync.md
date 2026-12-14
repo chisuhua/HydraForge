@@ -8,7 +8,7 @@
 
 > **收尾**（2026-11-30）：T2/T3 随 commit `cd9013f` 落地；T1 先对齐为「延后裁决」（commit `cd9013f`），
 > 随后由作者裁决 **C（不落 transcript）** 并写入 ADR-0090 §二.6（commit `f662225`，含三条理由 + 机判守卫指针 + 决策变更留痕）。
-> 承接载体 `coding-agent-harness-transcript-topics` 已 ✅ CLOSED；D 条另立 `coding-agent-transcript-enablement`。
+> 承接载体 `coding-agent-harness-transcript-topics` 已 ✅ CLOSED；D 条另立 `coding-agent-transcript-enablement`。（已登记：coding-agent-transcript-enablement）
 > 本提案的 AC（含「Status 转 ✅ SHIPPED」）全部满足。
 
 > **2026-11-30 收尾记录**：T2（`entry_tool` 归属订正）与 T3（ADR-0091 V10 载体表述）已随 commit `cd9013f` 落地，
@@ -37,7 +37,7 @@
 
 | # | 位置 | 现状 | 要改成什么 | 触发条件 |
 |---|------|------|------------|----------|
-| **T1** | ADR-0090 §二.6（`:134`）与 §七.2（`:282`） | §二.6 写「**不要动** `session_writer` 白名单，`harness.*` 是否落盘 transcript **另行裁决**，本 ADR 不要求」；§七.2 却列一行「session transcript topic 白名单 ⇒ **同步新 topic**」⇒ **同一份 ADR 内部自相矛盾** | 二者对齐（要么删 §七.2 那行，要么把它改写为「延后裁决，另立 change」）—— **属决策章修订** | 需要一次「transcript 是否记录 harness.* 主题」的**独立裁决**（会改变 session transcript 内容 ⇒ 行为变更，需同步 `session_writer.cpp` + 回归） |
+| **T1** | ADR-0090 §二.6（`:134`）与 §七.2（`:282`） | §二.6 写「**不要动** `session_writer` 白名单，`harness.*` 是否落盘 transcript **另行裁决**，本 ADR 不要求」；§七.2 却列一行「session transcript topic 白名单 ⇒ **同步新 topic**」⇒ **同一份 ADR 内部自相矛盾** | 二者对齐（要么删 §七.2 那行，要么把它改写为「延后裁决，另立 change」）—— **属决策章修订** | 需要一次「transcript 是否记录 harness.* 主题」的**独立裁决**（会改变 session transcript 内容 ⇒ 行为变更，需同步 `session_writer.cpp` + 回归） |（已登记：本提案 T1 裁决 = 否，见 ADR-0090 修订记录 2026-11-30）
 | **T2** | ADR-0090 §二.11（`:160`）+ §七.2（`:284`） | §二.11 写「ADR-0082 目前搁置」，§七.2 写「ADR-0082 搁置中」；而 ADR-0082 实为 **✅ Approved**（2026-08-21）⇒ **状态误述**；且 ADR-0082 全文 0 次提及 `entry_tool`（该契约的真实落点是 `include/agenticdsl/pdk/manifest.h:38` + `src/modules/pdk/manifest_validator.cpp:227-236`）⇒ **归属误判** | 把「ADR-0082 搁置中」改为准确表述（状态 + 归属），并把 `entry_tool` 修订的真实归属写清 | 低风险（纯事实订正），但仍属决策章 ⇒ 走 architect + 作者批准 + cooling-off |
 | **T3** | ADR-0091 §二.5（`:135-136`） | §二.5 把声明集载体钉死在 `AgentConfig::tools`（「该结构**必须**能表达『暴露哪些 + deferred/hidden』，与 tiering 的活动集是**同一个数据结构**」+「1.4 再收窄 … 把**该结构**扩为可表达 deferred/hidden」）；而 1.4 的实际落点是 `ToolMetadata::exposure`（4 档）+ `ToolExposurePolicy` + `HarnessConfig::tools`（`chat_session.cpp:315` 把 `agent_cfg.tools` 拷进 `hcfg.tools`） | §二.5 加一行**就地指针**（指向 §五 V10 的事实订正）+ 把 V10 勾选项正文改成实际载体表述。**注意**：功能要求与「同一来源」性质实际成立（活动集唯一来源仍是 `AgentConfig::tools`，经 `:315` 拷贝）⇒ 这不是决策反转，是**载体表述订正** | 低风险（同 T2 的流程） |
 

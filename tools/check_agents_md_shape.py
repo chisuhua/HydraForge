@@ -86,6 +86,7 @@ TARGETS: list[tuple[str, int]] = [
     (".rddf/audits/2026-10-16-r13-4-env-vars-pre-impl-dual-agent-review.md", 294),
     (".rddf/audits/2026-11-27-pi-alignment-coverage.md", 178),
     (".rddf/audits/2026-11-27-rddf-status-review.md", 164),
+    (".rddf/audits/2026-12-14-rddf-doctor-triage.md", 84),
     (".rddf/handoffs/2026-11-30-pi-alignment-continuation.md", 311),
     (".rddf/handoffs/2026-12-01-pi-alignment-phase2-continuation.md", 319),
     (".rddf/handoffs/2026-12-02-pi-alignment-phase3-remaining.md", 417),

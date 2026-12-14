@@ -1,6 +1,6 @@
 # adr-0072-d1-stream-sensitive-tool-optout
 
-**优先级**: 🟠 P1 | **来源**: [ADR-0072 v1.1 amendment — D1 scope 收敛](../../docs/adr/adr-0072-amendment-d1-scope.md) 选项对比表 **H**（2026-12-10 作者裁决：H 另立提案）
+**优先级**: 🟠 P1 | **来源**: [ADR-0072 v1.1 amendment — D1 scope 收敛](../../docs/adr/adr-0072-amendment-d1-scope.md) 选项对比表 **H**（2026-12-10 作者裁决：H 另立提案）（已登记：adr-0072-d1-stream-sensitive-tool-optout）
 **阶段**: ADR-0072 D1 收尾 | **分类**: agent-runtime / security | **类型**: feature
 **主题**: 流式路径**零 redaction** 的前提下，**敏感工具是否应默认关闭流式** —— 定义敏感性来源 + 运行时默认的方向与 opt-out 语义
 **Baseline items**: （无 Pi baseline 条目；属 ADR-0072 D1 的实现债）
@@ -8,7 +8,7 @@
 ## Status: ✅ SHIPPED（2026-12-10；A 部分「敏感性来源」+ B 部分「默认方向」+ C 部分「配置面」全部落地）
 
 > **本提案的由来**：amendment 选项 H 原文是「因『当前零 redaction』⇒ 敏感工具**默认关闭流式**」，
-> 在签批时标为 **⏸ 待决（owner 待定）**；作者 2026-12-10 裁决 **H 另立提案** ⇒ 本文件即它的 owner。
+> 在签批时标为 **⏸ 待决（owner 待定）**；作者 2026-12-10 裁决 **H 另立提案** ⇒ 本文件即它的 owner。（已登记：adr-0072-d1-stream-sensitive-tool-optout）
 > ⚠️ amendment **不处置**该风险（D4 只登记现状 + 目标契约）⇒ 「amendment 已签批」**不等于**「这个风险有缓解」。
 >
 > **A 部分已 ship（2026-12-10，change `2026-12-10-stream-sensitive-tool-classification`）**：
