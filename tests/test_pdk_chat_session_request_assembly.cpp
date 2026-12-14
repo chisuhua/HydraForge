@@ -8,6 +8,7 @@
 //
 // ⚠️ 所有用例都在**临时目录**建树，不依赖本仓的 AGENTS.md（否则测试会随文档漂移）。
 
+#include <core/engine.h>
 #include "catch_amalgamated.hpp"
 
 #include "agenticdsl/contract/illm_turn.h"        // ITurnProvider（记录请求）

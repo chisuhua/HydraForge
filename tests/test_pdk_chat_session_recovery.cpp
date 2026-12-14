@@ -15,6 +15,7 @@
 //     本文件移除不可能的阈值 (批写属 ADR-0080 append-only-event-log scope),
 //     改为断言 fast/slow 二分契约本身。
 
+#include <core/session_manager.h>
 #include "catch_amalgamated.hpp"
 
 #include <agenticdsl/contract/event_builder.h>

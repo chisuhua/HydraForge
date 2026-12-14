@@ -2,6 +2,7 @@
 // pdk-chat-demo-deduplicate Task 4.2: /compact 接线到 SessionManager::compact()
 // (替代 chat-real-llm-coverage Phase A.2 的 placeholder 断言)
 
+#include <core/session_manager.h>
 #include <catch_amalgamated.hpp>
 
 #include <filesystem>

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/session_manager.h>
 #include <optional>
 #include <string>
 #include <unordered_map>

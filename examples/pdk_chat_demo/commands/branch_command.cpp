@@ -7,6 +7,7 @@
 // 作者：HydraForge / pi-alignment Phase 4.3
 // 最后修改日期：2026-12-04
 
+#include <core/session_manager.h>
 #include "commands/branch_command.h"
 #include "commands/command_globals.h"
 

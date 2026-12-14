@@ -113,11 +113,26 @@
 #include <agenticdsl/contract/timer_service.h>
 #include <agenticdsl/pdk/cancellation_registry.h>
 #include <agenticdsl/pdk/resource_roots.h>   // Pi #56：资源目录可扩展
-#include <core/engine.h>
-#include <core/session_manager.h>
 
 #include <cstddef>
 #include <functional>
+
+// === 2026-12-14：去掉 <core/engine.h> + <core/session_manager.h>（SDK 打包前置）===
+//
+// 动机：这两个是 **monorepo 内部头**（`src/` 下）。它们一旦进入 PDK/SDK 的公开面，
+// 内部头就变成公共 ABI（改名 / 改布局 = 破坏下游）。本头里 DSLEngine 与 SessionManager
+// **只作指针**（构造参数）⇒ 不必拖进公开面。
+//
+// ⚠️ 关于本文件 :13-15「Sprint 32 教训：用完整 include 而非 forward decl block」——
+// 那条教训针对的是 **forward decl block 被嵌套在别的 namespace 里**（当时变成
+// `pdk_chat_demo::agenticdsl` ⇒ 类型不可见）。此处的前向声明写在**全局作用域**
+// （`namespace agenticdsl { ... }`，不在 `hydraforge::pdk` 内）⇒ 不落那个坑。
+// ⇒ 「用完整 include」这条原则仍然有效：凡**真的用到** DSLEngine / SessionManager
+//   成员或类型的 TU，必须**自己**显式 include 内部头，不得依赖本文件传递。
+namespace agenticdsl {
+class DSLEngine;
+class SessionManager;
+}  // namespace agenticdsl
 
 namespace hydraforge::pdk {
 

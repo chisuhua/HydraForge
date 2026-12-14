@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <core/engine.h>
 #include <memory>
 #include <optional>
 #include <string>

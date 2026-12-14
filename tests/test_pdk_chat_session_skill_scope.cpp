@@ -15,6 +15,7 @@
 // 作者：AgenticDSL / pi-alignment phase 3.2c
 // 最后修改日期：2026-12-03
 
+#include <core/engine.h>
 #include "catch_amalgamated.hpp"
 
 #include "agent_harness.h"

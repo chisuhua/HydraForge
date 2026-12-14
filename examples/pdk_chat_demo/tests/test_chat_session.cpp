@@ -4,6 +4,7 @@
 
 // NOTE: CATCH_CONFIG_MAIN 由 test_e2e_mock.cpp 提供，此文件不定义 main
 
+#include <core/engine.h>
 #include "catch_amalgamated.hpp"
 
 #include <agenticdsl/pdk/chat_session.h>

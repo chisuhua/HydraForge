@@ -8,6 +8,7 @@
 //  - V6  5 个新事件主题各断言**真实发射**（ADR-0068 §决策 6 的测试契约）
 //  - §二.6 未注册工具 ⇒ 显式错误（不静默）
 //  - §二.7 消息折叠开关
+#include <core/engine.h>
 #include "catch_amalgamated.hpp"
 
 #include "agent_harness.h"

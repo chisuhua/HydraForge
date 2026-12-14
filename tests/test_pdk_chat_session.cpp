@@ -16,6 +16,7 @@
 //     实测 chat() 完全不经 LLM provider (统一走 loop/run 工具), 应为 == 0。
 //     这正是既有 test_e2e_mock 的 "routes through loop/run" 契约, 故按 == 0 断言。
 
+#include <core/engine.h>
 #include "catch_amalgamated.hpp"
 
 #include <agenticdsl/contract/event_builder.h>

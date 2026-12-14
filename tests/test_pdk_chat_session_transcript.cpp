@@ -9,6 +9,7 @@
 //  - 跨会话隔离：同一 bus 上两个 session 各写自己的文件
 //  - 失败轮只写 user 行（不把错误当 assistant 对话）
 //  - 目录 0700 / 文件 0600
+#include <core/engine.h>
 #include "catch_amalgamated.hpp"
 
 #include "agenticdsl/pdk/chat_session.h"
