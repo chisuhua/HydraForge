@@ -10,11 +10,11 @@
 |---|---|---|
 | R1 负载敏感断言 | 本仓工具债 | ✅ 修完（4 处点名 + 2 处同族未登记项），含突变体证据 |
 | R2 自有代码 TODO ×4 | 本仓工具债 | ✅ 逐条给出去向（划掉 + 说明，无遗留半截实现） |
-| R3 24 份非终态提案 | 产品路线图债 | ⚠️ 需作者裁决（表见下） |
-| R4 手写路线图 15 行 | 产品路线图债 | ⚠️ 需作者裁决；**实测已与提案状态大面积漂移** |
+| R3 24 份非终态提案 | 产品路线图债 | ✅ 已裁决：GATED 6 份维持挂起；PARTIAL 逐份核对 ⇒ **0 份可上调**（3 份疑归零的都有明确残余） |
+| R4 手写路线图 15 行 | 产品路线图债 | ✅ 已裁决 + 已修：Status 列同步为提案真实状态（15 行） |
 | R5 上游 6 类待办 | 上游 rdd-workflow | 记录即可（精确位置在 `2026-12-14-rddf-doctor-triage.md`） |
 | R6 doctor 剩余 171 条 | 混合 | 无未分类项；「本仓不做」5 类理由在同文件 |
-| R7 ctest 进 commit 门禁 | 治理策略 | ⚠️ 前置条件已满足，但有两个未决点 ⇒ 需作者裁决 |
+| R7 ctest 进 commit 门禁 | 治理策略 | ✅ 已裁决 + 已落地：选「构建 + ctest」（11 条命令，消除陈旧 build 的假绿通道） |
 
 ## R1 负载敏感断言（已修）
 
@@ -111,10 +111,19 @@
 | `pdk-chat-demo-followups` | D6 已 ship，D1–D5 + D7–D8 待 ship | — |
 | `self-evolution-9-stage-real-llm-end-to-end` | 段 3+8 已 ship，段 1–2 + 4–7 仅 mock | — |
 
-裁决项（对每份或对每类）：**继续挂起 / 直接收口（记 SHIPPED / CANCELLED）/ 排期执行**。
-⚠️ 本文件不替作者选；尤其 `coding-agent-tool-protocol` / `coding-agent-turn-loop` /
-`coding-agent-extension-surface` 三份的**剩余项可能已归零**，但上调状态属作者裁决（会影响
-「O1 出口门」与分布统计）。
+**裁决（2026-12-14，作者）**
+
+- **A（6 份 GATED）＝ 继续挂起**：维持 ⏸ GATED 零改动，等 Phase 7 启动条件重估时再动。
+- **B/C ＝ 先逐份核对剩余项**。核对结果 **18/18 逐份过，0 份可上调** —— 三份此前疑为
+  「剩余项已归零」的，核对后都有**明确残余**（证据在本仓代码/文档里，不是文件自述）：
+
+| 提案 | 先前判断 | 核对结论（含证据） |
+|---|---|---|
+| `coding-agent-tool-protocol` | 「未落地：无」⇒ 疑可转 SHIPPED | ❌ 仍有 **#36（调用前 block/改参）**；文件自述需新提案或 ADR-0091 §七.2 接线 |
+| `coding-agent-turn-loop` | `#18` 已由 Phase 2.2 落地 ⇒ 疑可转 SHIPPED | ❌ 仍有 **ADR-0090 V8**：`docs/adr/adr-0090-*.md:275` 的 `- [ ] V8` 未勾（「逐条核对 §七 两栏」的整体复核未执行） |
+| `coding-agent-extension-surface` | 失败策略 / 组合语义文档「未落地」⇒ 疑可上调 | ❌ 那两项**已落地**（`include/agenticdsl/contract/iextension_registry.h:84` 的 `ExtensionFailurePolicy` + `docs/specs/extension-events.md`），但**另一条残余仍在**：`session.before_fork` / `session.before_switch` 门控点未接线（代码里 grep 不到，未进事件目录） |
+
+⇒ 17 份 PARTIAL 全部有据可保留；**不代作者上调任何状态**（会影响「O1 出口门」与分布统计）。
 
 ## R4 手写路线图（需裁决）
 
@@ -128,11 +137,14 @@
 | 🔴 open（实为 PARTIAL） | 2 | `coding-agent-interfaces` / `coding-agent-extension-surface` / `dsl-generator-loop-hardening` = 🟡 PARTIAL |
 
 ⚠️ 该表 `Status` 列与生成段的词表（SHIPPED/PARTIAL/…）**不是同一套**，且无守卫校验
-⇒ 两份视图会持续分叉。裁决项：
+⇒ 两份视图会持续分叉。
 
-1. **同步 Status 列**（保留 Phase/Priority 这两项生成段没有的信息）；
-2. **退役手写表**，Phase/Priority 迁进提案 frontmatter 或生成段（需改生成器）；
-3. 保持现状（接受漂移）。
+**裁决（2026-12-14，作者）＝ 同步 Status 列**（保留 Phase/Priority 这两项生成段没有的信息）。
+已执行：15 行 Status 列改写为提案真实状态（10 → `✅ SHIPPED`，5 → `🟡 PARTIAL`），
+`gen-improvement-index.py --check` / `check_improvement_ledger.py` / `check_rddf_status.py` 三项仍绿。
+⚠️ **残余风险**：同步是一次性动作，**没有守卫盯着** ⇒ 下次状态变更仍会分叉。把
+「手写表 Status 与提案 `## Status` 对拍」加进 `check_improvement_ledger.py` 是自然解法
+（本案不扩面：`backlog: 手写路线图 Status 列与提案状态对拍守卫`）。
 
 ## R5 / R6（指针，不重复）
 
@@ -153,4 +165,13 @@
    都付这个代价。
 
 ⇒ 两条路径：**(a)** 只加 ctest（接受陈旧风险，31s+）；**(b)** 加「构建 + ctest」（更慢但无假绿）。
-本文件**不代作者选**，也不改 `.rddf/commit-gate.json`（决策凭据先落在这里，删改前请先读本节）。
+
+**裁决（2026-12-14，作者）＝ (b) 构建 + ctest**，已落地：`.rddf/commit-gate.json` 从 9 条
+确定性命令扩到 **11 条**（新增 `cmake --build build-test -j4` 与
+`ctest --test-dir build-test -LE must_realllm -j4`，`timeout_ms` 300000 → 900000）。
+实测增量 ≈ **37s**（构建 10s + ctest 26.5s，空载；负载高时更长）。
+⚠️ **为什么当时不含 ctest（决策凭据，勿删）**：2026-12-14 收盘时分诊记录的实测是
+「共享机上全量 ctest 间歇红 2~4 项」⇒ 那时把 ctest 放进门禁会把**负载噪声**变成**提交阻塞**。
+R1 修完后该前提消失（40/40 合成负载绿 + 3 轮全量绿），见 §R1 验证矩阵。
+⚠️ 新增的副作用（已知并接受）：门禁现在要求 `build-test` **存在且可增量构建** ⇒
+workspace 没有该目录时 commit 会被拒（fail-closed，符合门禁本意）。
