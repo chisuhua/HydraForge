@@ -26,6 +26,9 @@ WORK_DIR="${PDK_SYNC_WORK_DIR:-/tmp/hydraforge-pdk-sync}"
 STANDALONE_REPO="${PDK_STANDALONE_REPO:-git@github.com:chisuhua/hydraforge-pdk.git}"
 STANDALONE_BRANCH="${PDK_STANDALONE_BRANCH:-main}"
 DRY_RUN="${PDK_SYNC_DRY_RUN:-0}"
+# PDK_SYNC_NO_GIT=1 — 离线全量生成: 跳过 clone/pull 与 commit/push，但仍生成完整树 + 验证。
+# ⚠️ set -u 生效 ⇒ 必须在这里给默认值，否则任何 `${PDK_SYNC_NO_GIT}` 引用都会因未定义而退出。
+PDK_SYNC_NO_GIT="${PDK_SYNC_NO_GIT:-0}"
 
 # Monorepo 路径
 # PDK 头文件实际位置: include/agenticdsl/pdk/ (canonical)
@@ -127,6 +130,19 @@ preflight_check() {
 # === 准备临时工作目录 ===
 prepare_workdir() {
   log_info "Preparing workdir: ${WORK_DIR}"
+
+  # PDK_SYNC_NO_GIT=1 — 离线模式: 不 clone / 不 pull（WORK_DIR 必须已存在）。
+  # 用途: sandbox / CI 无 SSH 凭据时**完整生成**一次独立仓树（含 CMakeLists / README）
+  #       并跑 verify_standalone_build，但不 commit / 不 push。
+  # 与 PDK_SYNC_DRY_RUN 的区别: DRY_RUN 只同步 contract 头就退出（不生成 CMakeLists）。
+  if [[ "${PDK_SYNC_NO_GIT}" == "1" ]]; then
+    if [[ ! -d "${WORK_DIR}" ]]; then
+      log_error "PDK_SYNC_NO_GIT=1 要求 WORK_DIR 已存在: ${WORK_DIR}"
+      exit 1
+    fi
+    log_info "PDK_SYNC_NO_GIT=1: 跳过 git clone/pull，直接使用 ${WORK_DIR}"
+    return 0
+  fi
 
   if [[ -d "${WORK_DIR}" ]]; then
     log_info "Existing workdir found, pulling latest..."
@@ -239,6 +255,10 @@ enum class AgentLoopType {
 
 } // namespace hydraforge::pdk
 AGENT_MACROS_EOF
+  # ⚠️ 临时对照文件必须删掉: 它在 `include/hydraforge/pdk/` 下 ⇒ 会随
+  #    install(DIRECTORY include/) 一起进安装树（2026-12-14 实测：装出
+  #    `include/hydraforge/pdk/.agent_macros.h.monorepo.tmp`）。.gitignore 只挡 git，不挡 install。
+  rm -f "${WORK_DIR}/include/hydraforge/pdk/.agent_macros.h.monorepo.tmp"
   log_ok "Generated standalone agent_macros.h (with stubs)"
 
   # 3. 生成 standalone 版本的 pdk.h (引用 hydraforge/pdk/ 路径)
@@ -292,7 +312,7 @@ PDK_H_EOF
 # 作者: AgenticDSL Phase 1 Sprint 4 (T4b)
 
 cmake_minimum_required(VERSION 3.20)
-project(hydraforge_pdk VERSION 0.1.0 LANGUAGES CXX)
+project(hydraforge_pdk VERSION @PDK_VERSION@ LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -302,6 +322,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # --- PDK INTERFACE 库 (header-only) ---
 add_library(hydraforge_pdk INTERFACE)
 add_library(hydraforge::pdk ALIAS hydraforge_pdk)
+# 导出名: 让下游拿到 `hydraforge::pdk`（而不是 hydraforge::hydraforge_pdk）
+set_target_properties(hydraforge_pdk PROPERTIES EXPORT_NAME pdk)
 
 target_include_directories(hydraforge_pdk INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -311,8 +333,12 @@ target_include_directories(hydraforge_pdk INTERFACE
 target_compile_features(hydraforge_pdk INTERFACE cxx_std_23)
 
 # nlohmann_json 依赖 (bundled, 独立仓库版本)
+# ⚠️ 必须用 BUILD_INTERFACE 包裹: 裸绝对源码路径在 install(EXPORT) 生成时会被
+#    CMake 判为 "prefixed in the source directory" 而 generate 失败。
+#    安装面走 install(DIRECTORY ...) 把 nlohmann 放进 <prefix>/include ⇒ INSTALL_INTERFACE:include 已覆盖。
 target_include_directories(hydraforge_pdk INTERFACE
-  ${CMAKE_CURRENT_SOURCE_DIR}/external/nlohmann_json/single_include
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/nlohmann_json/single_include>
+  $<INSTALL_INTERFACE:include>
 )
 
 # --- 测试 (独立仓库验证) ---
@@ -363,11 +389,47 @@ foreach(_pdk_example ${HYDRAFORGE_PDK_EXAMPLES})
   message(STATUS "[hydraforge_pdk] example registered: ${_pdk_name}")
 endforeach()
 
-# --- 安装规则 (Phase 2 后续) ---
+# --- 安装规则 + find_package 支持 (2026-12-14: 让下游 `find_package(hydraforge_pdk)` 真正可用) ---
+include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
+
+set(HYDRAFORGE_PDK_CMAKE_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/hydraforge_pdk")
+
 install(TARGETS hydraforge_pdk EXPORT hydraforge_pdkTargets)
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+# bundled nlohmann 随包分发 ⇒ 下游零额外依赖
+install(DIRECTORY external/nlohmann_json/single_include/
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+install(EXPORT hydraforge_pdkTargets
+        FILE hydraforge_pdkTargets.cmake
+        NAMESPACE hydraforge::
+        DESTINATION ${HYDRAFORGE_PDK_CMAKE_DIR})
+
+write_basic_package_version_file(
+  "${CMAKE_CURRENT_BINARY_DIR}/hydraforge_pdkConfigVersion.cmake"
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion)
+
+# Config 本体: PDK 是 header-only + bundled nlohmann ⇒ 无外部依赖, 不需要 find_dependency。
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/hydraforge_pdkConfig.cmake"
+"include(CMakeFindDependencyMacro)\n"
+"include(\"\${CMAKE_CURRENT_LIST_DIR}/hydraforge_pdkTargets.cmake\")\n"
+"set(hydraforge_pdk_VERSION \"${PROJECT_VERSION}\")\n")
+
+install(FILES
+  "${CMAKE_CURRENT_BINARY_DIR}/hydraforge_pdkConfig.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/hydraforge_pdkConfigVersion.cmake"
+  DESTINATION ${HYDRAFORGE_PDK_CMAKE_DIR})
 CMAKE_EOF
+
+  # 6a. 注入版本号（heredoc 是 quoted ⇒ 用占位符 + sed，避免误展开 CMake 的 ${...}）
+  if sed --version >/dev/null 2>&1; then
+    sed -i "s/@PDK_VERSION@/${pdk_version}/g" "${WORK_DIR}/CMakeLists.txt"
+  else
+    sed -i '' "s/@PDK_VERSION@/${pdk_version}/g" "${WORK_DIR}/CMakeLists.txt"
+  fi
+  log_ok "Injected PDK version ${pdk_version} into CMakeLists.txt"
   log_ok "Generated standalone CMakeLists.txt"
 
   # 6b. 复制 PDK 头的**传递依赖**（monorepo 内部路径的 header-only 头）
@@ -1011,7 +1073,14 @@ main() {
   sync_files
   sync_contract_headers
   generate_readme
-  commit_and_push
+
+  # PDK_SYNC_NO_GIT=1: 只生成 + 验证，不提交 / 不推送（sandbox / CI 离线自检）
+  if [[ "${PDK_SYNC_NO_GIT}" == "1" ]]; then
+    log_info "PDK_SYNC_NO_GIT=1: 跳过 commit + push"
+  else
+    commit_and_push
+  fi
+
   verify_standalone_build
 
   echo ""
