@@ -80,6 +80,21 @@ std::optional<std::string> StdinInputSource::read_line(
     return std::nullopt;
   }
 
+  // ⚠️ **EOF 判定必须以「流状态」为准，不能只看 poll**（2026-12-14 修）：
+  //   本类用 `poll(STDIN_FILENO)` 等可读性，但真正读的是 `std::cin`
+  //   ⇒ **两者不是同一个 EOF 概念**。若调用方已把 `std::cin` 置为 eofbit
+  //   （流层面已 EOF），poll 仍可能**永远不报可读** ——
+  //   例：stdin 是一个「开着但没有数据」的管道（commit 门禁的 execFile 跑 ctest 时
+  //   子进程 stdin 正是这种管道；CI / 容器编排同理）
+  //   ⇒ getline 永远轮不到执行 ⇒ EOF 永远不上报 ⇒ 上层 input 线程空转，
+  //   `pop_next_input` 只能等满超时（实测：门禁内 2 次假红，其中一次等满 8s）。
+  //   ⇒ 先看流状态：已 EOF 就直接报 EOF，不等 poll。
+  //   （读 cin 状态与本函数内的 getline **同线程**（input 线程）⇒ 无并发写该状态。）
+  if (std::cin.eof()) {
+    at_eof_.store(true, std::memory_order_release);
+    return std::nullopt;
+  }
+
   // **核心 (A3)**: poll 多 fd 监听 [STDIN_FILENO, pipe_read_fd_]
   struct pollfd fds[2];
   int nfds = 0;

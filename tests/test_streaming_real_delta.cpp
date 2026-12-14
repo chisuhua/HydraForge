@@ -110,8 +110,20 @@ TEST_CASE("streaming: first delta arrives far earlier than the full response",
   const double first_ms = ms_between(t0, t_first);
   INFO("first_ms=" << first_ms << " total_ms=" << total_ms);
   REQUIRE(total_ms > 300.0);
-  // 核心判据：首 token 延迟 < 完整响应时间的 30%
-  REQUIRE(first_ms < total_ms * 0.3);
+  // 核心判据：**首 token 远早于完整响应结束**。
+  //
+  // ⚠️ **判据口径变更（2026-12-14）**：原式 `first_ms < total_ms * 0.3`（比值）
+  //   在重负载下**假红** —— 实测 load 8~18 时 `first_ms=484ms / total_ms=929ms`
+  //   ⇒ 0.52 > 0.3。根因：**首批到达的调度延迟 D 会被分母计入一次、被分子全额计入**
+  //   ⇒ 比值 ≈ (d+D)/(N·d+D)，D 一大就必然越界（(d+D)/(N·d+D) < 0.3 ⟺ D < (0.3N−1)d/0.7，
+  //   N=8/d=50ms 时只容得下 D < 100ms）。
+  //   现改为**绝对裕量**判据：`总时长 − 首 token 时长 > 6 个批次间隔`
+  //   ⇒ 含义不变（首 token 必须比流结束早至少 6 批），但**与 D 无关**
+  //   （(N−1)·d ≥ 350ms 恒成立 ⇒ 判据恒真于正确实现，且对「整段缓冲后一次性交付」
+  //   的回归仍然为假 —— 那时 total−first ≈ 0）。
+  //   ⚠️ 裕量取 6 批（而非更紧）：名义 (N−1)·d = 350ms，判据要求 > 300ms ⇒ 余量 50ms；
+  //   批次间隔是 sleep 下界（实际只会更长）⇒ 该余量不会被负载吃掉。
+  REQUIRE(total_ms - first_ms > 6.0 * 50.0);
 
   REQUIRE(all.find("tok0") != std::string::npos);
   REQUIRE(all.find("tok7") != std::string::npos);
@@ -145,7 +157,7 @@ TEST_CASE("streaming: cancel stops the stream immediately",
   std::vector<std::string> chunks;
   for (int i = 0; i < 20; ++i) chunks.push_back(sse_delta("x"));
   chunks.push_back(kDone);
-  serve_chunks(mock, std::move(chunks), /*delay_ms=*/20);
+  serve_chunks(mock, std::move(chunks), /*delay_ms=*/50);
 
   CloudLLMAdapter adapter(config_for(mock));
   GenerationRequest req("hi");
@@ -161,8 +173,16 @@ TEST_CASE("streaming: cancel stops the stream immediately",
 
   REQUIRE_FALSE(got.has_value());
   REQUIRE_FALSE(stream->is_active());
-  // 取消必须立即返回（不等剩余批次）
-  REQUIRE(cancel_ms < 200.0);
+  // 取消必须立即返回（不等剩余批次）。
+  // ⚠️ **判据口径变更（2026-12-14）**：原式 `cancel_ms < 200.0`（绝对 200ms）
+  //   在重负载下**假红** —— 取消路径本身的成本是「本地读 + 唤醒」，
+  //   其墙钟开销几乎全是**调度延迟 D**（与首 token 延迟同源，实测可达数百 ms）
+  //   ⇒ 200ms 的绝对窗挡不住 D。
+  //   现按「拉长被等待的量 + 放宽绝对窗」的方式**保持区分度**：批次间隔 20 → 50ms
+  //   ⇒ 「等完剩余批次」= 19 × 50 = **950ms**；判据窗 200 → **700ms**
+  //   ⇒ 区分比 950/700 = 1.36×（仍是「取消 ≪ 等完」），而绝对容差 200 → 700ms（3.5×）。
+  //   语义判据（`got` 为空 + `is_active()` 为假）承担主要区分力。
+  REQUIRE(cancel_ms < 700.0);
 }
 
 TEST_CASE("streaming: non-2xx surfaces as error() instead of a silent empty stream",

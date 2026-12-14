@@ -37,6 +37,7 @@
 // 最后修改日期：2026-12-07
 #include "catch_amalgamated.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <barrier>
 #include <cstdlib>
@@ -93,6 +94,20 @@ agenticdsl::ToolMetadata make_meta(const std::string& name) {
   meta.min_layer = agenticdsl::LayerProfile::Workflow;
   meta.input_schema = json{{"type", "object"}};
   return meta;
+}
+
+// 逐次调用耗时的**中位数**（纳秒）。
+//
+// ⚠️ 为什么不用「批均值 × best-of-N」（2026-12-14 改）：批均值口径下，**一次**
+// deschedule 就把整批的平均值抬高（共享机 load 28 实测：单次 ≈140µs，
+// 一次 700ms deschedule ⇒ 批均值 ≈970µs ⇒ 比值判据假红）。
+// 逐次采样取中位数 ⇒ 一次 deschedule 只污染 1 个样本 ⇒ 阈值不必放宽。
+double median_of(std::vector<double> samples) {
+  if (samples.empty()) return 0.0;
+  std::sort(samples.begin(), samples.end());
+  const std::size_t mid = samples.size() / 2;
+  if (samples.size() % 2 == 1) return samples[mid];
+  return (samples[mid - 1] + samples[mid]) / 2.0;
 }
 
 }  // namespace
@@ -299,22 +314,26 @@ TEST_CASE("ToolRegistry hot read path stays cheap after COW (AC-5 before/after n
                                     });
   }
 
-  // 取 5 轮最小值 ⇒ 抗调度噪声（本机可能与其它会话并行）
-  double best_ns = 1e18;
+  // ⚠️ **估计量 = 每次调用的中位数**（2026-12-14 改，原为「5 轮批均值取最小」）：
+  //   批均值口径下，**一次** deschedule 就会把整批 3000 次的平均值抬高
+  //   （实测共享机 load 28 时：单次调用 ≈ 140µs，但一次 700ms 的 deschedule
+  //   把批均值抬到 ≈ 970µs ⇒ 比值判据 `best_ns < raw_ns * 2.0` 假红，
+  //   2026-12-14 被 commit 门禁拦下）。
+  //   逐次采样取**中位数** ⇒ 一次 deschedule 只污染 1 个样本（3000 个中的 1 个），
+  //   中位数不受影响 ⇒ 判据在重负载下同样成立，且**没有放宽任何阈值**。
+  //   逐次采样的开销可忽略（每次多 2 次 clock 读 ≈ 40ns vs 单次调用 ≈ 140µs）。
+  std::vector<double> reg_samples;
+  reg_samples.reserve(kIterations);
   std::size_t rows = 0;
-  for (int attempt = 0; attempt < 5; ++attempt) {
-    const auto start = std::chrono::steady_clock::now();
-    for (int i = 0; i < kIterations; ++i) {
-      const auto meta = registry.list_metadata();
-      rows = meta.size();
-    }
-    const auto ns =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
-                                                             start)
-            .count() /
-        static_cast<double>(kIterations);
-    if (ns < best_ns) best_ns = ns;
+  for (int i = 0; i < kIterations; ++i) {
+    const auto s = std::chrono::steady_clock::now();
+    const auto meta = registry.list_metadata();
+    rows = meta.size();
+    reg_samples.push_back(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - s)
+            .count());
   }
+  double best_ns = median_of(reg_samples);
 
   REQUIRE(rows == static_cast<std::size_t>(kTools) + 3);  // +3 = 内置工具
   INFO("list_metadata() 每项=" << (kTools + 3) << " · 单次耗时 ≈ " << best_ns << " ns");
@@ -355,20 +374,20 @@ TEST_CASE("ToolRegistry hot read path stays cheap after COW (AC-5 before/after n
   REQUIRE(raw.size() == static_cast<std::size_t>(kTools) + 3);
 
   double raw_ns = 1e18;
-  for (int attempt = 0; attempt < 5; ++attempt) {
-    const auto start = std::chrono::steady_clock::now();
+  {
+    std::vector<double> raw_samples;
+    raw_samples.reserve(kIterations);
     for (int i = 0; i < kIterations; ++i) {
+      const auto s = std::chrono::steady_clock::now();
       std::vector<std::pair<std::string, agenticdsl::ToolMetadata>> out;
       out.reserve(raw.size());
       for (const auto& [name, meta] : raw) out.emplace_back(name, meta);
       rows += out.size();
+      raw_samples.push_back(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - s)
+              .count());
     }
-    const double ns =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
-                                                             start)
-            .count() /
-        static_cast<double>(kIterations);
-    if (ns < raw_ns) raw_ns = ns;
+    raw_ns = median_of(raw_samples);
   }
   INFO("对照（裸 map 同规模整表拷贝）≈ " << raw_ns << " ns ⇒ 新增同步项占比 ≈ "
                                         << (best_ns / raw_ns - 1.0) * 100.0 << "%");

@@ -65,13 +65,26 @@ TEST_CASE("pop_next_input returns promptly when input thread shutdown (EOF)",
     // Test env: stdin already EOF → input thread sets stop_input_thread_
     // immediately → pop_next_input returns nullopt. Real blocking is exercised
     // by Phase 9 E2E tests (test_pdk_chat_demo_stdin_e2e) with live stdin pipe.
-    // ⚠️ 500ms 上限 (vs 单跑 < 5ms): ctest 并行 232 binary 时 OS 调度 + cgroup CPU 竞争可推迟至 100-300ms
+    //
+    // ⚠️ **判据的负载敏感性**（2026-12-14 实测修复，第 8 例同类 flaky）：
+    //   `pop_next_input` 用 `input_cv_.wait_for(lock, timeout, predicate)` ⇒ 返回延迟 =
+    //   「input 线程被调度 + 读到 EOF + 置标志 + notify」的**墙钟**。
+    //   原判据 `timeout=2000ms` + `elapsed < 500ms`：实测在共享机（load 4.5~11，
+    //   369 个 ctest 并行）单次可达 >500ms ⇒ **假红**（2026-12-14 被 commit 门禁拦下）。
+    //   修法 = **增强区分度而非放宽判据**：把「超时路径」的时长从 2000ms 拉到 8000ms
+    //   （失败路径才会等满 ⇒ 正常路径不受影响），判据上界同步 500ms → 2000ms
+    //   ⇒ **区分比仍是 4×**（2000 < 8000），但**负载余量放大 4×**。
+    //   另加**语义断言** `is_input_thread_shutdown()`：证明「结束等待的是 shutdown 信号」
+    //   这个前提真的成立（而不是恰好在超时前醒了）。
     auto start = std::chrono::steady_clock::now();
-    auto msg = session.pop_next_input(2000ms);
+    auto msg = session.pop_next_input(8000ms);
     auto elapsed = std::chrono::steady_clock::now() - start;
 
     REQUIRE_FALSE(msg.has_value());
-    REQUIRE(elapsed < std::chrono::milliseconds(500));
+    // 语义判据（不依赖墙钟）：input 线程确实看到 EOF 并置了 shutdown 标志
+    REQUIRE(session.is_input_thread_shutdown());
+    // 时序判据：远早于超时路径（8000ms）⇒ 返回是「被 shutdown 信号唤醒」而非「等满超时」
+    REQUIRE(elapsed < std::chrono::milliseconds(2000));
 }
 
 TEST_CASE("§7.4 regression: timeout returns nullopt WITHOUT shutdown (no input thread)",
