@@ -8,18 +8,26 @@
 # 最后修改日期: 2026-09-02
 
 # 6 项启动条件 (per active-status.md §四 + ADR-0076 + 路线图 v3 §Phase 7):
-#   C1: AgentForge ≥2 agent 已 ship (扫描 examples/**/.agent.md 或 SKILL.md)
+#   C1: AgentForge ≥2 agent 已 ship —— 判据对象是 **AgentForge 独立仓**里已注册的
+#       domain agent (include/agentforge/agents/*.h 的 kAgentId)，**不是** 本 monorepo 的
+#       examples/ 或 PDK plugin (2026-12-14 修: 旧实现硬编码 count=1 且读 2026-09 的 proposal
+#       原文 ⇒ U4 (2026-09-03, AgentForge 已有 2 个 agent) 之后仍报 FAIL)
 #   C2: Solo Dev 容量 ≥2 人 OR ≥80h/双周 (active-status.md §四 capacity 字段, 可 --override)
 #   C3: ADR-0068 §附录 A amendment PR 14 候选主题 ship (git log 搜索)
 #   C4: ADR-0073 完整 ship D2+D3 (schema-complete change)
-#   C5: Evidence Gate PASS (docs/audits/<date>-evidence-gate-v1.md 决议 = PASS)
+#   C5: Evidence Gate PASS —— 取 **docs/audits/ 下最新**的 Evidence Gate 裁决记录
+#       (2026-12-14 修: 旧实现 glob 写死 '*evidence-gate-v1.md' ⇒ 只命中 2026-09-02 的
+#        Conditional 决议，永远看不到 2026-12-11 的 v2 PASS ⇒ 报旧结论)
 #   C6: ADR-0075 EnvBackend ship Local+Docker (env_backend.h + 实现)
 
 import argparse
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -51,6 +59,64 @@ STATUS_PASS = "PASS"
 STATUS_FAIL = "FAIL"
 STATUS_PARTIAL = "PARTIAL"
 STATUS_ABORT = "ABORT"
+
+
+# ----------------------------------------------------------------------------
+# 取数辅助 (2026-12-14 新增)
+#
+# 背景: 本脚本曾长期**读旧文档**报旧结论（C1 读 2026-09 的 proposal、C5 的 glob 只命中
+# 2026-09-02 的 Conditional 决议）⇒ 事实已变但诊断器不跟随。
+# ⇒ 原则: 每项条件的取数源必须指向**当前事实的权威位置**，且找不到时判 ABORT（数据缺失）
+#   而不是 FAIL（事实不满足）—— 二者在决策树里走不同分支。
+# ----------------------------------------------------------------------------
+
+def locate_agentforge_repo(explicit: str = "") -> Path | None:
+    """定位 AgentForge 独立仓；找不到返回 None（调用方应判 ABORT 而非 FAIL）。
+
+    定位顺序: --agentforge-repo 参数 > AGENTFORGE_REPO 环境变量 > monorepo 同级目录。
+    判据: 存在 include/agentforge/agents/ 目录（AgentForge 自有头文件布局）。
+
+    ⚠️ 显式源（参数 / 环境变量）是**权威**的：给了但不像 AgentForge 仓 ⇒ 直接 None，
+       **不**回落到自动发现 —— 否则「显式指错了路径」会被静默掩盖成「另一个仓的结论」。
+    """
+    for cand in (explicit, os.environ.get("AGENTFORGE_REPO", "").strip()):
+        if not cand:
+            continue
+        c = Path(cand).expanduser()
+        return c.resolve() if (c / "include" / "agentforge" / "agents").is_dir() else None
+    parent = REPO_ROOT.parent
+    for c in (parent / "AgentForge", parent / "agentforge"):
+        if (c / "include" / "agentforge" / "agents").is_dir():
+            return c.resolve()
+    return None
+
+
+def count_agentforge_agents(repo: Path) -> list[tuple[str, str]]:
+    """统计 AgentForge 已注册的独立 domain agent。
+
+    取数: include/agentforge/agents/*.h 里 `kAgentId = "..."` 的定义去重
+    （每个 concrete agent 类各定义一个稳定 id）。
+    返回: [(agent_id, "relative/path.h:line")]
+    """
+    found: dict[str, str] = {}
+    headers = sorted((repo / "include" / "agentforge" / "agents").glob("*.h"))
+    for hdr in headers:
+        text = hdr.read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(r'kAgentId\s*=\s*"([^"]+)"', text):
+            aid = m.group(1)
+            if aid not in found:
+                line_no = text[: m.start()].count("\n") + 1
+                found[aid] = f"{hdr.relative_to(repo)}:{line_no}"
+    return list(found.items())
+
+
+# Evidence Gate 裁决记录候选 glob（排除 .template）；按文件名日期前缀取最新
+_EVIDENCE_CANDIDATE_GLOBS = ("*evidence-gate*.md", "*execution-baseline-real*.md")
+# 匹配裁决行: `**Verdict**: **PASS**` / `- **Verdict**: FAIL` / `**Verdict**: **Conditional**`
+# ⚠️ 不匹配 `**Verdict scope (...)**:` —— 「Verdict」后必须紧跟可选 `**` + `:`。
+_VERDICT_RE = re.compile(
+    r"^\s*(?:[-*>]\s*)?\*{0,2}Verdict\*{0,2}\s*[:：]\s*\*{0,2}([A-Za-z]+)", re.MULTILINE
+)
 
 
 # ----------------------------------------------------------------------------
@@ -138,34 +204,40 @@ def grep_in_file(rel_path: str, pattern: str) -> tuple:
 # 6 项条件检测函数 (per tasks.md §1.2)
 # ----------------------------------------------------------------------------
 
-def detect_c1_agentforge_agents() -> ConditionResult:
+def detect_c1_agentforge_agents(agentforge_repo: str = "") -> ConditionResult:
     """C1: AgentForge >=2 agent 已 ship
-    当前仅 1 个完整 AgentForge agent 应用已 ship (pdk_chat_demo / g1_coding_assistant 二选其一，
-    proposal 现状描述为"当前仅 1 个")；PDK plugin 内部的 agent class 不计入独立 AgentForge agent。
-    本项检测保守判定为 FAIL，留 --override 供人类 review 校准。
+
+    判据对象 = **AgentForge 独立仓**里已注册的 domain agent
+    (include/agentforge/agents/*.h 的 kAgentId 定义) —— 不是本 monorepo 的 examples/
+    也不是 PDK plugin 内部的 agent class。
+
+    ⚠️ 2026-12-14 修：旧实现硬编码 `count = 1` 并把 2026-09 的 proposal 原文当证据
+       ⇒ AgentForge 在 2026-09-03 (U4) 已有 2 个 agent 之后仍报 FAIL（读旧文档）。
+    ⚠️ 找不到 AgentForge 仓时判 **ABORT**（数据缺失 → 决策树 Abort 分支）而不是 FAIL
+       （事实不满足）—— 二者走不同分支，混淆会掩盖「该装 AgentForge 还是该跳过」。
     """
-    # 探测完整 agent 应用：examples/ 下含独立 CMake/入口的 agent 子目录 + PDK plugin 中导出 pdk_register_agent 的
-    agent_examples = []
-    if (REPO_ROOT / "examples" / "pdk_chat_demo" / "main.cpp").exists():
-        agent_examples.append("examples/pdk_chat_demo (main.cpp)")
-    if (REPO_ROOT / "pdk" / "g1_coding_assistant" / "src" / "g1_agent.cpp").exists():
-        agent_examples.append("pdk/g1_coding_assistant (DEFINE_AGENT)")
-    if (REPO_ROOT / "pdk" / "temporal_agent" / "src" / "pdk_entry.cpp").exists():
-        agent_examples.append("pdk/temporal_agent (pdk_register_agent)")
-    # 当前按 proposal 口径计为 1 个完整 AgentForge agent 应用
-    count = 1
-    evidence = (
-        "openspec/changes/from-roadmap-phase-6c-control-plane-eval/proposal.md:7 "
-        "(AgentForge >=2 agent 已 ship; 当前仅 1 个)"
-    )
-    if count >= 2:
-        return ConditionResult(name="C1", status=STATUS_PASS, evidence=evidence,
-                               details=f"检测到 {count} 个完整 AgentForge agent 应用")
+    repo = locate_agentforge_repo(agentforge_repo)
+    if repo is None:
+        return ConditionResult(
+            name="C1",
+            status=STATUS_ABORT,
+            evidence="AgentForge 仓未找到（--agentforge-repo / AGENTFORGE_REPO / monorepo 同级目录）",
+            details="无法判定 C1（数据缺失）— 需人工 --override C1=true",
+        )
+    agents = count_agentforge_agents(repo)
+    evidence = "; ".join(f"{aid} @ {loc}" for aid, loc in agents) or "(no kAgentId found)"
+    if len(agents) >= 2:
+        return ConditionResult(
+            name="C1",
+            status=STATUS_PASS,
+            evidence=evidence,
+            details=f"AgentForge 检测到 {len(agents)} 个已注册 domain agent (>=2)",
+        )
     return ConditionResult(
         name="C1",
         status=STATUS_FAIL,
         evidence=evidence,
-        details=f"AgentForge 当前按 proposal 口径 {count} 个完整 agent (<2) — 可用 --override C1=true 覆盖",
+        details=f"AgentForge 只检测到 {len(agents)} 个已注册 domain agent (<2) — 可用 --override C1=true 覆盖",
     )
 
 
@@ -304,38 +376,63 @@ def detect_c4_adr0073_d3() -> ConditionResult:
     )
 
 
-def detect_c5_evidence_gate_pass() -> ConditionResult:
-    """C5: Evidence Gate PASS — 检查最新 evidence-gate 决议文档"""
-    audits_dir = REPO_ROOT / "docs" / "audits"
-    gate_docs = sorted(audits_dir.glob("*evidence-gate-v1.md")) if audits_dir.exists() else []
-    if not gate_docs:
+def detect_c5_evidence_gate_pass(audits_dir: Path | None = None) -> ConditionResult:
+    """C5: Evidence Gate PASS — 读 **最新** 的 Evidence Gate 裁决记录
+
+    取数规则：候选 = docs/audits/ 下 '*evidence-gate*.md' + '*execution-baseline-real*.md'
+    （排除 .template）；按**文件名日期前缀**取最新者；解析其 `Verdict` 词。
+
+    ⚠️ 2026-12-14 修：旧实现 glob 写死 '*evidence-gate-v1.md' ⇒ 只命中 2026-09-02 的
+       Conditional 决议（mock 88.24%），**永远看不到** 2026-12-11 的 v2 真实 baseline
+       (parse_valid 0.994 ⇒ PASS) ⇒ 报旧结论。
+    ⚠️ 同族缺陷：「Verdict scope (...)」这类**不是**裁决行的标题不得被当成 Verdict。
+    """
+    audits = audits_dir if audits_dir is not None else (REPO_ROOT / "docs" / "audits")
+    if not audits.exists():
         return ConditionResult(
             name="C5",
             status=STATUS_FAIL,
-            evidence="docs/audits/ (no *evidence-gate-v1.md)",
-            details="Evidence Gate 决议文档不存在 — 条件不满足",
+            evidence="docs/audits/ (missing)",
+            details="Evidence Gate 裁决目录不存在 — 条件不满足",
         )
-    latest = gate_docs[-1]
-    content = latest.read_text(encoding="utf-8", errors="replace")
-    if re.search(r"Verdict[:：]\s*\*?\*?PASS", content) or re.search(r"决议状态[^\n]*PASS", content):
+    candidates: dict[Path, tuple[str, str]] = {}   # path -> (date_prefix, verdict)
+    for pattern in _EVIDENCE_CANDIDATE_GLOBS:
+        for p in audits.glob(pattern):
+            if not p.is_file() or p.name.endswith(".template"):
+                continue
+            content = p.read_text(encoding="utf-8", errors="replace")
+            m = _VERDICT_RE.search(content)
+            if not m:
+                continue
+            dm = re.match(r"(\d{4}-\d{2}-\d{2})", p.name)
+            candidates[p] = (dm.group(1) if dm else "", m.group(1).upper())
+    if not candidates:
+        return ConditionResult(
+            name="C5",
+            status=STATUS_FAIL,
+            evidence="docs/audits/ (no Evidence Gate 裁决记录)",
+            details="未找到任何可解析 Verdict 的 Evidence Gate 裁决记录 — 条件不满足",
+        )
+    latest_path, (date_key, verdict) = max(
+        candidates.items(), key=lambda kv: (kv[1][0], kv[0].stat().st_mtime)
+    )
+    try:
+        evidence = str(latest_path.relative_to(REPO_ROOT))
+    except ValueError:
+        evidence = str(latest_path)
+    when = date_key or "n/a"
+    if verdict == STATUS_PASS:
         return ConditionResult(
             name="C5",
             status=STATUS_PASS,
-            evidence=str(latest.relative_to(REPO_ROOT)),
-            details="Evidence Gate 决议 = PASS (2026-09-02)",
-        )
-    if re.search(r"Conditional|🟡", content):
-        return ConditionResult(
-            name="C5",
-            status=STATUS_FAIL,
-            evidence=str(latest.relative_to(REPO_ROOT)),
-            details="Evidence Gate 决议 = Conditional (mock baseline 88.24% 不构成真实结论) — 非 PASS, 条件不满足",
+            evidence=evidence,
+            details=f"Evidence Gate 最新裁决 = PASS（记录日期 {when}）",
         )
     return ConditionResult(
         name="C5",
         status=STATUS_FAIL,
-        evidence=str(latest.relative_to(REPO_ROOT)),
-        details="Evidence Gate 决议非 PASS 状态",
+        evidence=evidence,
+        details=f"Evidence Gate 最新裁决 = {verdict}（记录日期 {when}）— 非 PASS, 条件不满足",
     )
 
 
@@ -502,11 +599,103 @@ def build_parser() -> argparse.ArgumentParser:
         "--relaxed", action="store_true",
         help="(per Oracle session ses_f9ab25dcfffetx4J5UFA7JYBKV P0 + roadmap.md Q2b) 让 C2 (Solo Dev 容量, 外部组织约束) 从决策树 blocking 集合降级为非阻塞。C2 状态仍 FAIL 真实状态, 仅不阻塞决策。默认 OFF (向后兼容)。",
     )
+    parser.add_argument(
+        "--agentforge-repo", default="", metavar="DIR",
+        help="AgentForge 独立仓路径 (C1 取数源)。默认: AGENTFORGE_REPO 环境变量 → monorepo 同级目录 AgentForge/agentforge。",
+    )
+    parser.add_argument(
+        "--self-test", action="store_true",
+        help="自检: 证明 C1/C5 的取数是 load-bearing (改 1 个字符必翻转判定)。不跑评估。",
+    )
     return parser
+
+
+def run_self_test() -> int:
+    """自检 —— 证明新判据**不是恒绿**。
+
+    做法: 造隔离副本 → 改 1 个字符 → 必须翻转判定。
+    覆盖:
+      T1 C1: 2 个 kAgentId ⇒ PASS；1 个 ⇒ FAIL；仓不存在 ⇒ ABORT
+      T2 C5: 最新记录 Verdict=PASS ⇒ PASS；同一文件改 1 字符 (PASS→FAIL) ⇒ 必须翻成 FAIL
+      T3 C5: 「Verdict scope (...)」不得被当成裁决行
+    """
+    failures: list[str] = []
+
+    def check(name: str, cond: bool, detail: str = "") -> None:
+        if cond:
+            print(f"  [PASS] {name}")
+        else:
+            print(f"  [FAIL] {name} {detail}")
+            failures.append(name)
+
+    print("== T1: C1 取数（AgentForge 独立仓的 kAgentId）==")
+    with tempfile.TemporaryDirectory(prefix="cpe-selftest-") as td:
+        tmp = Path(td)
+
+        def make_agentforge(agent_ids: list[str]) -> Path:
+            root = tmp / f"af_{len(agent_ids)}_{abs(hash(tuple(agent_ids))) % 9973}"
+            hdr_dir = root / "include" / "agentforge" / "agents"
+            hdr_dir.mkdir(parents=True, exist_ok=True)
+            for i, aid in enumerate(agent_ids):
+                (hdr_dir / f"agent_{i}.h").write_text(
+                    f'// test\nclass A{i} {{ public:\n  static constexpr const char* kAgentId = "{aid}";\n}};\n',
+                    encoding="utf-8",
+                )
+            return root
+
+        r = detect_c1_agentforge_agents(str(make_agentforge(["coding_assistant", "doc_writer"])))
+        check("C1 两个 agent ⇒ PASS", r.status == STATUS_PASS, f"(got {r.status})")
+
+        r = detect_c1_agentforge_agents(str(make_agentforge(["only_one"])))
+        check("C1 一个 agent ⇒ FAIL", r.status == STATUS_FAIL, f"(got {r.status})")
+
+        r = detect_c1_agentforge_agents(str(tmp / "does_not_exist"))
+        check("C1 仓缺失 ⇒ ABORT", r.status == STATUS_ABORT, f"(got {r.status})")
+
+    print("== T2: C5 取数（最新裁决记录 + Verdict 值 load-bearing）==")
+    with tempfile.TemporaryDirectory(prefix="cpe-selftest-") as td:
+        audits = Path(td)
+        (audits / "2026-01-01-evidence-gate-v1.md").write_text(
+            "> **Status**: Conditional\n\n**Verdict**: **Conditional** (mock)\n", encoding="utf-8"
+        )
+        (audits / "2026-02-02-execution-baseline-real-v2.md").write_text(
+            "# v2\n\n> **Verdict**: **PASS** (parse_valid 0.994)\n", encoding="utf-8"
+        )
+        r = detect_c5_evidence_gate_pass(audits)
+        check("C5 取最新(2026-02-02) ⇒ PASS", r.status == STATUS_PASS, f"(got {r.status})")
+        check("C5 证据指向 v2 文件", "2026-02-02" in r.evidence, f"(evidence={r.evidence})")
+
+        # 突变体: 同一文件改 1 个字符 PASS→FAIL ⇒ 必须翻成 FAIL
+        target = audits / "2026-02-02-execution-baseline-real-v2.md"
+        target.write_text(
+            target.read_text(encoding="utf-8").replace("**PASS**", "**FAIL**"), encoding="utf-8"
+        )
+        r = detect_c5_evidence_gate_pass(audits)
+        check("C5 突变体(PASS→FAIL) ⇒ FAIL", r.status == STATUS_FAIL, f"(got {r.status})")
+
+    print("== T3: C5 「Verdict scope」不是裁决行 ==")
+    with tempfile.TemporaryDirectory(prefix="cpe-selftest-") as td:
+        audits = Path(td)
+        (audits / "2026-03-03-evidence-gate-v1.md").write_text(
+            "> **Verdict scope (per design D-3)**: parse_valid 单维度\n\n**Verdict**: **Conditional**\n",
+            encoding="utf-8",
+        )
+        r = detect_c5_evidence_gate_pass(audits)
+        check("C5 scope 行不误判为 PASS", r.status == STATUS_FAIL, f"(got {r.status})")
+
+    print()
+    if failures:
+        print(f"[SELFTEST] {len(failures)} 个用例失败: {', '.join(failures)}")
+        return EXIT_FAIL
+    print("[SELFTEST] 全部用例通过 —— 新判据具备判别力")
+    return EXIT_PASS
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.self_test:
+        return run_self_test()
 
     # 解析 --override
     overrides = {}
@@ -523,7 +712,7 @@ def main(argv=None) -> int:
 
     # 6 项条件检测
     detectors = {
-        "C1": detect_c1_agentforge_agents,
+        "C1": lambda: detect_c1_agentforge_agents(args.agentforge_repo),
         "C2": lambda: detect_c2_solo_dev_capacity(overrides.get("C2", "")),
         "C3": detect_c3_adr0068_appendix_a,
         "C4": detect_c4_adr0073_d3,
