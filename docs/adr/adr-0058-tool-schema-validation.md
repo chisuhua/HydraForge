@@ -4,7 +4,10 @@
 
 ✅ Approved (2026-07-16, 架构评审确认)
 
-⏳ tracking: **部分落地**（修订 2026-11-28，per ADR-0091 §七）
+⏳ tracking: pending — **部分落地**（修订 2026-11-28，per ADR-0091 §七；
+> `pending` 一词对齐 `tools/adr_lint.py` 的 ADR-TRACKING-01 标记词表 —— 决策 1 的
+> `call_tool` 入口校验**尚未按本文实现**，落地执行点已由 ADR-0091 §二.2.3 改判为
+> ToolCoordinator pipeline ⇒ 残余工作 pending，不是「已遗忘」）
 
 > **落地状态修订（2026-11-28）**：`ValidationLevel` 在 `src/` **零命中**，本 ADR 决策 1 描述的 `call_tool` 入口校验**未按本文实现**；实际的 4 步 sanitization pipeline 在 `ToolCoordinator`（`src/common/tools/tool_coordinator.h:103-148`），且 `ToolCoordinator` 在 **engine 默认路径不创建**（`src/core/engine.cpp:115-116`），**但 demo 已实例化并注入**（`examples/pdk_chat_demo/main.cpp:523-532`）⇒ demo 走 pipeline、其他宿主不走（2026-11-29 事实订正）。⇒ 不再记 `shipped`。
 >

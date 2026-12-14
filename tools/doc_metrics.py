@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 # ----------------------------------------------------------------------------
 # 常量定义
@@ -25,6 +26,36 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ADR_DIR = REPO_ROOT / "docs" / "adr"
 BUILD_DIR = REPO_ROOT / "build"
+
+#: 候选 build 目录（`build.sh` 用 `build/`；`scripts/*` 与门禁用 `build-test/`）。
+BUILD_DIR_CANDIDATES = ("build-test", "build")
+
+
+def pick_build_dir() -> Path:
+    """选**最近一次配置**的 build 目录（`CMakeCache.txt` mtime 最新者）。
+
+    ⚠️ 为什么要挑最新的：两个 build 目录的**配置时间不同** ⇒ ctest 注册数不同
+    （实测 2026-10-19 配置的 `build/` = 279 个测试；2026-12-14 配置的
+    `build-test/` = 382 个）。固定读 `build/` ⇒ 「文档里的计数声明」永远对不上
+    **当前** CMakeLists 的真实测试数 ⇒ `docs_drift_audit.py` 场景 6 恒报 drift。
+    ⇒ 取「最近配置的」= 与当前源码一致的那个（重新 configure 后即自洽）。
+
+    没有候选目录 ⇒ 回落到 `BUILD_DIR`（调用方按「目录不存在」处理）。
+    """
+    best: Optional[Path] = None
+    best_mtime = -1.0
+    for name in BUILD_DIR_CANDIDATES:
+        d = REPO_ROOT / name
+        cache = d / "CMakeCache.txt"
+        if not cache.is_file():
+            continue
+        try:
+            mtime = cache.stat().st_mtime
+        except OSError:
+            continue
+        if mtime > best_mtime:
+            best, best_mtime = d, mtime
+    return best if best is not None else BUILD_DIR
 
 # 状态标签 → (匹配正则, 显示名)
 # ⚠️ 2026-12-09：原式为**字面** `✅ Approved`，不容忍 `**` ⇒ ADR 里的
@@ -125,22 +156,23 @@ def print_adr_report(adr: dict) -> None:
 # ----------------------------------------------------------------------------
 
 def collect_ctest_metrics() -> dict:
-    """从 build/ 目录收集 ctest 配置总数与最近一次运行结果。"""
+    """从**最近配置的** build 目录收集 ctest 配置总数与最近一次运行结果。"""
     metrics: dict = {"configured": None, "passed": None, "failed": None,
                      "last_run": None, "error": None}
-    if not BUILD_DIR.is_dir():
-        metrics["error"] = "build/ 目录不存在 (尚未 cmake 配置)"
+    build_dir = pick_build_dir()
+    if not build_dir.is_dir():
+        metrics["error"] = f"{build_dir.name}/ 目录不存在 (尚未 cmake 配置)"
         return metrics
     try:
         out = subprocess.run(
-            ["ctest", "-N"], cwd=BUILD_DIR, capture_output=True, text=True, timeout=60,
+            ["ctest", "-N"], cwd=build_dir, capture_output=True, text=True, timeout=60,
         )
         m = re.search(r"Total Tests:\s*(\d+)", out.stdout)
         if m:
             metrics["configured"] = int(m.group(1))
     except (subprocess.SubprocessError, FileNotFoundError) as exc:
         metrics["error"] = f"ctest -N 执行失败: {exc}"
-    last_log = BUILD_DIR / "Testing" / "Temporary" / "LastTest.log"
+    last_log = build_dir / "Testing" / "Temporary" / "LastTest.log"
     if last_log.is_file():
         try:
             text = last_log.read_text(encoding="utf-8", errors="replace")

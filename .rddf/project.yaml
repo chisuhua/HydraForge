@@ -1,0 +1,8 @@
+# rdd-workflow 项目级配置（上游 layout 条目 `project.yaml`，required_when=always）
+#
+# 只写**与默认值不同**或**必须显式**的项；默认值见上游 `_lib/archive.sh` 的
+# `project_yaml_get "<key>" "<default>"`。
+git:
+  # 本仓的 openspec/changes/ **是 git 跟踪的**（685 个文件）⇒ 与上游默认值 true 一致，
+  # 显式写出以免「归档时跳过 git merge/commit」的分支被误开。
+  openspec_tracked: true
