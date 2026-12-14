@@ -101,6 +101,7 @@ TARGETS: list[tuple[str, int]] = [
     (".rddf/handoffs/2026-12-08-yolo-turn-loop-e2e.md", 224),
     (".rddf/handoffs/2026-12-12-remaining-tasks.md", 92),
     (".rddf/handoffs/2026-12-13-agents-md-governance-tail.md", 160),
+    (".rddf/handoffs/2026-12-14-remaining-tooling-and-roadmap.md", 181),
 ]
 
 # ── 目录型落点（ADR-0093 D3）：每个 *.md 都要过形态判据，且必须登记 ──────────
