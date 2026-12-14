@@ -33,35 +33,37 @@ P2 在下游仓（AgentForge）；P3 是 doctor 剩余项（其中一条是误�
   唯一 FAIL = C2 Solo Dev 容量，`--relaxed` 下非阻塞）。
 
 ────────────────────────────────────────────────────────────
-【P0 —— 「已交付的东西其实没落地」，先做这两条】
+【P0 —— 2026-12-15 已完成 ✅】
 
-▶ P0-1 **`hydraforge-pdk` 独立仓从未重新同步 ⇒ D1 的另一半没落地**
+▶ P0-1 **`hydraforge-pdk` 独立仓已重新同步并发布** ✅
   上一轮改了 `scripts/sync-pdk.sh`（install/EXPORT + Config.cmake + 版本同源 +
-  nlohmann 随包 + 离线全量生成模式），**但只生成到了 /tmp 的验证副本**，
-  从未跑过真同步 ⇒ **GitHub 上的 `hydraforge-pdk` 仍然没有 `find_package` 支持**
-  （独立仓 HEAD 还是 `f218368` / 2026-12-09，`CMakeLists.txt` 里没有 `install(EXPORT)`）。
-  ⇒ AgentForge 现在能用的 `find_package(hydraforge_pdk)` 只是**本地 prefix** 的产物。
-  做法：`PDK_SYNC_WORK_DIR=/workspace/main/hydraforge-pdk bash scripts/sync-pdk.sh`
-  （需 SSH key）。脚本会自行 build + ctest + 跑 examples。
-  ⚠️ 跑之前：① `cd /workspace/main/hydraforge-pdk && git status --short` **必须为空**
-  （脚本用 `git add -A`，任何本地改动都会被发布）；② 确认远端 main 与本地一致。
-  ⚠️ 脚本会 **commit + push** —— 这是不可逆的发布动作，**先跑 dry-run 段**
-  （`PDK_SYNC_DRY_RUN=1`）并把将要发布的内容念给作者确认，再跑真同步。
+  nlohmann 随包 + 离线全量生成模式），但**只生成到了 /tmp 的验证副本** ⇒ GitHub 上的
+  `hydraforge-pdk` 仍无 `find_package` 支持。
+  **2026-12-15 已做**：先离线生成预览（确认只动 3 个文件：`CMakeLists.txt` +38 /
+  `README.md` ±1 / `agent_macros.h` ±1；`execution_policy.h` 的 +114 行**远端早已有**）
+  → 独立仓工作树干净 → 真同步 → commit `d9e5004` → **已 push**（远端 main == `d9e5004`）。
+  脚本自带验证全过（独立仓 build + 3/3 ctest + 2 个 example）。
+  **端到端复验**：从**已发布**的独立仓 install 出 `hydraforge_pdkConfig.cmake` /
+  `ConfigVersion.cmake` / `Targets.cmake` ⇒ 下游 `find_package(hydraforge_pdk 0.1 REQUIRED)`
+  + `hydraforge::pdk` **编译并运行通过**。
 
-▶ P0-2 **D1 SDK 打包没有任何自动化守卫**
-  上一轮手工验过一次（干净 prefix 安装 → consumer `find_package(hydraforge)` → 编译+链接+运行），
-  但那**只是手工**。CI 只有 `build-and-test` 与 `docker-tsan` 两个 job，
-  **不覆盖** `AGENTICDSL_INSTALL_SDK=ON` 的安装面 ⇒ 以后谁改根 `CMakeLists.txt`，
-  SDK 可能静默坏掉（下一个人才会发现）。
-  做法（择一，建议 A）：
-  A. 加一个 ctest：`cmake --install <build> --prefix <临时>` + 编译一个 ~15 行 consumer
-     （`find_package(hydraforge REQUIRED)` + `target_link_libraries(app PRIVATE
-     hydraforge::runtime)` + `#include <agenticdsl/pdk/chat_session.h>`）⇒ 必须通过。
-     ⚠️ 注意：consumer 必须**真的构造** `ChatSession`（否则拉不到 `cloud_adapter.cpp.o`
-     ⇒ 抓不到 OpenSSL 链接顺序问题 —— 上一轮就是这么暴露的）。
-  B. CI 加一个 job 做 A（更贵，但能覆盖 push）。
-  判据：consumer 里 `#ifndef CPPHTTPLIB_OPENSSL_SUPPORT #error` 必须**过**
-  （ODR 契约，见 `cmake/hydraforgeConfig.cmake.in` 的 INTERFACE_COMPILE_DEFINITIONS）。
+▶ P0-2 **SDK 打包已有自动化守卫** ✅
+  新增 `scripts/verify_sdk_package.sh`（两档）+ 2 个 ctest + CI 独立 job `sdk-package`：
+  - `--surface`（≈2s）：Config/ConfigVersion 存在 · **Config 列出的每个归档都真的装出来** ·
+    ODR 宏契约在**属性块**里 · `LINK_GROUP:RESCAN` 在**属性块**里 · 关键公共头齐备；
+  - `--consume`（≈28s）：额外生成 PDK 包（离线、不发布）+ 编译并运行一个**极小 consumer**
+    （`#include <httplib.h>` + `#error` 验 ODR 宏；调 `LLMProviderFactory::create`
+    ⇒ 链接器必须拉进 `cloud_adapter.cpp.o` ⇒ **抓静态链接顺序**；`ToolResult::success` ⇒ 抓漏库）。
+  - 注册在**根** `CMakeLists.txt` 的 SDK 块内（不在 `tests/`）⇒ ① 不开
+    `AGENTICDSL_BUILD_TESTS` 的树也能跑 ②「测试存在」本身即「SDK 已启用」的信号。
+  - `scripts/sync-pdk.sh` 新增 `PDK_SYNC_SKIP_VERIFY=1`（生成与验证分离；**发布路径必须保持 0**）。
+  ⚠️ 两条判据的「假绿」都是**突变体当场抓出来的**：① 全文 grep 被注释行骗过
+  ② 仍被引号字符串里的说明文字骗过 ⇒ 最终改成「按属性块定位 + 排除注释行」。
+
+▶ **全链复验（2026-12-15）**：把**已发布的** PDK 与 SDK 装进**同一个 prefix** ⇒
+  AgentForge 只给 `CMAKE_PREFIX_PATH=<该 prefix>` 即可构建 ⇒ 二进制输出
+  `HydraForge runtime: assembled (ChatSession)` + `probe tool registered: yes`。
+  ⇒ **两家可以装在同一个 prefix**，下游只需一个 `CMAKE_PREFIX_PATH`。
 
 ────────────────────────────────────────────────────────────
 【P1 —— 本仓可做的工具/治理债】
@@ -191,8 +193,8 @@ P2 在下游仓（AgentForge）；P3 是 doctor 剩余项（其中一条是误�
 - ❌ 不要代作者决定 Phase 7 是否启动 / 6 份 GATED 提案改不改状态 / AgentForge 的治理形态。
 
 【建议的执行顺序（作者确认后再动）】
-  1. P0-1 同步独立仓（先 dry-run → 念内容 → 作者确认 → 真同步）
-  2. P0-2 给 SDK 打包加自动化守卫（ctest 或 CI job）
+  1. ~~P0-1 同步独立仓~~ ✅ **已完成（2026-12-15，commit `d9e5004` 已 push）**
+  2. ~~P0-2 给 SDK 打包加自动化守卫~~ ✅ **已完成（2026-12-15，2 个 ctest + CI job `sdk-package`）**
   3. P1-5 / P1-6 / P1-7 三份 PARTIAL 提案的残余复评（**状态上调要作者拍板**）
   4. P1-4 六份 GATED 提案的复评（同样要作者拍板）
   5. P1-3 等 PDK 债修完再把 `check_pdk_closure.py` 接线
