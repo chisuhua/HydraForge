@@ -142,9 +142,27 @@
 **裁决（2026-12-14，作者）＝ 同步 Status 列**（保留 Phase/Priority 这两项生成段没有的信息）。
 已执行：15 行 Status 列改写为提案真实状态（10 → `✅ SHIPPED`，5 → `🟡 PARTIAL`），
 `gen-improvement-index.py --check` / `check_improvement_ledger.py` / `check_rddf_status.py` 三项仍绿。
-⚠️ **残余风险**：同步是一次性动作，**没有守卫盯着** ⇒ 下次状态变更仍会分叉。把
-「手写表 Status 与提案 `## Status` 对拍」加进 `check_improvement_ledger.py` 是自然解法
-（本案不扩面：`backlog: 手写路线图 Status 列与提案状态对拍守卫`）。
+⚠️ **残余风险已闭**（同日）：同步本身是一次性动作，若没有守卫盯着，下次状态变更仍会分叉。
+`check_improvement_ledger.py` 已加**判据 ⑤**「手写表 Status 单元必须与提案 `## Status:` 同词」
+（词表与 `check_rddf_status.py` 共用 `tools/rddf_status.py`，不造第二套判据）；判别力由
+8 个自检用例（`--self-test`）+ 实仓两组突变体证明（`PARTIAL→open` 与 `PARTIAL→SHIPPED` 均报红）。
+
+
+## B 档遗留收尾（同日第二轮，作者已批准）
+
+| # | 事项 | 处置 | 证据 |
+|---|---|---|---|
+| B1 | `adr_lint` 漏检 `docs/adr/skill/` 的 15 份 ADR | `ADR_SUBDIRS` 补 `skill`；状态识别补**内联字段** `**状态**: ✅ Approved` 回退（口径与 `adr_relationships.py::_STATUS_FIELD` 同一写法，不造第二套）⇒ 覆盖 78 → **93** 份 | 突变体：把一份 skill ADR 改成废弃词「已批准」⇒ 2 条错误（无标准标签 + 废弃词）；回滚后全绿 |
+| B3 | `.rddf/state/.arch-handoff.json` 陈旧（缺 7 个必填字段 ⇒ doctor WARNING） | 用**上游写入口**重写：`skills/rdd-arch/scripts/write_arch_handoff.sh::write_arch_handoff`（`SKIP_WORKFLOW_REFLECTION=1 SKIP_AUTO_PLANNER_FEEDBACK=1`，显式 `SPEC_WORKFLOW_ADR_PATTERN=adr-*.md`）⇒ v3、10 个必填字段齐、`adr_count=113` | doctor 从 `unknown schema version: None` 变为 `arch-handoff v3 valid` |
+| B4 | `.rddf/plans/wave-3-finetune-base-model.md` 缺 TDD 5 步标记 | 补齐 canonical 5 标记（该计划原本就按 RED→GREEN→defer commit 组织，Step 3/4 = 五步的前四步）+ 标注**历史**（change 已归档 2026-09-23、提案 SHIPPED） | doctor `plan-tdd` 归零 |
+| B5 | 上轮留下的孤儿 `backlog:`（无载体） | **不立项，直接实现**：`check_improvement_ledger.py` 新增**判据 ⑤**「手写表 Status 单元必须与提案 `## Status:` 同词」，词表共用 `tools/rddf_status.py`（新增 `parse_status_token`） | 自检 8 用例（`--self-test`）+ 实仓双突变体：`PARTIAL→open`（不可解析）与 `PARTIAL→SHIPPED`（同词但错）均报红 |
+| B6 | `.rddf/analysis/`（269K）+ `.rddf/wt-backup/`（63K）gitignored 残留 | 删除（作者批准） | `du` 前后：.rddf 总 3.6M → 3.3M；doctor `layout.unregistered` 4 → 2 |
+
+顺带（B3 的副作用）：`.gitignore` 增 `.rddf/state/*.lock`（写入口的 0 字节互斥锁）与
+`.rddf/state/.doctor-report.json`（doctor 每次运行的诊断快照）—— 两者都是运行时产物，
+此前会让 `git status` 变脏。
+
+doctor 基线：**171 WARNING → 169**（B3/B4 各消 1 条）、INFO 6 → 5。
 
 ## R5 / R6（指针，不重复）
 

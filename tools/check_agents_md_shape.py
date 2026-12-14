@@ -88,7 +88,7 @@ TARGETS: list[tuple[str, int]] = [
     (".rddf/audits/2026-11-27-rddf-status-review.md", 164),
     (".rddf/audits/2026-12-14-rddf-doctor-triage.md", 84),
     # 2026-12-14 第二轮：R1~R7 的处置记录（R1/R2 已修、R3/R4/R7 是可裁决的表）
-    (".rddf/audits/2026-12-14-tooling-leftovers-and-roadmap-decisions.md", 177),
+    (".rddf/audits/2026-12-14-tooling-leftovers-and-roadmap-decisions.md", 195),
     (".rddf/handoffs/2026-11-30-pi-alignment-continuation.md", 311),
     (".rddf/handoffs/2026-12-01-pi-alignment-phase2-continuation.md", 319),
     (".rddf/handoffs/2026-12-02-pi-alignment-phase3-remaining.md", 417),

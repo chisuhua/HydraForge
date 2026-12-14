@@ -88,6 +88,20 @@
 
 ## Implementation Roadmap (from improvement draft Step 1-9)
 
+> **TDD 5 步（本计划的执行口径）** —— `execute` skill 按这 5 个 canonical 标记识别任务结构；
+> 下面的 Step 3 / Step 4 就是它的 RED / GREEN 两半（Step 3 = 1+2，Step 4 = 3+4，commit 延后）：
+>
+> 1. Write the failing test
+> 2. Run test to verify it fails
+> 3. Write minimal implementation
+> 4. Run test to verify it passes
+> 5. Defer commit
+>
+> ⚠️ **状态注记（2026-12-14）**：本计划对应的 change 已归档
+> `openspec/changes/archive/wave-3-finetune-base-model-pilot-phase1-2026-09-23/`，
+> 提案 `wave-3-finetune-base-model` = ✅ SHIPPED（Phase 1）⇒ 本文件是**历史记录**，
+> 不再作为可执行计划。保留它是为了留下 Phase 1 的范围边界（D4–D7 延后项见该提案）。
+
 ### Step 1 — ADR-0078 状态翻牌 + Decision Record §3 更新 (0.5h)
 
 - [ ] **Step 1.1:** Modify `docs/adr/adr-0078-finetune-base-model.md` status row: 🔍 Proposed → ✅ Approved

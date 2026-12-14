@@ -79,6 +79,9 @@ _lib
 .rddf/state/role.json
 # commit-gate 通知日志（per-machine 运行时记录）
 .rddf/state/commit-gate-notices.jsonl
+# rdd 工具链的运行时产物：写入口的互斥锁（0 字节）+ doctor 每次运行导出的诊断快照
+.rddf/state/*.lock
+.rddf/state/.doctor-report.json
 .rddf/state/ledger.jsonl
 build-cxx23/
 build-tsan-mcp/
