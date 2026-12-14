@@ -44,7 +44,10 @@ VALID_STATUSES = {
 
 # ADR 子目录列表（与 docs/adr/ 根目录同级，存放同一编号空间的子集）
 # 子目录下的 ADR 文件名、编号规则、状态词汇均与根目录一致
-ADR_SUBDIRS = ["plugin"]
+# 子目录 ADR（形态与根目录相同）。2026-12-14：补 `skill` —— 此前只有 `plugin`，
+# `docs/adr/skill/` 的 15 份因此**从未被 lint 过**（实测 15/15 用文件头
+# `**状态**: ✅ Approved` 内联形态，没有 `## 状态` 章节）。
+ADR_SUBDIRS = ["plugin", "skill"]
 
 
 def _is_impl_scope_audit(path: Path) -> bool:
@@ -155,6 +158,20 @@ def find_all_adrs(adr_dir: Path) -> set[str]:
         if m:
             numbers.add(m.group(1))
     return numbers
+
+
+# 文件头内联状态字段：`**状态**: ✅ Approved (2026-07-16)`（兼容 `状态:` / `**Status**:` / 引用前缀 `>`）。
+# ⚠️ 与 `tools/adr_relationships.py::_STATUS_FIELD` **同一口径** —— 两个工具对同一批文件的
+#    状态解析不能有两套写法（skill 子目录的 15 份 ADR 用这个形态）。
+_INLINE_STATUS_FIELD = re.compile(r"^\s*(?:>\s*)?\*{0,2}\s*(?:状态|Status)\s*\*{0,2}\s*[:：]")
+
+
+def find_inline_status_field(lines: list[str]) -> int | None:
+    """定位文件头内联状态字段所在行；不存在则返回 None（只看前 40 行）。"""
+    for i, line in enumerate(lines[:40]):
+        if _INLINE_STATUS_FIELD.match(line):
+            return i
+    return None
 
 
 def find_status_section(lines: list[str]) -> int | None:
@@ -305,9 +322,20 @@ def lint_adr_file(path: Path, all_adr_numbers: set[str]) -> list[str]:
     adr_number = m.group(1)
 
     # 2. `## 状态` 章节存在性 + 状态标签校验
+    #    2026-12-14：章节缺失时回退到文件头内联字段 `**状态**: …`（skill 子目录形态）。
+    #    两种形态都是「状态声明」，缺的是**声明**才报错，而不是缺某一种排版。
     status_idx = find_status_section(lines)
-    if status_idx is None:
-        errors.append(f"{rel}: 缺少 '## 状态' 章节")
+    inline_idx = find_inline_status_field(lines) if status_idx is None else None
+    if status_idx is None and inline_idx is None:
+        errors.append(f"{rel}: 缺少 '## 状态' 章节（文件头也没有 `**状态**:` 字段）")
+    elif status_idx is None:
+        # 内联形态：状态就在该行本身
+        if not STATUS_PATTERN.search(lines[inline_idx]):
+            errors.append(
+                f"{rel}:{inline_idx + 1}: `**状态**:` 字段必须使用 7 个标准标签之一 "
+                f"（✅ Approved / 🟡 Partial / ❌ Not Implemented / "
+                f"⛔ Superseded / 🔍 Proposed / 📋 Reserved / 📋 Audit）"
+            )
     else:
         # 在 `## 状态` 之后的非空行/非次级标题行中查找合法状态 emoji
         status_found = False
@@ -332,6 +360,15 @@ def lint_adr_file(path: Path, all_adr_numbers: set[str]) -> list[str]:
     # 3. 废弃状态词检查：仅在 `## 状态` 章节内、且本应是状态行的位置检查
     #    （即紧跟 `## 状态` 后的第一段非空行/非次级标题行）。
     #    若该行既无合法 emoji、又包含废弃词汇，则判定为状态行违规。
+    if status_idx is None and inline_idx is not None:
+        low = lines[inline_idx].lower()
+        for word in DEPRECATED_STATUS_WORDS:
+            if word in low and not STATUS_PATTERN.search(lines[inline_idx]):
+                errors.append(
+                    f"{rel}:{inline_idx + 1}: 状态字段使用了废弃词汇 '{word}'，"
+                    f"请改用 emoji+英文 标准标签"
+                )
+                break
     if status_idx is not None:
         for j in range(status_idx + 1, min(status_idx + 10, len(lines))):
             line = lines[j]

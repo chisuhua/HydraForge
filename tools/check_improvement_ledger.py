@@ -8,7 +8,7 @@
 提案已改 `⛔ CANCELLED`，手写表那一行仍写 `🔴 OPEN`（2026-12-13 `add-improve-format-conflict`
 收尾时撞到，手工同步才补上）。
 
-## 判据（四条）
+## 判据（五条）
 
 1. **手写表的链接目标必须存在**（抓悬空链接 —— 提案被改名/删除后手写表没跟上）；
 2. **手写表内不得重复**同一提案（同一提案两行 ⇒ 状态二义）；
@@ -19,6 +19,11 @@
    生成段的 126 处链接写成 `[name](name.md)`，从 `.rddf/` 解析到 `.rddf/<name>.md`
    （不存在，真实位置是 `.rddf/improvements/<name>.md`）⇒ 全断而守卫全绿。
    判据 4 按 markdown 相对链接语义解析 ⇒ 路径写错即红（覆盖手写表 + 生成段两处）。
+5. **手写表的 Status 单元必须与提案 `## Status:` 同词**（同一份 `rddf_status` 词表）。
+   历史现场：2026-12-14 实测 15 行里 **10 行标 `🔴 open` / `🟡 draft`，而提案早已 SHIPPED**、
+   5 行标 open/draft 实为 PARTIAL —— 两份视图分叉了两个月没被任何守卫发现（判据 1/2/3/4
+   都不看 Status 列）。词表解析与 `check_rddf_status.py` **共用同一模块**（`tools/rddf_status.py`）
+   ⇒ 不允许出现第二套判据。
 
 ## 为什么用「标记」而不是「所有提案都必须在手写表」
 
@@ -41,6 +46,9 @@ import glob
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rddf_status import parse_status, parse_status_token  # noqa: E402  单一词表真源
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMPL_DIR = os.path.join(ROOT, ".rddf", "improvements")
@@ -71,6 +79,23 @@ def read_manual_rows(path: str) -> list[tuple[int, str, str]]:
         if m:
             rows.append((i + 1, m.group(1), m.group(2)))
     return rows
+
+
+def read_manual_status(path: str) -> list[tuple[int, str, str]]:
+    """返回 [(行号, 提案 stem, Status 单元原文)]，只取手写表段（与 read_manual_rows 同界）。"""
+    lines = open(path, encoding="utf-8").read().splitlines()
+    a = next(i for i, l in enumerate(lines) if l.startswith(MANUAL_HEADING))
+    b = next(i for i, l in enumerate(lines) if BEGIN in l)
+    out: list[tuple[int, str, str]] = []
+    for i in range(a, b):
+        m = ROW_RE.match(lines[i])
+        if not m:
+            continue
+        cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+        if len(cells) < 4:
+            continue
+        out.append((i + 1, stem_of(m.group(2)), cells[3]))
+    return out
 
 
 def has_required_mark(name: str) -> bool:
@@ -115,8 +140,36 @@ def check_link_paths(index_path: str, text: str) -> list[str]:
     return violations
 
 
+def check_manual_status(index_path: str, impl_dir: str,
+                         proposals: set[str]) -> list[str]:
+    """判据 5：手写表 Status 单元 ↔ 提案 `## Status:` 同词（词表单一真源）。"""
+    violations: list[str] = []
+    for ln, stem, cell in read_manual_status(index_path):
+        if stem not in proposals:
+            continue  # 悬空链接已由判据 1 报过，不重复计
+        parsed = parse_status(open(os.path.join(impl_dir, stem + ".md"),
+                                   encoding="utf-8").read())
+        if parsed is None:
+            continue  # `## Status:` 行数 != 1 由 gen-improvement-index --check 负责
+        proposal_word = parsed[0]
+        manual_word = parse_status_token(cell)
+        if not manual_word:
+            violations.append(
+                f"{index_path}:{ln}: 手写表 Status 单元 `{cell}` 无法解析成词表里的词"
+                f"（改用 SHIPPED / PARTIAL / OPEN / BLOCKED / GATED / SUPERSEDED /"
+                f" CANCELLED / FUTURE-TRACKER 之一）"
+            )
+        elif proposal_word and manual_word != proposal_word:
+            violations.append(
+                f"{index_path}:{ln}: 手写表 Status `{manual_word}` ≠ 提案 "
+                f"`{stem}.md` 的 `## Status:` `{proposal_word}`"
+                f" —— 两份视图分叉（以提案为准，改手写表这一格）"
+            )
+    return violations
+
+
 def _self_test() -> int:
-    """判别力自检（3 用例 + 1 组突变体对照）—— 覆盖判据 4（链接路径解析）。
+    """判别力自检（7 用例 + 2 组突变体对照）—— 覆盖判据 4（链接路径）与判据 5（Status 同词）。
 
     | 用例 | 断言 |
     |---|---|
@@ -186,6 +239,52 @@ def _self_test() -> int:
             failures.append(f"T4 失败: 突变体（判据 4 失效）仍报违规 ⇒ T2/T3 无判别力（{v_mut}）")
         else:
             print("✓ T4 突变体对照: 判据 4 失效 ⇒ T2/T3 变绿（有判别力）")
+
+        # ── 判据 5（Status 同词）：T5 一致 ⇒ 绿；T6 分叉 ⇒ 红；T7 无法解析 ⇒ 红；T8 突变体
+        def write_status_index(manual_cell: str, proposal_status: str) -> None:
+            with open(os.path.join(impl_dir, "foo.md"), "w", encoding="utf-8") as f:
+                f.write(f"# foo\n\n## Status: {proposal_status}\n")
+            text = (
+                "# Improvement Suggestions\n\n"
+                "## 当前路线图工作流\n\n"
+                f"| [foo](improvements/foo.md) | 0 | P2 | {manual_cell} | t |\n\n"
+                "<!-- BEGIN GENERATED INDEX -->\n"
+                "<!-- END GENERATED INDEX -->\n"
+            )
+            with open(index_path, "w", encoding="utf-8") as f:
+                f.write(text)
+
+        write_status_index("✅ SHIPPED", "✅ SHIPPED（2026-12-09）")
+        v = check_manual_status(index_path, impl_dir, {"foo"})
+        if v:
+            failures.append(f"T5 失败: 手写表与提案 Status 同词却被报违规 {v}")
+        else:
+            print("✓ T5 手写表 `✅ SHIPPED` = 提案 `## Status: ✅ SHIPPED（…）` ⇒ 无违规")
+
+        write_status_index("🔴 open", "✅ SHIPPED（2026-12-09）")
+        v = check_manual_status(index_path, impl_dir, {"foo"})
+        if not v:
+            failures.append("T6 失败: 手写表 `🔴 open` vs 提案 `SHIPPED` 的分叉未被报")
+        else:
+            print("✓ T6 手写表 `🔴 open` vs 提案 `SHIPPED` ⇒ 报分叉")
+
+        write_status_index("(note)", "✅ SHIPPED")
+        v = check_manual_status(index_path, impl_dir, {"foo"})
+        if not v:
+            failures.append("T7 失败: 手写表 Status 单元无法解析时未被报")
+        else:
+            print("✓ T7 手写表 Status 单元 `(note)` 无法解析 ⇒ 报违规")
+
+        original5 = globals()["check_manual_status"]
+        try:
+            globals()["check_manual_status"] = lambda *_a, **_k: []
+            v_mut5 = check_manual_status(index_path, impl_dir, {"foo"})
+        finally:
+            globals()["check_manual_status"] = original5
+        if v_mut5:
+            failures.append(f"T8 失败: 突变体（判据 5 失效）仍报违规 ⇒ T6/T7 无判别力（{v_mut5}）")
+        else:
+            print("✓ T8 突变体对照: 判据 5 失效 ⇒ T6/T7 变绿（有判别力）")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -194,7 +293,7 @@ def _self_test() -> int:
             print(f"✗ {msg}", file=sys.stderr)
         print(f"FAIL: {len(failures)} 项", file=sys.stderr)
         return 1
-    print("OK: 提案台账守卫判别力自检通过（3 用例 + 1 组突变体对照）")
+    print("OK: 提案台账守卫判别力自检通过（7 用例 + 2 组突变体对照）")
     return 0
 
 
@@ -262,6 +361,9 @@ def main(argv: list[str]) -> int:
     # ④ 链接路径必须能解析到真实文件（覆盖手写表 + 生成段两处）
     violations += check_link_paths(INDEX, open(INDEX, encoding="utf-8").read())
 
+    # ⑤ 手写表 Status 单元必须与提案 `## Status:` 同词（同一份词表）
+    violations += check_manual_status(INDEX, IMPL_DIR, proposals)
+
     scale = f"手写表 {len(rows)} 行 / 提案 {len(proposals)} 份 / 带标记 {len(marked)} 份"
     if violations:
         for v in violations:
@@ -270,7 +372,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     print(f"{scale} · 违规 0 项")
-    print("OK: 手写表无悬空链接、无重复；带标记的提案均已登记")
+    print("OK: 手写表无悬空链接、无重复、Status 与提案同词；带标记的提案均已登记")
     return 0
 
 

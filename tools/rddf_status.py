@@ -66,3 +66,13 @@ def parse_status(text: str):
     if not m:
         return ("", "", raw)
     return (m.group("word"), m.group("emoji").strip(), raw)
+
+
+def parse_status_token(text: str) -> str:
+    """解析**一段状态文本**（如手写表的 Status 单元 `✅ SHIPPED`）→ 词表里的词。
+
+    与 `parse_status` 共用同一个 token 正则（单一真源）：`## Status:` 行与表格单元的
+    形态相同，只是少了行首前缀。无法识别时返回空串（调用方决定是否算违规）。
+    """
+    m = _TOKEN_RE.match(text.strip())
+    return m.group("word") if m else ""
