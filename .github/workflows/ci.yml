@@ -122,6 +122,57 @@ jobs:
             echo "WARNING: $CI_BUILD_DIR/compile_commands.json not found, skipping LSP check"
           fi
 
+  sdk-package:
+    name: SDK package (find_package(hydraforge) consumption)
+    # D1（2026-12-15）：SDK 打包原本**只有一次手工验证** ⇒ 以后谁改根 CMakeLists.txt，
+    # SDK 可能静默坏掉而无人知晓。上一轮真实消费一次性暴露了三处（静态链接顺序 /
+    # 漏装 pdk_chat_session / 守卫解析截断）—— 全部是「只有真消费者才会踩到」的缺陷。
+    # 本 job 专门验两件事：① 安装面完整（Config 列出的归档/头/ODR 契约都在）
+    #                        ② 真实 consumer 能编译 + 链接 + 运行。
+    # ⚠️ 独立成 job 而不是塞进 build-and-test 矩阵（3 preset × 2 compiler = 6 份重复）。
+    # ⚠️ 不开 AGENTICDSL_BUILD_TESTS：SDK 守卫注册在**根** CMakeLists（SDK 块内），
+    #    不需要构建全部测试 ⇒ 这个 job 只需构建库，快很多。
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive  # yaml-cpp, nlohmann_json, inja 需递归 init
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            g++-14 \
+            python3 \
+            libyaml-cpp-dev
+
+      - name: Clone async dependencies (async_simple + taskflow)
+        run: |
+          if [ ! -d "external/async_simple" ]; then
+            git clone --depth 1 https://github.com/alibaba/async_simple.git external/async_simple
+          fi
+          if [ ! -d "external/taskflow" ]; then
+            git clone --depth 1 https://github.com/taskflow/taskflow.git external/taskflow
+          fi
+
+      - name: Configure (SDK install rules on)
+        run: |
+          cmake -S . -B build/sdk \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++-14 \
+            -DAGENTICDSL_INSTALL_SDK=ON
+
+      - name: Build
+        run: cmake --build build/sdk -j2
+
+      - name: Verify SDK package (install surface + real consumer)
+        # 这两个守卫注册在根 CMakeLists 的 SDK 块内 ⇒ 只在本 job 的树里存在
+        # （build-and-test 的树没开 INSTALL_SDK ⇒ 那里不会注册，也不会 SKIP）。
+        run: ctest --test-dir build/sdk --output-on-failure -R housekeeping_sdk
+
   docker-tsan:
     name: TSan validation (Dockerfile.tsan, ASLR-free)
     # Sprint 3 收官交付: 容器化 TSan 验证 (plan §3.3 H1 — 解决 ASLR 已知遗留)

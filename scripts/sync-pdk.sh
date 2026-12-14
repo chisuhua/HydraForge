@@ -29,6 +29,10 @@ DRY_RUN="${PDK_SYNC_DRY_RUN:-0}"
 # PDK_SYNC_NO_GIT=1 — 离线全量生成: 跳过 clone/pull 与 commit/push，但仍生成完整树 + 验证。
 # ⚠️ set -u 生效 ⇒ 必须在这里给默认值，否则任何 `${PDK_SYNC_NO_GIT}` 引用都会因未定义而退出。
 PDK_SYNC_NO_GIT="${PDK_SYNC_NO_GIT:-0}"
+# PDK_SYNC_SKIP_VERIFY=1 — 只生成，**不跑** verify_standalone_build（构建 + ctest + examples）。
+# 用途：本地「安装面校验」需要一份可安装的树，但不需要重复验证独立仓自身能构建
+#       （那件事由发布路径承担）。发布时**必须**保持默认 0。
+PDK_SYNC_SKIP_VERIFY="${PDK_SYNC_SKIP_VERIFY:-0}"
 
 # Monorepo 路径
 # PDK 头文件实际位置: include/agenticdsl/pdk/ (canonical)
@@ -1081,7 +1085,12 @@ main() {
     commit_and_push
   fi
 
-  verify_standalone_build
+  # PDK_SYNC_SKIP_VERIFY=1: 跳过独立仓自检（只要可安装的树时用；发布路径必须保持默认 0）
+  if [[ "${PDK_SYNC_SKIP_VERIFY}" == "1" ]]; then
+    log_info "PDK_SYNC_SKIP_VERIFY=1: 跳过 verify_standalone_build"
+  else
+    verify_standalone_build
+  fi
 
   echo ""
   log_ok "Sync complete!"

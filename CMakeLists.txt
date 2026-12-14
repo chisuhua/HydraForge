@@ -425,4 +425,22 @@ if(AGENTICDSL_INSTALL_SDK)
     DESTINATION "${_hf_cmake_dir}")
 
   message(STATUS "AgenticDSL: SDK install rules enabled (find_package(hydraforge) -> hydraforge::runtime)")
+
+  # --- SDK 包守卫（D1，2026-12-15）---
+  # 为什么放在**根**而不是 tests/：这两个守卫必须能在「不开 AGENTICDSL_BUILD_TESTS」的
+  # 树里注册（CI 的 SDK job 不必构建全部测试，快很多）；
+  # 且「测试存在」本身就是「SDK 已启用」的信号 ⇒ 不会静默跳过。
+  #
+  #   --surface（≈1s）：Config/ConfigVersion 存在 · Config 列出的归档全部装出 ·
+  #                     ODR 宏契约 · LINK_GROUP · 关键公共头齐备
+  #   --consume（≈26s）：额外生成 PDK 包（离线，不发布）+ 编译并运行一个真实 consumer
+  #                     （consumer 会拉进 cloud_adapter.cpp.o ⇒ 能抓到静态链接顺序问题）
+  add_test(NAME housekeeping_sdk_install_surface
+           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/verify_sdk_package.sh
+                   --surface ${CMAKE_CURRENT_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME housekeeping_sdk_consume
+           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/verify_sdk_package.sh
+                   --consume ${CMAKE_CURRENT_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
