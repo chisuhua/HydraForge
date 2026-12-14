@@ -54,14 +54,33 @@ _ADD_LIB_RE = re.compile(r"add_library\(\s*([A-Za-z0-9_.+-]+)\s+STATIC", re.MULT
 
 
 def parse_declared_libs(text: str) -> list[str]:
-    m = _LIBS_RE.search(text)
-    if not m:
+    """从根 CMakeLists 抽 `set(_hf_sdk_static_libs ... )` 的条目。
+
+    ⚠️ 必须**逐行**解析，不能用 `set\\(...(.*?)\\)` 这种非贪婪正则：
+    列表块里的注释完全可能含 `()`（例如 `ChatSession::~ChatSession()`），
+    非贪婪匹配会在那里截断 ⇒ 清单被静默读短（2026-12-14 实测踩到：
+    断言报「根 25 / Config 27」，实际两处都是 27）。
+    """
+    lines = text.splitlines()
+    start = None
+    for i, ln in enumerate(lines):
+        if ln.lstrip().startswith("set(_hf_sdk_static_libs"):
+            start = i
+            break
+    if start is None:
         return []
-    body = m.group(1)
-    out = []
-    for raw in body.splitlines():
-        line = raw.split("#", 1)[0].strip()
-        out += line.split()
+    # 同一行可能有剩余内容（`set(... a b c)` 单行形态）
+    out: list[str] = []
+    for idx, raw in enumerate(lines[start:]):
+        # 先剥注释：注释里的 `()` 不得影响结构判定
+        body = raw.split("#", 1)[0]
+        if idx == 0:
+            body = body.split("set(_hf_sdk_static_libs", 1)[-1]
+        # 列表结束 = 出现 `)`（可能是 `yaml-cpp)` 这种同行收尾，也可能是独立一行 `)`）
+        if ")" in body:
+            out += body.split(")", 1)[0].split()
+            break
+        out += body.split()
     return out
 
 
@@ -165,6 +184,21 @@ set_target_properties(hydraforge::runtime PROPERTIES
                      encoding="utf-8")
         r = check(c, g, targets)
         ck("突变体: 去掉 ODR 宏契约 ⇒ J3 红", not r["j3_ok"], f"({r})")
+
+        # 突变体 4: 列表块里的注释含 `()` ⇒ 解析不得被截断
+        # （2026-12-14 实仓踩到的真 bug：`ChatSession::~ChatSession()` 让非贪婪正则提前收尾）
+        c.write_text(
+            "set(_hf_sdk_static_libs\n"
+            "      # 注释里有 ChatSession::~ChatSession() 这种括号\n"
+            "      agenticdsl_core\n"
+            "      agenticdsl_common\n"
+            "      yaml-cpp)\n",
+            encoding="utf-8",
+        )
+        g.write_text(base_cfg, encoding="utf-8")
+        parsed = parse_declared_libs(c.read_text(encoding="utf-8"))
+        ck("解析: 注释里的 () 不截断清单", parsed == ["agenticdsl_core", "agenticdsl_common", "yaml-cpp"],
+           f"(got {parsed})")
 
     print()
     if fails:

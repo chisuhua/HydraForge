@@ -374,6 +374,11 @@ if(AGENTICDSL_INSTALL_SDK)
       agenticdsl_modules_system
       agenticdsl_modules_testing
       agenticdsl_modules_trace
+      # PDK 运行期库：`ChatSession`（`include/agenticdsl/pdk/chat_session.h`）的**实现**
+      # 不在任何 agenticdsl_* 归档里，而在 pdk/chat_session 的独立库里
+      # （2026-12-14 由 AgentForge 真实消费首次暴露：`ChatSession::~ChatSession()`
+      #  undefined reference）。它同样必须随 SDK 分发。
+      pdk_chat_session
       yaml-cpp)
   install(TARGETS ${_hf_sdk_static_libs}
           ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})

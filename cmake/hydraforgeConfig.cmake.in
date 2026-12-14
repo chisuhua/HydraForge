@@ -62,6 +62,7 @@ set(_hydraforge_sdk_archives
     "${_hydraforge_libdir}/libagenticdsl_modules_skill_interpreter.a"
     "${_hydraforge_libdir}/libagenticdsl_modules_ir.a"
     "${_hydraforge_libdir}/libagenticdsl_modules_testing.a"
+    "${_hydraforge_libdir}/libpdk_chat_session.a"
     "${_hydraforge_libdir}/libyaml-cpp.a")
 
 set(_hydraforge_missing "")
@@ -82,8 +83,13 @@ if(NOT TARGET hydraforge::runtime)
     INTERFACE_INCLUDE_DIRECTORIES "${_hydraforge_incdir}"
     # ODR 契约：所有下游 TU 必须与 Runtime 使用同一个 httplib 宏配置
     INTERFACE_COMPILE_DEFINITIONS "CPPHTTPLIB_OPENSSL_SUPPORT"
+    # ⚠️ 顺序是有语义的：**归档组在前、系统库在后**。
+    #    静态链接要求「被依赖的库出现在引用它的目标之后」⇒ 把 OpenSSL / Threads
+    #    放在组前面会让 `libagenticdsl_common.a(cloud_adapter.cpp.o)` 里的
+    #    `SSL_free` / `X509_free` / `ERR_get_error` 全部 undefined
+    #    （2026-12-14 由 AgentForge 真实消费首次暴露）。
     INTERFACE_LINK_LIBRARIES
-      "Threads::Threads;OpenSSL::SSL;OpenSSL::Crypto;\$<LINK_GROUP:RESCAN,${_hydraforge_link_group}>")
+      "\$<LINK_GROUP:RESCAN,${_hydraforge_link_group}>;OpenSSL::SSL;OpenSSL::Crypto;Threads::Threads")
 endif()
 
 # 便捷别名：`hydraforge::runtime` 是正式名；`hydraforge::hydraforge` 不提供（避免同名混淆）
