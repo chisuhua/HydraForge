@@ -1,5 +1,7 @@
 {
   "verify_commands": [
+    ["cmake", "--build", "build-test", "-j4"],
+    ["ctest", "--test-dir", "build-test", "-LE", "must_realllm", "-j4"],
     ["python3", "tools/adr_lint.py"],
     ["python3", "tools/docs_drift_audit.py"],
     ["python3", "tools/check_adr_status_parity.py"],
@@ -10,5 +12,5 @@
     ["python3", "tools/check_improvement_ledger.py"],
     ["openspec", "validate", "--specs"]
   ],
-  "timeout_ms": 300000
+  "timeout_ms": 900000
 }
