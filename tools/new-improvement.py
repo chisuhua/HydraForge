@@ -128,8 +128,12 @@ def main(argv: list[str]) -> int:
     )
     # 链接相对**索引文件所在目录**（.rddf/）⇒ 必须带 `improvements/` 前缀。
     # ⚠️ 旧写法 `[name](name.md)` 解析到 `.rddf/<name>.md`（不存在）⇒ 断链。
+    # ⚠️ Status 词必须与提案正文同词且**大写**：手写表的 Status 单元由
+    #    `tools/rddf_status.py::parse_status_token` 解析，其 `_TOKEN_RE` 要求
+    #    `[A-Z][A-Z-]*` ⇒ 小写 `open` 会当场判违规（2026-12-14 实测：按文档规定的
+    #    唯一创建入口跑会失败）。词表是单一真源，这里不另立。
     row = (f"| [{name}](improvements/{name}.md) | {args.phase} | {args.priority} "
-           f"| 🔴 open | {args.topic} |")
+           f"| 🔴 OPEN | {args.topic} |")
 
     if args.dry_run:
         print(f"--- 将创建 {path} ---\n{content}")
