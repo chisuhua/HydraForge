@@ -56,6 +56,8 @@ build_ninja/
 .rddf/wt/
 .rddf/wt-backup/
 .rddf/state/.env-cache.json
+# 跨仓依赖 TTL 缓存（per-machine 运行时产物；过期即重算，不入库）
+.rddf/state/.cross-repo-deps-cache.json
 # rdd-quick mode per-machine ephemeral state (per AGENTS.md Mode: cross-section)
 .rddf/state/.quick-history.jsonl
 # L2 evolution in-flight briefs (per-AI-process planning notes, not commit-worthy)
