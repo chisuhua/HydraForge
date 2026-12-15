@@ -53,9 +53,44 @@ SRC_STANDALONE_TEST="${MONOREPO_ROOT}/tests/pdk/test_pdk_macros_standalone.cpp"
 # PDK 头的**传递依赖**（header-only，但 `#include` 的是 monorepo 内部路径）⇒ 必须一起发布，
 # 否则独立仓库编译失败：tool_macros.h → common/policy/execution_policy.h + agenticdsl/tools/schema_generation.h。
 # 格式: "<monorepo 相对路径>|<standalone include 下的目标路径>"
+#
+# ⚠️ 2026-12-15 扩充（`pdk-standalone-header-closure` (b) 项 —— contract 面的 src/ 依赖）：
+# 17 个 contract 头的 include 闭包里含 4 个 **src/ 内部头**（llm_tool / llm_types /
+# llm_config / tool_result）⇒ 不发布它们，**已发布的 contract 头在独立仓里编不过**
+# （实测：itool_registry.h / i_llm_provider_decorator.h / bus_event.h / itool_hook_registry.h）。
+# ⇒ 一并发布（src/ → include/ 的路径映射），使独立仓的 contract 面**自足**。
 PDK_HEADER_DEPS=(
   "src/common/policy/execution_policy.h|include/common/policy/execution_policy.h"
   "include/agenticdsl/tools/schema_generation.h|include/agenticdsl/tools/schema_generation.h"
+  # ↓ 2026-12-15 新增：contract 面的 src/ 依赖（(b) 项）
+  "src/common/llm/llm_tool.h|include/common/llm/llm_tool.h"
+  "src/common/llm/llm_types.h|include/common/llm/llm_types.h"
+  "src/common/llm/llm_config.h|include/common/llm/llm_config.h"
+  "src/core/types/tool_result.h|include/core/types/tool_result.h"
+)
+
+# PDK 独立仓**额外发布**的公共头（`pdk-standalone-header-closure` (a) 项）
+# —— 格式: "相对 monorepo include/ 的路径"（发布到独立仓同名路径）。
+# ⚠️ 这 5 个是 17 个 contract 头的 include 闭包成员，但**不在** PDK_CONTRACT_DEPS 里
+#    （它们分处 contract/ pdk/ types/ 三个目录，而 PDK_CONTRACT_DEPS 只收 contract/ 下的裸文件名）
+# ⇒ 不发布它们，contract 面在独立仓里编不过（iextension_registry.h → icommand_registry.h
+#    → command_macros.h；ievaluator.h → reward_signal.h / execution_trace.h）。
+PDK_EXTRA_PUBLIC_HEADERS=(
+  "agenticdsl/contract/bus_event.h"
+  "agenticdsl/contract/icommand_registry.h"
+  "agenticdsl/pdk/command_macros.h"
+  "agenticdsl/types/execution_trace.h"
+  "agenticdsl/types/reward_signal.h"
+)
+
+# 独立仓**自有**的 pdk 入口头（standalone 形态 —— 与 monorepo 的同名头**不是同一份文件**：
+# agent_macros.h 是 sync 生成的带 stub 版，pdk.h 是生成的转发版）⇒ 守卫的期望集合必须
+# 知道它们，否则它们会被判成「发了不该发的」。
+PDK_STANDALONE_ENTRY_HEADERS=(
+  "pdk.h"
+  "tool_macros.h"
+  "agent_macros.h"
+  "safe_exec.h"
 )
 
 # PDK_CONTRACT_DEPS — 实测 17 头 (2026-09-21 grep 枚举, 2026-11-30 增 4 头, 2026-12-01 增 1 头, 2026-12-03 增 1 头)
@@ -765,6 +800,28 @@ sync_contract_headers() {
   log_ok "Synced ${count}/${#PDK_CONTRACT_DEPS[@]} contract headers"
 }
 
+# === 同步额外公共头 (PDK_EXTRA_PUBLIC_HEADERS 清单) ===
+# ⚠️ 2026-12-15 新增 —— 见清单处的说明：这 5 个头是 17 个 contract 头的 include 闭包成员，
+#    但不在 PDK_CONTRACT_DEPS 里（分处 3 个目录）⇒ 不发布则 contract 面在独立仓编不过。
+sync_extra_public_headers() {
+  log_info "Syncing extra public headers (PDK_EXTRA_PUBLIC_HEADERS = ${#PDK_EXTRA_PUBLIC_HEADERS[@]} headers)..."
+
+  local count=0
+  for rel in "${PDK_EXTRA_PUBLIC_HEADERS[@]}"; do
+    local src="${MONOREPO_ROOT}/include/${rel}"
+    local dst="${WORK_DIR}/include/${rel}"
+    if [[ ! -f "${src}" ]]; then
+      log_error "Extra public header missing: ${src}"
+      exit 1
+    fi
+    mkdir -p "$(dirname "${dst}")"
+    cp "${src}" "${dst}"
+    log_ok "  [extra] ${rel}"
+    count=$((count + 1))
+  done
+  log_ok "Synced ${count}/${#PDK_EXTRA_PUBLIC_HEADERS[@]} extra public headers"
+}
+
 # === 生成 standalone README ===
 generate_readme() {
   cat > "${WORK_DIR}/README.md" << 'README_EOF'
@@ -862,12 +919,19 @@ hydraforge-pdk/
 ├── CMakeLists.txt                 # INTERFACE library (header-only)
 ├── README.md                      # This file
 ├── include/
-│   └── hydraforge/
-│       └── pdk/
-│           ├── pdk.h              # Unified entry
-│           ├── tool_macros.h      # DECLARE_TOOL
-│           ├── agent_macros.h     # DEFINE_AGENT
-│           └── safe_exec.h        # SafeExec
+│   ├── hydraforge/pdk/            # standalone 入口头（**改写版**，见下「入口头差异」）
+│   │   ├── pdk.h                  # Unified entry
+│   │   ├── tool_macros.h          # DECLARE_TOOL
+│   │   ├── agent_macros.h         # DEFINE_AGENT（standalone 改写版：stub 化）
+│   │   └── safe_exec.h            # SafeExec
+│   ├── agenticdsl/
+│   │   ├── contract/              # 17 个 contract 头 + bus_event / icommand_registry
+│   │   ├── pdk/command_macros.h   # CommandSpec
+│   │   └── types/                 # execution_trace / reward_signal
+│   ├── common/llm/                # llm_tool / llm_types / llm_config（contract 面的 src/ 依赖）
+│   ├── common/policy/             # execution_policy.h
+│   ├── core/types/                # tool_result.h（已 header-only 内联）
+│   └── tools/                     # schema_generation.h
 ├── external/
 │   └── nlohmann_json/             # Bundled header
 └── tests/
@@ -875,9 +939,30 @@ hydraforge-pdk/
     └── test_pdk_macros_standalone.cpp
 ```
 
+### 入口头差异（**显式化**，2026-12-15）
+
+⚠️ **standalone 的入口头是 monorepo 入口头的子集** —— 两者**不是同一份文件**：
+
+| 头 | monorepo | standalone | 说明 |
+|---|---|---|---|
+| `pdk.h` | 引用 **4** 个子头（含 `model_router.h`） | 引用 **3** 个子头 | `model_router.h` **不在 contract 面** ⇒ 不发布 ⇒ standalone 入口不含它 |
+| `agent_macros.h` | monorepo 原版（含 `agent_loops/*`） | **standalone 改写版**（前向声明 + minimal stubs，由 `sync-pdk.sh` 生成） | monorepo 版依赖 `core/engine.h` 等内部头 ⇒ 不可直接发布 |
+| `tool_macros.h` / `safe_exec.h` | 原版 | 原版（逐字复制） | 一致 |
+
+⇒ **消费方按「contract 面（`agenticdsl/contract/**`）」编程**，不要假设 `pdk.h` 拉进来的东西
+在两个仓里等价；需要 `model_router.h` 等 monorepo 专属面 ⇒ 用 monorepo 的 vendored PDK。
+
+### 已发布面的自洽性（守卫）
+
+- `agenticdsl/contract/**` 的 **17 个头**在「只给安装树 include」的条件下**逐个可编译**
+  （`scripts/verify_pdk_contract_face.sh`，ctest `housekeeping_pdk_contract_face`）。
+- 发布面与独立仓实际内容**双向一致**（ctest `housekeeping_pdk_closure`：
+  `tools/check_pdk_closure.py` ⇒ J1 发布面纯净化 + J2 双向闭包）。
+
 ## Migration from Monorepo
 
-The monorepo `HydraForge` (https://github.com/chisuhua/HydraForge) also vendors PDK at `include/agenticdsl/pdk/` and `pdk/`. The two paths are **API-compatible** — switching to standalone is a CMake change only:
+The monorepo `HydraForge` (https://github.com/chisuhua/HydraForge) also vendors PDK at `include/agenticdsl/pdk/` and `pdk/`. The two paths are **API-compatible for the contract face** — switching to standalone is a CMake change only
+(⚠️ 入口头的差异见上「入口头差异」):
 
 **Monorepo** (vendored PDK):
 ```cmake
@@ -1061,6 +1146,7 @@ main() {
     log_info "PDK_SYNC_DRY_RUN=1: skipping git clone, using local temp dir: ${WORK_DIR}"
 
     sync_contract_headers
+    sync_extra_public_headers
 
     echo ""
     log_ok "DRY RUN — contract headers synced to ${WORK_DIR}:"
@@ -1076,6 +1162,7 @@ main() {
   prepare_workdir
   sync_files
   sync_contract_headers
+  sync_extra_public_headers
   generate_readme
 
   # PDK_SYNC_NO_GIT=1: 只生成 + 验证，不提交 / 不推送（sandbox / CI 离线自检）

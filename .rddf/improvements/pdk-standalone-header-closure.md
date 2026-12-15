@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-15；AC-1…AC-5 全兑现 —— 见各条证据。⚠️ AC-2 的**口径**经修正后才可满足，见 AC-2 段与下方「口径修正」）
 
 ## Why
 
@@ -70,17 +70,73 @@ PDK 的 contract 头**（Runtime 包自带全部头）⇒ 这条债**不阻塞�
 
 ## Acceptance Criteria
 
-- [ ] **AC-1** 17 个 `PDK_CONTRACT_DEPS` 头**逐个**在「只给独立仓安装树 include」的条件下
+- [x] **AC-1** 17 个 `PDK_CONTRACT_DEPS` 头**逐个**在「只给独立仓安装树 include」的条件下
       `g++ -std=c++23 -fsyntax-only` 通过（17/17，当前 10/17）。
-- [ ] **AC-2** `tools/check_pdk_closure.py` 对**当前状态** exit 0（J1 公共面纯净化 +
+      > **✅ 2026-12-15 达成：17/17**。实测命令 = `python3 tools/check_pdk_closure.py --compile-face`
+      > （重建发布面 install 树 → 逐个 `-std=c++23 -fsyntax-only`；守卫 = ctest `housekeeping_pdk_contract_face`，
+      > 28.8s）。修法 = **(a)** 5 个 include/ 头进 `PDK_EXTRA_PUBLIC_HEADERS` + **(b)** 4 个 src/ 头进
+      > `PDK_HEADER_DEPS`（`llm_tool` / `llm_types` / **`llm_config`**（llm_types 的传递依赖，本轮新发现）
+      > / `tool_result`）+ **(c) 选 c1**（`tool_result` 的 4 个方法全内联进头，删 `tool_result.cpp`）。
+- [x] **AC-2** `tools/check_pdk_closure.py` 对**当前状态** exit 0（J1 公共面纯净化 +
       J2 双向闭包全绿），并已注册为 ctest housekeeping（带 `--self-test` 的判别力自检）。
-- [ ] **AC-3** 守卫有**判别力**：删掉 `PDK_CONTRACT_DEPS` 任一项 ⇒ AC-1 的守卫必红；
+      > **⚠️ 2026-12-15 口径修正（必须先做，否则 AC-2 不可满足）**：原 J1/J2 以
+      > 「monorepo 的 **27 个 pdk 入口头**」为口径量「独立仓的发布面」，而**两者不同构**
+      > —— 独立仓的 4 个 pdk 入口头（`pdk.h`/`tool_macros.h`/`agent_macros.h`/`safe_exec.h`）是
+      > **sync 生成的 standalone 形态**（`agent_macros.h` 是带 stub 的改写版，**不是** monorepo 那份
+      > 文件）⇒ 原口径要求独立仓发布 monorepo 的 pdk 入口头 + 其 30 个 include/ + 16 个 src/ 依赖
+      > ⇒ **其中含已废弃面**（`agent_loops/*` 6 + `cross_cutting/*` 8）⇒ **与本提案「明确不做」互斥**
+      > ⇒ **AC-2 原文不可满足**。
+      > **修正后的口径**（= 本提案「附」段的原意「只针对已承诺发布的 17 个 contract 头的自洽性」）：
+      > 阻塞判据只针对**独立仓已承诺发布的 contract 面**；monorepo 侧的公共面纯净化降级为
+      > **诊断项**（J1′，**不阻塞** —— 修它需把 `src/core/types/{budget,context,node}.h` 等搬进
+      > `include/`（100+ 文件），且 **SDK 层已由 `install(DIRECTORY src/core/ src/common/)` 覆盖**
+      > ⇒ 不是坏包问题）。
+      > **✅ 达成（2026-12-15）**：`python3 tools/check_pdk_closure.py` ⇒ **exit 0**
+      > （J1 发布面纯净化 0 处未发布 · J2 期望 32 / 实有 32 全等；J1′ 诊断 12 处留档）。
+      > 已注册 ctest：`housekeeping_pdk_closure`（0.74s；独立仓缺失时 exit 2 ⇒
+      > `SKIP_RETURN_CODE 2` ⇒ 显式 **Skipped**，不是静默通过）。
+      > `--self-test` 通过（新增 T1 四清单解析 + T3 J1 判别力 3 例突变体）。
+- [x] **AC-3** 守卫有**判别力**：删掉 `PDK_CONTRACT_DEPS` 任一项 ⇒ AC-1 的守卫必红；
       回归一个缺失 include ⇒ 必红（禁止「恒绿断言」）。
-- [ ] **AC-4** 若选 (c1)：`tool_result` 内联后 `ctest -LE must_realllm` 不降
+      > **✅ 达成（2026-12-15）**：`scripts/verify_pdk_contract_face.sh`（ctest `housekeeping_pdk_contract_face`）
+      > = ① 正常判据（17/17 必须绿）② **两个突变体必须红**：
+      > `--mutate drop-extra`（砍 `PDK_EXTRA_PUBLIC_HEADERS` 第 1 项）与
+      > `--mutate drop-header-dep`（砍 `PDK_HEADER_DEPS` 第 1 项）⇒ 实测 rc=1 ✔。
+      > `--self-test` 的 T3 另给 J1 的 3 个突变体（未发布的内部头被抓到 / 已发布的不再报 /
+      > include/ 下的头不算泄漏）。
+- [x] **AC-4** 若选 (c1)：`tool_result` 内联后 `ctest -LE must_realllm` 不降
       （369+ 基线）；若选 (c2)：ADR-0021 的 header-only 承诺**已修订**且新契约写入其 §7.4。
-- [ ] **AC-5** 两个 `pdk.h` 的分叉被消除或显式化：monorepo `include/agenticdsl/pdk/pdk.h`
+      > **✅ 选 c1（2026-12-15）**：4 个方法（`success`/`error`/`to_json`/`from_json`）+ 2 个
+      > ErrorCode↔string 映射**全内联进 `tool_result.h`**（`inline`），**删 `tool_result.cpp`**
+      > （CMakeLists 同步）。**为什么 c1 而非 c3**：独立仓是 **INTERFACE（header-only）库**
+      > （ADR-0021 P1/P3）⇒ c3（只内联 success/error，把 to_json/from_json 留 .cpp）会把
+      > 一个**悬垂链接依赖留在已发布的头里**（消费方一调 `to_json` 就链接失败）。
+      > **代价（诚实记录）**：SDK（`hydraforge::runtime`）不再导出这 4 个符号（改为消费方 TU 内的
+      > inline 弱符号）⇒ 对**已编译的**二进制是 ABI 变化；本仓 SDK 尚无预编译消费方
+      > （AgentForge 从源码重建）⇒ 可接受。
+      > **实测**：全量重编通过（`cmake --build build-test` exit 0）⇒
+      > `ctest -LE must_realllm` **375/375 PASS**（373 + 2 个新守卫；不降）。
+- [x] **AC-5** 两个 `pdk.h` 的分叉被消除或显式化：monorepo `include/agenticdsl/pdk/pdk.h`
       引入 `model_router.h`，独立仓的 `pdk.h` 没有 ⇒ 二者**今天已经是两个不同接口**，
       要么对齐，要么在 README 里写明「standalone 入口是子集」。
+      > **✅ 显式化（2026-12-15）**：独立仓 `README.md` 新增「**入口头差异**」段（由
+      > `scripts/sync-pdk.sh` 的 `generate_readme` 生成）—— 逐头说明：
+      > `pdk.h`（4 子头 vs 3 子头：`model_router.h` 不在 contract 面 ⇒ 不发布）、
+      > `agent_macros.h`（monorepo 原版 vs **standalone 改写版**）、`tool_macros.h`/`safe_exec.h`（一致）
+      > ⇒ 明确写「**standalone 入口是 monorepo 入口的子集**」+「消费方按 contract 面编程」。
+      > 同时 README 的 Repository Structure 更新为**实际发布面**（新增 contract 面 / extra /
+      > header deps 的目录清单）+ 加「已发布面的自洽性（守卫）」段指向两个 ctest。
+
+### 实施落点（2026-12-15）
+
+| 文件 | 改了什么 |
+|---|---|
+| `scripts/sync-pdk.sh` | `PDK_HEADER_DEPS` +4（(b)）；新增 `PDK_EXTRA_PUBLIC_HEADERS`（(a)，5 头）与 `PDK_STANDALONE_ENTRY_HEADERS`（4 头，供守卫的期望集用）；新增 `sync_extra_public_headers()`（挂进 DRY_RUN 与真实同步两条路径）；`generate_readme` 加「入口头差异」+「守卫」两段 |
+| `tools/check_pdk_closure.py` | **口径修正**（J1 → 发布面纯净化；J2 → 发布面双向闭包；原 J1 降为诊断 J1′）；`load_sync_lists` 返回 4 清单；新增 `unpublished_internal_headers()`（可单测）+ `--compile-face` / `--mutate`（AC-1 + 判别力）；`main()` 独立仓缺失 ⇒ exit 2；`--self-test` 扩 T1/T3 |
+| `src/core/types/tool_result.h` + 删 `.cpp` | (c1) 全内联（header-only）；`CMakeLists.txt` 去 `.cpp` |
+| `scripts/verify_pdk_contract_face.sh`（新） | AC-1 + 两个突变体（判别力） |
+| `CMakeLists.txt`（根） | 注册 `housekeeping_pdk_contract_face` + `housekeeping_pdk_closure`（`SKIP_RETURN_CODE 2`） |
+| 独立仓 `hydraforge-pdk` | 重新 sync（32 头 + README）；见该仓 commit |
 
 ## Capabilities
 

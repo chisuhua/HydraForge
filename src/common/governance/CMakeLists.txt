@@ -24,6 +24,6 @@ target_include_directories(agenticdsl_governance PUBLIC
 
 target_link_libraries(agenticdsl_governance PUBLIC
   agenticdsl_includes
-  agenticdsl_common   # ToolResult (core/types/tool_result.cpp)
+  agenticdsl_common   # ToolResult 已 header-only 内联（core/types/tool_result.h，2026-12-15）
   agenticdsl_policy   # IApprovalHandler 配套值类型 (execution_policy.h)
 )

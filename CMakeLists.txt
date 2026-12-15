@@ -142,7 +142,8 @@ add_library(agenticdsl_common STATIC
     src/common/mcp/mcp_tool_naming.cpp    # Phase 4.1 T4.2: 注册名纯函数（清洗 + 稳定 hash）
     src/common/mcp/mcp_registry.cpp      # Phase 4.1 T4.3-T4.5: 进宿主 IToolRegistry（治理单点）
     src/common/mcp/mcp_manager.cpp       # Phase 4.1 T6: 宿主装配 + 启动期并发拉取
-    src/core/types/tool_result.cpp
+    # ⚠️ src/core/types/tool_result.cpp 已于 2026-12-15 删除 —— 4 个方法内联进
+    #    src/core/types/tool_result.h（header-only），保 ADR-0021 的 header-only 承诺。
 )
 # Sprint 28 microkernel migration: agenticdsl_common now linked into
 # PDK .so (temporal_agent etc.) - require PIC for shared object linkage
@@ -444,3 +445,21 @@ if(AGENTICDSL_INSTALL_SDK)
                    --consume ${CMAKE_CURRENT_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
+
+# --- PDK 发布面闭包守卫（2026-12-15，`pdk-standalone-header-closure`）---
+# 为什么放在**根**而不是 tests/：① 不依赖测试二进制 ⇒ 任何树都能注册；
+#   ② 守卫的是**发布面**（独立仓对外承诺），与 SDK 无关 ⇒ 不该挂在 SDK 开关里。
+#
+#   housekeeping_pdk_contract_face（≈30s，CI 可跑）：重建发布面安装树 → 17 个 contract 头
+#       逐个 `-std=c++23 -fsyntax-only`；**外加两个突变体**（砍一项发布清单 ⇒ 必须变红）
+#       ⇒ 证明判据有判别力（禁「恒绿断言」）。**不依赖独立仓** ⇒ CI 无网也能跑。
+#   housekeeping_pdk_closure（≈2s）：J1 发布面纯净化 + J2 发布面双向闭包（读独立仓实际内容）
+#       ⇒ 独立仓缺失时 exit 2 ⇒ 由 SKIP_RETURN_CODE 显式标 **Skipped**（不是静默通过）。
+add_test(NAME housekeeping_pdk_contract_face
+         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/verify_pdk_contract_face.sh
+         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME housekeeping_pdk_closure
+         COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_pdk_closure.py
+         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+set_tests_properties(housekeeping_pdk_closure PROPERTIES
+                     SKIP_RETURN_CODE 2)

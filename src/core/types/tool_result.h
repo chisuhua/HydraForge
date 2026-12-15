@@ -6,11 +6,24 @@
 //          Phase 1 Sprint 1a (S1a.T1) 扩展 P2-P4 字段 (ADR-0023):
 //            - ErrorCode enum (替代 P1 自由 string, 11 个值)
 //            - error_code / latency_ms / trace_id / metadata 4 个 optional 字段
+// ⚠️ **2026-12-15 变更（header-only 内联）**：原 `tool_result.cpp` 的 4 个方法
+//          （success / error / to_json / from_json）+ 2 个 ErrorCode↔string 映射
+//          **全部内联进本头**（`inline`）⇒ **本头自足、无链接依赖**。
+//          原因：`hydraforge-pdk` 独立仓是 **INTERFACE（header-only）库**
+//          （ADR-0021 P1/P3）⇒ 若 `tool_result` 的实现留在 .cpp，独立仓就必须变成
+//          「头 + 静态库」⇒ 须修订 ADR-0021 的 header-only 承诺。
+//          选 **c1**（全内联）而非 c3（只内联 success/error）：c3 会把
+//          `to_json`/`from_json` 留成**已发布头里的悬垂链接依赖**（消费方一调就链接失败）。
+//          **代价**：SDK（`hydraforge::runtime`）不再导出这 4 个符号
+//          （改为消费方 TU 内的 inline 弱符号）⇒ 对**已编译的**二进制是 ABI 变化；
+//          本仓 SDK 尚无预编译消费方（AgentForge 从源码重建）⇒ 可接受。
+//          **行为零变化**：4 个方法的实现逐字搬运，语义/字段/错误码映射不变。
 // 设计依据：ADR-0023（ToolResult 标准化）+ plan §3 X 阶段
 //          + openspec/changes/phase1-toolresult-standardization/specs/toolresult-p2-p4.md
 //          (REQ-TR-001/002/003/004)
+//          + `.rddf/improvements/pdk-standalone-header-closure.md`（(c) 项）
 // 作者：AgenticDSL Phase 0 / Track X + Phase 1 Sprint 1a
-// 最后修改日期：2026-06-16
+// 最后修改日期：2026-12-15
 #pragma once
 
 #include <nlohmann/json.hpp>
@@ -61,6 +74,62 @@ enum class ErrorCode {
   // llm_error_to_error_code 将 LLMError::Code::Cancelled 映射到本值.
   Cancelled,           // 操作被外部 stop_token 取消
 };
+
+namespace detail {
+
+// ErrorCode → string 映射 (REQ-TR-001 from_json 反序列化支持)
+// 与 openspec/changes/phase1-toolresult-standardization/specs/toolresult-p2-p4.md
+// REQ-TR-001 11 个值严格对应
+inline const char* error_code_to_string(ErrorCode code) {
+  switch (code) {
+    case ErrorCode::Unknown:            return "Unknown";
+    case ErrorCode::PermissionDenied:   return "PermissionDenied";
+    case ErrorCode::PathViolation:      return "PathViolation";
+    case ErrorCode::DangerousCommand:   return "DangerousCommand";
+    case ErrorCode::ToolNotRegistered:  return "ToolNotRegistered";
+    case ErrorCode::Retry:              return "Retry";
+    case ErrorCode::Skip:               return "Skip";
+    case ErrorCode::Abort:              return "Abort";
+    case ErrorCode::Audit:              return "Audit";
+    case ErrorCode::Timeout:            return "Timeout";
+    case ErrorCode::ResourceExhausted:   return "ResourceExhausted";
+    case ErrorCode::SandboxViolation:    return "SandboxViolation";
+    case ErrorCode::MaxStepsExceeded:    return "MaxStepsExceeded";
+    case ErrorCode::Crash:               return "Crash";
+    case ErrorCode::BudgetExhausted:     return "BudgetExhausted";
+    case ErrorCode::UnsupportedPlatform: return "UnsupportedPlatform";
+    case ErrorCode::InvalidArg:          return "InvalidArg";
+    case ErrorCode::InvalidParams:       return "InvalidParams";
+    case ErrorCode::Cancelled:           return "Cancelled";
+  }
+  return "Unknown";  // 编译器要求
+}
+
+// string → ErrorCode 映射 (REQ-TR-001 from_json 反序列化支持)
+// 容错: 未知字符串 → ErrorCode::Unknown
+inline ErrorCode string_to_error_code(const std::string& s) {
+  if (s == "PermissionDenied")   return ErrorCode::PermissionDenied;
+  if (s == "PathViolation")      return ErrorCode::PathViolation;
+  if (s == "DangerousCommand")   return ErrorCode::DangerousCommand;
+  if (s == "ToolNotRegistered")  return ErrorCode::ToolNotRegistered;
+  if (s == "Retry")              return ErrorCode::Retry;
+  if (s == "Skip")               return ErrorCode::Skip;
+  if (s == "Abort")              return ErrorCode::Abort;
+  if (s == "Audit")              return ErrorCode::Audit;
+  if (s == "Timeout")            return ErrorCode::Timeout;
+  if (s == "ResourceExhausted")  return ErrorCode::ResourceExhausted;
+  if (s == "SandboxViolation")   return ErrorCode::SandboxViolation;
+  if (s == "MaxStepsExceeded")   return ErrorCode::MaxStepsExceeded;
+  if (s == "Crash")              return ErrorCode::Crash;
+  if (s == "BudgetExhausted")    return ErrorCode::BudgetExhausted;
+  if (s == "UnsupportedPlatform") return ErrorCode::UnsupportedPlatform;
+  if (s == "InvalidArg")         return ErrorCode::InvalidArg;
+  if (s == "InvalidParams")       return ErrorCode::InvalidParams;
+  if (s == "Cancelled")           return ErrorCode::Cancelled;
+  return ErrorCode::Unknown;
+}
+
+}  // namespace detail
 
 // 一条工具调用自身的 token 用量（Pi #37）。
 // 嵌套调用的用量已由执行器向父级累加进来（见 `agenticdsl/tools/tool_chain.h`），
@@ -119,7 +188,13 @@ struct ToolResult {
    * @param m 可选元数据（移动语义）
    * @return ok=true 的 ToolResult
    */
-  static ToolResult success(nlohmann::json d, nlohmann::json m = nlohmann::json::object());
+  static ToolResult success(nlohmann::json d, nlohmann::json m = nlohmann::json::object()) {
+    ToolResult r;
+    r.ok = true;
+    r.data = std::move(d);
+    r.meta = std::move(m);
+    return r;
+  }
 
   /**
    * @brief 构造失败结果 (P2 ErrorCode enum, Sprint 1a 推荐)
@@ -130,20 +205,137 @@ struct ToolResult {
    */
   static ToolResult error(ErrorCode code,
                           std::string msg,
-                          nlohmann::json m = nlohmann::json::object());
+                          nlohmann::json m = nlohmann::json::object()) {
+    ToolResult r;
+    r.ok = false;
+    // P2 ErrorCode enum 写入 error_code 字段
+    r.error_code = code;
+    // 同时双写 meta 保持 P1 兼容
+    if (!m.is_object()) {
+      m = nlohmann::json::object();
+    }
+    m["error_code"] = detail::error_code_to_string(code);
+    m["error_message"] = std::move(msg);
+    r.meta = std::move(m);
+    return r;
+  }
 
   /**
    * @brief 序列化为 JSON 对象
    * @return 包含 ok/data/meta + 4 个 optional 字段的 JSON
    */
-  nlohmann::json to_json() const;
+  nlohmann::json to_json() const {
+    nlohmann::json j;
+    j["ok"] = ok;
+    j["data"] = data;
+    j["meta"] = meta;
+
+    // P2-P4 optional 字段: 仅在有值时序列化
+    if (error_code.has_value()) {
+      j["error_code"] = detail::error_code_to_string(*error_code);
+    }
+    if (latency_ms.has_value()) {
+      j["latency_ms"] = *latency_ms;
+    }
+    if (trace_id.has_value()) {
+      j["trace_id"] = *trace_id;
+    }
+    // ADR-0037 L2 因果链: parent_trace (causal-ordering-completion)
+    if (parent_trace.has_value()) {
+      j["parent_trace"] = *parent_trace;
+    }
+    if (metadata.has_value()) {
+      j["metadata"] = *metadata;
+    }
+    // Pi #37 / #38（末尾追加字段；旧消费方只看 ok/data/meta 不受影响）
+    if (usage.has_value()) {
+      j["usage"] = {{"tokens_in", usage->tokens_in}, {"tokens_out", usage->tokens_out}};
+    }
+    if (details.has_value()) {
+      j["details"] = *details;
+    }
+    if (chain_id.has_value()) {
+      j["chain_id"] = *chain_id;
+    }
+    return j;
+  }
 
   /**
    * @brief 从 JSON 反序列化 (缺失字段使用默认值, optional 字段为 nullopt)
    * @param j 输入 JSON
    * @return 重建的 ToolResult
    */
-  static ToolResult from_json(const nlohmann::json& j);
+  static ToolResult from_json(const nlohmann::json& j) {
+    ToolResult r;
+    // 缺失字段使用默认值 (ok=false, data/meta 为空对象)
+    if (j.is_object()) {
+      if (j.contains("ok") && j["ok"].is_boolean()) {
+        r.ok = j["ok"].get<bool>();
+      }
+      if (j.contains("data")) {
+        r.data = j["data"];
+      } else {
+        r.data = j;
+      }
+      if (j.contains("meta")) {
+        r.meta = j["meta"];
+      }
+      // fix-bridge: PDK 工具 (pdk_entry.cpp error_result) 顶层 "error" 字段
+      // 桥接到 meta.error_message (NodeExecutor::handle_tool_errors 读取此字段);
+      // 已有 meta.error_message 优先 (P1 ToolResult::error() path 兼容).
+      if (j.contains("error") && j["error"].is_string() &&
+          !r.meta.contains("error_message")) {
+        r.meta["error_message"] = j["error"].get<std::string>();
+      }
+      // P2: error_code (容错 string → ErrorCode 解析, 未知 → Unknown)
+      if (j.contains("error_code") && j["error_code"].is_string()) {
+        r.error_code = detail::string_to_error_code(j["error_code"].get<std::string>());
+      }
+      // P3: latency_ms (uint64_t, 验证类型)
+      // 接受 number_unsigned 或 number_integer (字面量 250 默认 number_integer)
+      if (j.contains("latency_ms") && j["latency_ms"].is_number()) {
+        r.latency_ms = j["latency_ms"].get<std::uint64_t>();
+      }
+      // P3: trace_id (string)
+      if (j.contains("trace_id") && j["trace_id"].is_string()) {
+        r.trace_id = j["trace_id"].get<std::string>();
+      }
+      // ADR-0037 L2 因果链: parent_trace (string, 缺值容错)
+      if (j.contains("parent_trace") && j["parent_trace"].is_string()) {
+        r.parent_trace = j["parent_trace"].get<std::string>();
+      }
+      // P3: metadata (json, 任意类型)
+      if (j.contains("metadata")) {
+        r.metadata = j["metadata"];
+      }
+      // Pi #37: usage（缺失容错；接受 tokens_in/out 或 provider 风格 prompt/completion）
+      if (j.contains("usage") && j["usage"].is_object()) {
+        const auto& u = j["usage"];
+        ToolUsage parsed;
+        if (u.contains("tokens_in") && u["tokens_in"].is_number()) {
+          parsed.tokens_in = u["tokens_in"].get<int>();
+        } else if (u.contains("prompt_tokens") && u["prompt_tokens"].is_number()) {
+          parsed.tokens_in = u["prompt_tokens"].get<int>();
+        }
+        if (u.contains("tokens_out") && u["tokens_out"].is_number()) {
+          parsed.tokens_out = u["tokens_out"].get<int>();
+        } else if (u.contains("completion_tokens") && u["completion_tokens"].is_number()) {
+          parsed.tokens_out = u["completion_tokens"].get<int>();
+        }
+        r.usage = parsed;
+      }
+      // Pi #37: details（任意 JSON）
+      if (j.contains("details")) {
+        r.details = j["details"];
+      }
+      // Pi #38: chain_id（string）
+      if (j.contains("chain_id") && j["chain_id"].is_string()) {
+        r.chain_id = j["chain_id"].get<std::string>();
+      }
+    }
+    // 非对象 JSON: 返回默认 (ok=false)
+    return r;
+  }
 };
 
 } // namespace agenticdsl
