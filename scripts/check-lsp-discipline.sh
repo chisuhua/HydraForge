@@ -214,22 +214,26 @@ fi
 # ====================================================================
 print_header "Check 4/4: 🔄 同步状态"
 
-# 检查 build/compile_commands.json 中 pdk 覆盖
-if [ -f build/compile_commands.json ]; then
+# 检查 **实际使用的** compile_commands.json 中 pdk 覆盖
+# ⚠️ 2026-12-15 修：此前硬编码 `build/compile_commands.json`，忽略了脚本自己支持的
+#    `--compile-commands` 参数 ⇒ 当活跃构建树是别的目录名（如 `build-test/`）时，
+#    这条检查**恒失败**（与软链是否有效无关）⇒ 误报成「LSP 配置问题」。
+#    实测触发：同仓其它会话清空 `build/` 后，check 1（软链）明明通过，check 4 却报红。
+if [ -f "$COMPILE_COMMANDS" ]; then
   PDK_COUNT=$(python3 -c "
 import json
-with open('build/compile_commands.json') as f:
+with open('$COMPILE_COMMANDS') as f:
     data = json.load(f)
 pdk = [e for e in data if '/pdk/' in e.get('file','')]
 print(len(pdk))
 " 2>/dev/null || echo "?")
   if [ "$PDK_COUNT" -ge 4 ]; then
-    print_ok "build/compile_commands.json 含 $PDK_COUNT 个 pdk entries (≥4 预期)"
+    print_ok "$COMPILE_COMMANDS 含 $PDK_COUNT 个 pdk entries (≥4 预期)"
   else
-    print_warn "build/compile_commands.json 仅含 $PDK_COUNT 个 pdk entries, 可能未完整重新 cmake"
+    print_warn "$COMPILE_COMMANDS 仅含 $PDK_COUNT 个 pdk entries, 可能未完整重新 cmake"
   fi
 else
-  print_fail "build/compile_commands.json 不存在, 无法验证 pdk 覆盖"
+  print_fail "$COMPILE_COMMANDS 不存在, 无法验证 pdk 覆盖"
   EXIT_CODE=1
 fi
 
