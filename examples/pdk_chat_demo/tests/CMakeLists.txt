@@ -82,6 +82,17 @@ add_test(
 )
 set_tests_properties(test_pdk_chat_demo_modes PROPERTIES TIMEOUT 300)
 
+# check-mode-equivalence — objective §6.2 P2 门禁的**可机判**版本（2026-12-15）
+# 「--print 与 --mode json 跑同一任务产出等价结果」（文本 + 事件序列 + 工具序列）
+# 关联: .rddf/improvements/coding-agent-interfaces.md 主 AC（此前无判定方法）
+add_test(
+    NAME examples_pdk_chat_demo_mode_equivalence
+    COMMAND bash ${PROJECT_SOURCE_DIR}/scripts/acceptance/check-mode-equivalence.sh
+            ${PROJECT_BINARY_DIR}/examples/pdk_chat_demo/pdk_chat_demo
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+)
+set_tests_properties(examples_pdk_chat_demo_mode_equivalence PROPERTIES TIMEOUT 300)
+
 # test_pdk_chat_demo_cli_args - E2E CLI process tests (Task 3)
 add_executable(test_pdk_chat_demo_cli_args
     test_pdk_chat_demo_cli_args.cpp

@@ -615,6 +615,43 @@ int main(int argc, char* argv[]) {
         // 直接使用 MockLLMProvider
         llm_provider = std::make_unique<agenticdsl::MockLLMProvider>();
         std::cout << "[main] Using MockLLMProvider" << std::endl;
+        // ── mock fixture 注入（2026-12-15）──
+        // 用途：**跨输出模式等价守卫**（objective §6.2 P2 门禁「--print 与 --mode json
+        // 跑同一任务产出等价结果」）需要一个**确定性且可区分**的响应 ⇒ 默认空 mock 不够
+        // （空响应 ⇒ 文本与工具序列都为空 ⇒ 任何实现都能「通过」⇒ 恒绿断言）。
+        // 环境变量 `HYDRAFORGE_DEMO_MOCK_RESPONSE` = JSON：
+        //   {"text":"...","tool_calls":[{"id":"c1","name":"<tool>","arguments":"{...}"}]}
+        // ⚠️ 仅 `--mock` 模式生效；解析失败 ⇒ 响亮报错并退出（不静默回退到空响应）。
+        if (const char* fixture = std::getenv("HYDRAFORGE_DEMO_MOCK_RESPONSE"); fixture && *fixture) {
+            try {
+                nlohmann::json j = nlohmann::json::parse(fixture);
+                // 接受**对象**（一条响应）或**数组**（按顺序入队多条 ⇒ 多 turn 场景）
+                nlohmann::json list = j.is_array() ? j : nlohmann::json::array({j});
+                if (list.empty()) {
+                    throw std::runtime_error("fixture array is empty");
+                }
+                auto* mock = dynamic_cast<agenticdsl::MockLLMProvider*>(llm_provider.get());
+                for (const auto& item : list) {
+                    agenticdsl::GenerationResult r;
+                    r.text = item.value("text", std::string{});
+                    if (item.contains("tool_calls")) {
+                        for (const auto& tc : item.at("tool_calls")) {
+                            agenticdsl::ToolCall call;
+                            call.id = tc.value("id", std::string{});
+                            call.name = tc.value("name", std::string{});
+                            call.arguments = tc.value("arguments", std::string{});
+                            r.tool_calls.push_back(std::move(call));
+                        }
+                    }
+                    mock->enqueue_response(std::move(r));
+                }
+                std::cout << "[main] Mock fixture injected (HYDRAFORGE_DEMO_MOCK_RESPONSE, "
+                          << list.size() << " response(s))" << std::endl;
+            } catch (const std::exception& e) {
+                std::cerr << "[main] invalid HYDRAFORGE_DEMO_MOCK_RESPONSE: " << e.what() << std::endl;
+                return 2;
+            }
+        }
     } else {
         // 通过 provider/resolve 工具获取 LLMConfig
         try {

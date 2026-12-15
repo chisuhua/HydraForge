@@ -7,6 +7,8 @@
 
 ## Status: 🟡 PARTIAL（3.1 两段均 ship；**#68 ✅ / #67 🟡** —— Pi 的 RPC 是 33 命令；**2026-12-03 3.1b 已补**：清单本体产出（33 条逐条 + **11 条显式 N/A 集**逐条理由），本批实现 **11 条**（clear_queue / new_session / cycle_model / get_available_models / switch_session / get_session_stats / get_fork_messages / get_entries / get_last_assistant_text / set_session_name / get_commands）⇒ 命令面 **22/33**；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 8 定向，10 例 / 91 断言）⇒ core 301/301 + examples 40/40 + TSan 0 warning；change `2026-12-03-interfaces-rpc-commands` 已归档。**2026-12-03 作者裁决：#67 记 🟡**（只认命令面 22/33 实做；**11 条显式 N/A 不计覆盖**）⇒ **O1 = 52**、加权 **54.0/70 = 77.1%** ⇒ **Phase 3 出口 O1 门（≥53）未达成，差 1 条**（加权门已达成）。后续路径：① 从 Phase 4 取 1 条转 ✅（`#47`/`#48`，属范围扩展）；② 调出口阈值（需 architect））
 
+> **⚠️ 2026-12-15 更新**：主 AC「三种模式结果等价」**已补可跑判定方法**（守卫 `scripts/acceptance/check-mode-equivalence.sh` / ctest `examples_pdk_chat_demo_mode_equivalence`）⇒ 该 AC 已勾（含证据）。**#67 仍 🟡**（作者 2026-12-03 裁定：只认命令面 22/33）⇒ 状态仍 🟡 PARTIAL；状态上调 = 作者裁决范围（2026-12-14 R3）⇒ 本轮不代做。
+
 
 > ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
 >
@@ -64,7 +66,19 @@ Pi 的判据是「所有接口共用同一 agent 与 session 机制」——不�
 
 ## Acceptance Criteria
 
-- [ ] 同一验收任务在 interactive / print / json 三种模式下结果等价（文本与工具序列一致）。
+- [x] 同一验收任务在 interactive / print / json 三种模式下结果等价（文本与工具序列一致）。
+  > **✅ 2026-12-15 补判定方法（此前自登记起无判定方法 —— 见本文件 metis 段的「计数」行）**：
+  > 守卫 = `scripts/acceptance/check-mode-equivalence.sh`（ctest
+  > `examples_pdk_chat_demo_mode_equivalence`，0.55s）；**三条等价判据 + 一条判别力**：
+  > E1 文本（`--print` stdout == `--mode json` 的 `result.text`）· E2 事件序列（两模式 stderr
+  > 事件日志的主题序列相等）· E3 工具序列（`tool.execution.start` 的工具名序列相等，fixture 含一次
+  > `fs/read`）· E4 **负控制**（换不同 fixture ⇒ 文本必须不等 ⇒ 证明比对有区分度）。
+  > 驱动方式：`HYDRAFORGE_DEMO_MOCK_RESPONSE` fixture（本轮给 demo 加的注入点）+ 临时 cwd 的
+  > `config.json`（`enable_turn_loop: true` + `tools: ["fs/read"]`）⇒ 跑的是 **harness turn loop** 路径。
+  > ⚠️ **诚实边界**：本守卫直接覆盖 `--print` 与 `--mode json` 两种模式；**interactive 未直接覆盖**
+  > （需 pty）—— 其等价性由「**非 TTY 自动降级到 print**」（`test_pdk_chat_demo_modes` 的
+  > 「non-TTY stdin auto-degrades to print mode」用例）+ 三模式共用同一 `ChatSession` /
+  > `EventHandler` 承担（`interfaces-json` change 的 #65）。
 - [ ] `--print` 在 provider 错误时退出码非 0，stdout 无杂讯。
 - [ ] JSON 流可被脚本回放：按行解析出 turn/tool 事件，重建工具序列。
 - [x] RPC：`id` 回显正确；并发两个请求不串话；SIGTERM 有序关闭。
