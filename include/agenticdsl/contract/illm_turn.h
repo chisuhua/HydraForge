@@ -15,6 +15,7 @@
 #include "agenticdsl/contract/model_catalog.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <stop_token>
 #include <string>
@@ -70,6 +71,10 @@ struct TurnResponse {
   RoutingOutcome routing;
 };
 
+/// token 级流式增量回调：参数是本轮 assistant 文本的**增量**（delta，不是累计）。
+/// 调用方负责累加；回调按上游到达顺序调用（单线程）。
+using TurnStreamCallback = std::function<void(const std::string& delta)>;
+
 /// harness turn 体所需的最小 provider 契约。
 class ITurnProvider {
  public:
@@ -80,6 +85,22 @@ class ITurnProvider {
   /// @param token 取消令牌 —— 实现应把它透传给底层 provider，使中止能中断在途调用
   ///              （取消语义与 DSL 路径一致，见 `ILLMProvider::generate`）。
   virtual TurnResponse generate(const TurnRequest& request, std::stop_token token) = 0;
+
+  /// 可选：真增量流式生成（`coding-agent-harness-token-streaming`，2026-12-16）。
+  ///
+  /// 默认实现返回 `false` ⇒ 表示「该 provider 不支持流式」；harness 回落 `generate()`
+  /// （**行为逐字不变**，不产生 `harness.token.delta` 事件）。
+  /// 支持流式的实现：在生成过程中把**增量**文本回调给 `on_delta`，并把完整响应写入
+  /// `out`（与 `generate()` 同形：text / tool_calls / usage / finish_reason / routing），
+  /// 最后返回 `true`。实现同样**不得**抛异常；取消经 `token` 检查。
+  virtual bool generate_stream(const TurnRequest& request, std::stop_token token,
+                               const TurnStreamCallback& on_delta, TurnResponse& out) {
+    (void)request;
+    (void)token;
+    (void)on_delta;
+    (void)out;
+    return false;
+  }
 };
 
 }  // namespace agenticdsl

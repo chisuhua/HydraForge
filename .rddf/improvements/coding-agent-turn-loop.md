@@ -5,7 +5,9 @@
 **主题**: 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状
 **Baseline items**: #1 #2 #3 #4 #5 #6（turn/run）+ #18（usage entry）+ #38（嵌套调用链/usage）
 
-## Status: 🟡 PARTIAL（2026-12-15：AC-1…AC-7 **全部勾选**（按 ADR-0090 §五 逐条回填措辞）+ V1…V9 全勾 ⇒ **实质残余为零**，状态上调待作者裁决；2026-12-02：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial；**V7 已兑现**）
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；AC-1…AC-7 全勾（按 ADR-0090 §五 逐条回填措辞）+ ADR-0090 V1…V9 全勾 ⇒ 实质残余为零；ADR-0090 同日翻为 ✅ Approved）
+
+> **历史状态行（原文保留）**：🟡 PARTIAL（2026-12-15：AC-1…AC-7 **全部勾选**（按 ADR-0090 §五 逐条回填措辞）+ V1…V9 全勾 ⇒ **实质残余为零**，状态上调待作者裁决；2026-12-02：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial；**V7 已兑现**）
 
 > **2026-11-30 事实订正**：本行原文「ADR-0090 … ❌ Not Implemented」已过期 —— ADR-0090 于 2026-11-30
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：harness turn 体（`pdk/chat_session/src/agent_harness.{h,cpp}`）、
@@ -16,8 +18,7 @@
 > ADR-0090 §七.3；核对中查出的 ADR-0053 `:133` 陈旧注记已做日期化订正）。
 > **2026-12-15 AC-1…AC-6 已按 ADR-0090 §五 逐条回填措辞并勾选**（V1/V2/V4a ⇒ V3（措辞回填）/
 > V4（provider 不限定 DeepSeek）/ V5/V6，每条带守卫 file:line 证据）。
-> ⚠️ **状态上调待作者裁决**：AC 全勾 + ADR-0090 §五 V1…V9 全勾 ⇒ 本提案**实质残余为零**，
-> 是否由 🟡 PARTIAL 翻为 ✅ SHIPPED = **作者裁决范围**（2026-12-14 R3 裁决「不代作者上调任何状态」）⇒ **本轮不代做**。
+> **2026-12-16 作者批准翻牌 → ✅ SHIPPED**（AC 全勾 + ADR-0090 §五 V1…V9 全勾 ⇒ 实质残余为零；ADR-0090 同日翻为 ✅ Approved）。
 > **2026-11-30 #4 已落地**：`harness.turn.end` 载荷增 `text` + `tool_results`（摘要 `{tool, ok, tool_call_id}`，含 `tool_search`）；
 > 测试 `test_agent_harness` 的 `[pi-4]` 用例。
 > **2026-11-30 #5/#6 已落地**：harness 在 **turn 边界**取 steering 注入下一轮（`set_steering_source`），

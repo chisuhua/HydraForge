@@ -246,6 +246,11 @@ for (auto& info : loader.list_loaded()) {
 }
 ```
 
+**搜索路径（`get_search_paths()`，按优先级）**：`HYDRAFORGE_PLUGIN_PATH`（`:` 分隔）→ `./plugins/`（受项目信任门控）→ `~/.hydraforge/plugins/` → **SDK 安装 prefix**（由可执行文件位置推导：`<exe_dir>/../lib/pdk`，按 `<name>/` 子目录布局；`<exe_dir>/../lib/hydraforge/plugins` 单层布局亦认）→ `/usr/local/lib/hydraforge/plugins/`。
+`load_all` 对每个搜索路径扫目录内 `*.so` + **一层子目录**（SDK 安装布局 `lib/pdk/<name>/libX.so`）。
+**发布路径**：`model_router` 插件只走 **SDK 发布路径**（`<prefix>/lib/pdk/model_router/`，随 SDK `cmake --install`）；独立 PDK 仓不发布 `model_router.h`。
+经 `find_package(hydraforge)` 消费的下游：把可执行文件装在 `<prefix>/bin` 即可**默认发现** `<prefix>/lib/pdk`（不设环境变量 / 不手拼路径）；CMake 变量 `hydraforge_SDK_PLUGIN_ROOT` 指向 `<prefix>/lib/pdk`，`hydraforge::runtime` 的 INTERFACE 链接选项带 `--export-dynamic`（插件 `.so` 引用宿主符号需要）。
+
 **加载顺序保证**（Phase 5 lifecycle）：
 1. `dlopen` 拿 handle
 2. `pdk_plugin_init`（可选）

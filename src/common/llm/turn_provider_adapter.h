@@ -18,12 +18,20 @@ namespace agenticdsl {
 
 class TurnProviderAdapter : public ITurnProvider {
  public:
-  explicit TurnProviderAdapter(ILLMProvider& provider) : provider_(provider) {}
+  /// @param enable_streaming opt-in 流式桥接（默认 false ⇒ 行为逐字不变）：
+  ///        启用后，`generate_stream()` 经 `ILLMProvider::generate_stream` 产出文本增量
+  ///        （仅当请求**不带 tools** 时 —— provider 流式口不承载原生 tool_calls）。
+  explicit TurnProviderAdapter(ILLMProvider& provider, bool enable_streaming = false)
+      : provider_(provider), enable_streaming_(enable_streaming) {}
 
   TurnResponse generate(const TurnRequest& request, std::stop_token token) override;
 
+  bool generate_stream(const TurnRequest& request, std::stop_token token,
+                       const TurnStreamCallback& on_delta, TurnResponse& out) override;
+
  private:
   ILLMProvider& provider_;
+  bool enable_streaming_ = false;
 };
 
 }  // namespace agenticdsl

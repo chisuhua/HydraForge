@@ -57,6 +57,38 @@ void log_error(const std::string& msg) { LOG_ERROR("[PluginLoader] " << msg); }
 void log_warn(const std::string& msg) { LOG_WARN("[PluginLoader] " << msg); }
 void log_info(const std::string& msg) { LOG_INFO("[PluginLoader] " << msg); }
 
+/// SDK 安装 prefix 的插件根（可重定位，由可执行文件位置推导）。
+///
+/// `AGENTICDSL_INSTALL_SDK=ON` 的 `cmake --install` 把插件装到
+/// `<prefix>/lib/pdk/<name>/libX.so`（pdk/*/CMakeLists.txt 的 install 规则）。
+/// `HYDRAFORGE_PLUGIN_PATH` 等既有搜索路径都不含 install prefix，
+/// 且 `load_all` 只扫目录一层 ⇒ `<prefix>/lib/pdk` 一直扫不到。
+/// 这里从 `/proc/self/exe` 推导 `<exe_dir>/../lib/pdk`（以及
+/// `<exe_dir>/../lib/hydraforge/plugins` 单层布局），由 `get_search_paths()`
+/// 与 `apply_path_whitelist()` 共用（同一推导，避免两处漂移）。
+std::vector<std::string> sdk_install_plugin_roots() {
+  std::vector<std::string> roots;
+#if defined(__linux__)
+  std::error_code ec;
+  std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+  if (!ec && !exe.empty()) {
+    const std::filesystem::path prefix = exe.parent_path().parent_path();
+    roots.push_back((prefix / "lib" / "pdk").lexically_normal().string());
+    roots.push_back((prefix / "lib" / "hydraforge" / "plugins").lexically_normal().string());
+  }
+#endif
+  return roots;
+}
+
+/// 规范化前缀（带尾 `/`）—— 供白名单前缀匹配用。
+std::string normalized_root_prefix(const std::string& root) {
+  std::error_code ec;
+  std::filesystem::path canon = std::filesystem::weakly_canonical(std::filesystem::path{root}, ec);
+  std::string s = (ec ? std::filesystem::path{root} : canon).string();
+  if (!s.empty() && s.back() != '/') s += '/';
+  return s;
+}
+
 std::vector<std::string> split_dependencies(const char* raw) {
   std::vector<std::string> result;
   if (!raw || raw[0] == '\0') return result;
@@ -237,6 +269,11 @@ std::vector<std::string> PluginLoader::get_search_paths() const {
     paths.push_back(home_str + "/.hydraforge/plugins/");
   }
 
+  // 3.5 SDK 安装 prefix（可重定位：由 /proc/self/exe 推导；插件在 <root>/<name>/ 子目录）
+  for (const auto& sdk_root : sdk_install_plugin_roots()) {
+    paths.push_back(sdk_root);
+  }
+
   // 4. /usr/local/lib/hydraforge/plugins/ (系统目录)
   paths.push_back("/usr/local/lib/hydraforge/plugins/");
 
@@ -324,6 +361,14 @@ bool PluginLoader::apply_path_whitelist(const std::string& path) const {
 
   for (const auto& allowed : whitelist) {
     if (canonical.find(allowed) == 0) {
+      return true;
+    }
+  }
+
+  // 2.5 SDK 安装 prefix 插件根（与 get_search_paths 同一推导 ⇒ 白名单与发现路径一致）
+  for (const auto& sdk_root : sdk_install_plugin_roots()) {
+    const std::string pref = normalized_root_prefix(sdk_root);
+    if (!pref.empty() && canonical.find(pref) == 0) {
       return true;
     }
   }
@@ -540,14 +585,24 @@ std::size_t PluginLoader::load_all(::agenticdsl::IToolRegistry& registry) {
       continue;  // 路径不存在或非目录, 跳过
     }
 
-    // 扫描目录下的 *.so 文件
+    // 候选 *.so：目录本身 + **一层子目录**（SDK 安装布局是 lib/pdk/<name>/libX.so）
+    std::vector<fs::path> candidates;
+    auto collect_so = [&](const fs::path& d) {
+      std::error_code iter_ec;
+      for (const auto& entry : fs::directory_iterator{d, iter_ec}) {
+        if (iter_ec) break;
+        if (!entry.is_regular_file(iter_ec)) continue;
+        if (entry.path().extension() == ".so") candidates.push_back(entry.path());
+      }
+    };
+    collect_so(search_dir);
     for (const auto& entry : fs::directory_iterator{search_dir, ec}) {
       if (ec) break;
-      if (!entry.is_regular_file(ec)) continue;
+      if (entry.is_directory(ec)) collect_so(entry.path());
+    }
+    std::sort(candidates.begin(), candidates.end());
 
-      const auto& path = entry.path();
-      if (path.extension() != ".so") continue;
-
+    for (const auto& path : candidates) {
       std::string path_str = path.string();
       if (load_so(path_str, registry, true)) {
         total_loaded++;

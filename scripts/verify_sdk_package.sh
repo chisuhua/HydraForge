@@ -150,6 +150,18 @@ for h in include/agenticdsl/pdk/chat_session.h \
 done
 [ "$ERRORS" -eq 0 ] && pass "关键公共头齐备（chat_session / engine / session_manager / tool_result / llm_types / nlohmann / httplib）"
 
+# ── 判据 5：SDK 发布的插件（含 model_router）真的装出来了 ─────────────────────
+# 口径（pdk-model-router-release-face，2026-12-16）：**model_router 走 SDK 发布路径**
+# （standalone pdk.h 不含 model_router.h；见 scripts/sync-pdk.sh 的「入口头差异」）。
+# 这里点名断言，防再次静默漏装（此前 pdk/model_router 无 install 规则 ⇒ 装不出）。
+for f in lib/pdk/fs_tools/libFSTools.so \
+         lib/pdk/shell_tools/libShellTools.so \
+         lib/pdk/model_router/libhydraforge_model_router_cost.so \
+         lib/pdk/model_router/libhydraforge_model_registry.so; do
+  [ -f "$PREFIX/$f" ] || fail "SDK 插件缺失: $f"
+done
+[ "$ERRORS" -eq 0 ] && pass "SDK 插件已装出（含 model_router 策略 + registry）"
+
 [ "$MODE" = "--surface" ] && { [ "$ERRORS" -eq 0 ] && exit 0 || exit 1; }
 
 # ══ --consume：编译并运行一个真实 consumer ═══════════════════════════════════
@@ -162,23 +174,51 @@ set(CMAKE_CXX_STANDARD 23)
 find_package(hydraforge REQUIRED)
 add_executable(sdk_consumer main.cpp)
 target_link_libraries(sdk_consumer PRIVATE hydraforge::runtime)
+# 使 consumer 能由 <prefix>/bin 运行（PluginLoader 由可执行文件位置推导 <prefix>/lib/pdk）
+install(TARGETS sdk_consumer RUNTIME DESTINATION bin)
 EOF
 cat > "$CONSUMER/main.cpp" <<'EOF'
-// 真实 consumer：下游用 SDK 的最小形态。
-// ① include httplib.h 并要求 ODR 宏 —— 验证 Config 的 INTERFACE_COMPILE_DEFINITIONS 真的传下来了
-//    （缺失 ⇒ 本 TU 与 Runtime 用不同的类布局 ⇒ ODR 违例）；
-// ② 调用 LLMProviderFactory::create ⇒ 链接器必须从 libagenticdsl_common.a 拉进
-//    cloud_adapter.cpp.o ⇒ 其里的 httplib/SSL 符号需要 OpenSSL ⇒ 验证**静态链接顺序**
-//    （系统库排在归档组之前 ⇒ undefined reference）；
-// ③ ToolResult::success ⇒ 验证归档清单里确实有 libagenticdsl_common.a。
+// 真实 consumer：下游用 SDK 的最小形态（sdk-consume-guard-coverage，2026-12-16）。
+// ① include httplib.h 并要求 ODR 宏 —— 验证 Config 的 INTERFACE_COMPILE_DEFINITIONS 真的传下来了；
+// ② LLMProviderFactory::create ⇒ 链接器从 libagenticdsl_common.a 拉进 cloud_adapter.cpp.o
+//    ⇒ httplib/SSL 符号需要 OpenSSL ⇒ 验证**静态链接顺序**；
+// ③ ToolResult::success ⇒ 归档清单确有 libagenticdsl_common.a；
+// ④ PluginLoader 默认发现（sdk-plugin-discovery）：二进制装在 <prefix>/bin/，
+//    loader 由 exe 位置推导 <prefix>/lib/pdk 扫 `<name>/` 子目录 ⇒ 加载 fs_tools (+ model_router)
+//    ⇒ has_tool("fs/read") / has_tool("model_router/cost")；
+// ⑤ `sdk-consume-guard-coverage` AC-1..AC-4：ChatSession（chat + dispose 后拒绝）·
+//    set_approval_gate（符号 + 可调用）· SessionManager（open）· InMemoryBus（订阅 + 收到 session.disposed）。
 #include <httplib.h>
 #ifndef CPPHTTPLIB_OPENSSL_SUPPORT
 #error "ODR contract broken: downstream TU did not get CPPHTTPLIB_OPENSSL_SUPPORT"
 #endif
+#include <agenticdsl/contract/inmemory_bus.h>
 #include <agenticdsl/contract/itool_registry.h>
+#include <agenticdsl/plugin/plugin_loader.h>
+#include <agenticdsl/pdk/chat_session.h>
 #include <common/llm/llm_provider_factory.h>
+#include <common/tools/registry.h>
+#include <core/session_manager.h>
 #include <core/types/tool_result.h>
+#include <unistd.h>
+#include <atomic>
 #include <cstdio>
+#include <filesystem>
+#include <memory>
+#include <stop_token>
+#include <string>
+
+namespace {
+struct StubTurnProvider : agenticdsl::ITurnProvider {
+  agenticdsl::TurnResponse generate(const agenticdsl::TurnRequest&, std::stop_token) override {
+    agenticdsl::TurnResponse r;
+    r.ok = true;
+    r.text = "sdk-consumer-answer";
+    r.finish_reason = "stop";
+    return r;
+  }
+};
+}  // namespace
 
 int main() {
   agenticdsl::LLMConfig cfg;
@@ -186,9 +226,54 @@ int main() {
   agenticdsl::LLMProviderFactory factory;
   auto p = factory.create(cfg);
   auto r = agenticdsl::ToolResult::success({{"k", 1}});
-  std::printf("sdk_consumer OK: provider=%s json=%s\n",
-              p ? "created" : "null", r.to_json().dump().c_str());
-  return p ? 0 : 1;
+
+  // ⚠️ 声明顺序：registry 必须**后**于 loader 声明（先析构）—— 它持有插件 .so 内的
+  // std::function 目标；loader 析构会 dlclose。
+  hydraforge::PluginLoader loader;
+  agenticdsl::ToolRegistry registry;
+  const std::size_t loaded = loader.load_all(registry);
+  const bool has_fs_read = registry.has_tool("fs/read");
+  const bool has_model_router = registry.has_tool("model_router/cost");
+
+  // --- ChatSession / approval gate / SessionManager / bus ---
+  auto bus = std::make_shared<agenticdsl::InMemoryBus>();
+  std::atomic<int> disposed_events{0};
+  bus->subscribe("session.disposed",
+                 [&](const agenticdsl::BusEvent&) { disposed_events.fetch_add(1); });
+
+  const auto dir = std::filesystem::temp_directory_path() /
+                   ("hydraforge_sdk_consumer_" + std::to_string(::getpid()));
+  std::filesystem::create_directories(dir);
+  agenticdsl::SessionManager mgr(dir);
+  mgr.open("sdk_consumer_sess");
+
+  hydraforge::pdk::AgentConfig agent;
+  agent.provider = "mock";
+  agent.enable_turn_loop = true;
+  hydraforge::pdk::SessionConfig sess_cfg;
+  sess_cfg.persist_dir = dir.string();
+  sess_cfg.enable_input_thread = false;
+  hydraforge::pdk::ChatSession session(nullptr, bus, &registry, agent, sess_cfg,
+                                       nullptr, nullptr, nullptr, nullptr, &mgr);
+  session.set_model_capabilities(true);
+  session.set_provider(std::make_shared<StubTurnProvider>());
+  // 审批门：只验证符号可链接 + setter 可调用（不触发真实审批交互）。
+  session.set_approval_gate([](const auto&, const auto&) { return false; });
+
+  const auto chat_res = session.chat("hello");
+  const bool chat_ok = chat_res.success && chat_res.response == "sdk-consumer-answer";
+  session.dispose();
+  const auto after = session.chat("after dispose");
+  const bool disposed_ok = !after.success && after.error_message == "session disposed";
+  bus->wait_for_drain();
+  const bool bus_ok = disposed_events.load() == 1;
+
+  std::printf("sdk_consumer OK: provider=%s json=%s plugins_loaded=%zu has_fs_read=%s "
+              "has_model_router=%s chat=%s disposed=%s bus=%s\n",
+              p ? "created" : "null", r.to_json().dump().c_str(), loaded,
+              has_fs_read ? "yes" : "no", has_model_router ? "yes" : "no",
+              chat_ok ? "yes" : "no", disposed_ok ? "yes" : "no", bus_ok ? "yes" : "no");
+  return (p && has_fs_read && has_model_router && chat_ok && disposed_ok && bus_ok) ? 0 : 1;
 }
 EOF
 
@@ -199,7 +284,11 @@ elif ! cmake --build "$CONSUMER/b" -j"$(nproc)" >/dev/null 2>&1; then
   fail "consumer 构建失败（多半是链接面缺东西）"
 else
   pass "consumer 编译 + 链接通过"
-  if OUT="$("$CONSUMER/b/sdk_consumer" 2>&1)"; then
+  # 安装到 <prefix>/bin 再运行：PluginLoader 的默认发现由**可执行文件位置**推导
+  # <prefix>/lib/pdk（AC-1：不设 HYDRAFORGE_PLUGIN_PATH、不手拼 per-plugin 路径）。
+  if ! cmake --install "$CONSUMER/b" --prefix "$PREFIX" >/dev/null 2>&1; then
+    fail "consumer install 失败"
+  elif OUT="$("$PREFIX/bin/sdk_consumer" 2>&1)"; then
     pass "consumer 运行通过：$OUT"
   else
     fail "consumer 运行失败: $OUT"

@@ -26,3 +26,5 @@ target_link_libraries(hydraforge_model_router_quality PRIVATE
 
 # C++20 标准
 target_compile_features(hydraforge_model_router_quality PRIVATE cxx_std_23)
+
+install(TARGETS hydraforge_model_router_quality LIBRARY DESTINATION lib/pdk/model_router)

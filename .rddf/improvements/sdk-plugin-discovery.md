@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-16；AC-1…AC-4 全兑现 —— 见各条证据）
 
 ## Why
 
@@ -50,13 +50,23 @@
 
 ## Acceptance Criteria
 
-- [ ] **AC-1** 从 SDK 安装 prefix **默认发现**即可加载已装插件（不手拼 per-plugin 路径、
+- [x] **AC-1** 从 SDK 安装 prefix **默认发现**即可加载已装插件（不手拼 per-plugin 路径、
       不设 `HYDRAFORGE_PLUGIN_PATH`）：`verify_sdk_package.sh --consume` 的 consumer 加载
       `fs_tools` 成功并 `has_tool("fs/read")`。
-- [ ] **AC-2** 既有信任门控 / 路径白名单语义零回归（现有 plugin 相关 ctest 全绿）。
-- [ ] **AC-3** 安装前缀下的插件目录在 SDK 文档 / `cmake/hydraforgeConfig.cmake.in` 中写明
+      > **✅ 2026-12-16 达成**：consumer 安装到 `$PREFIX/bin/sdk_consumer` 后运行（无 `HYDRAFORGE_PLUGIN_PATH`）
+      > ⇒ 输出 `plugins_loaded=5 has_fs_read=yes`（fs/shell/budget/session/provider 均加载；`loop_agent` 因 consumer
+      > 静态链接未引用 `DSLEngine::run` 不加载 — 非 AC 判据）。`PluginLoader` 由 `/proc/self/exe` 推导
+      > `<exe_dir>/../lib/pdk` 并扫一层子目录（`load_all`）；`hydraforge::runtime` INTERFACE 增加 `--export-dynamic`。
+- [x] **AC-2** 既有信任门控 / 路径白名单语义零回归（现有 plugin 相关 ctest 全绿）。
+      > **✅ 2026-12-16 实测**：ctest `-LE must_realllm` 376/376 PASS（含 `test_plugin_loader` /
+      > `test_pdk_chat_session_project_scope_gate` 等）。白名单为 SDK 根追加同一推导（与发现路径一致）。
+- [x] **AC-3** 安装前缀下的插件目录在 SDK 文档 / `cmake/hydraforgeConfig.cmake.in` 中写明
       （有变量就给变量）。
-- [ ] **AC-4** 守卫有判别力：去掉发现路径 ⇒ AC-1 必须变红（突变体 / 负向对照）。
+      > **✅ 2026-12-16 达成**：`hydraforgeConfig.cmake.in` 导出 `hydraforge_SDK_PLUGIN_ROOT`；
+      > `docs/guides/plugin-and-agent-architecture.md` §2.4 补搜索路径优先级 + SDK prefix 发现说明。
+- [x] **AC-4** 守卫有判别力：去掉发现路径 ⇒ AC-1 必须变红（突变体 / 负向对照）。
+      > **✅ 2026-12-16 突变体实测**：临时删掉 `get_search_paths()` 的 SDK 根块 → 重建 → `verify_sdk_package.sh --consume`
+      > 报 `plugins_loaded=0 has_fs_read=no` 并 **FAIL**；恢复后复测通过。
 
 ## Capabilities
 

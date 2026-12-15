@@ -951,6 +951,7 @@ hydraforge-pdk/
 
 ⇒ **消费方按「contract 面（`agenticdsl/contract/**`）」编程**，不要假设 `pdk.h` 拉进来的东西
 在两个仓里等价；需要 `model_router.h` 等 monorepo 专属面 ⇒ 用 monorepo 的 vendored PDK。
+（2026-12-16：`model_router` 插件走 **SDK 发布路径** —— `cmake --install` 装到 `<prefix>/lib/pdk/model_router/`，随 `find_package(hydraforge)` 消费；独立仓不发布它）
 
 ### 已发布面的自洽性（守卫）
 

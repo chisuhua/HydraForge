@@ -11,8 +11,9 @@
 //    ADR-0021 §3.5 / ADR-0090 §二.4）。
 //  - 工具执行复用 `execute_tool_calls`（顺序执行 + `role:"tool"` 回填 + 事件）。
 //  - 事件由本组件**单点发射**：`harness.turn.*` / `harness.run.*`（ADR-0090 §二.6）。
-//  - 预算计账（§二.5 的 `BudgetController::try_consume_llm_call()`）**本批未接** ——
-//    由「用量账本」批次（B1.5）在每次 provider 调用前接入，勿据当前代码声称 §2.5 已达成。
+//  - 预算计账（§二.5 的 `BudgetController::try_consume_llm_call()`）：由 `ChatSession`
+//    通过 `set_llm_call_consumer` 接上宿主的 BudgetController（见 `chat_session.cpp`）；
+//    未注入 consumer ⇒ 不消耗调用配额。（原「本批未接」注记已过时，2026-12-16 订正）
 //
 // 计数口径（ADR-0090 §2.1，**唯一定义**）：turn 数 = provider 响应次数。
 // 一次响应内的 N 个工具调用仍计 1 turn。

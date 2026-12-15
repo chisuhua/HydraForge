@@ -498,7 +498,23 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       config_.extension_registry->dispatch_extension_event(model_ev);
     }
 
-    const agenticdsl::TurnResponse resp = provider_->generate(req, token);
+    // token 级流式出口（`coding-agent-harness-token-streaming`，2026-12-16）：
+    // provider 实现 `generate_stream()`（默认返回 false = 不支持）⇒ 回落 `generate()`
+    // ⇒ 非流式行为逐字不变。支持时每个增量发 `harness.token.delta`（ADR-0068 附录 A）。
+    agenticdsl::TurnResponse resp;
+    bool streamed = false;
+    {
+      std::size_t delta_index = 0;
+      auto on_delta = [&](const std::string& delta) {
+        ++delta_index;
+        emit(bus_, "harness.token.delta",
+             {{"turn", turn}, {"index", delta_index}, {"delta", delta}}, session_id);
+      };
+      streamed = provider_->generate_stream(req, token, on_delta, resp);
+    }
+    if (!streamed) {
+      resp = provider_->generate(req, token);
+    }
     out.routing = resp.routing;  // Phase 4.2 / #48：最后一次 turn 的路由结果
     out.turns = turn;  // §2.1：turn 数 = provider 响应次数
     out.tokens_used += resp.usage.prompt_tokens + resp.usage.completion_tokens;

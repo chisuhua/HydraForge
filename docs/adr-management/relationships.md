@@ -3,7 +3,7 @@
 > 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 113
+> ADR 总数: 114
 
 ---
 
@@ -121,9 +121,10 @@
 | adr-0088 | H→D→M Transition Guard 架构 — MetaRSI-v1 关键规则强制 | ✅ Approved | 2026-09-20 |  |
 | adr-0089 | ADR-0089 v1.3 amendment: Loop Phase Consolidation to Shared C++ Helpers | 🔍 Proposed | 2026-10-09 |  |
 | adr-0089 | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (Single-Dev Path) | ✅ Approved | 2026-10-10 |  |
-| adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | 🟡 Partial | Unknown |  |
+| adr-0090 | turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排 | ✅ Approved | Unknown |  |
 | adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | 🟡 Partial | Unknown |  |
 | adr-0092 | ADR-0092：外部工具的审批判据归属 | ✅ Approved | Unknown |  |
+| adr-0093 | AGENTS.md 定位为 agent 运行时契约（不再承载流水账） | ✅ Approved | Unknown |  |
 
 ---
 
@@ -244,6 +245,7 @@ graph TD
     adr_0090["adr-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 tur"]
     adr_0091["adr-0091: 工具调用协议以原生 function calling 为默认，自由文本解析降级为"]
     adr_0092["adr-0092: ADR-0092：外部工具的审批判据归属"]
+    adr_0093["adr-0093: AGENTS.md 定位为 agent 运行时契约（不再承载流水账）"]
 
     adr_0031 --> adr_0002
     adr_0031 --> adr_0019
@@ -261,7 +263,7 @@ graph TD
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 113 个节点、12 条依赖边、2 条替代边。
+> 图中包含 114 个节点、12 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -288,8 +290,8 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 58 |
-| 🟡 Partial | 12 |
+| ✅ Approved | 60 |
+| 🟡 Partial | 11 |
 | ❌ Not Implemented | 1 |
 | ⛔ Superseded | 1 |
 | 🔍 Proposed | 7 |

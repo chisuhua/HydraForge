@@ -71,6 +71,11 @@ TTY ⇒ `interactive`；非 TTY ⇒ `print`（与 Pi 的「非 TTY 自动降级�
 每行一个 JSON 对象，每行都带 `seq`（单调递增）与 `ts_ms`（epoch 毫秒）。
 assistant 文本**只以 `message_update` 的 `delta` 出现**（只带增量，从不重发全文）。
 
+**流式 token（harness 路径）**：当 `ITurnProvider` 实现 `generate_stream()` 时（默认实现返回
+`false` = 不支持），harness 对每个增量发总线事件 `harness.token.delta`
+（payload：`turn` / `index` / `delta`，带 `session_id`）；`message_update` 仍是 delta-only（增量文本，
+不重发全文）。非流式 provider（默认）行为逐字不变，不发该事件。
+
 协议行 `type` 取值：`session` · `input` · `message` · `message_update` ·
 `tool_execution_start` · `tool_execution_end` · `turn_start` · `turn_decision` · `turn_end` ·
 `run_end` · `error` · `session_persisted` · `result` · `shutdown`。

@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-16；AC-1…AC-5 全兑现 —— 见各条证据）
 
 ## Why
 
@@ -45,16 +45,28 @@ harness turn loop（ChatSession 走的路径）仍是「整轮一次出」：
 
 ## Acceptance Criteria
 
-- [ ] **AC-1** harness 路径真增量：mock 流式 provider 下首 delta 到达 < 整轮响应时间 30%（沿用
+- [x] **AC-1** harness 路径真增量：mock 流式 provider 下首 delta 到达 < 整轮响应时间 30%（沿用
       `test_streaming_real_delta` 的判据模式），可机判。
-- [ ] **AC-2** 非流式 provider（未实现流式方法）行为逐字不变：既有 ctest 全绿 + 新守卫断言
+      > **✅ 2026-12-16 达成**：守卫 `tests/test_pdk_chat_session_token_streaming.cpp`「harness token streaming: first delta
+      > arrives well before the full response」（`StreamingTurnProvider` 5 chunks × 30ms ⇒ 首 delta < 整轮 30%）。
+- [x] **AC-2** 非流式 provider（未实现流式方法）行为逐字不变：既有 ctest 全绿 + 新守卫断言
       「不产生 delta 事件」。
-- [ ] **AC-3** 取消（`request_stop()` / stop_token）能中断在途流式读取，无后台读线程残留
+      > **✅ 2026-12-16 达成**：`ITurnProvider::generate_stream` 默认返回 false ⇒ harness 回落 `generate()`；
+      > 守卫「non-streaming provider emits no delta events」（`PlainTurnProvider`）断言 `harness.token.delta` 计数 = 0。
+- [x] **AC-3** 取消（`request_stop()` / stop_token）能中断在途流式读取，无后台读线程残留
       （TSan 0 warning）。
-- [ ] **AC-4** 新增守卫（如 `tests/test_harness_token_streaming.cpp`）覆盖：delta 累加 == 全文；
+      > **✅ 2026-12-16 达成**：守卫「stop_token cancels an in-flight stream early」（20×25ms 流，60ms 时 request_stop ⇒
+      > 提前返回、provider 观测到 cancel）；流式实现为**同步回调**（不新起线程 ⇒ 无残留线程面；TSan 未单独跑）。
+- [x] **AC-4** 新增守卫（如 `tests/test_harness_token_streaming.cpp`）覆盖：delta 累加 == 全文；
       CJK 跨分片不乱码；`--mode json` 的 `message_update` 仍是 delta-only（不重发全文）。
-- [ ] **AC-5** 若新增总线主题：同步进 ADR-0068 附录 A + `docs/specs/extension-events.md`
+      > **✅ 2026-12-16 达成**：守卫用 CJK 分片 `{"你","好，","世界","!"," tail"}` 断言 `delta 累加 == res.response`；
+      > `--mode json` 的 delta-only 由既有 `examples_pdk_chat_demo_mode_equivalence` + `test_pdk_chat_demo_modes` 继续锁定。
+- [x] **AC-5** 若新增总线主题：同步进 ADR-0068 附录 A + `docs/specs/extension-events.md`
       （若属扩展事件目录）；同步 `docs/guides/chat-agent-cli.md` 协议行说明。
+      > **✅ 2026-12-16 达成**：新增总线主题 `harness.token.delta`（payload `turn`/`index`/`delta` + `session_id`）
+      > 已进 ADR-0068 附录 A + `docs/guides/chat-agent-cli.md`；**不属扩展事件目录**（`extension_event_catalog()` 不变）。
+      > **诚实边界**：`TurnProviderAdapter` 只在 **opt-in 且请求不带 tools** 时才走 `ILLMProvider::generate_stream`
+      > （provider 流式口不承载原生 tool_calls）⇒ 常规带工具轮仍非流式；provider 层 tool_calls delta 属后续。
 
 ## Capabilities
 

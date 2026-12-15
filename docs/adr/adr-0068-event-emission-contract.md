@@ -202,6 +202,7 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | `harness.turn.decision` | harness (L4 内部结构) | 决策点 | `decision`, `tool?` | ✅ (ADR-0090; 取代 `loop.decision`; 2026-11-29 更正为三段式主题名，无决策变更) |
 | `harness.run.done` | harness (L4 内部结构) | run 完成 | `session_id`, `stop_reason` | ✅ (ADR-0090; 取代 `loop.done`) |
 | `harness.run.error` | harness (L4 内部结构) | run 异常 | `error_code`, `message` | ✅ (ADR-0090; 取代 `loop.error`) |
+| `harness.token.delta` | harness (L4 内部结构) | provider 流式增量（`ITurnProvider::generate_stream()` 的 `on_delta` 回调） | `turn`, `index`, `delta`（+ `session_id` 由 emit 注入） | ✅ (2026-12-16, `coding-agent-harness-token-streaming`；**仅支持流式的 provider 才发** ⇒ 非流式 provider 行为逐字不变) |
 | `loop.turn.start` / `loop.turn.end` / `loop.decision` / `loop.done` / `loop.error` | loop_agent (L4) / ChatSession | — | — | ⛔ **退役 (ADR-0090, 豁免双发过渡)** |
 | `llm.request` | L1 Decorator 链 | generate() 前 | `model`, `prompt_hash` | ✅ |
 | `llm.response` | L1 Decorator 链 | generate() 后 | `tokens`, `duration_ms`, `error_code?` | ✅ |

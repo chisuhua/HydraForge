@@ -1,11 +1,11 @@
 # ADR-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排
 
 **日期**: 2026-11-28
-**状态**: 🟡 Partial（2026-11-30 翻牌 —— **翻牌本身**决策未变（§二.6 的 transcript 裁决另见「修订记录 2026-11-30」）；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 于 2026-12-02 兑现；**V8 已于 2026-12-15 逐条核对兑现** —— §七 两栏 16 行逐行取证，处置全部已落地，核对结果见 §七.3；⚠️ **本 ADR 的 §五 Verification（V1…V9）现已全部勾选** ⇒ 翻牌为 ✅ Accepted **属作者裁决范围，本轮不代做**）
+**状态**: ✅ Approved（2026-12-16 作者批准翻牌 —— 决策未变；§五 Verification V1…V9 全勾；V8 于 2026-12-15 逐条核对兑现（§七.3）；翻牌依据见文末「2026-12-16 翻牌记录」；审稿：oracle 1 轮 REJECT（4 项文档一致性必改，已全闭）+ critic 1 轮 **APPROVE_WITH_CONDITIONS / 0 BLOCKER**（mergeable: yes），记录见 `.rddf/reviews/adr-0090.md` §八）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0090.md`）
 **父决策**: [adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md](adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md)、[adr-0021-pdk-design.md](adr-0021-pdk-design.md) §3.2（Agent Loop 模板）
 **法律关系**: 本 ADR **修订** ADR-0089 v1.4 的 canonical surface 结论（`:35`）与 must_realllm 镜像前置（`:100` / `:199` / `:290`），**其余条款（含 D6/D7 的 class 停用）不变**；载体 = 本 ADR 签批 commit 内同批改写 ADR-0089 v1.4 相应行，并在 ADR-0089 加「修订 by ADR-0090」指针（走 ADR-0089 v1.5 amendment 是等价替代，二选一，但 §七.1 统一按「签批时同批修订」执行）。
-**关联 change**: `coding-agent-turn-loop`（`.rddf/improvements/coding-agent-turn-loop.md`（🟡 PARTIAL：1.1 + 1.3 主体已落地，剩余判据见该文件 Status 与本文「实现现状」小节）
+**关联 change**: `coding-agent-turn-loop`（`.rddf/improvements/coding-agent-turn-loop.md`（✅ SHIPPED，2026-12-16 翻牌））
 **AC 映射**: `coding-agent-turn-loop` 的 AC-1…AC-7 ↔ 本 ADR §五 Verification 的 V1…V9（V8/V9 为本 ADR 追加的契约同步判据，无对应 AC）
 **前置依赖**: [ADR-0091](adr-0091-native-tool-calling-protocol.md)（工具协议）—— **两 ADR 须同批评审、同批签批**
 
@@ -13,7 +13,7 @@
 
 ## 状态
 
-🟡 Partial（2026-11-30 翻牌 —— **翻牌本身**决策未变（§二.6 的 transcript 裁决另见「修订记录 2026-11-30」）；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 于 2026-12-02 兑现；**V8 已于 2026-12-15 逐条核对兑现** —— §七 两栏 16 行逐行取证，处置全部已落地，核对结果见 §七.3；⚠️ **§五 Verification（V1…V9）现已全部勾选** ⇒ 翻牌为 ✅ Accepted **属作者裁决范围，本轮不代做**）
+✅ Approved（2026-12-16 作者批准翻牌 —— 决策未变；§五 Verification V1…V9 全勾；翻牌依据见文末「2026-12-16 翻牌记录」段；审稿：oracle 1 轮 REJECT（4 必改全闭）+ critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER）
 
 > **翻牌依据**（2026-11-30，作者批准）：§二.1（turn 三态与计数口径）、§二.4（harness turn 体落点）、
 > §二.6（事件面单点发射，`loop.*` 事件族已退役）、§二.10（`max_turns` / `max_steps` 退役）均已落地并有行为测试；
@@ -52,9 +52,9 @@
 | **V8** | **2026-12-15 落地（逐条核对）**：§七 **两栏 16 行**（7.1 的 9 行 + 7.2 的 7 行）**逐行取证** ⇒ **处置全部已落地**；核对同时查出 3 类陈旧引用（行号漂移 / 路径漂移 / 1 处契约未同步）⇒ **实测位置与订正清单见 §七.3**（§七 两栏原文保留作历史记录）。⚠️ 其中 ADR-0053 `:133` 的「validator 提前 return」注记**未同步**（缺陷已于 2026-12-02 E-A 修复）⇒ 已做**日期化订正**（只改实现现状描述，**不动不变量本身**） |
 
 **未兑现的判据**：**已无** —— V8 于 2026-12-15 兑现（见上表末行）后，§五 Verification **V1…V9 全部勾选**。
-⚠️ **由此产生的状态待裁决**：本 ADR 是否由 🟡 Partial 翻牌为 ✅ Accepted = **作者裁决范围**
-（2026-12-14 R3 裁决「不代作者上调任何状态」+ 本仓 ADR 状态翻牌须经 oracle→critic 双审）⇒
-**本轮不代做**，见响应正文与 `.rddf/reviews/` 留痕。
+⚠️ **2026-12-16 已翻牌**：作者批准由 🟡 Partial 翻为 **✅ Approved**（作者口语「Accepted」= 本仓状态词 `✅ Approved`）——
+翻牌依据见文末 §八「2026-12-16 翻牌记录」；oracle + critic 审稿见 `.rddf/reviews/adr-0090.md`「2026-12-16 翻牌审稿」段。
+（上一版此处「待裁决 / 本轮不代做」为 2026-12-15 的状态，已过时。）
 
 > **注意**：§二.9 的「DSL 内不得复活双循环」不变量**未**因 1.1 落地而改变 —— DSL 仍是单趟编排器。
 
@@ -257,7 +257,7 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 - [x] **V2**（AC-2）：同一 mock 会话中，第 2 轮 LLM 请求的上下文**包含**第 1 轮的工具结果。
 - [x] **V3**（AC-3）：`max_turns=2` 时第 3 轮不发起，返回 `stop_reason=max_turns` + 部分结果，且 **`ok` 不为 false**。⚠️ 与提案 `coding-agent-turn-loop.md` 的 AC-1（固定 turn 数 1/2/4）/ AC-3（「返回明确错误码」）**表述不同** ⇒ 立项时按本 ADR 回填提案。
 - [x] **V4a**（新增，mock 判据，不依赖工具装载路径）：mock 工具注册表 + 3 次带工具的响应（+1 次收尾 ⇒ **4 turn**）⇒ 上下文累积 + 退出码 0。
-- [x] **V4**（AC-4）：真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn 且 `tokens_used > 0`。⚠️ **2026-11-30 事实订正（无决策变更）**：签批时记的阻塞「工具装载路径尚不存在（`agent_cfg.tools` 透传后被丢弃）」**已不成立** —— 声明集通路已落地（`tool_declarations.h` + `agent_harness.cpp:288`），当前唯一阻塞是**环境**：DeepSeek 账户 `Insufficient Balance`。Recording Provider 守卫已就位（`test_llm_tool_protocol.cpp` 断言请求体 JSON，CI 无 key 可跑）。
+- [x] **V4**（AC-4）：真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn 且 `tokens_used > 0`。⚠️ **2026-11-30 事实订正（无决策变更）**：签批时记的阻塞「工具装载路径尚不存在（`agent_cfg.tools` 透传后被丢弃）」**已不成立** —— 声明集通路已落地（`tool_declarations.h` + `agent_harness.cpp:288`），当前唯一阻塞是**环境**：DeepSeek 账户 `Insufficient Balance`。Recording Provider 守卫已就位（`test_llm_tool_protocol.cpp` 断言请求体 JSON，CI 无 key 可跑）。⚠️ **2026-12-16 订正**：上句「当前唯一阻塞」已过时 —— V4 已由 DashScope `qwen-plus` 实跑通过（turns=6 · settled · tokens=11673，见「实现现状」段 `:47`）⇒ 与 `docs/README.md:106`「V4 真实 LLM 已跑通」一致；判据 `[x]` 的语义未变。
 - [x] **V5**（AC-5）：中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
   > **2026-11-30 落地（无决策变更）**：harness 新增两条宿主接缝 —— `set_steering_source`（turn 边界取消息）
   > 与 `set_pending_snapshot`（未 settled 终止时**只读**快照剩队列）。`pending_messages` 走 `HarnessRunResult` /
@@ -354,3 +354,18 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 > ⇒ **已做日期化订正**（2026-12-15，原文保留，见 ADR-0053「修订记录 2026-12-15」）。
 > ⚠️ 该订正**只改「实现现状的描述」**，**不改动不变量本身**（`entry_tool ∈ provided_tools` 仍成立，
 > 验证时机不变）⇒ **属描述性措辞订正，不是决策变更**。
+
+---
+
+## 八、2026-12-16 翻牌记录（🟡 Partial → ✅ Approved）
+
+- **作者批准**：2026-12-16（用户指令原文：「3 项状态上调仍未动：coding-agent-turn-loop → SHIPPED、coding-agent-extension-surface → SHIPPED、ADR-0090 → Accepted」；作者口语「Accepted」对应本仓状态词 `✅ Approved`）。
+- **无需 24h cooling-off**：本次是**状态翻牌、不是新决策**（沿用 ADR-0072 同款翻牌记载口径）。
+- **翻牌性质**：**状态翻牌，决策一字未改**（§二 决策、§三 选项表、§四 后果/代价、§五 Verification 文本均未改）。
+- **判据**：§五 Verification V1…V9 全部 `[x]`（V8 的逐条核对结果见 §七.3，2026-12-15）。
+- **审稿**：oracle 1 轮 REJECT（仅文档一致性返工：4 必改全闭）+ critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER（mergeable: yes）；记录见 `.rddf/reviews/adr-0090.md`「2026-12-16 翻牌审稿」段。
+- **关联 change**：`coding-agent-turn-loop` 同日翻为 ✅ SHIPPED。
+- **历史状态行（原文保留，仅作留痕）**：
+
+> **状态**: 🟡 Partial（2026-11-30 翻牌 —— **翻牌本身**决策未变（§二.6 的 transcript 裁决另见「修订记录 2026-11-30」）；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 于 2026-12-02 兑现；**V8 已于 2026-12-15 逐条核对兑现** —— §七 两栏 16 行逐行取证，处置全部已落地，核对结果见 §七.3；⚠️ **本 ADR 的 §五 Verification（V1…V9）现已全部勾选** ⇒ 翻牌为 ✅ Accepted **属作者裁决范围，本轮不代做**）
+

@@ -26,3 +26,5 @@ target_link_libraries(hydraforge_model_router_latency PRIVATE
 
 # C++20 标准
 target_compile_features(hydraforge_model_router_latency PRIVATE cxx_std_23)
+
+install(TARGETS hydraforge_model_router_latency LIBRARY DESTINATION lib/pdk/model_router)

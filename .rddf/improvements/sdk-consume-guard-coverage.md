@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-16；AC-1…AC-5 全兑现 —— 见各条证据）
 
 ## Why
 
@@ -40,15 +40,22 @@
 
 ## Acceptance Criteria
 
-- [ ] **AC-1** consumer 覆盖 `ChatSession`：成功 `chat()`（stub provider）+ `dispose()` 后
+- [x] **AC-1** consumer 覆盖 `ChatSession`：成功 `chat()`（stub provider）+ `dispose()` 后
       `chat()` 被拒（error_message == "session disposed"）。
-- [ ] **AC-2** consumer 覆盖 `set_approval_gate`（符号可链接 + 可调用；不触发真实审批交互）。
-- [ ] **AC-3** consumer 覆盖 `PluginLoader`：加载一个已装插件 `.so` 成功（显式路径即可），
+      > **✅ 2026-12-16 达成**：`verify_sdk_package.sh --consume` 输出 `chat=yes disposed=yes`。
+- [x] **AC-2** consumer 覆盖 `set_approval_gate`（符号可链接 + 可调用；不触发真实审批交互）。
+      > **✅ 2026-12-16 达成**：consumer 调 `session.set_approval_gate([](const auto&, const auto&){ return false; })`（编译+链接+运行通过）。
+- [x] **AC-3** consumer 覆盖 `PluginLoader`：加载一个已装插件 `.so` 成功（显式路径即可），
       并能看到其注册的工具。
-- [ ] **AC-4** `SessionManager` / `IInteractionBus` 在 consumer 里真实构造 + 使用（打开会话、
+      > **✅ 2026-12-16 达成**：走默认发现（非显式路径）加载 SDK prefix 插件：`plugins_loaded=11 has_fs_read=yes has_model_router=yes`。
+- [x] **AC-4** `SessionManager` / `IInteractionBus` 在 consumer 里真实构造 + 使用（打开会话、
       订阅事件）。
-- [ ] **AC-5** 守卫保持快（≤60s）且环境缺失时显式 SKIP；**有判别力**（去掉任一归档或有
+      > **✅ 2026-12-16 达成**：`SessionManager mgr(dir); mgr.open(...)` + `InMemoryBus` 订阅 `session.disposed` ⇒ `bus=yes`（disposed 事件计数 1）。
+- [x] **AC-5** 守卫保持快（≤60s）且环境缺失时显式 SKIP；**有判别力**（去掉任一归档或有
       消费者路径的负向对照 ⇒ 必须红）。
+      > **✅ 2026-12-16 实测**：`--consume` 全程 **22.0s**（含 PDK 离线生成 + consumer 编译链接运行）；
+      > 缺 SDK / 无 `AGENTICDSL_INSTALL_SDK=ON` / 独立仓缺失 ⇒ 显式 SKIP。
+      > **突变体**：删掉 Config 的 `libpdk_chat_session.a` 归档行 ⇒ consumer 构建失败 ⇒ `--consume` FAIL；恢复后通过。
 
 ## Capabilities
 

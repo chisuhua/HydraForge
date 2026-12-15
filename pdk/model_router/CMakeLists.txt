@@ -28,3 +28,6 @@ target_link_libraries(hydraforge_model_registry PRIVATE
 )
 
 target_compile_features(hydraforge_model_registry PRIVATE cxx_std_23)
+
+# SDK/prefix 安装面：model_router 走 SDK 发布路径（standalone pdk.h 不含 model_router.h）
+install(TARGETS hydraforge_model_registry LIBRARY DESTINATION lib/pdk/model_router)

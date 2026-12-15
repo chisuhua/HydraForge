@@ -29,6 +29,22 @@ std::size_t messages_chars(const std::vector<ChatMessage>& messages) {
   return total;
 }
 
+/// TurnRequest → GenerationRequest（generate 与 generate_stream 共用同一映射，避免两处漂移）。
+GenerationRequest to_generation_request(const TurnRequest& request) {
+  GenerationRequest req;
+  req.messages = request.messages;
+  req.tools = request.tools;
+  // prompt 留空：messages 非空时优先于 prompt（llm_types.h 的 GenerationRequest 契约）
+  if (!request.model.empty()) {
+    req.params.model = request.model;
+  }
+  // Pi #17：思考级别只在**显式请求**时覆盖（语义与 model 的写法对齐）。
+  if (request.thinking_level.has_value()) {
+    req.params.thinking_level = *request.thinking_level;
+  }
+  return req;
+}
+
 }  // namespace
 
 TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
@@ -41,21 +57,7 @@ TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
     return out;
   }
 
-  GenerationRequest req;
-  req.messages = request.messages;
-  req.tools = request.tools;
-  // prompt 留空：messages 非空时优先于 prompt（llm_types.h 的 GenerationRequest 契约）
-  if (!request.model.empty()) {
-    req.params.model = request.model;
-  }
-  // Pi #17：思考级别的传播。⚠️ 用 `if (has_value)` 只在**显式请求**时覆盖 ——
-  //   语义与 `model` 的写法对齐（`if (!request.model.empty())`）。
-  //   ⚠️ 注：`req.params` 是**局部默认构造**的（`GenerationRequest() = default`），
-  //   **不**继承 provider 的 `config_` ⇒ 无条件赋值在「未设置」时等价于默认值。
-  //   但 `if (has_value)` 让「显式请求才覆盖」逐字可读，且对「将来改为继承配置」免疫。
-  if (request.thinking_level.has_value()) {
-    req.params.thinking_level = *request.thinking_level;
-  }
+  GenerationRequest req = to_generation_request(request);
 
   try {
     auto result = provider_.generate(req, token);
@@ -97,6 +99,70 @@ TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
     out.error_message = "unknown provider exception";
     return out;
   }
+}
+
+bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_token token,
+                                          const TurnStreamCallback& on_delta,
+                                          TurnResponse& out) {
+  // 开关 opt-in（默认 false ⇒ 既有非流式行为逐字不变）。
+  if (!enable_streaming_) return false;
+  // provider 的流式口只产出文本 delta（不承载原生 tool_calls）⇒ 带 tools 的请求回落 generate()。
+  if (!request.tools.empty()) return false;
+  out = TurnResponse{};
+  if (request.messages.empty()) {
+    out.ok = false;
+    out.error_message = "TurnRequest.messages must not be empty";
+    return true;
+  }
+
+  GenerationRequest req = to_generation_request(request);
+  std::unique_ptr<IGenerationStream> stream;
+  try {
+    stream = provider_.generate_stream(req, token);
+  } catch (const std::exception& e) {
+    out.ok = false;
+    out.error_message = e.what();
+    return true;
+  } catch (...) {
+    out.ok = false;
+    out.error_message = "unknown provider exception";
+    return true;
+  }
+  if (!stream) return false;  // 没有可消费的流 ⇒ 回落 generate()
+
+  TurnResponse r;
+  r.ok = true;
+  try {
+    while (stream->is_active()) {
+      if (token.stop_requested()) break;
+      auto chunk = stream->next(token);
+      if (!chunk.has_value()) break;
+      r.text += *chunk;
+      if (!chunk->empty()) on_delta(*chunk);
+    }
+    if (auto err = stream->error(); err.has_value()) {
+      r.ok = false;
+      r.error_message = err->message.empty() ? std::string("provider stream error") : err->message;
+    }
+  } catch (const std::exception& e) {
+    r.ok = false;
+    r.error_message = e.what();
+  } catch (...) {
+    r.ok = false;
+    r.error_message = "unknown provider exception";
+  }
+
+  if (!r.ok) {
+    out = std::move(r);
+    return true;
+  }
+  // 流式口不提供 finish_reason/usage ⇒ 与 generate() 的「无 usage」兜底一致：估算并标 estimated。
+  r.finish_reason = "stop";
+  r.usage.prompt_tokens = estimate_tokens(messages_chars(request.messages));
+  r.usage.completion_tokens = estimate_tokens(r.text.size());
+  r.usage.estimated = true;
+  out = std::move(r);
+  return true;
 }
 
 }  // namespace agenticdsl

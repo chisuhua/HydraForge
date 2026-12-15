@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-16；AC-1…AC-4 全兑现 —— 见各条证据）
 
 ## Why
 
@@ -43,13 +43,21 @@
 
 ## Acceptance Criteria
 
-- [ ] **AC-1** SDK `cmake --install` 后 `model_router` 插件（含策略）可被加载：consumer 实测
+- [x] **AC-1** SDK `cmake --install` 后 `model_router` 插件（含策略）可被加载：consumer 实测
       `model_router/cost` 等工具可用（不复用 demo）。
-- [ ] **AC-2** 发布面口径写死并机判：`check_pdk_closure.py` / `verify_sdk_package.sh` 对
+      > **✅ 2026-12-16 达成**：`pdk/model_router/{,cost_strategy,quality_strategy,latency_strategy,slm_strategy}/CMakeLists.txt`
+      > 补 `install(TARGETS ... LIBRARY DESTINATION lib/pdk/model_router)` ⇒ `verify_sdk_package.sh --consume` 输出
+      > `plugins_loaded=10 has_fs_read=yes has_model_router=yes`。
+- [x] **AC-2** 发布面口径写死并机判：`check_pdk_closure.py` / `verify_sdk_package.sh` 对
       「model_router 走哪条发布路径」有断言（不报假缺、也不静默省略）。
-- [ ] **AC-3** 独立仓 `pdk.h` / README「入口头差异」与最终口径一致（若进发布面则 32→33 头，
+      > **✅ 2026-12-16 达成**：口径 = **SDK 发布路径（独立仓不发布）**；`verify_sdk_package.sh --surface` 判据 5
+      > 点名断言 fs_tools / shell_tools / model_router（cost + registry）已装出；consumer 断言 `has_tool("model_router/cost")`。
+- [x] **AC-3** 独立仓 `pdk.h` / README「入口头差异」与最终口径一致（若进发布面则 32→33 头，
       守卫同步）。
-- [ ] **AC-4** 既有 ctest 全绿（零回归）。
+      > **✅ 2026-12-16 达成**：口径 = 不进独立仓发布面（`pdk.h` 保持 3 子头 / 17 contract + 32 头集不变）；
+      > `scripts/sync-pdk.sh` 的 README 模板 + `docs/guides/plugin-and-agent-architecture.md` §2.4 写明走 SDK 发布路径。
+- [x] **AC-4** 既有 ctest 全绿（零回归）。
+      > **✅ 2026-12-16 实测**：ctest `-LE must_realllm` 377/377 PASS（新增本批 1 个 token streaming 测试）。
 
 ## Capabilities
 

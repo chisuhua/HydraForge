@@ -88,6 +88,9 @@ if(NOT TARGET hydraforge::runtime)
     #    放在组前面会让 `libagenticdsl_common.a(cloud_adapter.cpp.o)` 里的
     #    `SSL_free` / `X509_free` / `ERR_get_error` 全部 undefined
     #    （2026-12-14 由 AgentForge 真实消费首次暴露）。
+    # 插件 .so（pdk/*）会引用宿主（= 本可执行文件）里的符号（如 DSLEngine / MockLLMProvider）；
+    # 若不导出动态符号表，dlopen 会报 undefined symbol ⇒ 给最终可执行文件带 --export-dynamic。
+    INTERFACE_LINK_OPTIONS "LINKER:--export-dynamic"
     INTERFACE_LINK_LIBRARIES
       "\$<LINK_GROUP:RESCAN,${_hydraforge_link_group}>;OpenSSL::SSL;OpenSSL::Crypto;Threads::Threads")
 endif()
@@ -95,5 +98,11 @@ endif()
 # 便捷别名：`hydraforge::runtime` 是正式名；`hydraforge::hydraforge` 不提供（避免同名混淆）
 set(hydraforge_SDK_LIBRARIES hydraforge::runtime)
 set(hydraforge_SDK_INCLUDE_DIRS "${_hydraforge_incdir}")
+
+# SDK 安装的 PDK 插件根目录（插件按 `<name>/` 子目录布局：lib/pdk/<name>/libX.so）。
+# 运行时 `PluginLoader` 由可执行文件位置自动发现 `<exe_dir>/../lib/pdk`（见
+# `src/modules/plugin/plugin_loader.cpp::sdk_install_plugin_roots`）——消费方**不需要**
+# 手拼 per-plugin 路径或设 `HYDRAFORGE_PLUGIN_PATH`。本变量供构建脚本 / 自定义加载路径使用。
+set(hydraforge_SDK_PLUGIN_ROOT "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@/pdk")
 
 check_required_components(hydraforge)
