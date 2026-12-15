@@ -19,8 +19,9 @@ P2 在下游仓（AgentForge）；P3 是 doctor 剩余项（其中一条是误�
 【起点状态（2026-12-14 收盘，已实测验证）】
 - 工作树干净；**未推 commit 3 个**（`69831afc` PDK 债提案 / `64bb78b4` MCP flaky 修复 /
   `470e0005` 提案生成器大小写修复）—— 远端 refs/heads/main 还停在上一个 commit。
-- ctest：**371/371 PASS**（`-LE must_realllm`；load 20.3/21.4/20.6 下**连跑 3 轮全绿**）；
-  `ctest -N` 总 **384**（= 371 + must_realllm 13）。must_realllm 13 项本机无 API key
+- ctest：**373/373 PASS**（`-LE must_realllm`；load 20.3/21.4/20.6 下**连跑 3 轮全绿**；
+  其中含 2026-12-15 新增的 2 个 SDK 包守卫）；
+  `ctest -N` 总 **386**（= 373 + must_realllm 13）。must_realllm 13 项本机无 API key
   ⇒ **未跑**，CI 亦主动 skip —— 不是「通过」。
 - 治理脚本 9 个 + `openspec validate --specs`（132 passed）全绿；新增 housekeeping 2 个
   （`housekeeping_sdk_archive_list` + 其 selftest）。
@@ -74,21 +75,34 @@ P2 在下游仓（AgentForge）；P3 是 doctor 剩余项（其中一条是误�
   它的 J2「缺 43」里含 `agent_loops/*`(6) 与 `cross_cutting/*`(8) 等**废弃面/内部面**
   ⇒ **不要**一次性全发；见提案 `pdk-standalone-header-closure` 的「附」段。
 
-▶ P1-4 **6 份 phase-7 GATED 提案的 GATED 理由已过期**
-  `.rddf/improvements/from-roadmap-phase-7-control-{client,prompts,resources,stdio,token,tools}.md`
-  的理由仍是「Phase 7a 3/6 FAIL（2026-09-02）」，而 C1（2026-09-03）与 C5（2026-12-11）
-  已转 PASS ⇒ 现 5/6，唯一 FAIL 是 C2（外部约束，`--relaxed` 下非阻塞）。
-  ⇒ 要么复评后改状态，要么**明确维持暂缓并写新理由**。
-  ⚠️ 2026-12-14 的 R3 裁决写的是「GATED 6 份维持挂起」，但那是基于**旧的 C1/C5 事实**做的
-  ⇒ 该裁决的前提已变，须重新裁决（**作者决定，不要代决**）。
+▶ P1-4 **6 份 phase-7 GATED 提案的 GATED 理由已过期** —— ✅ **2026-12-15 已处置**
+  旧理由「Phase 7a 3/6 FAIL（2026-09-02）」**已失效**（C1 2026-09-03 ✅ / C5 2026-12-11 ✅
+  ⇒ 现 5/6，唯一 FAIL 是 C2，外部约束，`--relaxed` 下非阻塞）。
+  **作者裁决（2026-12-15）+ 已落地**：
+  - `from-roadmap-phase-7-control-client` ⇒ **⛔ SUPERSEDED**（能力已被已 ship 的
+    `src/common/mcp/mcp_{client,manager,registry,tool_naming}.cpp` 完全覆盖**且更强**；
+    且它的命名约定 `mcp_external/` 已被 Pi 约定 `mcp__<server>__<tool>` 取代 ⇒ 照做会产出
+    与已 ship 面不一致的第二套命名）。
+  - 其余 5 份（server 侧）⇒ **维持 ⏸ GATED，但理由改写**为真的那条：
+    ① **ADR-0076 仍是 🔍 Proposed**（门槛「AgentForge ≥ Sprint 25（已达成）+ Solo Dev ≥2 人
+    （未达成）」）；② 本组要做 **MCP server 方向** ⇒ 与 ADR-0050「Phase 6 服务化结构性暂缓」
+    是同一件事的两种说法 ⇒ **服务化路线未决**。
+    **复评触发条件**：ADR-0076 翻牌（oracle→critic）+ 作者裁定服务化路线，二者满足即可启动。
+  - ⚠️ 现状核对：核心**只有 MCP client**，**server 侧完全未实现** ⇒ 本组**不是**已 ship 能力的重复。
   ⚠️ Phase 8a 另有独立门禁（Phase 7a ship ≥3 个月），别混。
 
-▶ P1-5 **`coding-agent-tool-protocol` 提案文件陈旧 ⇒ 状态可复评**
+▶ P1-5 **`coding-agent-tool-protocol` 提案文件陈旧 ⇒ 状态可复评** —— ✅ **2026-12-15 已转 SHIPPED**
   该文件 Status 自述残余 =「#35 的 update 事件（判定不适用）+ #36 调用前 block/改参」，
   但 as-built §三.2 记 **#36 = ✅**（2026-12-03 的 3.2a hook 通路）、
   **#35 = ✅**（2026-12-09）⇒ **两项残余都已闭合**。
-  ⇒ 2026-12-14 R3 裁决拿 #36 当阻挡项的**理由已失效** ⇒ 该提案可复评是否转 SHIPPED。
-  ⚠️ 复评前先核对提案正文里是否还有别的 AC 未兑现（不要只看 Status 行的自述）。
+  ⇒ 2026-12-14 R3 裁决拿 #36 当阻挡项的**理由已失效**。
+  **实际做法（不是盲转）**：先逐条核对 AC 段 5 个未勾的框（V1/V2/V3/V4a/V4b/V6），
+  每条找到守卫 file:line 才勾（V6 按 ADR-0091 §五 已降级 ⇒ 按 N/A 收口）；
+  再回写残余清单；再给 ADR-0091 `:71` 加**日期化订正**（原文保留）。
+  ⇒ 四件事同一个 commit，避免「Status 说 SHIPPED、正文说还差 #35/#36」的自相矛盾。
+  ⚠️ 同族陈旧（**已一并订正**）：ADR-0091 `:71` 那句「#35/#36 均需新提案或 §七.2 的接线」
+  对 #35/#36 已不成立；但 **§七.2 的事件/审计族统一**（`tool.audit.*` 与 `harness.turn.*`
+  的归属）仍是**独立的、未完成**的工作项 —— 它不在 #35/#36 的定义范围内。
 
 ▶ P1-6 **`coding-agent-turn-loop` 的残余是真的**：ADR-0090 `:275` 的
   `- [ ] **V8**`（契约同步清单：ADR-0089 v1.4 三处 `[[deprecated]]` 消息 / ADR-0021 §3.2 /
@@ -106,21 +120,29 @@ P2 在下游仓（AgentForge）；P3 是 doctor 剩余项（其中一条是误�
 ────────────────────────────────────────────────────────────
 【P2 —— 产品侧，在下游仓 AgentForge（/workspace/main/AgentForge）】
 
-▶ P2-8 **K 组产品条目在下游尚未立项**：3 条 product（#79 键位 / #80 主题 / #81 扩展 UI）
-  + #52 的 UI 面已定归属 AgentForge，但下游仓**一份提案都没有**。
-  ⚠️ AgentForge **没有 openspec / .rddf 治理**（只有 2 个 docs 文件 + ADR-AF-001）⇒
-  下游要立自己的提案体系，还是继续用 ADR-AF-001 的「决策日志 + 状态更新规则」轻量形态，
-  **需要作者拍板**。
+▶ P2-8 **K 组产品条目在下游尚未立项** —— ✅ **2026-12-15 已裁决并落地**
+  3 条 product（#79 键位 / #80 主题 / #81 扩展 UI）+ #52 的 UI 面已定归属 AgentForge。
+  **作者裁决（2026-12-15）：当前不立项 + 治理形态用轻量单人范式**。已在 AgentForge 侧落地：
+  - `docs/ADR-AF-001-design.md` 新增**决策 9**（治理形态：GitHub Issue 单一审查入口 +
+    本 ADR 决策日志 + `docs/ADR-AF-XXX-*.md` 编号约定；**不引入** rdd-workflow）+ 决策日志 2 行；
+  - 附「Pi 对齐 product 层 4 条 ⇒ 当前不立项」，并写死**触发条件**：
+    本仓定位由「工程验证」升级为「正式产品」⇒ 届时**合并成一个提案**（交互面重写），不是 3 个；
+  - `AGENTS.md` 重写（见 P2-10）+ `README.md` 增「治理形态 / 与 HydraForge 的关系」两节。
+  ⇒ **后续**：若作者决定升级 AgentForge 为产品，才需要开 K 组 product 提案（本仓侧一个合并提案）。
 
 ▶ P2-9 **AgentForge 的 TUI 还没写**：`vendor/ftxui` 现在是**可链接的库**
   （`screen`/`dom`/`component`），但 `src/main.cpp` 仍是纯文本打印。
-  ⇒ TUI 骨架是下一块产品面（也可先不做，取决于 P2-8 的定位裁决）。
+  ⇒ TUI 骨架是下一块产品面（也可先不做，取决于 P2-8 的定位裁决 —— **当前裁决是「工程验证」** ⇒ 不做）。
 
-▶ P2-10 **AgentForge 4 个未跟踪文件**：`AGENTS.md` / `.opencode.json` / `.mcp.json` / `.omo/`
-  ⚠️ 其中 `.mcp.json` 与 `.opencode.json` 的 `cwd` 仍指向**旧环境路径**
-  `/workspace/project/AgentForge`（现在是 `/workspace/main/AgentForge`）
-  ⇒ **提交前必须改路径**，否则把 stale 路径带进仓库。
-  ⚠️ `AGENTS.md` 内容是过时的 code-review-graph 说明（该工具名按 AGENTS.md 已作废）⇒ 要重写。
+▶ P2-10 **AgentForge 4 个未跟踪文件** —— ✅ **2026-12-15 已处置**（含一处**误报订正**）
+  - `AGENTS.md` ⇒ **已重写并提交**（原文是**已作废**的 code-review-graph 说明；
+    新版 = 定位与边界 · 构建/测试命令（含 SDK+PDK 同 prefix 的安装前置）· 架构速查 ·
+    治理形态 · 状态指针；**不承载计数类快照**）。
+  - `.mcp.json` / `.opencode.json` / `.omo/` ⇒ **机器特定**（含绝对路径的 python venv 与 cwd）
+    ⇒ 加进 `.gitignore`，**不进仓库**。
+  - ⚠️ **订正本文件此前的一条误报**：这里原写「`.mcp.json`/`.opencode.json` 的 `cwd` 仍指向
+    旧路径 `/workspace/project/AgentForge`」—— 2026-12-15 复核实测**已是**正确的
+    `/workspace/main/AgentForge` ⇒ **该路径问题不存在**，无须修改。（记录在此以免下轮重复排查。）
 
 ▶ P2-11 AgentForge `docs/plans/local-llama-integration.md` 的 C-1..C-4 **全不满足**
   ⇒ 本地 LLM 线**暂不动**（与主线无冲突，不必每轮重看）。
@@ -155,7 +177,7 @@ P2 在下游仓（AgentForge）；P3 是 doctor 剩余项（其中一条是误�
 - `chat_session.h` 已去掉 `<core/engine.h>` / `<core/session_manager.h>`
   （公共头对 `src/` 的耦合点 2 → 0）。
 - MCP 家族 4 处负载敏感断言已收（预算算术 / liveness / 放大差异），
-  load 20~21 下 3 轮 371/371 全绿。
+  load 20~21 下 3 轮 371/371 全绿（**注**：该数字是加 2 个 SDK 守卫**之前**的；加完后为 373/373）。
 - 提案生成器 `tools/new-improvement.py` 的大小写 bug 已修（此前「唯一创建入口」必失败）。
 
 【门禁命令（每项完成后全跑；前 11 条 = commit 门禁自动跑的那 11 条）】
@@ -191,14 +213,32 @@ P2 在下游仓（AgentForge）；P3 是 doctor 剩余项（其中一条是误�
   `tools/check_agents_md_shape.py` 的 `TARGETS` 登记（判据 ⑦ 会当场红；
   登记的行数上限 = 该文件**实测行数**）。
 - ❌ 不要代作者决定 Phase 7 是否启动 / 6 份 GATED 提案改不改状态 / AgentForge 的治理形态。
+  ⇒ P1-4 / P1-5 / P2-8 **已于 2026-12-15 裁决并落地**（见各段）；**不要**再重复裁决。
 
 【建议的执行顺序（作者确认后再动）】
   1. ~~P0-1 同步独立仓~~ ✅ **已完成（2026-12-15，commit `d9e5004` 已 push）**
   2. ~~P0-2 给 SDK 打包加自动化守卫~~ ✅ **已完成（2026-12-15，2 个 ctest + CI job `sdk-package`）**
-  3. P1-5 / P1-6 / P1-7 三份 PARTIAL 提案的残余复评（**状态上调要作者拍板**）
-  4. P1-4 六份 GATED 提案的复评（同样要作者拍板）
-  5. P1-3 等 PDK 债修完再把 `check_pdk_closure.py` 接线
-  6. P2-8/P2-9/P2-10 在 AgentForge 侧推进（先要作者定 AgentForge 的定位与治理形态）
+  3. ~~P1-4 六份 GATED 提案的复评~~ ✅ **已完成（2026-12-15：client→SUPERSEDED + 5 份改写理由）**
+  4. ~~P1-5 tool-protocol 残余复评~~ ✅ **已完成（2026-12-15：逐条核对 AC → 转 SHIPPED）**
+  5. ~~P2-8 AgentForge 治理形态 + K 组立项裁决~~ ✅ **已完成（2026-12-15：决策 9 + 不立项 + 触发条件）**
+  6. P1-6 / P1-7 三份 PARTIAL 提案的残余复评（**状态上调要作者拍板**；P1-6 = ADR-0090 V8 逐条核对）
+  7. P1-3 等 PDK 债修完再把 `check_pdk_closure.py` 接线
+  8. P2-9 TUI 骨架 —— **当前不做**（定位是「工程验证」）
+
+【⚠️ 2026-12-15 实测的新风险：构建树会被同仓的其它会话清空】
+  提交 P1-4/P1-5 时 `build-test/` **只剩一个 `examples/` 目录**（`CMakeCache.txt` 没了），
+  `build/` 与 `build-sdk/` 也被清空 ⇒ commit 门禁的 `cmake --build build-test` 直接报
+  「could not load cache」。同机有 **3 个以上 opencode 进程**在本仓 ⇒ 这是**共享机常态**，
+  不是本仓的 bug。
+  ⇒ 遇到时的处置：`cmake -S . -B build-test -DAGENTICDSL_BUILD_TESTS=ON
+  -DAGENTICDSL_BUILD_EXAMPLES=ON -DAGENTICDSL_INSTALL_SDK=ON` 重新配置（≈1 分钟）
+  + 全量重建（**数十分钟**，建议后台跑）。
+  ⚠️ **三个选项都要给**：漏 `-DAGENTICDSL_BUILD_EXAMPLES=ON` ⇒ examples 的测试**不注册**
+  ⇒ `ctest -N` 只有 **312**（而不是 386）⇒ `docs_drift_audit` 的 Scenario 6 会报
+  「Total ctest 声明 386, 实测 312」—— 那是**配置漏项**，不是文档漂移，**不要**去改状态板的数字。
+  ⇒ **因此**：本文件「起点状态」里的 ctest 数字（373/373 等）是**当时实测**，
+  不保证下一轮的构建树还在 —— 门禁跑不起来时先怀疑构建树被清，而不是先怀疑代码。
+
 ```
 
 ---

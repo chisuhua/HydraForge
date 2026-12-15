@@ -71,6 +71,22 @@
 **未随本 ADR 覆盖**（§六.1 已登记）：#35 的 `update` 事件、#36 调用前 block/改参 —— 均需新提案或 ADR-0091 §七.2 的接线。
 （**2026-11-30 事实订正**：#37 的 details/usage 与 #38 的嵌套链 ID 已落地，见 §6.1 两行。）
 
+> **⚠️ 2026-12-15 订正（上一行的「未随本 ADR 覆盖」已部分过期）**：该行写于 2026-12-03 之前，
+> 当时 #35 / #36 确实都未落地。现状（**逐条取证**）：
+> - **#35 `update` 事件 ⇒ 已闭合（2026-12-09）**：change `2026-12-09-tool-execution-update-streaming`，
+>   `tool_coordinator.cpp:788` 实测发射 `tool.execution.update`；
+>   守卫 `tests/test_tool_stream_update` 7 例 / 47 断言。
+> - **#36 调用前 block/改参 ⇒ 已闭合（2026-12-03）**：change
+>   `2026-12-03-extension-hook-wiring`（3.2a hook 通路）——
+>   `ExtensionRegistry::transform_context`（`extension_registry.cpp:189`）可**就地改写**请求消息，
+>   `tool.before_call` 门控可**阻断**一次工具调用（被拒调用仍回填错误结果 ⇒ 协议不断裂）。
+> - 连带后果：提案 `coding-agent-tool-protocol` 的残余清单（同样把 #35/#36 列为未落地）
+>   **已于 2026-12-15 一并纠正**，该提案转 ✅ SHIPPED。
+>
+> ⇒ 「均需新提案或 §七.2 的接线」这句话**对 #35 / #36 已不成立**；§七.2 的**事件/审计族统一**
+> （`tool.audit.*` 与 `harness.turn.*` 的归属）仍是**独立的、未完成**的工作项
+> —— 它不在 #35/#36 的定义范围内。
+
 ---
 
 ## 一、背景与问题

@@ -1,11 +1,31 @@
 # from-roadmap-phase-7-control-token
 
-## Status: ⏸ GATED by Phase 7a/7b (2026-09-02)
+## Status: ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15）
 
 > 历史说明：GATED by Phase 7a 不启动 (2026-09-02, 3/6 FAIL) — 2026-09-02 cleanup.
 > Phase 7a 启动条件 C1+C2+C5 FAIL. 鉴权层依赖 stdio MCP server 启动.
 > 复评时机: Sprint 25+ U4 完成后.
 > 详见 `proposal-suggestions.md` §3.3.
+> ⚠️ **本块的「复评时机」已达成**（Sprint 25+ U4 于 2026-09-03 ship）⇒ 本次复评结论见下。
+
+> **2026-12-15 复评：暂缓理由改写** —— 原理由「Phase 7a 3/6 FAIL（2026-09-02）」**已失效**
+> （C1 2026-09-03 ✅ / C5 2026-12-11 ✅ ⇒ 现 **5/6 PASS**；唯一 FAIL 是 C2 Solo Dev 容量，
+> 外部约束且 `--relaxed` 下非阻塞 ⇒ `scripts/control-plane-eval.py --dry-run --relaxed`
+> 判定 = `Conditional`、exit 0）。
+>
+> 真正的阻塞是**架构面**的，不是门禁数字：
+> ① **ADR-0076（DSL Engine as MCP Server）仍是 🔍 Proposed** —— 其 ship 门槛写的是
+>    「AgentForge ≥ Sprint 25 milestone（**已达成**）+ Solo Dev 容量 ≥2 人（**未达成**）」；
+> ② 本组要做的是 **MCP server 方向**（把引擎变成可被外部驱动的服务）⇒ 与 ADR-0050
+>    「Phase 6 服务化（Candidate B）结构性暂缓」是同一件事的两种说法 ⇒ **服务化路线未决**。
+>
+> ⚠️ 现状核对（2026-12-15 实测）：核心**只有 MCP client**（`src/common/mcp/*`，已 ship），
+> **server 侧完全未实现**（无 `src/modules/control`、无 `pdk/mcp_stdio_server`；
+> JSON-RPC 在核心里只作为 client 的帧/错误格式出现）⇒ 本组**不是**已 ship 能力的重复。
+>
+> **复评触发条件**（二者满足即可启动）：① ADR-0076 由 Proposed 翻牌（oracle → critic 双审）；
+> ② 作者裁定服务化路线（Phase 6 Candidate B 是否启动）。
+
 
 **优先级**: P0 | **来源**: from-roadmap (phase-7/control-token)
 **阶段**: phase-7 | **分类**: control-token

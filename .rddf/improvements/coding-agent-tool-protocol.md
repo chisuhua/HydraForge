@@ -5,7 +5,7 @@
 **主题**: 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件）
 **Baseline items**: #32（声明集部分）#34 #35 #37 #39 #43（#32 的活动集在 `coding-agent-tool-discovery-tiering`）
 
-## Status: 🟡 PARTIAL（2026-12-02：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**V7 亦已落地**（执行回路收尾处统一打标 `meta["protocol"]` = native_tool_call / free_text；回路之外键缺席；阶段 F 不适用；「不得降级」= 解析器调用计数可观测；change `2026-12-02-tool-protocol-v7-protocol-label` 已归档，守卫 7 例 / 36 断言 ⇒ core 299/299 + examples 39/39）。**V5 亦已落地**（并行工具执行：轻量 `std::jthread` + index 槽位，回填顺序 == 调用顺序；`tool_call_id` 配对键进两个发射点；§二.7.2 三条款 + 链帧跨线程播种；`parallel=false` 逃生阀；change `2026-12-03-tool-protocol-v5-parallel` 已归档，守卫 6 例 / 53 断言 ⇒ core 300/300 + examples 39/39 + TSan 0 warning）。**本提案 §五 判据（V1/V2/V3/V4a/V4b/V5/V6/V7/V8/V9/V10）已全部兑现** —— 剩余项只有 #35 的 `update` 事件（判定不适用）与 #36 调用前 block/改参（需新提案或 ADR-0091 §七.2 的接线））
+## Status: ✅ SHIPPED（2026-12-15 收口：§五 全部判据已逐条核对兑现、#35/#36 残余已闭合 —— 详见下方；此前状态为 🟡 PARTIAL，其最后一条增量记录：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**V7 亦已落地**（执行回路收尾处统一打标 `meta["protocol"]` = native_tool_call / free_text；回路之外键缺席；阶段 F 不适用；「不得降级」= 解析器调用计数可观测；change `2026-12-02-tool-protocol-v7-protocol-label` 已归档，守卫 7 例 / 36 断言 ⇒ core 299/299 + examples 39/39）。**V5 亦已落地**（并行工具执行：轻量 `std::jthread` + index 槽位，回填顺序 == 调用顺序；`tool_call_id` 配对键进两个发射点；§二.7.2 三条款 + 链帧跨线程播种；`parallel=false` 逃生阀；change `2026-12-03-tool-protocol-v5-parallel` 已归档，守卫 6 例 / 53 断言 ⇒ core 300/300 + examples 39/39 + TSan 0 warning）。**本提案 §五 判据（V1/V2/V3/V4a/V4b/V5/V6/V7/V8/V9/V10）已全部兑现** —— **2026-12-15 逐条核对**：5 个未勾的框（V1/V2/V3/V4a/V4b/V6）均已补上**守卫证据**并勾选（V6 按 ADR-0091 §五 已降级为非阻断观察 ⇒ N/A）；**残余的 #35 / #36 亦已闭合**（#35 `tool.execution.update` 2026-12-09 落地；#36 调用前 block/改参 2026-12-03 的 3.2a hook 通路落地）⇒ **本提案无残余，转 ✅ SHIPPED**（判定依据逐条见 §Acceptance Criteria 各条的守卫引用）
 
 
 > ### metis 结论（2026-12-02，批量 1 轮，见 `coding-agent-extension-surface` 的 metis 段）
@@ -88,13 +88,36 @@
 > 已更新，AC 段没跟上 ⇒ 对着 AC 实施会做出与 ADR 不一致的「完成」）。现已按 ADR-0091 §五 + §七.2
 > 的既有登记重写（`isError` → `ok`+`error_code`；事件名 → **点分**；绝对阈值 → **自校准比值**）。
 
-- [ ] **（V1）** mock provider 返回 2 个 `tool_calls` → 2 个都执行，**回填消息顺序 == 调用顺序**、
+- [x] **（V1）** mock provider 返回 2 个 `tool_calls` → 2 个都执行，**回填消息顺序 == 调用顺序**、
       `tool_call_id` 原样带回。
-- [ ] **（V2）** 非法参数（缺必填 / 类型错）→ 模型收到可读错误（`ok=false` + `error_code=InvalidParams`）；
+      > **✅ 达成（守卫证据，2026-12-15 逐条核对补记）**：`tests/test_llm_tool_protocol.cpp:405`
+      > `execute_tool_calls: order preserved, failures are results not exceptions`
+      > —— 3 个调用全部执行（`outcomes.size()==3`）且顺序保持；
+      > 同文件 `:108` / `:171` 断言 `role:"tool"` 回填**原样带回** `tool_call_id`
+      > （`call_1` / `call_9`）。
+- [x] **（V2）** 非法参数（缺必填 / 类型错）→ 模型收到可读错误（`ok=false` + `error_code=InvalidParams`）；
       重试一次可成功。⚠️「重试一次成功」依赖模型下一轮行为，mock 侧只断言「错误可读且可回」。
-- [ ] **（V3）** 未知工具 → **`tool.execution.end` 仍发出**，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，
+      > **✅ 达成（守卫证据，2026-12-15 逐条核对补记）**：`tests/test_llm_tool_protocol.cpp:763`
+      > SECTION `invalid JSON is rejected with a readable InvalidParams error (tool not called)`
+      > —— `:767` 断言 `error_code == InvalidParams`；`:772` 断言**回给模型的 tool 消息内容里
+      > 含 "InvalidParams"**（⇒ 「可读且可回」）；「工具未被调用」由该 case 的前提保证。
+- [x] **（V3）** 未知工具 → **`tool.execution.end` 仍发出**，且 `ToolResult{ok=false, error_code=ToolNotRegistered}`，
       **不抛异常**。（原写 `isError=true` 与下划线事件名 —— 均已按 ADR 订正）
-- [ ] **（V4a/V4b，已 ship）** 大输出（>50KB 或 >2000 行，先到者）→ 截断 + 落盘路径存在 + 落盘内容完整。
+      > **✅ 达成（守卫证据，2026-12-15 逐条核对补记）**：两条互补证据 ——
+      > ① `tests/test_llm_tool_protocol.cpp:435`：`outcomes[1].result.error_code ==
+      >    ErrorCode::ToolNotRegistered`（且落在「failures are results not exceptions」这个 case 里
+      >    ⇒ **不抛异常**）；② 同文件 `:455` `execute_tool_calls emits tool.execution events
+      >    including failures`：用**未注册名** `t/nope` 调一次 ⇒ `seen.size()==2`
+      >    （**start + end 都发**）且 `seen[1].second["ok"] == false`。
+- [x] **（V4a/V4b，已 ship）** 大输出（>50KB 或 >2000 行，先到者）→ 截断 + 落盘路径存在 + 落盘内容完整。
+      > **✅ 达成（守卫证据，2026-12-15 逐条核对补记）**：`tests/test_tool_output_truncation.cpp`
+      > —— bytes 超限截断+落盘（`:71`）· lines 超限即使 bytes 很小也截断（`:97`，= V4b 的 2000 行口径）·
+      > 单行硬切（`:112`）· 落盘文件名净化（`:126`）· PathPolicy 拒绝时跳过落盘并报原因（`:144`）·
+      > `execute_tool_calls` 截断 tool 消息但**保留全量数据**（`:164`）。
+- [x] ~~真实 LLM「不再调用不存在的工具（错误率下降）」~~ → **降级为非阻断人工观察**
+      （ADR-0091 §五 V6 已降级：无 key / 无余额时不可执行，且自由文本基线 ≈100% 无区分度）。
+      > **✅ N/A（2026-12-15 核对确认）**：该条按 ADR-0091 §五 V6 **已被降级为非阻断人工观察**
+      > ⇒ 不存在可机判的判据，故按「N/A」收口（不是「没做」）。
 - [x] **（V5）** 并行两工具：mock 下 **2 个各 sleep 200ms** 在同一响应返回 ⇒ 批次总耗时
       **< 1.5× 单个 sleep**（**自校准比值**；原「总 < 180ms」绝对阈值已被 ADR §五 V5 明确否决 ——
       单跑 <5ms 的断言在 ctest 并行 + CPU 竞争下会漂到 100-300ms，AGENTS.md 模式 #7）；

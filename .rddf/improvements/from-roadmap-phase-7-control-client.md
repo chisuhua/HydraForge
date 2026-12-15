@@ -1,11 +1,28 @@
 # from-roadmap-phase-7-control-client
 
-## Status: ⏸ GATED by Phase 7a/7b (2026-09-02)
+## Status: ⛔ SUPERSEDED by coding-agent-mcp-client (2026-12-15)
 
 > 历史说明：GATED by Phase 7a + 7b (2026-09-02, 3/6 FAIL) — 2026-09-02 cleanup.
 > Phase 7b 本身 gated by Phase 7a 不启动. 外部 MCP client 依赖 7a 启动.
 > 复评时机: 7a 完成后才评估 7b.
 > 详见 `proposal-suggestions.md` §3.3.
+> ⚠️ **本块的「复评时机」已达成**（Sprint 25+ U4 于 2026-09-03 ship）⇒ 本次复评结论见下。
+
+> **2026-12-15 复评：SUPERSEDED** —— Phase 7a 的暂缓理由「3/6 FAIL」**已失效**
+> （C1 2026-09-03 ✅ / C5 2026-12-11 ✅ ⇒ 现 **5/6 PASS**；唯一 FAIL 是 C2 Solo Dev 容量，
+> `--relaxed` 下非阻塞）。
+>
+> 而本提案的范围**已被已 ship 的实现完全覆盖、且更强**：
+> `src/common/mcp/mcp_{client,manager,registry,tool_naming}.cpp`（Phase 4.1 / 4.4，
+> baseline **#42 ✅**，守卫 8 binary / 122 cases / 703 断言）—— 启动时并发连接外部 server +
+> 握手 + `tools/list` 拉取 + 注册进宿主 `IToolRegistry` + 工具调用经 ToolCoordinator 治理路径；
+> 且比本提案多出**并发拉取 + 全局预算 + 工具名去重**。
+>
+> ⚠️ 本提案的命名约定 `mcp_external/` 前缀**已被 Pi 约定 `mcp__<server>__<tool>` 取代**
+> （`mcp_tool_naming.cpp:77/165`）⇒ 照本提案做会产出**与已 ship 面不一致的第二套命名**。
+>
+> ⇒ **SUPERSEDED**：能力由 `coding-agent-mcp-client` 承接，本提案不再单独实施。
+
 
 **优先级**: P1 | **来源**: from-roadmap (phase-7/control-client) ⏸ Phase 7b gated
 **阶段**: phase-7 | **分类**: control-client
