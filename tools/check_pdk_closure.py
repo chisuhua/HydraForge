@@ -290,7 +290,7 @@ def build_published_face_tree(tree: Path, contracts: list[str], header_deps: lis
     return inc
 
 
-def compile_contract_face(tree: Path, contracts: list[str], header_deps: list[tuple[str, str]],
+def compile_contract_face(contracts: list[str], header_deps: list[tuple[str, str]],
                           extra_public: list[str], mutate: str = "") -> dict:
     """对发布面做「只给安装树 include」的逐头编译。
 
@@ -486,7 +486,7 @@ def main(argv=None) -> int:
 
     if args.compile_face:
         contracts, header_deps, extra_public, _ = load_sync_lists(ROOT / "scripts" / "sync-pdk.sh")
-        rep = compile_contract_face(Path("/tmp"), contracts, header_deps, extra_public, args.mutate)
+        rep = compile_contract_face(contracts, header_deps, extra_public, args.mutate)
         if args.json:
             print(json.dumps(rep, indent=2, ensure_ascii=False))
         else:
