@@ -130,7 +130,7 @@ PluginLoader::load_so("libCodeReviewAgent.so")
 | 一个 Plugin 可注册多个 Agent | `pdk_register_agent` 可调用多次 |
 | Agent 可以没有 Agent 描述 | 向后兼容现有 PDK 插件（`llama_engine` 等） |
 | `forms` 包含 Skill 时 `requires_isolation` 必须 = true | 编译时断言或运行时拒绝注册 |
-| `entry_tool` 必须在 `provided_tools` 中 | OS 在注册时验证（⚠️ 实现缺陷：`manifest_validator.cpp:227-238` 校验失败后**提前 return**，吞掉后续可选字段校验 —— 修法见 ADR-0052 修订记录，**本不变量本身不变**） |
+| `entry_tool` 必须在 `provided_tools` 中 | OS 在注册时验证（⚠️ 实现缺陷：`manifest_validator.cpp:227-238` 校验失败后**提前 return**，吞掉后续可选字段校验 —— 修法见 ADR-0052 修订记录，**本不变量本身不变**）<br>⚠️ **2026-12-15 订正（描述性，不动不变量）**：上述**实现缺陷已修复**（2026-12-02 E-A）—— `manifest_validator.cpp:227-240` 改为记错误后**继续**校验后续可选字段；守卫 `tests/test_pdk_manifest_validator.cpp:364`「entry_tool error does not mask later optional-field errors」断言两条错**同时**出现 ⇒ 括号内注记**已过期**，保留原文仅作追溯。**不变量本身（`entry_tool ∈ provided_tools` + 注册时验证）一字未改** |
 | `id` 必须唯一 | 重复 id 时后注册覆盖先注册（OS 发出 warning） |
 | `interface_versions` 为空时默认 V1 | 基础契约：`execute(input)` → `output` |
 | OS 启动时默认选择 `forms[0]` | 第一个形态为默认实现 |
@@ -223,6 +223,24 @@ OS 根据部署环境自动选择最佳形态：
 
 **关联**：ADR-0090 §二.11（冲突来源）/ §五 V8（该条残留项自本修订起转为「已收敛」）/
 ADR-0052 同批修订记录。
+
+## 修订记录 2026-12-15（`entry_tool` 不变量表的**实现现状**注记订正，描述性）
+
+**性质**：**描述性措辞订正**（不是决策变更）—— 由 ADR-0090 §五 **V8** 的逐条核对带出。
+
+| 位置 | 改动 | 不变的部分 |
+|------|------|------------|
+| §决策 4 不变量表 `entry_tool ∈ provided_tools` 行 | 追加「**该实现缺陷已修复**（2026-12-02 E-A）+ 守卫位置」的**日期化订正**；原括号内注记**原文保留**仅作追溯 | **不变量本身一字未改**（`entry_tool` 仍必填、仍在注册时验证）；字段名 / 必填性 / 验证时机均零变化 |
+
+**为什么必须改**：ADR-0090 §五 **V8** 的判据是「**逐条核对** §七 两栏」⇒ 核对时发现本行
+仍把一个**已修**的实现缺陷记作未修 ⇒ 属**契约与实现不同步**（正是 V8 要同步的对象）。
+**修法来源**：ADR-0090 §七.3「V8 逐条核对结果（2026-12-15 实测）」7.2-7 行。
+
+**为什么属描述性而非决策变更**：本行记载的是「某处代码当前有没有这个毛病」⇒
+代码修了、描述就过时 ⇒ 订正描述**不改任何被决策的内容**（不变量、必填性、验证时机均不变）。
+
+**关联**：ADR-0090 §五 V8 + §七.3 / ADR-0052 同批修订记录（2026-12-02）/
+`tests/test_pdk_manifest_validator.cpp:364`（回归守卫）。
 
 ## 参考
 

@@ -149,6 +149,8 @@ int main() {
 ```
 
 完整 AgentForge MVP blueprint: `docs/proposals/implementation/agentforge-mvp-blueprint.md`
+（⚠️ **2026-07-15 的历史蓝图** —— 其接入方式 / 范围 / 治理形态已被下游 AgentForge
+`docs/ADR-AF-001-design.md` 取代，详见该 blueprint 顶部的订正块）
 
 ## 通用构建
 

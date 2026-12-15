@@ -5,7 +5,26 @@
 > **关联计划**: [`docs/superpowers/plans/2026-07-15-phase6-agentforge-mvp.md`](../superpowers/plans/2026-07-15-phase6-agentforge-mvp.md) (Sprint 24 Task 1 锚定本文档)
 > **关联 ADR**: [ADR-0019 IInteractionBus + TUI Chat MVP](../adr/adr-0019-iinteraction-bus-mvp.md) (TUI 设计基础) / [ADR-0021 PDK Design](../adr/adr-0021-pdk-design.md) / [ADR-0020 Thread Model Isolation](../adr/adr-0020-thread-model-isolation.md) / [ADR-0031 Execution Policy](../adr/adr-0031-execution-policy.md) / [ADR-0043 PDK Tool Naming](../adr/adr-0043-pdk-tool-naming-convention.md)
 > **前置决策**: ADR-0050 §决策 Solo Developer 重新评估 (2026-07-15) + ADR-0051 §后续 #9 注释 (AgentForge 同人项目约束)
-> **状态**: 🚀 Active (Sprint 24 已启动)
+> **状态**: 🟠 **部分取代（2026-12-15 订正）** —— 接入方式 / 范围 / 治理形态已被下游仓取代；
+> 本文其余部分保留为**历史记录**，不再是执行依据（见下方订正块）
+
+> ### ⚠️ 2026-12-15 订正块（原文保留，逐条行内订正见下文）
+>
+> **权威已迁移到下游仓**：AgentForge
+> [`docs/ADR-AF-001-design.md`](https://github.com/chisuhua/AgentForge/blob/main/docs/ADR-AF-001-design.md)
+> （决策 1–9 + 决策日志）。HydraForge 本仓的对照权威 =
+> `.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md` §六「pi 对齐核心层收官」（2026-12-14）。
+>
+> | 本文原述 | 已取代为 | 依据 |
+> |---|---|---|
+> | 接入 HydraForge = `FetchContent`（pinned commit） | **`find_package(hydraforge REQUIRED)` → `hydraforge::runtime`**（装 SDK） | AgentForge ADR-AF-001 **决策 8**（2026-12-14） |
+> | `find_package(hydraforge_pdk 0.2` | **`0.1`**（独立仓实测 `project(hydraforge_pdk VERSION 0.1.0)`） | 实测 2026-12-15 |
+> | 风险「HydraForge Runtime 无 install rules」 | **已解除**（D1 SDK 包已落地：`AGENTICDSL_INSTALL_SDK=ON` + `scripts/verify_sdk_package.sh` 守卫） | HydraForge 仓实测 2026-12-15 |
+> | 范围「1 个 TUI binary」+ `DEFINE_AGENT(React)` | **当前不立项** —— 本仓定位「工程验证」；`DEFINE_AGENT` 已 `[[deprecated]]`（ADR-0089 v1.4）⇒ 循环能力改由 `ChatSession` 提供 | AgentForge ADR-AF-001 **决策 2（失效）+ 附**（2026-12-15） |
+> | 治理形态（本文隐含「随 HydraForge 走 openspec / `.rddf`」） | **不引入** rdd-workflow（GitHub Issue 单一审查入口 + ADR 决策日志） | AgentForge ADR-AF-001 **决策 9**（2026-12-15） |
+>
+> ⚠️ 本文 §三~§八（范围 / 布局 / 决策 1–5 / Sprint 表 / 风险 / Day-by-Day）**一律保留为历史记录**；
+> 逐条取代关系见上表 + AgentForge ADR-AF-001 的决策日志表。
 
 ---
 
@@ -36,8 +55,8 @@ Solo 开发者 2026-07-15 确认两个核心约束：
 - **平台**: GitHub (与 HydraForge 同 owner `chisuhua`)
 - **可见性**: Public (与 HydraForge 一致；TUI app 用户友好)
 - **命名**: `AgentForge` CamelCase (与 `HydraForge` 一致；`hydraforge-pdk` kebab-case 是发布 artifact 命名约定)
-- **依赖 HydraForge 方式**: `FetchContent` (master branch pinned commit, 绕过 Runtime 无 install rules 的鸡生蛋)
-- **依赖 hydraforge-pdk 方式**: `find_package(hydraforge_pdk 0.2 REQUIRED)` (消费 PDK 独立发布版)
+- **依赖 HydraForge 方式**: ~~`FetchContent` (master branch pinned commit, 绕过 Runtime 无 install rules 的鸡生蛋)~~ → **`find_package(hydraforge REQUIRED)` → `hydraforge::runtime`**（装 SDK；⚠️ **2026-12-15 订正**：AgentForge ADR-AF-001 决策 8 已取代 FetchContent 变通）
+- **依赖 hydraforge-pdk 方式**: `find_package(hydraforge_pdk 0.1 REQUIRED)` (消费 PDK 独立发布版；⚠️ **2026-12-15 订正**：原文写 `0.2`，独立仓实际版本为 `0.1.0`)
 
 ---
 
@@ -267,9 +286,12 @@ chisuhua/AgentForge/
 | 2026-07-15 | 工具注册 = DECLARE_TOOL + register_tool_function 混用 | g1/g3 双范式覆盖 |
 | 2026-07-15 | 审批 = ApprovalHandler stdin transport | 避免实现 ConfirmationDialog deferred 债 |
 | 2026-07-15 | HydraForge Runtime 接入 = `FetchContent` 变通 | 绕过无 install rules 鸡生蛋 |
+| **2026-12-14** | **接入方式取代**：`FetchContent` 变通 → `find_package(hydraforge REQUIRED)` → `hydraforge::runtime`（HydraForge D1 SDK 包已落地，实测 consumer 通过） | AgentForge ADR-AF-001 **决策 8** |
+| **2026-12-15** | **范围取代**：TUI binary + `DEFINE_AGENT(React)` **当前不立项**（定位 =「工程验证」；`DEFINE_AGENT` 已 `[[deprecated]]`） | AgentForge ADR-AF-001 **决策 2（失效）+ 附** |
+| **2026-12-15** | **治理形态取代**：轻量单人范式（GitHub Issue 单一审查入口 + ADR 决策日志），**不引入** rdd-workflow | AgentForge ADR-AF-001 **决策 9** |
 
 ---
 
-**最后更新**: 2026-07-15 (蓝图创建)
-**计划状态**: 🚀 Active (Sprint 24 Day 1 已启动)
-**下一决策点**: 2026-07-29 (Sprint 24 末验收) + 2026-08-12 (Sprint 25 末 Phase 6 服务化重新评估)
+**最后更新**: 2026-12-15 (订正块 + 接入方式/版本订正；正文主体仍是 2026-07-15 蓝图)
+**计划状态**: 🟠 **部分取代** —— 接入方式 / 范围 / 治理形态已由 AgentForge ADR-AF-001 取代；本文其余部分为历史记录
+**下一决策点**: 移交给 AgentForge 仓（`docs/ADR-AF-001-design.md`）；HydraForge 侧不再跟踪本文的 Sprint 排期

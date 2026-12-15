@@ -1,7 +1,7 @@
 # ADR-0090: turn/run 循环由 C++ Harness 持有，DSL 降级为单 turn 推理与编排
 
 **日期**: 2026-11-28
-**状态**: 🟡 Partial（2026-11-30 翻牌 —— **翻牌本身**决策未变（§二.6 的 transcript 裁决另见「修订记录 2026-11-30」）；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 于 2026-12-02 兑现；**V8 仍未勾选** —— §七 的 `entry_tool` 子项已由 E-A 收敛，但 V8 要求的是「逐条核对 §七 两栏」的**整体复核**，该复核未执行 ⇒ 不代勾）
+**状态**: 🟡 Partial（2026-11-30 翻牌 —— **翻牌本身**决策未变（§二.6 的 transcript 裁决另见「修订记录 2026-11-30」）；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 于 2026-12-02 兑现；**V8 已于 2026-12-15 逐条核对兑现** —— §七 两栏 16 行逐行取证，处置全部已落地，核对结果见 §七.3；⚠️ **本 ADR 的 §五 Verification（V1…V9）现已全部勾选** ⇒ 翻牌为 ✅ Accepted **属作者裁决范围，本轮不代做**）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0090.md`）
 **父决策**: [adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md](adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md)、[adr-0021-pdk-design.md](adr-0021-pdk-design.md) §3.2（Agent Loop 模板）
 **法律关系**: 本 ADR **修订** ADR-0089 v1.4 的 canonical surface 结论（`:35`）与 must_realllm 镜像前置（`:100` / `:199` / `:290`），**其余条款（含 D6/D7 的 class 停用）不变**；载体 = 本 ADR 签批 commit 内同批改写 ADR-0089 v1.4 相应行，并在 ADR-0089 加「修订 by ADR-0090」指针（走 ADR-0089 v1.5 amendment 是等价替代，二选一，但 §七.1 统一按「签批时同批修订」执行）。
@@ -13,7 +13,7 @@
 
 ## 状态
 
-🟡 Partial（2026-11-30 翻牌 —— **翻牌本身**决策未变（§二.6 的 transcript 裁决另见「修订记录 2026-11-30」）；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 于 2026-12-02 兑现；**V8 仍未勾选** —— §七 的 `entry_tool` 子项已由 E-A 收敛，但 V8 要求的是「逐条核对 §七 两栏」的**整体复核**，该复核未执行 ⇒ 不代勾）
+🟡 Partial（2026-11-30 翻牌 —— **翻牌本身**决策未变（§二.6 的 transcript 裁决另见「修订记录 2026-11-30」）；harness turn 体、事件单点发射、`max_turns`、steering 注入与中止回吐已落地；V7 于 2026-12-02 兑现；**V8 已于 2026-12-15 逐条核对兑现** —— §七 两栏 16 行逐行取证，处置全部已落地，核对结果见 §七.3；⚠️ **§五 Verification（V1…V9）现已全部勾选** ⇒ 翻牌为 ✅ Accepted **属作者裁决范围，本轮不代做**）
 
 > **翻牌依据**（2026-11-30，作者批准）：§二.1（turn 三态与计数口径）、§二.4（harness turn 体落点）、
 > §二.6（事件面单点发射，`loop.*` 事件族已退役）、§二.10（`max_turns` / `max_steps` 退役）均已落地并有行为测试；
@@ -49,12 +49,12 @@
 | V9 | `grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` = **0 命中**（2026-11-30 实测） |
 | V5 | **2026-11-30 落地**：harness 在每个 turn 结束后取一条 steering 消息注入下一轮（`agent_harness.cpp::set_steering_source` + `chat_session.cpp` 的队列接线）；中止 / error / max_turns 时把剩余队列**只读快照**写入 `HarnessRunResult::pending_messages`（`set_pending_snapshot`，**不消费**队列 ⇒ 「不丢」）。用例：`test_agent_harness` 的 `[pi-5]`/`[pi-6]`（4 例，含「run 内注入 steering」「follow-up 不注入、留给下一次 run」「中止快照」「settled 不回报」） |
 | **V7** | **2026-12-02 落地**：`examples/agent_loop/agent_loop.cpp` 输出固定标记 `EXTERNAL_DRIVEN_LOOP`；运行期守卫 = ctest `examples_agent_loop_legacy_marker`（`scripts/acceptance/check-legacy-loop-marker.cmake`，断言退出码 0 + `Steps executed: 3` + 标记三者同时出现）；源码级守卫 = `tests/test_external_driven_loop_marker.cpp`（扫 `src/ include/ pdk/ examples/`，标记唯一归属 `examples/agent_loop/agent_loop.cpp`；harness 路径 4 文件零命中） |
+| **V8** | **2026-12-15 落地（逐条核对）**：§七 **两栏 16 行**（7.1 的 9 行 + 7.2 的 7 行）**逐行取证** ⇒ **处置全部已落地**；核对同时查出 3 类陈旧引用（行号漂移 / 路径漂移 / 1 处契约未同步）⇒ **实测位置与订正清单见 §七.3**（§七 两栏原文保留作历史记录）。⚠️ 其中 ADR-0053 `:133` 的「validator 提前 return」注记**未同步**（缺陷已于 2026-12-02 E-A 修复）⇒ 已做**日期化订正**（只改实现现状描述，**不动不变量本身**） |
 
-**未兑现的判据**（**决策已定，实现未做或环境不可达** ⇒ 状态不能是 ✅）：
-
-| 判据 | 现状 | 归属 |
-|------|------|------|
-| V8（实施期契约同步，§七.2） | **6 处已同步**（README:35「顶层循环执行器」→「单 turn 执行器」、README:47 `max_steps` 删除、README:221 事件时序 → `harness.*`、`docs/specs/architecture.md:84-85`/`:461`「循环」→「单趟 ReAct 步骤」、objective §3.1 去掉 L3.5 层）、**1 处 = 裁决为否**（`session_writer` transcript 白名单：`harness.*` 不落盘，2026-11-30 作者批准，见 §二.6/§七.2）、**1 处已收敛**（manifest `entry_tool` 语义：2026-12-02 作者裁定 **E-A** —— 重定义为「主入口能力」描述性字段，不是宿主驱动入口的规定；已写入 ADR-0052 §修订记录 与 ADR-0053 §修订记录。归属订正见 2026-11-30 T2） | 三项均已收敛为「无待办文本冲突」：T1 = 裁决为否并落理由、T2 = 归属订正、**T3 = `entry_tool` 语义采 E-A（2026-12-02，已写入 ADR-0052/0053，7 份 manifest 零改动）** |
+**未兑现的判据**：**已无** —— V8 于 2026-12-15 兑现（见上表末行）后，§五 Verification **V1…V9 全部勾选**。
+⚠️ **由此产生的状态待裁决**：本 ADR 是否由 🟡 Partial 翻牌为 ✅ Accepted = **作者裁决范围**
+（2026-12-14 R3 裁决「不代作者上调任何状态」+ 本仓 ADR 状态翻牌须经 oracle→critic 双审）⇒
+**本轮不代做**，见响应正文与 `.rddf/reviews/` 留痕。
 
 > **注意**：§二.9 的「DSL 内不得复活双循环」不变量**未**因 1.1 落地而改变 —— DSL 仍是单趟编排器。
 
@@ -272,7 +272,12 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
   > 「标记不得出现在 harness 路径输出中」由 `tests/test_external_driven_loop_marker.cpp` 以**源码级**断言承担
   > （扫 `src/ include/ pdk/ examples/`，标记的唯一归属是 `examples/agent_loop/agent_loop.cpp`；
   > harness 路径 4 个文件零命中）—— 比运行期更强（连「先打印再删」都堵死）且零外部依赖。
-- [ ] **V8**（契约同步，随签批 commit 落地）：ADR-0089 v1.4 `:35`/`:100`/`:199`/`:290`、3 处 `[[deprecated]]` 消息、`ADR-0021 §3.2`、`DESIGN.md:337`/`:540`、`pdk/loop_agent/README.md:35`/`:47`、`docs/specs/architecture.md:84-85`/`:153-161`/`:461`、objective `:53`/`:57`/`:64`、ADR-0068 附录 A —— 逐条核对 §七 两栏。**`session_writer` 白名单不在本判据内**（2026-11-30 **裁决为否**：`harness.*` 不落 transcript，§二.6 / §七.2）。
+- [x] **V8**（契约同步，随签批 commit 落地）：ADR-0089 v1.4 `:35`/`:100`/`:199`/`:290`、3 处 `[[deprecated]]` 消息、`ADR-0021 §3.2`、`DESIGN.md:337`/`:540`、`pdk/loop_agent/README.md:35`/`:47`、`docs/specs/architecture.md:84-85`/`:153-161`/`:461`、objective `:53`/`:57`/`:64`、ADR-0068 附录 A —— 逐条核对 §七 两栏。**`session_writer` 白名单不在本判据内**（2026-11-30 **裁决为否**：`harness.*` 不落 transcript，§二.6 / §七.2）。
+  > **✅ 2026-12-15 逐条核对完成**：§七 **两栏 16 行**（7.1 的 9 行 + 7.2 的 7 行）**逐行取证** ⇒
+  > **处置全部已落地**；核对同时查出 **3 类陈旧引用**（行号漂移 / 路径漂移 / 1 处契约未同步）
+  > ⇒ **实测位置与订正清单见 §七.3**（§七 两栏原文保留作历史记录）。
+  > ⚠️ 其中 ADR-0053 `:133` 的「validator 提前 return」注记**未同步**（缺陷已于 2026-12-02 E-A 修复）
+  > ⇒ 已做**日期化订正**（只改实现现状描述，**不动不变量本身**）。
 - [x] **V9**（事件单点，可机判，**Phase 1 验收时生效**；选项 F 存续期不适用——F 期间 `loop/run` 仍发 `loop.turn.*`）：`grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` 的命中数必须为 **0**；`tests/` 内仅允许标注 `[retired-topic]` 的守护用例；`docs/` 不计。harness 路径下同一 session 只出现 `harness.turn.*` / `harness.run.*`。
 
 ---
@@ -316,3 +321,36 @@ ADR-0089 v1.4 停用的是 **class 形态**（`ReactLoop` / `PlanExecuteLoop` / 
 | objective 的层级读法 | `docs/architecture/2026-11-27-coding-agent-objective.md:53`、`:57`、`:64` | 改为「L4 内部结构」（不再写「新增一层 L3.5」） |
 | session transcript topic 白名单 | `src/core/session_writer.cpp:31-48`（`:42-43` = `tool.execution.*`，白名单**无** `harness.*` / `loop.*`） | **裁决为否（2026-11-30，作者批准）**：`harness.*` **不**进入 transcript，白名单保持 13 项（见 §二.6 三条理由）。「chat 路径启用 `SessionWriter`」见 `.rddf/improvements/coding-agent-harness-transcript-topics.md` 的 **D 条**，不改变本裁决 |
 | 描述符 entry_tool 语义 | `include/agenticdsl/pdk/manifest.h:38`、`src/modules/pdk/manifest_validator.cpp:227-238` | **已收敛（2026-12-02，E-A）**：语义重定义写入 ADR-0052/0053 修订记录；决策源 = **ADR-0052 §决策 1 示例 `:61` / §决策 2 必填字段 `:87` / ADR-0053 `:82`/`:101`/`:131`**（不是 ADR-0082；后者 2026-08-21 ✅ Approved 且 0 次提及 `entry_tool`）。⚠️ validator「提前 return 吞后续校验」缺陷另立实施项 |
+
+### 7.3 V8 逐条核对结果（2026-12-15 实测）
+
+> **核对范围**：§7.1 的 **9 行** + §7.2 的 **7 行** = **16 行**，逐行取证（读当前文件内容 + grep）。
+> **结论**：**16 行的「处置」全部已落地**（substantive done）⇒ V8 判据成立。
+> ⚠️ 但核对同时发现 **3 类陈旧引用**（位置列的行号漂移 / 路径漂移 / 1 处契约未同步）——
+> 上两栏的「位置」列**原文保留**（历史记录），**实测位置**以本表为准。
+
+| §七 行 | 原引用位置 | 实测位置（2026-12-15） | 处置落地 | 订正 |
+|---|---|---|---|---|
+| 7.1-1 | ADR-0089 v1.4 `:35` | `:37`（`+ new_up` 行） | ✅ 含「[修订 by ADR-0090: 改为「DSL 单 turn 路径 + harness turn loop 并列」]」 | 行号 +2 |
+| 7.1-2 | ADR-0089 `:100`/`:199`/`:290` | `:100-102` / `:199` / `:296` | ✅ 三处均含「[修订 by ADR-0090: … harness 路径]」 | 第 3 处 `:290`→`:296` |
+| 7.1-3 | `react_loop.h:47-49`、`plan_execute_loop.h:69`、`agent_macros.h:145-147` | **行号全对** | ✅ 三处 `[[deprecated]]` 消息均含「or the **harness turn loop** (ADR-0090)」 | 无 |
+| 7.1-4 | ADR-0021 `:212-228`（`:220`） | `:212-231`（`:220`） | ✅ `:220` = 「**单趟**；多轮由 harness turn loop 持有, per ADR-0090」 | 无 |
+| 7.1-5 | demo `DESIGN.md:337`、`:540` | `:337`（取代块）/ `:542` | ✅ 两处均含 ADR-0090 取代说明 | `:540`→`:542` |
+| 7.1-6 | ADR-0068 `:91`（发射方列）、`:185-190`（主题表） | `:90-91` / `:187-228` | ✅ 5 个 `harness.*` 主题 ✅ 登记 + `loop.*` ⛔ 退役行（含「豁免双发过渡」） | 附录 A 起点 `:185`→`:187` |
+| 7.1-7 | ADR-0068 `:115-116`（双发过渡） | `:126` | ✅ 「**豁免**（2026-11-28，ADR-0090 签批）…豁免双发过渡」 | `:115-116`→`:126` |
+| 7.1-8 | ADR-0068 `:65` / `:117` | `:65`（+ `:69` 注）/ `:127` | ✅ 域列表以 `harness.*` 取代（**不与 `loop.*` 并列**）；命名仍 `<domain>.<entity>.<verb>` | `:117`→`:127` |
+| 7.1-9 | `event_handler.cpp:102-115`；`test_e2e_mock.cpp:246`/`:290`/`:334`；`tests/test_event_handler_rendering.cpp:54`/`:86` | `event_handler.cpp:131-145`（订阅表）；`test_e2e_mock.cpp:95`/`:115`/`:173-186`；**`examples/pdk_chat_demo/tests/test_event_handler_rendering.cpp:54`/`:86`** | ✅ 三处订阅/断言全部用 `harness.*`（`loop.*` 零命中） | 行号漂移 + **路径漂移**（两个测试文件已移入 `examples/pdk_chat_demo/tests/`） |
+| 7.2-1 | `loop_agent/README.md:35` | `:35`（+ `:37-39` 修订块） | ✅ 标题即「`loop/run`（**单 turn 执行器**）」 | 无 |
+| 7.2-2 | `loop_agent/README.md:221-222` | `:222-228` | ✅ 「本插件不再发射任何 turn/run 事件」+ harness.* 5 主题 + 「`loop.*` 整族退役」 | `:221-222`→`:222-228` |
+| 7.2-3 | `loop_agent/README.md:47` | `:43-55`（输入契约全段） | ✅ `max_steps` 在该 README 内 **0 命中**（已删）；步数上限语义在会话层 `agent.max_turns`（单 turn 工具本不需要） | 行号语义改述（原引用指向已不存在的键） |
+| 7.2-4 | `architecture.md:84-85`、`:153-161`、`:461` | `:84-85` / `:153-161` / `:461` | ✅ `:85` 与 `:461` = 「**单趟 ReAct 步骤**」；`:153-161` 层级表无新增层 | 无 |
+| 7.2-5 | objective `:53`、`:57`、`:64` | `:53` / `:57` / `:64` | ✅ 「Harness 是 **L4 的内部结构**」「**不新增 L3.5 层**」 | 无 |
+| 7.2-6 | `session_writer.cpp:31-48`（`:42-43`） | `:31-48`（`:42-43`） | ✅ 13 项白名单，`tool.execution.*` 在 `:42-43`，**无** `harness.*` / `loop.*` | 无 |
+| 7.2-7 | `manifest.h:38`、`manifest_validator.cpp:227-238` | `:38` / `:227-240` | ✅ `entry_tool` 字段在案；validator **不再提前 return**（`:237-239` 注释明写「记错误后**继续**校验后续可选字段」）；守卫 `tests/test_pdk_manifest_validator.cpp:364`「entry_tool error does not mask later optional-field errors」断言两条错**同时**出现 | ADR-0053 两处行号（`:101`→`:103`、`:131`→`:133`）+ ⚠️ **1 处契约未同步已订正**（见下） |
+
+> **⚠️ 核对中发现的唯一「契约未同步」**：ADR-0053 `:133` 的不变量表注记仍写
+> 「**⚠️ 实现缺陷**：`manifest_validator.cpp:227-238` 校验失败后**提前 return**，吞掉后续可选字段校验」
+> ⇒ **该缺陷已于 2026-12-02（E-A）修复**（`:237-239` + 回归用例），但 ADR-0053 的注记**未同步**。
+> ⇒ **已做日期化订正**（2026-12-15，原文保留，见 ADR-0053「修订记录 2026-12-15」）。
+> ⚠️ 该订正**只改「实现现状的描述」**，**不改动不变量本身**（`entry_tool ∈ provided_tools` 仍成立，
+> 验证时机不变）⇒ **属描述性措辞订正，不是决策变更**。

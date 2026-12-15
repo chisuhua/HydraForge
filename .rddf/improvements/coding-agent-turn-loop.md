@@ -5,14 +5,19 @@
 **主题**: 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状
 **Baseline items**: #1 #2 #3 #4 #5 #6（turn/run）+ #18（usage entry）+ #38（嵌套调用链/usage）
 
-## Status: 🟡 PARTIAL（2026-12-02：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial；**V7 已兑现**）
+## Status: 🟡 PARTIAL（2026-12-15：AC-1…AC-7 **全部勾选**（按 ADR-0090 §五 逐条回填措辞）+ V1…V9 全勾 ⇒ **实质残余为零**，状态上调待作者裁决；2026-12-02：1.1 + 1.3 已落地主体；ADR-0090 已翻牌 🟡 Partial；**V7 已兑现**）
 
 > **2026-11-30 事实订正**：本行原文「ADR-0090 … ❌ Not Implemented」已过期 —— ADR-0090 于 2026-11-30
 > 由 ❌ Not Implemented 翻为 **🟡 Partial**（决策未变）。已落地：harness turn 体（`pdk/chat_session/src/agent_harness.{h,cpp}`）、
 > turn/run 边界与 `agent_settled` 终态、`max_turns` 生效、`harness.*` 事件单点发射、用量账本（逐 turn 累加 tokens/cost）。
 > **未落地**：#18 usage entry 持久化（已移出 Phase 1，归 Phase 2/2.2 —— **2026-12-01 已由 2.2 落地**）、
 > #38 嵌套调用链 ID（**2026-11-30 已落地**，见 `tool_chain.h`）；ADR-0090 判据 **V7 已于 2026-12-02 勾选**、
-> **V8 未完成**（V8 = 契约同步，`entry_tool` 修订未启动，归属 ADR-0052 / ADR-0053）。
+> **V8 已于 2026-12-15 逐条核对兑现**（§七 两栏 16 行逐行取证 ⇒ 处置全部已落地；核对结果见
+> ADR-0090 §七.3；核对中查出的 ADR-0053 `:133` 陈旧注记已做日期化订正）。
+> **2026-12-15 AC-1…AC-6 已按 ADR-0090 §五 逐条回填措辞并勾选**（V1/V2/V4a ⇒ V3（措辞回填）/
+> V4（provider 不限定 DeepSeek）/ V5/V6，每条带守卫 file:line 证据）。
+> ⚠️ **状态上调待作者裁决**：AC 全勾 + ADR-0090 §五 V1…V9 全勾 ⇒ 本提案**实质残余为零**，
+> 是否由 🟡 PARTIAL 翻为 ✅ SHIPPED = **作者裁决范围**（2026-12-14 R3 裁决「不代作者上调任何状态」）⇒ **本轮不代做**。
 > **2026-11-30 #4 已落地**：`harness.turn.end` 载荷增 `text` + `tool_results`（摘要 `{tool, ok, tool_call_id}`，含 `tool_search`）；
 > 测试 `test_agent_harness` 的 `[pi-4]` 用例。
 > **2026-11-30 #5/#6 已落地**：harness 在 **turn 边界**取 steering 注入下一轮（`set_steering_source`），
@@ -64,12 +69,32 @@ Pi 的定义是：turn = 一次 assistant 响应 + 其派生工具；有工具�
 
 ## Acceptance Criteria
 
-- [ ] mock provider 脚本：无工具 / 1 工具 / 3 工具串行，turn 数分别为 1 / 2 / 4。
-- [ ] 在同一 mock 会话中，第 2 轮 LLM 请求的上下文中**包含**第 1 轮的工具结果。
-- [ ] `max_turns=2` 时第 3 轮不发起，返回明确错误码。
-- [ ] 真实 LLM（DeepSeek）完成「读文件 → 改文件 → 跑命令」≥3 turn；`tokens_used > 0`。
-- [ ] 中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
-- [ ] `lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 不回归。
+- [x] mock provider 脚本：无工具 / 1 工具 / 3 工具串行，turn 数分别为 1 / 2 / 4。
+  > **✅ 2026-12-15 按 ADR-0090 §五 V1 回填并勾选**：V1 口径 = **3 次带工具的 assistant 响应 = 3 turn**
+  > （脚本另加 1 次收尾文本响应 ⇒ 共 **4 turn**）；证据 = `examples/pdk_chat_demo/tests/test_agent_harness.cpp`
+  > 「harness turn loop counts one turn per provider response」+「harness turn loop handles three serial tool calls」。
+- [x] 在同一 mock 会话中，第 2 轮 LLM 请求的上下文中**包含**第 1 轮的工具结果。
+  > **✅ 2026-12-15 勾选（V2）**：证据 = 同文件「harness turn loop feeds tool results back into the next turn context」。
+- [x] `max_turns=2` 时第 3 轮不发起，返回明确错误码。
+  > ⚠️ **2026-12-15 按 ADR-0090 §五 V3 回填措辞（本条原文与 ADR 表述冲突，以 ADR 为准）**：
+  > ADR 口径 = 「返回 **`stop_reason=max_turns`** + **部分结果**，且 **`ok` 不为 false**」
+  > ⇒ **不是**「返回错误码」。证据 = 同文件「harness max_turns is not a failure and reports a
+  > distinguishable stop_reason」+ `agent_harness.cpp:242-249`。
+- [x] 真实 LLM 完成「读文件 → 改文件 → 跑命令」≥3 turn；`tokens_used > 0`。
+  > ⚠️ **2026-12-15 按 ADR-0090 §五 V4 回填措辞**：provider **不限定** DeepSeek
+  > （原写「DeepSeek」—— 2026-11-30 实测该账户 `Insufficient Balance` ⇒ 环境不可达；
+  > 已跑通的 provider = DashScope `qwen-plus`）。证据 = `scripts/acceptance/phase1-coding-agent.sh --provider qwen`
+  > 实跑（2026-11-30）：`turns=6, settled, 9 次工具调用, tokens=11673`；Recording Provider 守卫
+  > `test_llm_tool_protocol.cpp`（断言请求体 JSON，CI 无 key 可跑）。
+- [x] 中止时 `steering_queue` 的非空消息仍可被读取（不丢）。
+  > **✅ 2026-12-15 勾选（V5）**：证据 = `test_agent_harness` 的 `[pi-5]`/`[pi-6]`（4 例，含「run 内注入 steering」
+  > 「follow-up 不注入、留给下一次 run」「中止快照」「settled 不回报」）。
+- [x] `lib/loop/*.agent.md` 既有测试全绿；`test_pdk_chat_session*` 不回归。
+  > **✅ 2026-12-15 勾选（V6）**：`ctest --test-dir build-test -LE must_realllm` = **373/373 PASS**
+  > （2026-12-15 实测，load 2.7）；`test_agent_harness`「harness emits the five registered event topics」
+  > （`harness.turn.start`/`.decision`/`.end` + `harness.run.done`/`.error` 各有真实发射断言）
+  > + `tests/test_e2e_mock.cpp:95-183`（事件断言在 `:95-183`；判据正文里 `:246`/`:290`/`:334` 为旧行号）
+  > + 「harness accumulates usage across turns monotonically」（多 turn `total_tokens` ≥ 单 turn）。
 - [x] `./build/examples/agent_loop/agent_loop initial.md` 退出码 0（示例可运行）。
   > **2026-12-02 兑现（= ADR-0090 §五 V7）**：示例输出固定标记 `EXTERNAL_DRIVEN_LOOP`；
   > 运行期守卫 = ctest `examples_agent_loop_legacy_marker`（退出码 0 + `Steps executed: 3` + 标记三者同时出现）；
