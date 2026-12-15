@@ -446,7 +446,7 @@ add_test(NAME housekeeping_toolregistry_contract_doc
 # 历史缺口按 tools/spec_baseline_allowlist.txt 显式豁免（只减不增）。
 # 输出契约：无论通过与否都必须打印「豁免 N 项 / 未豁免缺口 M 项」（豁免规模可见）。
 add_test(NAME housekeeping_spec_baseline
-         COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/check_spec_baseline.py --quiet
+         COMMAND rddf openspec baseline --quiet --project-root ${PROJECT_SOURCE_DIR}
          WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
 # change 2026-12-09-rddf-status-vocabulary：

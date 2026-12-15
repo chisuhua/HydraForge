@@ -52,8 +52,17 @@ jobs:
 
       - name: Install Python dependencies (phase-7a-baseline-retest-v2)
         # ADR-0074 D5 v2 semantics — baseline schema validation (jsonschema)
+        # + PyYAML for the installed rdd-workflow CLI (openspec baseline guard)
         run: |
           pip install -r requirements.txt
+
+      - name: Install rdd-workflow CLI (workflow guards)
+        # `housekeeping_spec_baseline` delegates to `rddf openspec baseline`
+        # (the guard now lives upstream in rdd-workflow, not tools/).
+        run: |
+          git clone --depth 1 https://github.com/chisuhua/rdd-workflow.git "$RUNNER_TEMP/rdd-workflow"
+          sudo ln -sf "$RUNNER_TEMP/rdd-workflow/rddf" /usr/local/bin/rddf
+          rddf openspec baseline --help >/dev/null
 
       - name: Clone async dependencies (async_simple + taskflow)
         # external/async_simple/ 和 external/taskflow/ 在 .gitignore 中,

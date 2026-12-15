@@ -107,8 +107,37 @@ MIGRATIONS = [
         # 迁入段 = 正文标题之后到 EOF（与 src 同锚：都不含标题行 —— 用 `---` 会多出标题 2 行）
         "dst_start": r"^## REAL LLM TESTING",
         "dst_end": None,
+        # 显式 intentional edits（逐行精确替换；其余仍必须逐字相等）。
+        # 每处必须命中恰好 1 行 —— 命中 0 或多行都判失败（防止清单静默失效）。
+        "intentional_edits": [
+            {
+                "from": "python3 tools/check_spec_baseline.py            # 预期: 豁免 N 项 / 未豁免缺口 0 项",
+                "to": "rddf openspec baseline --quiet                  # 预期: 豁免 N 项 / 未豁免缺口 0 项",
+                "reason": "spec baseline guard 已上游化到 rdd-workflow（2026-12-15）；本地脚本已删除",
+            },
+        ],
     },
 ]
+
+
+def apply_intentional_edits(
+    lines: list[str], edits: list[dict[str, str]], name: str
+) -> list[str]:
+    """Apply declared intentional edits to the historical copy.
+
+    Each edit must match **exactly one** line; a stale or ambiguous entry is an
+    error (never a silent no-op). The remainder still has to match verbatim.
+    """
+    out = list(lines)
+    for edit in edits:
+        matches = [i for i, line in enumerate(out) if line == edit["from"]]
+        if len(matches) != 1:
+            raise ValueError(
+                f"{name}: intentional edit 静默失效（命中 {len(matches)} 行）: "
+                f"{edit['from'][:80]!r}"
+            )
+        out[matches[0]] = edit["to"]
+    return out
 
 
 def main(argv: list[str]) -> int:
@@ -135,12 +164,18 @@ def main(argv: list[str]) -> int:
 
         try:
             orig = slice_by(old, m["src_start"], m["src_end"])
+            orig = apply_intentional_edits(
+                orig, m.get("intentional_edits", []), m["name"]
+            )
             mig = slice_by(
                 dst_path.read_text(encoding="utf-8").splitlines(),
                 m["dst_start"], m["dst_end"],
             )
         except LookupError as e:
             failures.append(f"{m['name']}: 段边界提取失败 —— {e}")
+            continue
+        except ValueError as e:
+            failures.append(str(e))
             continue
 
         if args.verbose:

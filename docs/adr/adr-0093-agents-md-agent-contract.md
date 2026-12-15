@@ -226,6 +226,10 @@
 - [x] **迁移逐字性**已落成 ctest `housekeeping_agents_migration_fidelity`（`8cacb9c7`）：
       `git show <迁移前>:AGENTS.md` 的源段 vs 当前迁入段 **list 完全相等**（609 / 363 行）；
       判别力经 3 组突变体验证（改 1 字符必红 / 历史不可得必 SKIP 而不假红）
+- [x] **迁移段显式 intentional edit**（2026-12-15）：spec baseline guard 已上游化到
+      rdd-workflow ⇒ 删除 `tools/check_spec_baseline.py`，`docs/guides/testing.md` 对应命令
+      改为 `rddf openspec baseline --quiet`；`verify_agents_migration.py` 的
+      `intentional_edits` 清单显式登记这 **1 行**（其余仍逐字相等；命中 ≠ 1 行即判失败）
 
 **仍待办（不得在本 ADR 内声称已决）**
 

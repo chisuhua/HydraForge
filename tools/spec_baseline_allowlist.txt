@@ -2,8 +2,9 @@
 #
 # 格式: <capability>	<归档 change>	<原因>
 #
-# 用途: `tools/check_spec_baseline.py` 对「archive 里有 spec delta 但 openspec/specs/ 下无目录」
-#       的 capability 一律报错，**除非**在本清单里。
+# 用途: `rddf openspec baseline`（上游 rdd-workflow 守卫；本仓经 .rddf/project.yaml
+#       的 openspec.spec_baseline.allowlist 指向本文件）对「archive 里有 spec delta
+#       但 openspec/specs/ 下无目录」的 capability 一律报错，**除非**在本清单里。
 #
 # ⚠️ 本清单只允许「只减不增」：
 #   - 新增 capability MUST 走 `openspec archive`（它会自动提升 spec）⇒ 不进本清单

@@ -6,3 +6,9 @@ git:
   # 本仓的 openspec/changes/ **是 git 跟踪的**（685 个文件）⇒ 与上游默认值 true 一致，
   # 显式写出以免「归档时跳过 git merge/commit」的分支被误开。
   openspec_tracked: true
+
+# `rddf openspec baseline`（上游 rdd-workflow 守卫）的豁免清单路径方言：
+# 上游默认 `.rddf/spec-baseline-allowlist.txt`；本仓历史路径仍是 tools/ 下。
+openspec:
+  spec_baseline:
+    allowlist: tools/spec_baseline_allowlist.txt

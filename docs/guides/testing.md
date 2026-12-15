@@ -270,7 +270,7 @@ python3 tools/docs_drift_audit.py 2>&1 | grep SUMMARY  # 预期: SUMMARY: N DRIF
 
 # 6. spec 基线（change 2026-12-09-spec-baseline-promotion）
 #    「归档 change 的 spec delta MUST 提升为生效 spec」
-python3 tools/check_spec_baseline.py            # 预期: 豁免 N 项 / 未豁免缺口 0 项
+rddf openspec baseline --quiet                  # 预期: 豁免 N 项 / 未豁免缺口 0 项
 # 或 ctest -R housekeeping_spec_baseline
 
 # 7. 提案状态面（change 2026-12-09-rddf-status-vocabulary）
