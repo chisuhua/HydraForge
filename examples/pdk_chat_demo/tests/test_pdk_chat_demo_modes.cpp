@@ -45,7 +45,8 @@ std::string read_file(const std::string& path) {
 
 /// 以子进程跑 demo：stdin 来自临时文件，stdout / stderr 各自落文件（避免 pipe 死锁）。
 /// HOME 指向临时目录 ⇒ 会话文件不污染真实 `~/.hydraforge/sessions/`。
-RunResult run_demo(const std::string& stdin_text, const std::vector<std::string>& args) {
+RunResult run_demo(const std::string& stdin_text, const std::vector<std::string>& args,
+                   const std::string& mock_fixture = "", const std::string& cwd = "") {
 #ifndef PDK_CHAT_DEMO_PATH
   throw std::runtime_error("PDK_CHAT_DEMO_PATH not defined");
 #else
@@ -73,6 +74,10 @@ RunResult run_demo(const std::string& stdin_text, const std::vector<std::string>
     ::dup2(fd_out, STDOUT_FILENO);
     ::dup2(fd_err, STDERR_FILENO);
     ::setenv("HOME", home.c_str(), 1);
+    if (!mock_fixture.empty()) {
+      ::setenv("HYDRAFORGE_DEMO_MOCK_RESPONSE", mock_fixture.c_str(), 1);
+    }
+    if (!cwd.empty() && ::chdir(cwd.c_str()) != 0) ::_exit(126);
 
     std::vector<std::string> owned;
     owned.push_back(PDK_CHAT_DEMO_PATH);
@@ -238,6 +243,37 @@ TEST_CASE("non-TTY stdin auto-degrades to print mode", "[modes][print][pi-65]") 
   const auto explicit_print = run_demo("say hi\n", {"--mock", "--print"});
   REQUIRE(explicit_print.exit_code == 0);
   REQUIRE(explicit_print.out == r.out);
+}
+
+TEST_CASE("--print exits non-zero with clean stdout when the provider errors",
+          "[modes][print][pi-65]") {
+  // 需走 harness turn loop 路径（注入的 MockLLMProvider 才被调用）⇒ 自建 cwd + config.json
+  // （与 scripts/acceptance/check-mode-equivalence.sh 同一做法）。
+  // fixture 的 `error` 项注入 provider 失败（MockLLMProvider::set_simulate_error）。
+  static std::atomic<int> counter{0};
+  const fs::path dir = fs::path("/tmp/opencode") /
+                       ("demo_modes_err_" + std::to_string(::getpid()) + "_" +
+                        std::to_string(counter.fetch_add(1)));
+  fs::create_directories(dir);
+  {
+    std::ifstream in("config.json");
+    REQUIRE(in.good());
+    nlohmann::json cfg = nlohmann::json::parse(in);
+    cfg["agent"]["enable_turn_loop"] = true;
+    cfg["agent"]["tools"] = nlohmann::json::array();  // 预检先于 provider：别引入未注册工具
+    std::ofstream out(dir / "config.json");
+    out << cfg.dump(2);
+  }
+  const auto r = run_demo(
+      "", {"--mock", "--print", "say hi"},
+      R"({"error":{"code":"server_error","message":"boom-provider-error"}})", dir.string());
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+
+  REQUIRE(r.exit_code != 0);
+  // stdout 无杂讯：真正零输出；错误信息走 stderr
+  REQUIRE(r.out.empty());
+  REQUIRE(r.err.find("boom-provider-error") != std::string::npos);
 }
 
 TEST_CASE("--print with an empty prompt is a usage error", "[modes][print][pi-65]") {

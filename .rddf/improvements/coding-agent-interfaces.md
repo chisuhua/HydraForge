@@ -79,15 +79,33 @@ Pi 的判据是「所有接口共用同一 agent 与 session 机制」——不�
   > （需 pty）—— 其等价性由「**非 TTY 自动降级到 print**」（`test_pdk_chat_demo_modes` 的
   > 「non-TTY stdin auto-degrades to print mode」用例）+ 三模式共用同一 `ChatSession` /
   > `EventHandler` 承担（`interfaces-json` change 的 #65）。
-- [ ] `--print` 在 provider 错误时退出码非 0，stdout 无杂讯。
-- [ ] JSON 流可被脚本回放：按行解析出 turn/tool 事件，重建工具序列。
+- [x] `--print` 在 provider 错误时退出码非 0，stdout 无杂讯。
+  > **2026-12-16 兑现**：守卫 `examples/pdk_chat_demo/tests/test_pdk_chat_demo_modes.cpp`
+  > 「--print exits non-zero with clean stdout when the provider errors」
+  > （fixture 新增 `{"error":{"code":"server_error","message":"..."}}` 注入项 ⇒
+  > `MockLLMProvider::set_simulate_error`；断言 `exit_code != 0` · `out.empty()` ·
+  > 错误信息出现在 stderr）。需 `agent.enable_turn_loop=true` 才走到注入的 provider
+  > （legacy `loop/run` 不吃它）⇒ 用例自建临时 cwd 的 config.json。
+- [x] JSON 流可被脚本回放：按行解析出 turn/tool 事件，重建工具序列。
+  > **2026-12-16 核对**：守卫 `scripts/acceptance/check-mode-equivalence.sh` 的
+  > `json_events` / `json_tool_seq`（ctest `examples_pdk_chat_demo_mode_equivalence`）——
+  > 按行解析 `--mode json` 的 JSONL，`type == "tool_execution_start"` 重建工具名序列，
+  > 与 `--print` 的事件日志序列比对（E3）；带 E4 负控制（禁止恒绿）。
 - [x] RPC：`id` 回显正确；并发两个请求不串话；SIGTERM 有序关闭。
   > **2026-12-02 兑现**：守卫 `examples/pdk_chat_demo/tests/test_pdk_chat_demo_rpc_mode.cpp`
   > （8 例 / 43 assertions）。「并发不串话」用**顺序**判定：带外的 `get_state`（id=s1）
   > 必然排在排队的 `prompt`（id=p1）**之前**（若实现是全串行则顺序相反 ⇒ 有区分度）。
   > 「SIGTERM 有序关闭」：外部停止信号 ⇒ 收尾行 `reason="signal"`；`shutdown` 命令 ⇒ `reason="command"`。
-- [ ] SDK：`dispose()` 后无回调触发（ASan/TSan 0）。
-- [ ] `--offline` 不再被解析（`grep -rn '"offline"' src/` = 0）；CLI `--help` 不含该 flag。
+- [x] SDK：`dispose()` 后无回调触发（ASan/TSan 0）。
+  > **2026-12-16 兑现**：`tests/test_pdk_chat_session_dispose.cpp` 新增
+  > 「dispose leaves no callback firing through the bus」（dispose 后只多一条 `session.disposed`；
+  > 再 `chat()` 被拒且总线零回调）。全文件 5 例 / 18 assertions 在 **ASan 构建**
+  > （`-fsanitize=address` 定向构建，`ASAN_OPTIONS=detect_leaks=1:abort_on_error=1`）下 0 报错；
+  > TSan 未单独跑（无新增并发面）。
+- [x] `--offline` 不再被解析（`grep -rn '"offline"' src/` = 0）；CLI `--help` 不含该 flag。
+  > **2026-12-16 核对**：`grep -rn '"offline"' src/` = 0；`pdk_chat_demo --help` 输出无 `offline`；
+  > 守卫 `test_pdk_chat_demo_modes.cpp`「--offline is rejected as an unknown flag」+
+  > `test_cli_args_parser.cpp:111`。
 
 ## 剩余段：3.1b —— #67 补齐 RPC 命令面（2026-12-02 登记）
 

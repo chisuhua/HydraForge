@@ -621,6 +621,8 @@ int main(int argc, char* argv[]) {
         // （空响应 ⇒ 文本与工具序列都为空 ⇒ 任何实现都能「通过」⇒ 恒绿断言）。
         // 环境变量 `HYDRAFORGE_DEMO_MOCK_RESPONSE` = JSON：
         //   {"text":"...","tool_calls":[{"id":"c1","name":"<tool>","arguments":"{...}"}]}
+        //   或 `{"error":"msg"}` / `{"error":{"code":"server_error","message":"msg"}}`
+        //   （provider 错误注入 ⇒ `MockLLMProvider::set_simulate_error`，后续 generate 全失败）
         // ⚠️ 仅 `--mock` 模式生效；解析失败 ⇒ 响亮报错并退出（不静默回退到空响应）。
         if (const char* fixture = std::getenv("HYDRAFORGE_DEMO_MOCK_RESPONSE"); fixture && *fixture) {
             try {
@@ -632,6 +634,28 @@ int main(int argc, char* argv[]) {
                 }
                 auto* mock = dynamic_cast<agenticdsl::MockLLMProvider*>(llm_provider.get());
                 for (const auto& item : list) {
+                    if (item.contains("error")) {
+                        // provider 错误注入项（`--print` 错误退出码 AC 的守卫用）。
+                        const auto& err = item.at("error");
+                        std::string message = "mock provider error";
+                        std::string code_name = "server_error";
+                        if (err.is_string()) {
+                            message = err.get<std::string>();
+                        } else if (err.is_object()) {
+                            message = err.value("message", message);
+                            code_name = err.value("code", code_name);
+                        }
+                        auto code = agenticdsl::LLMError::Code::ServerError;
+                        if (code_name == "network_error") code = agenticdsl::LLMError::Code::NetworkError;
+                        else if (code_name == "rate_limited") code = agenticdsl::LLMError::Code::RateLimited;
+                        else if (code_name == "authentication_error") code = agenticdsl::LLMError::Code::AuthenticationError;
+                        else if (code_name == "cancelled") code = agenticdsl::LLMError::Code::Cancelled;
+                        else if (code_name == "invalid_request") code = agenticdsl::LLMError::Code::InvalidRequest;
+                        else if (code_name == "context_overflow") code = agenticdsl::LLMError::Code::ContextOverflow;
+                        else if (code_name == "unknown") code = agenticdsl::LLMError::Code::Unknown;
+                        mock->set_simulate_error(code, message);
+                        continue;
+                    }
                     agenticdsl::GenerationResult r;
                     r.text = item.value("text", std::string{});
                     if (item.contains("tool_calls")) {

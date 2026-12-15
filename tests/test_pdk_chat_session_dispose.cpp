@@ -136,3 +136,27 @@ TEST_CASE("runtime provider replacement does not resurrect a disposed session",
   REQUIRE_FALSE(f.session->chat("after replacement").success);
   REQUIRE(replacement->calls.load() == 0);
 }
+
+TEST_CASE("dispose leaves no callback firing through the bus", "[dispose][pi-70]") {
+  Fixture f;
+  std::atomic<int> callbacks{0};
+  for (const char* topic : {"conversation.assistant_message", "harness.turn.start",
+                            "harness.run.done", "session.disposed"}) {
+    f.bus->subscribe(topic, [&](const agenticdsl::BusEvent&) { callbacks.fetch_add(1); });
+  }
+
+  REQUIRE(f.session->chat("hello").success);
+  f.bus->wait_for_drain();
+  const int before = callbacks.load();
+  REQUIRE(before > 0);  // 基线：dispose 前确有回调
+
+  f.session->dispose();
+  f.bus->wait_for_drain();
+  const int after_dispose = callbacks.load();
+  REQUIRE(after_dispose == before + 1);  // 只多一条 session.disposed
+
+  // dispose 之后再 chat（被阻断）⇒ 总线不再触发任何回调
+  REQUIRE_FALSE(f.session->chat("after dispose").success);
+  f.bus->wait_for_drain();
+  REQUIRE(callbacks.load() == after_dispose);
+}
