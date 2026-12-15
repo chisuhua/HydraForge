@@ -53,6 +53,25 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# 未显式指定 --compile-commands 时的**默认解析顺序**（2026-12-15 修）：
+#   ① `build/compile_commands.json`（历史默认）
+#   ② 否则跟随根目录 `compile_commands.json` 软链的**目标**（活跃构建树可能是别的目录名）
+#   ③ 再否则 `build-test/compile_commands.json`（本仓门禁用的树）
+# 修前固定用 ① ⇒ 构建树目录名一变，Check 4 的 pdk 覆盖检查**恒失败**
+# （实测：check 1 软链校验明明通过，check 4 却报红 ⇒ 误报成「LSP 配置问题」，
+#   并给出「删软链重建」的错误指引）。
+if [ -z "$COMPILE_COMMANDS" ]; then
+  if [ -f build/compile_commands.json ]; then
+    COMPILE_COMMANDS="build/compile_commands.json"
+  elif [ -L compile_commands.json ] && [ -f "$(readlink compile_commands.json)" ]; then
+    COMPILE_COMMANDS="$(readlink compile_commands.json)"
+  elif [ -f build-test/compile_commands.json ]; then
+    COMPILE_COMMANDS="build-test/compile_commands.json"
+  else
+    COMPILE_COMMANDS="build/compile_commands.json"   # 保持原默认值，让报错信息可读
+  fi
+fi
+
 # 如果指定了 --compile-commands, 创建临时软链接并在脚本退出时恢复
 TMP_SYMLINK=""
 if [ -n "$COMPILE_COMMANDS" ]; then
