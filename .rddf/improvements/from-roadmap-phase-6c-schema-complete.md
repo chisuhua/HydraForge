@@ -78,7 +78,10 @@ C8 (D2/D4 ship 2026-08-14) ──→ C9 (D3 本提案)
 - [ ] `ctest --output-on-failure` 全量零回归（147/147 baseline 不变；新增 `test_tool_coordinator_validation` ≥6 case 全 PASS）。
 - [ ] `docs/adr/adr-0073-tool-json-schema-contract.md` 状态翻转：🟡 Partial → ✅ Approved（D2/D3/D4 全 ship，per `adr-0073-impl-scope-audit.md` 行 47-50 的 Partial 状态同步更新）；`docs/active-status.md` §一 Phase 6c C9 行标记 ✅ ship。
 
-## Status: 🟡 PARTIAL (2026-10-15 audit verification)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；Wave 1 `schema-complete` 已 ship + archived 2026-08-18（ADR-0073 D3 校验层落地；ADR-0073 ✅ Approved））
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-15 audit verification)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Status 段补全** (per Pattern #10 hygiene):
 

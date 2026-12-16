@@ -94,7 +94,10 @@ ADR-0072 翻牌是 Phase 6c 收官后的治理异常——"实施先于翻牌"�
 - [ ] zero 代码改动（git diff 仅含新增 .md/.json 文件 + proposal-suggestions 标记）
 
 
-## Status: 🟡 PARTIAL (2026-10-14 audit verification)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；2026-09-02 的翻牌动作已完成；ADR-0072 现为 ✅ Approved（2026-12-12））
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-14 audit verification)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Ship evidence** (验证日期 2026-10-14 via .rddf/improvements/ 全面审计):
 - ADR-0072 🟡 Partial 2026-09-02 (翻牌依据: D3 `declarative style` + D5 `双语法共存` 部分 ship). 残余 sub-tasks. Audit source: ADR 🟡.

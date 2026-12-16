@@ -50,7 +50,10 @@ ADR 状态与实际代码不一致 → 治理元数据失真 → capability-appl
 - [ ] Oracle review 5/5 PASS
 
 
-## Status: 🟡 PARTIAL (2026-10-14 audit verification)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；目标已达成 —— ADR-0042 现为 🟡 Partial（2026-09-03）；C17+ 演进路径属 Out of Scope）
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-14 audit verification)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Ship evidence** (验证日期 2026-10-14 via .rddf/improvements/ 全面审计):
 - ADR-0042 🟡 Partial 2026-09-03 (C16 部分决策已 ship: Decorator 链 / Dual Consumer). 5 项决策中部分 ship, 残余 sub-tasks. Audit source: ADR 🟡.

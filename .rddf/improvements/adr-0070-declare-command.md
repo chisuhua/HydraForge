@@ -33,7 +33,10 @@
 - ADR-0070 状态可转 🟡 Partial（转 Approved 条件见其 §决策 7）。
 
 
-## Status: 🟡 PARTIAL (2026-10-14 audit verification)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；DECLARE_COMMAND 宏族 + ICommandRegistry + CommandRegistry + demo `/` 前缀分发 + `/compact` 已随 ADR-0070 🟡 Partial（2026-08-04）ship；Out of Scope 项（SHORTCUT 触发 / `/tree` TUI / command.invoked / CLI 重写）非残余）
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-14 audit verification)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Ship evidence** (验证日期 2026-10-14 via .rddf/improvements/ 全面审计):
 - ADR-0070 🟡 Partial 2026-08-04 (DECLARE_COMMAND 宏家族 + ICommandRegistry + /compact 真实命令 已 ship). 残余: DECLARE_SHORTCUT 实触发 / /tree TUI / command.invoked 事件 / CLI flag 重写. Audit source: ADR 🟡.

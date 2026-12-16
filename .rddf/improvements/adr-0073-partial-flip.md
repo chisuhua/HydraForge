@@ -52,7 +52,10 @@ ADR-0073（Tool JSON Schema 契约）创建于 2026-08-02，状态为 `🔍 Prop
 - [ ] `ctest` 输出保持 147/147，未引入代码变更。
 
 
-## Status: 🟡 PARTIAL (2026-10-14 audit verification)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；2026-08-13 的翻牌动作已完成；ADR-0073 现为 ✅ Approved（2026-08-18））
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-14 audit verification)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Ship evidence** (验证日期 2026-10-14 via .rddf/improvements/ 全面审计):
 - ADR-0073 🟡 Partial 2026-08-13 (证据基础, Phase 6a W1). ToolSchema 完整实施部分 ship. Audit source: ADR 🟡.

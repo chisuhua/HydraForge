@@ -82,7 +82,10 @@ D2/D3 在 ADR-0074 baseline DSL 之上叠加（D5 在 D2/D3 触发后强制 ship
 - [ ] 元数据：`docs/active-status.md` §一 Phase 6c 状态行同步更新 C5/C6/C7 ship 状态（P0* conditional 标注保留）。
 
 
-## Status: 🟡 PARTIAL (2026-10-14 audit verification)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；Wave 3 `execution-dsl` 已 ship + archived 2026-09-02（D3/D5 落；D2 因 Evidence Gate Conditional 未触发 = N/A；ADR-0072 ✅ Approved 2026-12-12））
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-14 audit verification)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Ship evidence** (验证日期 2026-10-14 via .rddf/improvements/ 全面审计):
 - ADR-0074 🟡 Partial 2026-09-02 (翻牌依据同 adr-0072-flip-to-partial). D2 `$var` 引用 + declarative 语法糖未 ship. Audit source: ADR 🟡.

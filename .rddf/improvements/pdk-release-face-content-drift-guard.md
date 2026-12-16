@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-16；AC-1…AC-5 全兑现 —— 见各条证据）
 
 ## Why
 
@@ -46,12 +46,22 @@
 
 ## Acceptance Criteria
 
-- [ ] **AC-1** 内容漂移必红：monorepo 某 contract 头与独立仓同名头不同 ⇒ `check_pdk_closure.py`
+- [x] **AC-1** 内容漂移必红：monorepo 某 contract 头与独立仓同名头不同 ⇒ `check_pdk_closure.py`
       exit 1 并点名文件（突变体 / 负向对照实测）。
-- [ ] **AC-2** 当前状态（sync 后）全绿：`housekeeping_pdk_closure` 仍 exit 0；耗时仍 ≤ 2s。
-- [ ] **AC-3** 独立仓缺失时仍 exit 2（SKIP），既有语义不变（`verify_pdk_contract_face.sh` 不回归）。
-- [ ] **AC-4** 清单从 `scripts/sync-pdk.sh` 的既有数组解析（不硬编码文件数 / 不抄第二份清单）。
-- [ ] **AC-5** `--self-test` 覆盖内容漂移突变体（有判别力）。
+      > **✅ 2026-12-16 实测**：把独立仓临时副本的 `illm_turn.h` 末尾加一行注释后 `--pdk-repo` 指向它 ⇒
+      > exit 1，输出 `J3 发布面内容一致 …… ❌（检查 30 个逐字复制文件）` + 点名 `illm_turn.h`。
+- [x] **AC-2** 当前状态（sync 后）全绿：`housekeeping_pdk_closure` 仍 exit 0；耗时仍 ≤ 2s。
+      > **✅ 2026-12-16 实测**：`check_pdk_closure.py` exit 0（J1/J2/J3 全 ✅，J3 检查 **30** 个逐字复制文件）；
+      > ctest `housekeeping_pdk_closure` PASS（0.74s 级）。
+- [x] **AC-3** 独立仓缺失时仍 exit 2（SKIP），既有语义不变（`verify_pdk_contract_face.sh` 不回归）。
+      > **✅ 2026-12-16 核对**：`main()` 的 exit 2 分支未改（`not rep['pdk_repo_present']`）；
+      > `--compile-face` 路径未触及。
+- [x] **AC-4** 清单从 `scripts/sync-pdk.sh` 的既有数组解析（不硬编码文件数 / 不抄第二份清单）。
+      > **✅ 2026-12-16 达成**：`sync_copy_pairs()` 复用 `load_sync_lists()`（`PDK_CONTRACT_DEPS` /
+      > `PDK_HEADER_DEPS` / `PDK_EXTRA_PUBLIC_HEADERS` / `PDK_STANDALONE_ENTRY_HEADERS`）；
+      > 生成型（`pdk.h` / `agent_macros.h`）列入 `_GENERATED_STANDALONE_ENTRY` 排除。
+- [x] **AC-5** `--self-test` 覆盖内容漂移突变体（有判别力）。
+      > **✅ 2026-12-16 达成**：自检新增 **T4**（4 断言）：同步后无漂移 · 一字节不同捕到 · standalone 复制型入口头漂移也报 · 生成型 `pdk.h` 不同不算漂移；全部 PASS。
 
 ## Capabilities
 

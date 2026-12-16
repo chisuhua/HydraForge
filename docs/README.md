@@ -203,6 +203,7 @@ docs/
 | `example.md` | 示例 | DSL 示例说明 |
 | `training-guide.md` | 培训指南 | 新手入门 |
 | `chat-agent-cli.md` | **Chat Agent CLI 指南** | `pdk_chat_demo` 的 17 个参数 + 4 种 `--mode` 协议 + `config.json` + turn/run 语义 + 9 条实测陷阱 |
+| `three-repo-release-checklist.md` | **三仓发布与对齐清单** | HydraForge / hydraforge-pdk / AgentForge 的发布 6 步 + 对齐 checkpoint + 版本政策 + 失败处置 |
 
 ---
 

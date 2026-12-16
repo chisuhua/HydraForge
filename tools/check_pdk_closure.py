@@ -40,6 +40,13 @@ PDK 头闭包守卫 —— 把「PDK 该发哪些头」从**手写清单**变成
 - **J1′ monorepo 公共面纯净化（诊断，不阻塞）**：monorepo 的 pdk 入口头闭包里的 `src/` 泄漏
   —— **已知缺口**，见上。
 
+## 第三条判据（2026-12-16 增，`pdk-release-face-content-drift-guard`）
+
+- **J3 发布面内容一致**：`sync-pdk.sh` 的**逐字复制**发布面文件（contract 头 / extra public 头 /
+  `PDK_HEADER_DEPS` / 非生成的 standalone 入口头）在 monorepo 与独立仓两侧**内容必须一致**。
+  不一致 = 「改了发布面头但没跑 sync」⇒ 逐条点名并 exit 1。生成型文件（`pdk.h` / `agent_macros.h`）
+  不参与比较（形态不同会假红；其存在性由 J2 管）。
+
 ## 用法
 
     python3 tools/check_pdk_closure.py              # 人读报告；有 gap ⇒ exit 1
@@ -114,6 +121,56 @@ def load_sync_lists(sync_script: Path) -> tuple[list[str], list[tuple[str, str]]
     extra_public = _parse_bash_array(text, "PDK_EXTRA_PUBLIC_HEADERS")
     standalone_entry = _parse_bash_array(text, "PDK_STANDALONE_ENTRY_HEADERS")
     return contracts, header_deps, extra_public, standalone_entry
+
+
+# ---------------------------------------------------------------------------
+# J3：发布面「逐字复制」文件的内容一致性（monorepo ↔ 独立仓）
+# ---------------------------------------------------------------------------
+
+# 生成型（sync 改写 / heredoc 生成）的 standalone 入口头 —— 形态与 monorepo 不同，
+# 不参与内容比较（会比出假红）；它们的存在性由 J2 的双向闭包保证。
+_GENERATED_STANDALONE_ENTRY = {"pdk.h", "agent_macros.h"}
+
+
+def sync_copy_pairs(monorepo_root: Path, sync_script: Path) -> list[tuple[str, str]]:
+    """J3 映射：[(monorepo 相对路径, 独立仓相对路径)] —— 只含**逐字复制**的文件。
+
+    来源 = `sync-pdk.sh` 的既有清单（单一真源，不另抄一份）：
+    contract 头（同相对路径）· extra public 头（同相对路径）· `PDK_HEADER_DEPS`（src→include 映射）·
+    非生成的 standalone 入口头（`include/agenticdsl/pdk/<h>` → `include/hydraforge/pdk/<h>`）。
+    """
+    contracts, header_deps, extra_public, standalone_entry = load_sync_lists(sync_script)
+    pairs: list[tuple[str, str]] = []
+    for c in contracts:
+        rel = f"include/agenticdsl/contract/{c}"
+        pairs.append((rel, rel))
+    for rel in extra_public:
+        pairs.append((f"include/{rel}", f"include/{rel}"))
+    for src_rel, dst_rel in header_deps:
+        pairs.append((src_rel, dst_rel))
+    for h in standalone_entry:
+        if h in _GENERATED_STANDALONE_ENTRY:
+            continue
+        pairs.append((f"include/agenticdsl/pdk/{h}", f"include/hydraforge/pdk/{h}"))
+    return pairs
+
+
+def content_drift(monorepo_root: Path, pdk_repo: Path,
+                  sync_script: Path) -> list[tuple[str, str]]:
+    """J3 判定（可单测）：逐字复制文件两侧内容不一致（或缺文件）⇒ 返回漂移对。
+
+    返回 [(monorepo_rel, pdk_rel)]；空 = 全一致。
+    """
+    out: list[tuple[str, str]] = []
+    for src_rel, dst_rel in sync_copy_pairs(monorepo_root, sync_script):
+        src = monorepo_root / src_rel
+        dst = pdk_repo / dst_rel
+        if not src.is_file() or not dst.is_file():
+            out.append((src_rel, dst_rel))
+            continue
+        if src.read_bytes() != dst.read_bytes():
+            out.append((src_rel, dst_rel))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -226,7 +283,12 @@ def check() -> dict:
     full_graph, unresolved = include_closure(entry_headers, MONOREPO_INCLUDE_ROOTS)
     monorepo_leaks = unpublished_internal_headers(full_graph, src_root, published_src)
 
-    ok = not unpublished_src and not missing and not extra
+    # J3（阻塞）: 逐字复制文件的「monorepo ↔ 独立仓」内容一致（防「改了头忘 sync」静默漂移）
+    sync_script = ROOT / "scripts" / "sync-pdk.sh"
+    copy_pairs = sync_copy_pairs(ROOT, sync_script)
+    drifted = content_drift(ROOT, pdk_repo, sync_script) if pdk_root.is_dir() else []
+
+    ok = not unpublished_src and not missing and not extra and not drifted
     return {
         "ok": ok,
         "pdk_repo": str(pdk_repo),
@@ -246,6 +308,10 @@ def check() -> dict:
         "j2_actual": len(actual),
         "j2_missing": [str(p) for p in missing],
         "j2_extra": [str(p) for p in extra],
+        # J3（阻塞）：发布面逐字复制文件的内容一致
+        "j3_ok": not drifted,
+        "j3_checked": len(copy_pairs),
+        "j3_drifted": [f"{a} ↔ {b}" for a, b in drifted],
         # J1′（诊断）
         "j1p_ok": not monorepo_leaks,
         "j1p_leaks": [str(p.relative_to(ROOT)) for p in monorepo_leaks],
@@ -424,6 +490,53 @@ def run_self_test() -> int:
         ck("include/ 下的头不算内部头", pub not in leaks3,
            f"(got {[str(p) for p in leaks3]})")
 
+    print("== T4: J3 内容漂移（monorepo ↔ 独立仓）判别力 ==")
+    with tempfile.TemporaryDirectory(prefix="pdkclosure-") as td:
+        tmp = Path(td)
+        mono = tmp / "mono"
+        pdk = tmp / "pdk"
+        (mono / "include" / "agenticdsl" / "contract").mkdir(parents=True)
+        (pdk / "include" / "agenticdsl" / "contract").mkdir(parents=True)
+        sh = tmp / "s.sh"
+        sh.write_text(
+            "PDK_CONTRACT_DEPS=(\n"
+            '  "a.h"\n'
+            ")\n"
+            "PDK_HEADER_DEPS=(\n"
+            ")\n"
+            "PDK_EXTRA_PUBLIC_HEADERS=(\n"
+            ")\n"
+            "PDK_STANDALONE_ENTRY_HEADERS=(\n"
+            '  "pdk.h"\n'
+            '  "tool_macros.h"\n'
+            ")\n",
+            encoding="utf-8",
+        )
+        (mono / "include" / "agenticdsl" / "contract" / "a.h").write_text("// v1\n", encoding="utf-8")
+        (pdk / "include" / "agenticdsl" / "contract" / "a.h").write_text("// v1\n", encoding="utf-8")
+        # 非生成的 standalone 入口头（tool_macros.h）映射到 hydraforge/pdk/ —— 先建两侧一致
+        (mono / "include" / "agenticdsl" / "pdk").mkdir(parents=True)
+        (pdk / "include" / "hydraforge" / "pdk").mkdir(parents=True)
+        (mono / "include" / "agenticdsl" / "pdk" / "tool_macros.h").write_text("// t\n", encoding="utf-8")
+        (pdk / "include" / "hydraforge" / "pdk" / "tool_macros.h").write_text("// t\n", encoding="utf-8")
+        ck("同步后无漂移", content_drift(mono, pdk, sh) == [], f"(got {content_drift(mono, pdk, sh)})")
+        (pdk / "include" / "agenticdsl" / "contract" / "a.h").write_text("// v2\n", encoding="utf-8")
+        d = content_drift(mono, pdk, sh)
+        ck("一个字节不同 ⇒ 捕到漂移",
+           d == [("include/agenticdsl/contract/a.h", "include/agenticdsl/contract/a.h")],
+           f"(got {d})")
+        # 非生成的 standalone 入口头（tool_macros.h）也要比（映射到 hydraforge/pdk/）
+        (pdk / "include" / "hydraforge" / "pdk" / "tool_macros.h").write_text("// t-old\n", encoding="utf-8")
+        d2 = content_drift(mono, pdk, sh)
+        ck("standalone 入口头（复制型）漂移也报",
+           ("include/agenticdsl/pdk/tool_macros.h",
+            "include/hydraforge/pdk/tool_macros.h") in d2, f"(got {d2})")
+        # 生成型 pdk.h 不同 ⇒ 不比较（不假红）
+        (mono / "include" / "agenticdsl" / "pdk" / "pdk.h").write_text("// monorepo\n", encoding="utf-8")
+        (pdk / "include" / "hydraforge" / "pdk" / "pdk.h").write_text("// generated\n", encoding="utf-8")
+        d3 = content_drift(mono, pdk, sh)
+        ck("生成型 pdk.h 不同 ⇒ 不算漂移", d3 == d2, f"(got {d3})")
+
     print()
     if fails:
         print(f"[SELFTEST] {len(fails)} 个用例失败: {', '.join(fails)}")
@@ -456,6 +569,13 @@ def render(rep: dict) -> str:
         lines.append(f"  ### 发了不该发的（{len(rep['j2_extra'])}）")
         for p in rep["j2_extra"]:
             lines.append(f"  - `{p}`")
+    lines.append("")
+    lines.append(f"## J3 发布面内容一致（monorepo ↔ 独立仓）—— {'✅' if rep['j3_ok'] else '❌'} "
+                 f"（检查 {rep['j3_checked']} 个逐字复制文件）")
+    if rep["j3_drifted"]:
+        lines.append("  （改了发布面头但没跑 scripts/sync-pdk.sh？）")
+        for d in rep["j3_drifted"]:
+            lines.append(f"  - 漂移: `{d}`")
     lines.append("")
     lines.append(f"## J1′ monorepo 公共面纯净化（诊断 · **不阻塞**）—— "
                  f"{'✅' if rep['j1p_ok'] else '⚠️'} （{len(rep['j1p_leaks'])} 处泄漏）")

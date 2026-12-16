@@ -100,7 +100,10 @@ W5 (backend: 字段 DSL 解析) ──→ C11 (D2 LocalBackend, 8h)
 - [ ] ADR-0003 线程安全保留：LocalBackend/DockerBackend 调用点验证 `DSLEngine::run` 线程模型下 backend 实例不可变（`const` 接口 + `backend_factory` 返回 `shared_ptr<const IEnvBackend>`），多线程并发 exec 走 `BackendCapabilities.max_concurrent_execs` 排队，不引入 data race。
 - [ ] 文档 ship：`docs/specs/env-backend.md` 新增（IEnvBackend 接口契约 + 2 backend 实现规范 + 与 ADR-0075 §决策 D1 line 96 1MB 上限的 64KB 截断差异说明）+ `docs/security/backend-policy.md` 新增（默认策略表 + per-environment 配置 + shell 注入防御 checklist）；`docs/specs/dsl.md` §6 shell.exec 节点示例增加 `backend:` 字段（指向 W5 提案交付的解析层）。
 
-## Status: 🟡 PARTIAL (2026-10-15 audit verification)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；Wave 1 `execution-envbackend` 已 ship + archived 2026-08-18（ADR-0075 D1+D2+D3+D5 全 ship））
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-15 audit verification)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Status 段补全** (per Pattern #10 hygiene):
 

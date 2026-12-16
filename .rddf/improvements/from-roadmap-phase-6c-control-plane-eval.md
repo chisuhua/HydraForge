@@ -59,7 +59,10 @@ ADR-0079 Control Plane 启动决策树（per active-status.md §四 4 项条件�
 - ctest 全量零回归。
 - 阻塞 Phase 7 启动评估（phase-7a 前置）。
 
-## Status: 🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology)
+## Status: ✅ SHIPPED（2026-12-16 作者批准翻牌；Wave 4 `control-plane-eval` 已 ship + archived 2026-09-02）
+
+> **历史状态行（原文保留）**：🟡 PARTIAL (2026-10-15 audit verification, per 2026-10-14 audit methodology)
+> **AC 勾选为历史格式（未逐条回填）** —— ship 证据以本行 + archive/ADR 状态为准（见 `.rddf/reviews/2026-12-16-old-partial-triage.md` §A）。
 
 **Status 段补全** (per Pattern #10 hygiene, 2026-10-15 audit verification):
 
