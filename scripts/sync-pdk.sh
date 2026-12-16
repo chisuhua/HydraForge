@@ -203,7 +203,9 @@ sync_files() {
   log_info "Syncing files from monorepo..."
 
   local pdk_version
-  pdk_version=$(grep -oP 'HYDRAFORGE_PDK_VERSION\s+"\K[^"]+' "${SRC_INCLUDE_DIR}/pdk.h" 2>/dev/null || echo "0.1.0")
+  pdk_version=$(grep -oP 'HYDRAFORGE_PDK_VERSION\s+"\K[^"]+' "${SRC_INCLUDE_DIR}/pdk.h" 2>/dev/null || echo "0.2.0")
+  local pdk_major pdk_minor pdk_patch
+  IFS=. read -r pdk_major pdk_minor pdk_patch <<< "${pdk_version}"
   log_info "Detected PDK version: ${pdk_version}"
 
   # 1. 清理 standalone 旧文件 (保留 .git, README.md, LICENSE 等)
@@ -318,13 +320,15 @@ AGENT_MACROS_EOF
 
 // PDK 版本 (与 monorepo 同步, 由 sync-pdk.sh 注入)
 #ifndef HYDRAFORGE_PDK_VERSION
-#define HYDRAFORGE_PDK_VERSION_MAJOR 0
-#define HYDRAFORGE_PDK_VERSION_MINOR 1
-#define HYDRAFORGE_PDK_VERSION_PATCH 0
-#define HYDRAFORGE_PDK_VERSION "0.1.0"
+#define HYDRAFORGE_PDK_VERSION_MAJOR @PDK_VERSION_MAJOR@
+#define HYDRAFORGE_PDK_VERSION_MINOR @PDK_VERSION_MINOR@
+#define HYDRAFORGE_PDK_VERSION_PATCH @PDK_VERSION_PATCH@
+#define HYDRAFORGE_PDK_VERSION "@PDK_VERSION@"
 #endif
 PDK_H_EOF
-  log_ok "Generated standalone pdk.h"
+  # 注入版本号（heredoc 是 quoted ⇒ 占位符 + sed，来源 = monorepo pdk.h 的 HYDRAFORGE_PDK_VERSION）
+  sed -i "s/@PDK_VERSION_MAJOR@/${pdk_major}/g; s/@PDK_VERSION_MINOR@/${pdk_minor}/g; s/@PDK_VERSION_PATCH@/${pdk_patch}/g; s/@PDK_VERSION@/${pdk_version}/g" "${WORK_DIR}/include/hydraforge/pdk/pdk.h"
+  log_ok "Generated standalone pdk.h (v${pdk_version})"
 
   # 4. 复制 Catch2 bundled headers (用于 standalone 测试)
   if [[ -f "${SRC_CATCH_H}" ]]; then
@@ -973,7 +977,7 @@ target_link_libraries(my_plugin PRIVATE hydraforge_pdk)
 
 **Standalone** (this repo):
 ```cmake
-find_package(hydraforge_pdk 0.1 REQUIRED)
+find_package(hydraforge_pdk 0.2 REQUIRED)
 target_link_libraries(my_plugin PRIVATE hydraforge::pdk)
 ```
 

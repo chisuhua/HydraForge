@@ -39,6 +39,7 @@
 | [sdk-plugin-discovery](improvements/sdk-plugin-discovery.md) | post-4 | 🟠 P1 | ✅ SHIPPED | SDK prefix 插件发现断链：插件装在 lib/pdk/<name>/，loader 不认 prefix 且不递归 |
 | [pdk-model-router-release-face](improvements/pdk-model-router-release-face.md) | post-4 | 🟢 P2 | ✅ SHIPPED | ModelRouter 插件不在发布面：pdk/model_router 无 install 规则 + standalone 无 model_router.h |
 | [sdk-consume-guard-coverage](improvements/sdk-consume-guard-coverage.md) | post-4 | 🟠 P1 | ✅ SHIPPED | SDK 消费面守卫偏薄：--consume 未覆盖插件加载 / dispose / 审批门 / SessionManager |
+| [pdk-release-face-content-drift-guard](improvements/pdk-release-face-content-drift-guard.md) | post-4 | 🟠 P1 | 🔴 OPEN | check_pdk_closure 只查闭包形状不比对内容：monorepo↔独立仓同名头漂移实测抓不到 |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -137,6 +138,7 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [pdk-release-face-content-drift-guard](improvements/pdk-release-face-content-drift-guard.md) | 🔴 OPEN | 🟠 P1 | post-4 | check_pdk_closure 只查闭包形状不比对内容：monorepo↔独立仓同名头漂移实测抓不到 |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -165,7 +167,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 116 份** — SHIPPED 75 · PARTIAL 14 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 117 份** — SHIPPED 75 · PARTIAL 14 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

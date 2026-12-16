@@ -206,6 +206,9 @@ TEST_CASE("PDK headers compile without Runtime internal dependencies (standalone
 #endif
     std::string version = HYDRAFORGE_PDK_VERSION;
     REQUIRE_FALSE(version.empty());
-    REQUIRE(version == "0.1.0");
+    // 版本字符串与三个分量宏一致（不硬编码具体版本号，避免每次 bump 都改测试）
+    REQUIRE(version == std::to_string(HYDRAFORGE_PDK_VERSION_MAJOR) + "." +
+                         std::to_string(HYDRAFORGE_PDK_VERSION_MINOR) + "." +
+                         std::to_string(HYDRAFORGE_PDK_VERSION_PATCH));
   }
 }
