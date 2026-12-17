@@ -40,7 +40,7 @@
 | [pdk-model-router-release-face](improvements/pdk-model-router-release-face.md) | post-4 | 🟢 P2 | ✅ SHIPPED | ModelRouter 插件不在发布面：pdk/model_router 无 install 规则 + standalone 无 model_router.h |
 | [sdk-consume-guard-coverage](improvements/sdk-consume-guard-coverage.md) | post-4 | 🟠 P1 | ✅ SHIPPED | SDK 消费面守卫偏薄：--consume 未覆盖插件加载 / dispose / 审批门 / SessionManager |
 | [pdk-release-face-content-drift-guard](improvements/pdk-release-face-content-drift-guard.md) | post-4 | 🟠 P1 | ✅ SHIPPED | check_pdk_closure 只查闭包形状不比对内容：monorepo↔独立仓同名头漂移实测抓不到 |
-| [coding-agent-toolcall-streaming](improvements/coding-agent-toolcall-streaming.md) | post-4 | 🟠 P1 | 🔴 OPEN | 工具轮无法流式：provider 层 tool_calls delta 缺失 + 流式桥接零生产接线（解除回落前须先立能力位与降级语义） |
+| [coding-agent-toolcall-streaming](improvements/coding-agent-toolcall-streaming.md) | post-4 | 🟠 P1 | ✅ SHIPPED | 工具轮无法流式：provider 层 tool_calls delta 缺失 + 流式桥接零生产接线（解除回落前须先立能力位与降级语义） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -86,6 +86,7 @@
 | [coding-agent-streaming-real](improvements/coding-agent-streaming-real.md) | ✅ SHIPPED（2026-12-01，接管 3 个既有提案） | 🟠 P1 | pi-alignment P2（2.3） | 真增量流式（网络层 delta）、UTF-8 安全切分、sink 生命周期 |
 | [coding-agent-tool-discovery-tiering](improvements/coding-agent-tool-discovery-tiering.md) | ✅ SHIPPED（2026-12-05 验真订正：原 `🔴 OPEN` 是状态漂移，非未实施） | 🟠 P1（Phase 1.4；依赖 1.2 工具协议） | pi-alignment P1（1.4） | 工具太多时既要「模型看得见」又要「token 不爆」——暴露度分层 + 按需发现 |
 | [coding-agent-tool-protocol](improvements/coding-agent-tool-protocol.md) | ✅ SHIPPED（2026-12-15 收口：§五 全部判据已逐条核对兑现、#35/#36 残余已闭合 —— 详见下方；此前状态为 🟡 PARTIAL，其最后一条增量记录：**V8 已落地** —— 装配期能力位（`optional<bool>` + 未填即 run 启动 fail-fast，错误信息点名 `available_models`）+ free_text 解析器**下沉为公共单一实现**（插件与 harness 共用，不是两份拷贝）+ harness 侧 free_text 路径（不下发 `tools`、system 消息列工具名、自由文本还原成调用并真实执行）；change `2026-12-02-tool-protocol-v8-capability` 已归档（`--strict` valid），守卫 `test_agent_harness_capability` 4 例 / 23 断言 ⇒ core 298/298 + examples 39/39。**V7 亦已落地**（执行回路收尾处统一打标 `meta["protocol"]` = native_tool_call / free_text；回路之外键缺席；阶段 F 不适用；「不得降级」= 解析器调用计数可观测；change `2026-12-02-tool-protocol-v7-protocol-label` 已归档，守卫 7 例 / 36 断言 ⇒ core 299/299 + examples 39/39）。**V5 亦已落地**（并行工具执行：轻量 `std::jthread` + index 槽位，回填顺序 == 调用顺序；`tool_call_id` 配对键进两个发射点；§二.7.2 三条款 + 链帧跨线程播种；`parallel=false` 逃生阀；change `2026-12-03-tool-protocol-v5-parallel` 已归档，守卫 6 例 / 53 断言 ⇒ core 300/300 + examples 39/39 + TSan 0 warning）。**本提案 §五 判据（V1/V2/V3/V4a/V4b/V5/V6/V7/V8/V9/V10）已全部兑现** —— **2026-12-15 逐条核对**：5 个未勾的框（V1/V2/V3/V4a/V4b/V6）均已补上**守卫证据**并勾选（V6 按 ADR-0091 §五 已降级为非阻断观察 ⇒ N/A）；**残余的 #35 / #36 亦已闭合**（#35 `tool.execution.update` 2026-12-09 落地；#36 调用前 block/改参 2026-12-03 的 3.2a hook 通路落地）⇒ **本提案无残余，转 ✅ SHIPPED**（判定依据逐条见 §Acceptance Criteria 各条的守卫引用） | 🔴 P0 | pi-alignment P1（1.2） | 原生 tool calling（schema 下发 + tool 角色回填 + 并行 + 校验 + 截断 + 生命周期事件） |
+| [coding-agent-toolcall-streaming](improvements/coding-agent-toolcall-streaming.md) | ✅ SHIPPED（2026-12-17；AC-1…AC-15 全兑现 —— 实现 commit 9acb2a7d，验收见 .rddf/reviews/coding-agent-toolcall-streaming-verify.md，归档 openspec/changes/archive/2026-12-17-coding-agent-toolcall-streaming/） | 🟠 P1 | post-4 | 工具轮无法流式：provider 层 tool_calls delta 缺失 + 流式桥接零生产接线（解除回落前须先立能力位与降级语义） |
 | [coding-agent-transcript-enablement](improvements/coding-agent-transcript-enablement.md) | ✅ SHIPPED（2026-11-30） | 🟠 P1 | pi-alignment Phase 1 收尾（行为变更） | 在 chat 路径启用 `SessionWriter`（transcript 落盘），补齐 `conversation.*` 的发射方，并修掉该 sink 的析构/隔离缺陷 |
 | [coding-agent-turn-loop](improvements/coding-agent-turn-loop.md) | ✅ SHIPPED（2026-12-16 作者批准翻牌；AC-1…AC-7 全勾（按 ADR-0090 §五 逐条回填措辞）+ ADR-0090 V1…V9 全勾 ⇒ 实质残余为零；ADR-0090 同日翻为 ✅ Approved） | 🔴 P0 | pi-alignment P1（1.1 + 1.3） | 由 harness 持有 turn/run 生命周期，替换「单趟 DSL 图 = 一次对话」的现状 |
 | [consolidate-loop-phases-to-shared-helpers](improvements/consolidate-loop-phases-to-shared-helpers.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
@@ -140,7 +141,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [coding-agent-toolcall-streaming](improvements/coding-agent-toolcall-streaming.md) | 🔴 OPEN | 🟠 P1 | post-4 | 工具轮无法流式：provider 层 tool_calls delta 缺失 + 流式桥接零生产接线（解除回落前须先立能力位与降级语义） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -169,7 +169,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 118 份** — SHIPPED 84 · PARTIAL 6 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 118 份** — SHIPPED 85 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
