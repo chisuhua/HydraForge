@@ -25,6 +25,12 @@
 复评时机: Phase 7 / AgentForge 侧有消费者需求提出时
 ```
 
+**触发记录**：尚无（触发判据未满足）。
+- **已发出索取**（2026-12-17）：AgentForge issue #3
+  `https://github.com/chisuhua/AgentForge/issues/3` —— 向上游同步「纯工具轮无可见 delta」口径 +
+  索取字段级消费需求（事件名 / payload / 时序 / 载体面）。
+- ⏳ 等待 AgentForge 回复；**收到字段级需求前 Status 保持 ⏸ GATED**（不得据「已发出索取」翻牌）。
+
 **触发前置检查**（触发后第一件事，否则可能要先补前置单）：
 - AgentForge 如何 opt-in 流式？现状：`enable_streaming` 只经 `TurnProviderAdapter` 构造参数
   （`src/common/llm/turn_provider_adapter.h:24`），demo 在 `examples/pdk_chat_demo/main.cpp:1066` 传入；
