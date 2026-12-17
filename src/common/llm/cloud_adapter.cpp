@@ -7,6 +7,7 @@
 
 #include "cloud_adapter.h"
 #include "sse_stream.h"
+#include "tool_call_stream.h"
 
 #include "agenticdsl/contract/model_catalog.h"
 #include "common/log/log.h"  // Phase 2.0 / Pi #51：窗口按目录查真实值
@@ -27,6 +28,7 @@
 #include <utility>
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 
 namespace agenticdsl {
@@ -224,7 +226,8 @@ LLMError llm_error_for_status(int status_code) {
 // 重试：**流式路径不重试** —— 一旦吐过 delta，重放会产生重复内容。失败以
 // `error()` 暴露（非流式路径仍有 `do_post` 的指数退避重试）。
 // =====================================================================
-class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream {
+class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream,
+                                                       public IToolCallChunkStream {
  public:
   CloudStreamingGenerationStream(LLMConfig config, std::string endpoint,
                                  httplib::Headers headers, std::string body)
@@ -267,13 +270,10 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
       }
 
       while (auto ev = decoder_->next()) {
-        if (ev->data == "[DONE]") {
-          active_ = false;
-          return std::nullopt;
-        }
-        if (auto delta = parse_delta(ev->data); delta.has_value()) {
+        if (auto delta = process_event(ev->data); delta.has_value()) {
           return delta;
         }
+        if (!active_) return std::nullopt;
       }
 
       if (finished_) {
@@ -295,24 +295,91 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
     return err_;
   }
 
+  // === IToolCallChunkStream（L1 私有 SPI）===
+  std::optional<ToolCallChunk> next_chunk() override {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (tool_chunks_.empty()) return std::nullopt;
+    auto chunk = std::move(tool_chunks_.front());
+    tool_chunks_.pop_front();
+    return chunk;
+  }
+  bool supports_tool_call_chunks() const override { return true; }
+  std::optional<std::string> finish_reason() const override {
+    std::lock_guard<std::mutex> lk(mu_);
+    return finish_reason_;
+  }
+
  private:
-  /// 从一条 SSE data 载荷里取 `choices[0].delta.content`。
-  /// 解析失败 ⇒ nullopt（跳过该事件，不把原始 JSON 当文本吐出去）。
-  static std::optional<std::string> parse_delta(const std::string& data) {
+  /// 处理一条 SSE data 载荷：
+  ///  - `[DONE]` ⇒ 结束；
+  ///  - `{"error": ...}` ⇒ 记 err_ + active_=false；
+  ///  - `choices[0].delta.tool_calls[]` ⇒ 入队 tool_chunks_；
+  ///  - `choices[0].finish_reason` ⇒ 记 finish_reason_（尾块不丢）；
+  ///  - `choices[0].delta.content` ⇒ 返回文本增量。
+  std::optional<std::string> process_event(const std::string& data) {
     if (data.empty()) return std::nullopt;
+    if (data == "[DONE]") {
+      active_ = false;
+      return std::nullopt;
+    }
     try {
       const auto j = nlohmann::json::parse(data);
-      if (!j.contains("choices") || !j["choices"].is_array() ||
-          j["choices"].empty()) {
+      if (j.contains("error")) {
+        std::string msg = "provider stream error";
+        if (j["error"].is_object()) {
+          if (j["error"].contains("message") && j["error"]["message"].is_string()) {
+            msg = j["error"]["message"].get<std::string>();
+          } else {
+            msg = j["error"].dump();
+          }
+        } else if (j["error"].is_string()) {
+          msg = j["error"].get<std::string>();
+        }
+        err_ = LLMError{LLMError::Code::ServerError, msg};
+        active_ = false;
         return std::nullopt;
       }
-      const auto& choice = j["choices"][0];
-      if (!choice.contains("delta") || !choice["delta"].is_object()) {
-        return std::nullopt;
-      }
-      const auto& delta = choice["delta"];
-      if (delta.contains("content") && delta["content"].is_string()) {
-        return delta["content"].get<std::string>();
+      if (j.contains("choices") && j["choices"].is_array() &&
+          !j["choices"].empty()) {
+        const auto& choice = j["choices"][0];
+        if (choice.contains("finish_reason") &&
+            choice["finish_reason"].is_string()) {
+          finish_reason_ = choice["finish_reason"].get<std::string>();
+        }
+        if (choice.contains("delta") && choice["delta"].is_object()) {
+          const auto& delta = choice["delta"];
+          if (delta.contains("tool_calls") && delta["tool_calls"].is_array()) {
+            for (const auto& tc : delta["tool_calls"]) {
+              if (!tc.is_object()) continue;
+              ToolCallChunk chunk;
+              if (tc.contains("index") && tc["index"].is_number_integer()) {
+                chunk.index = tc["index"].get<int>();
+                chunk.has_index = true;
+              } else {
+                chunk.index = 0;
+                chunk.has_index = false;
+              }
+              if (tc.contains("id") && tc["id"].is_string()) {
+                chunk.id = tc["id"].get<std::string>();
+              }
+              if (tc.contains("function") && tc["function"].is_object()) {
+                const auto& fn = tc["function"];
+                if (fn.contains("name") && fn["name"].is_string()) {
+                  chunk.name = fn["name"].get<std::string>();
+                }
+                if (fn.contains("arguments")) {
+                  chunk.arguments = fn["arguments"].is_string()
+                                        ? fn["arguments"].get<std::string>()
+                                        : fn["arguments"].dump();
+                }
+              }
+              tool_chunks_.push_back(std::move(chunk));
+            }
+          }
+          if (delta.contains("content") && delta["content"].is_string()) {
+            return delta["content"].get<std::string>();
+          }
+        }
       }
     } catch (...) {
       return std::nullopt;
@@ -363,6 +430,8 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
   bool finished_ = false;    ///< worker 已结束（成功或失败）
   bool active_ = true;
   std::optional<LLMError> err_;
+  std::deque<ToolCallChunk> tool_chunks_;
+  std::optional<std::string> finish_reason_;
   std::atomic<bool> cancel_{false};
   std::thread worker_;
 };
@@ -786,7 +855,8 @@ CloudLLMAdapter::available_models() const {
   // 实现：返回当前 config 声明的单个 ModelInfo (per REQ-ICC-004 + REQ-CLP-006)
   // capabilities: 4 种模型类型 (Chat + ToolUse + Vision + Completion)
   // context_window: 默认 4096 (cloud provider 通常提供大上下文)
-  std::vector<ModelCapability> caps = {ModelCapability::Chat, ModelCapability::ToolUse};
+  std::vector<ModelCapability> caps = {ModelCapability::Chat, ModelCapability::ToolUse,
+                                       ModelCapability::ToolUseStreaming};
   if (config_.provider == "anthropic") {
     // Anthropic 支持 vision
     caps.push_back(ModelCapability::Vision);
@@ -807,8 +877,9 @@ std::unique_ptr<IGenerationStream>
 CloudLLMAdapter::generate_stream(const GenerationRequest& req,
                                   std::stop_token token) {
   if (!is_available()) {
-    // 返回空流（is_active()=false），调用方 next() 会立即得到 nullopt
-    return std::make_unique<CloudGenerationStream>("", /*parse_sse=*/false);
+    // 不得返回 ok=true + 空文本（AC-6）：用带 error() 的空流暴露原因。
+    return std::make_unique<ErrorStream>(
+        LLMError{LLMError::Code::InvalidRequest, "API key not configured"});
   }
 
   if (auto multi_err = validate_multimodal(req); multi_err.has_value()) {

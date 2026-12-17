@@ -129,6 +129,7 @@ public:
     Embedding,   // 向量嵌入
     ToolUse,     // 工具调用
     Vision,      // 视觉输入
+    ToolUseStreaming,  // 流式口能承载 tool_calls delta（独立于 ToolUse）
   };
 
   /// 模型元信息 (Runtime 暴露给 Plugin 的数据)
@@ -169,6 +170,18 @@ inline bool native_tool_capability(const std::vector<ILLMProvider::ModelInfo>& m
   for (const auto& m : models) {
     for (const auto cap : m.capabilities) {
       if (cap == ILLMProvider::ModelCapability::ToolUse) return true;
+    }
+  }
+  return false;
+}
+
+/// `coding-agent-toolcall-streaming` AC-1：流式工具调用能力位（独立于 `ToolUse`）。
+/// 唯一触发源同样是能力表（ADR-0091 §二.7.4）；不得从配置/环境直填。
+inline bool native_tool_streaming_capability(
+    const std::vector<ILLMProvider::ModelInfo>& models) {
+  for (const auto& m : models) {
+    for (const auto cap : m.capabilities) {
+      if (cap == ILLMProvider::ModelCapability::ToolUseStreaming) return true;
     }
   }
   return false;

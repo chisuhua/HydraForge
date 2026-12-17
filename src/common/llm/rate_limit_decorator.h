@@ -11,6 +11,7 @@
 #define AGENTICDSL_LLM_RATE_LIMIT_DECORATOR_H
 
 #include "agenticdsl/contract/i_llm_provider_decorator.h"
+#include "tool_call_stream.h"
 
 #include <chrono>
 #include <memory>
@@ -96,7 +97,7 @@ class RateLimitDecorator : public ILLMProviderDecorator {
    * 预扣 max_tokens, 透传 next()/is_active()/error(), 流结束退还差额
    * (max_tokens - actual_tokens)
    */
-  class RateLimitStream : public IGenerationStream {
+  class RateLimitStream : public IGenerationStream, public IToolCallChunkStream {
    public:
     RateLimitStream(std::unique_ptr<IGenerationStream> inner,
                     RateLimitDecorator* owner,
@@ -106,6 +107,20 @@ class RateLimitDecorator : public ILLMProviderDecorator {
     std::optional<std::string> next(std::stop_token token) override;
     bool is_active() const override;
     std::optional<LLMError> error() const override;
+
+    // tool_call 片段 SPI：条件转发（链内查询向下递归）。
+    std::optional<ToolCallChunk> next_chunk() override {
+      auto* inner = dynamic_cast<IToolCallChunkStream*>(inner_.get());
+      return inner ? inner->next_chunk() : std::nullopt;
+    }
+    bool supports_tool_call_chunks() const override {
+      auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
+      return inner != nullptr && inner->supports_tool_call_chunks();
+    }
+    std::optional<std::string> finish_reason() const override {
+      auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
+      return inner ? inner->finish_reason() : std::nullopt;
+    }
 
    private:
     std::unique_ptr<IGenerationStream> inner_;

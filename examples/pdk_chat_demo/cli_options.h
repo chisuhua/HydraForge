@@ -32,6 +32,8 @@ struct CliOptions {
   std::string trust;
   /// Pi 4.3 / ADR-0092 B3：跳过危险工具的审批提示（显式逃生口，**默认关**）。
   bool yolo = false;
+  /// coding-agent-toolcall-streaming AC-14：显式 opt-in 流式桥接（默认关 ⇒ 既有行为不变）。
+  bool enable_streaming = false;
   /// 位置参数（Pi #65 `--print` 的 prompt；多段以单个空格拼接）。
   std::vector<std::string> positional;
 };

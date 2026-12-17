@@ -11,6 +11,7 @@
 #define AGENTICDSL_LLM_COST_TRACKING_DECORATOR_H
 
 #include "agenticdsl/contract/i_llm_provider_decorator.h"
+#include "tool_call_stream.h"
 
 #include <memory>
 #include <optional>
@@ -79,7 +80,7 @@ class CostTrackingDecorator : public ILLMProviderDecorator {
    * 调用方中断) 时, next() 不会返回 nullopt, recorded_ 保持 false —
    * 由 ~TrackingStream 兜底完成计费, 避免 budget hole。
    */
-  class TrackingStream : public IGenerationStream {
+  class TrackingStream : public IGenerationStream, public IToolCallChunkStream {
    public:
     TrackingStream(std::unique_ptr<IGenerationStream> inner,
                    std::shared_ptr<IBudgetController> budget,
@@ -90,6 +91,20 @@ class CostTrackingDecorator : public ILLMProviderDecorator {
     std::optional<std::string> next(std::stop_token token) override;
     bool is_active() const override;
     std::optional<LLMError> error() const override;
+
+    // tool_call 片段 SPI：条件转发（链内查询向下递归）。
+    std::optional<ToolCallChunk> next_chunk() override {
+      auto* inner = dynamic_cast<IToolCallChunkStream*>(inner_.get());
+      return inner ? inner->next_chunk() : std::nullopt;
+    }
+    bool supports_tool_call_chunks() const override {
+      auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
+      return inner != nullptr && inner->supports_tool_call_chunks();
+    }
+    std::optional<std::string> finish_reason() const override {
+      auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
+      return inner ? inner->finish_reason() : std::nullopt;
+    }
 
    private:
     std::unique_ptr<IGenerationStream> inner_;

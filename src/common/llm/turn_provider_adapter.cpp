@@ -6,6 +6,7 @@
 //  - 用量：provider 给出 token 数则直传；全是 0 时按字符数估算并标 estimated=true
 //    （ADR-0090 §二.5「禁止写死常量」）；金额不臆造（由 CostTrackingDecorator 记账）。
 #include "common/llm/turn_provider_adapter.h"
+#include "common/llm/tool_call_stream.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +26,17 @@ std::size_t messages_chars(const std::vector<ChatMessage>& messages) {
   std::size_t total = 0;
   for (const auto& m : messages) {
     total += m.content.size();
+  }
+  return total;
+}
+
+/// AC-13：completion 估算口径必须覆盖 tool name + arguments 字符数
+/// （流式 / 非流式共用同一实现，口径不得分裂）。
+std::size_t completion_chars(const std::string& text,
+                             const std::vector<ToolCall>& tool_calls) {
+  std::size_t total = text.size();
+  for (const auto& tc : tool_calls) {
+    total += tc.name.size() + tc.arguments.size();
   }
   return total;
 }
@@ -85,7 +97,8 @@ TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
       out.usage.estimated = false;
     } else {
       out.usage.prompt_tokens = estimate_tokens(messages_chars(request.messages));
-      out.usage.completion_tokens = estimate_tokens(r.text.size());
+      out.usage.completion_tokens =
+          estimate_tokens(completion_chars(r.text, r.tool_calls));
       out.usage.estimated = true;
     }
     // usage.cost_usd 保持 0：金额记在 BudgetController（CostTrackingDecorator 唯一写入点）。
@@ -106,8 +119,8 @@ bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_
                                           TurnResponse& out) {
   // 开关 opt-in（默认 false ⇒ 既有非流式行为逐字不变）。
   if (!enable_streaming_) return false;
-  // provider 的流式口只产出文本 delta（不承载原生 tool_calls）⇒ 带 tools 的请求回落 generate()。
-  if (!request.tools.empty()) return false;
+  // 请求前主判定（AC-2）：带 tools 且能力位 false ⇒ 回落 generate()（零流式请求）。
+  if (!request.tools.empty() && !tool_streaming_capable_) return false;
   out = TurnResponse{};
   if (request.messages.empty()) {
     out.ok = false;
@@ -130,11 +143,25 @@ bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_
   }
   if (!stream) return false;  // 没有可消费的流 ⇒ 回落 generate()
 
+  // 取流后的运行时探测（第二道保险，AC-3）：带 tools 时必须确认链上真的产片段，
+  // 否则回落 generate()（不静默丢 tool_calls）。
+  if (!request.tools.empty()) {
+    auto* chunk_stream = dynamic_cast<IToolCallChunkStream*>(stream.get());
+    if (chunk_stream == nullptr || !chunk_stream->supports_tool_call_chunks()) {
+      stream.reset();
+      return false;  // 回落 generate()
+    }
+  }
+
   TurnResponse r;
   r.ok = true;
+  bool cancelled = false;
   try {
     while (stream->is_active()) {
-      if (token.stop_requested()) break;
+      if (token.stop_requested()) {
+        cancelled = true;
+        break;
+      }
       auto chunk = stream->next(token);
       if (!chunk.has_value()) break;
       r.text += *chunk;
@@ -151,15 +178,46 @@ bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_
     r.ok = false;
     r.error_message = "unknown provider exception";
   }
+  if (cancelled && r.ok) {
+    r.ok = false;
+    r.error_message = "cancelled by caller";
+  }
 
   if (!r.ok) {
     out = std::move(r);
     return true;
   }
-  // 流式口不提供 finish_reason/usage ⇒ 与 generate() 的「无 usage」兜底一致：估算并标 estimated。
-  r.finish_reason = "stop";
+
+  // 聚合 tool_call 片段 + 取 finish_reason（尾块）。
+  auto* chunk_stream = dynamic_cast<IToolCallChunkStream*>(stream.get());
+  if (chunk_stream != nullptr && chunk_stream->supports_tool_call_chunks()) {
+    ToolCallAggregator aggregator;
+    while (auto chunk = chunk_stream->next_chunk()) {
+      aggregator.apply_chunk(*chunk);
+    }
+    auto calls = aggregator.finish();
+    if (!calls.has_value()) {
+      r.ok = false;
+      r.error_message = "invalid tool_call stream payload";
+      out = std::move(r);
+      return true;
+    }
+    r.tool_calls = std::move(*calls);
+    if (auto fr = chunk_stream->finish_reason(); fr.has_value()) {
+      r.finish_reason = *fr;
+    }
+  }
+  if (r.finish_reason == "tool_calls" && r.tool_calls.empty()) {
+    r.ok = false;
+    r.error_message = "finish_reason=tool_calls but no tool_calls aggregated";
+    out = std::move(r);
+    return true;
+  }
+  if (r.finish_reason.empty()) r.finish_reason = "stop";
+
+  // usage 估算：与 generate() 的「无 usage」兜底一致（AC-13 覆盖工具参数）。
   r.usage.prompt_tokens = estimate_tokens(messages_chars(request.messages));
-  r.usage.completion_tokens = estimate_tokens(r.text.size());
+  r.usage.completion_tokens = estimate_tokens(completion_chars(r.text, r.tool_calls));
   r.usage.estimated = true;
   out = std::move(r);
   return true;

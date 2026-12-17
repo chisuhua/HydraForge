@@ -1063,7 +1063,8 @@ int main(int argc, char* argv[]) {
     //     - 与 loop/run 的 DSL 路径共用一个 provider ⇒ 不双计、不分裂 mock 脚本。
     //     开关 enable_turn_loop 默认关闭 ⇒ 注入本身无行为影响。
     if (auto* provider = engine->get_llm_provider()) {
-        session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(*provider));
+        session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(
+            *provider, /*enable_streaming=*/cli_options.enable_streaming));
         // ADR-0091 §二.7.4：**装配期能力位** = 能力表（`available_models()`）的投影。
         // 宿主在这里读能力表并把结论交给 ChatSession ⇒ harness 据此决定走原生协议
         // （true）还是自由文本 fallback（false）。
@@ -1179,6 +1180,7 @@ int main(int argc, char* argv[]) {
                         case agenticdsl::ILLMProvider::ModelCapability::Embedding: m.capabilities.push_back("embedding"); break;
                         case agenticdsl::ILLMProvider::ModelCapability::ToolUse: m.capabilities.push_back("tool_use"); break;
                         case agenticdsl::ILLMProvider::ModelCapability::Vision: m.capabilities.push_back("vision"); break;
+                        case agenticdsl::ILLMProvider::ModelCapability::ToolUseStreaming: m.capabilities.push_back("tool_use_streaming"); break;
                     }
                 }
                 rpc_models.push_back(std::move(m));

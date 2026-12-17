@@ -539,6 +539,17 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     }
 
     if (!resp.ok) {
+      // AC-12：流式取消可能以 ok=false 返回 ⇒ 复用既有 cancelled 分支（ADR-0001），
+      // 不得落进 ProviderError 分支。
+      if (token.stop_requested()) {
+        out.ok = false;
+        out.stop_reason = "cancelled";
+        out.error_message = "harness: cancelled during provider call";
+        snapshot_pending();
+        emit(bus_, "harness.run.error",
+             {{"error_code", "Cancelled"}, {"message", out.error_message}}, session_id);
+        return out;
+      }
       out.ok = false;
       out.stop_reason = "error";
       out.error_message = resp.error_message.empty() ? "provider error" : resp.error_message;
@@ -621,6 +632,13 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       }
     }
 
+    // AC-8：截断判定前移到 assistant 消息构造之前（扩展门控之后）——
+    // 工具不执行、assistant 消息不带 tool_calls、本轮终止（stop_reason="length"）。
+    if (resp.finish_reason == "length") {
+      wants_tools = false;
+      turn_calls.clear();
+    }
+
     // assistant 消息**必须**带 tool_calls（协议必需）：否则随后 push 的 role:"tool" 消息
     // 在 transcript 里无所依附 ⇒ 模型看不到自己请求过哪些调用（真实 LLM 验收发现的「反复重做」）
     ChatMessage assistant_msg{"assistant", resp.text};
@@ -656,6 +674,17 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
             {"tool_results", nlohmann::json::array()}},
            session_id);
       break;
+    }
+
+    // AC-12：工具执行前补一次取消检查（取消后不得再尝试执行工具）。
+    if (token.stop_requested()) {
+      out.ok = false;
+      out.stop_reason = "cancelled";
+      out.error_message = "harness: cancelled before tool execution";
+      snapshot_pending();
+      emit(bus_, "harness.run.error",
+           {{"error_code", "Cancelled"}, {"message", out.error_message}}, session_id);
+      return out;
     }
 
     // 1.4b1 按需激活：模型按名调用了一个「当前只在索引里（deferred）」的工具 ⇒ 激活它。

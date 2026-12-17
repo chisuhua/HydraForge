@@ -12,6 +12,7 @@
 #define AGENTICDSL_LLM_COMPLIANCE_DECORATOR_H
 
 #include "agenticdsl/contract/i_llm_provider_decorator.h"
+#include "tool_call_stream.h"
 
 #include <memory>
 #include <string>
@@ -77,7 +78,7 @@ class ComplianceDecorator : public ILLMProviderDecorator {
    * 在流结束 (next() 返回 nullopt) 时计算 completion_hash 并 emit 单个
    * "compliance.log" event
    */
-  class ComplianceStream : public IGenerationStream {
+  class ComplianceStream : public IGenerationStream, public IToolCallChunkStream {
    public:
     ComplianceStream(std::unique_ptr<IGenerationStream> inner,
                      std::shared_ptr<IInteractionBus> bus,
@@ -88,6 +89,20 @@ class ComplianceDecorator : public ILLMProviderDecorator {
     std::optional<std::string> next(std::stop_token token) override;
     bool is_active() const override;
     std::optional<LLMError> error() const override;
+
+    // tool_call 片段 SPI：条件转发（链内查询向下递归）。
+    std::optional<ToolCallChunk> next_chunk() override {
+      auto* inner = dynamic_cast<IToolCallChunkStream*>(inner_.get());
+      return inner ? inner->next_chunk() : std::nullopt;
+    }
+    bool supports_tool_call_chunks() const override {
+      auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
+      return inner != nullptr && inner->supports_tool_call_chunks();
+    }
+    std::optional<std::string> finish_reason() const override {
+      auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
+      return inner ? inner->finish_reason() : std::nullopt;
+    }
 
    private:
     std::unique_ptr<IGenerationStream> inner_;

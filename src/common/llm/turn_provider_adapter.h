@@ -22,7 +22,10 @@ class TurnProviderAdapter : public ITurnProvider {
   ///        启用后，`generate_stream()` 经 `ILLMProvider::generate_stream` 产出文本增量
   ///        （仅当请求**不带 tools** 时 —— provider 流式口不承载原生 tool_calls）。
   explicit TurnProviderAdapter(ILLMProvider& provider, bool enable_streaming = false)
-      : provider_(provider), enable_streaming_(enable_streaming) {}
+      : provider_(provider),
+        enable_streaming_(enable_streaming),
+        tool_streaming_capable_(
+            native_tool_streaming_capability(provider.available_models())) {}
 
   TurnResponse generate(const TurnRequest& request, std::stop_token token) override;
 
@@ -32,6 +35,8 @@ class TurnProviderAdapter : public ITurnProvider {
  private:
   ILLMProvider& provider_;
   bool enable_streaming_ = false;
+  /// 构造期读取并缓存（AC-1：不得每轮调 available_models()）。
+  bool tool_streaming_capable_ = false;
 };
 
 }  // namespace agenticdsl

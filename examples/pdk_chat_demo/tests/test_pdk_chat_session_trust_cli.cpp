@@ -91,12 +91,14 @@ TEST_CASE("AC-4: --trust carries the CLI decision through parsing", "[trust][ac4
 
 TEST_CASE("cli table: trust and yolo are appended at the tail", "[trust][cli]") {
   const auto& table = pdk_chat_demo::cli_flag_declarations();
-  REQUIRE(table.size() == 16);
+  REQUIRE(table.size() == 17);
   REQUIRE(table[14].long_name == "trust");
   REQUIRE(table[14].value_kind == pdk_chat_demo::CliValueKind::string);
   REQUIRE(table[14].value_name == "trusted|untrusted");
   REQUIRE(table[15].long_name == "yolo");
   REQUIRE(table[15].value_kind == pdk_chat_demo::CliValueKind::flag);
+  REQUIRE(table[16].long_name == "enable-streaming");
+  REQUIRE(table[16].value_kind == pdk_chat_demo::CliValueKind::flag);
 }
 
 // ==================== AC-5 的配置通道（不是信任来源） ====================

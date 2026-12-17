@@ -55,6 +55,9 @@ const std::vector<CliFlagSpec>& cli_flag_declarations() {
     {"yolo", "", CliValueKind::flag, "",
      "Skip approval prompts for dangerous tools (explicit escape hatch; off by default)",
      CliDestination::yolo},
+    {"enable-streaming", "", CliValueKind::flag, "",
+     "Opt in to TurnProviderAdapter streaming bridge (default off; behavior unchanged)",
+     CliDestination::enable_streaming},
   };
   return table;
 }
@@ -82,6 +85,7 @@ CliParseResult parse_cli_args(int argc, char* argv[]) {
       result.options.no_context_files = parsed["no-context-files"].as<bool>();
       if (parsed.count("trust")) result.options.trust = parsed["trust"].as<std::string>();
       result.options.yolo = parsed.count("yolo") > 0;
+      result.options.enable_streaming = parsed.count("enable-streaming") > 0;
       if (parsed.count("session")) result.options.session_id = parsed["session"].as<std::string>();
       if (parsed.count("provider")) result.options.provider = parsed["provider"].as<std::string>();
       if (parsed.count("fork")) result.options.fork_node_id = parsed["fork"].as<std::string>();

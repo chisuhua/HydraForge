@@ -22,14 +22,16 @@ TEST_CASE("parser accepts mock mode", "[cli][stage3]") {
   CHECK(result.options.mode.empty());
 }
 
-TEST_CASE("declaration table contains exactly the sixteen flags", "[cli][stage3]") {
+TEST_CASE("declaration table contains exactly the seventeen flags", "[cli][stage3]") {
   const auto& table = pdk_chat_demo::cli_flag_declarations();
-  REQUIRE(table.size() == 16);  // 1.4b2 增 --tools / --no-tools；transcript 批次增 --transcript；
+  REQUIRE(table.size() == 17);  // 1.4b2 增 --tools / --no-tools；transcript 批次增 --transcript；
                                 // Phase 2.1 增 --no-context-files；
-                                // Pi 4.3 增 --trust / --yolo（ADR-0092 B3）
+                                // Pi 4.3 增 --trust / --yolo（ADR-0092 B3）；
+                                // coding-agent-toolcall-streaming 增 --enable-streaming
   // 新增的两项必须在**表尾**（既有下标不漂移 —— 上面 CHECK(table[N]) 都按下标断言）
   CHECK(table[14].long_name == "trust");
   CHECK(table[15].long_name == "yolo");
+  CHECK(table[16].long_name == "enable-streaming");
   CHECK(table[0].long_name == "mock");
   CHECK(table[1].long_name == "session");
   CHECK(table[2].long_name == "print");
@@ -43,6 +45,16 @@ TEST_CASE("declaration table contains exactly the sixteen flags", "[cli][stage3]
   CHECK(table[9].long_name == "allow-training-capture");
   CHECK(table[12].long_name == "transcript");
   CHECK(table[13].long_name == "no-context-files");
+}
+
+TEST_CASE("--enable-streaming parses into the option", "[cli_parser][toolcall_streaming]") {
+  auto with = parse({"pdk_chat_demo", "--enable-streaming"});
+  REQUIRE(with.ok);
+  CHECK(with.options.enable_streaming);
+
+  auto without = parse({"pdk_chat_demo"});
+  REQUIRE(without.ok);
+  CHECK_FALSE(without.options.enable_streaming);
 }
 
 TEST_CASE("--no-context-files parses into the option", "[cli_parser][pi-9]") {

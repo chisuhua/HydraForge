@@ -105,6 +105,7 @@ add_library(agenticdsl_common STATIC
     src/common/llm/rate_limit_decorator.cpp     # Phase 5: RateLimitDecorator 配额限制 (REQ-IPD-004)
     src/common/llm/tracing_decorator.cpp        # Phase 6a: TracingDecorator 事件追踪 (ADR-0068 §决策 3)
     src/common/llm/turn_provider_adapter.cpp      # B1.1: ILLMProvider → ITurnProvider 适配 (ADR-0090 §二.4)
+    src/common/llm/tool_call_stream.cpp           # coding-agent-toolcall-streaming: L1 tool_call 片段 SPI + 聚合器
     src/common/llm/model_catalog_adapter.cpp      # Phase 2.0 / Pi #51: ModelInfo(L1) → ModelDescriptor(L3)
     src/common/llm/serializing_decorator.cpp    # Wave 1 #2: SerializingDecorator 修复 CloudLLMAdapter 多线程 SIGSEGV
     src/common/llm/routing_provider.cpp          # Phase 4.2 / Pi #47 #48: 虚拟模型路由装饰器

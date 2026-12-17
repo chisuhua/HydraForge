@@ -26,9 +26,9 @@ export DEEPSEEK_API_KEY=sk-...
 
 ## 二、参数表
 
-> 全部参数（`--help` 实测 17 项）：`--mock` `--session` `--print` `--provider` `--mode`
+> 全部参数（`--help` 实测 18 项）：`--mock` `--session` `--print` `--provider` `--mode`
 > `--fork` `--name` `--system-prompt` `--append-system-prompt` `--allow-training-capture`
-> `--tools` `--no-tools` `--transcript` `--no-context-files` `--trust` `--yolo` `--help`
+> `--tools` `--no-tools` `--transcript` `--no-context-files` `--trust` `--yolo` `--enable-streaming` `--help`
 
 | 参数 | 值 | 作用 |
 |---|---|---|
@@ -48,6 +48,27 @@ export DEEPSEEK_API_KEY=sk-...
 | `--no-context-files` | — | 不读 `AGENTS.md` / `SYSTEM.md` / `APPEND_SYSTEM.md` 进 system prompt |
 | `--trust <trusted\|untrusted>` | `trusted` / `untrusted` | 显式信任 / 不信任当前项目（跳过已存决策查找）。**非法值 fail-fast**（退出码 1） |
 | `--yolo` | — | 跳过危险工具的审批询问（**显式逃生口，默认关**） |
+| `--enable-streaming` | — | 显式 opt-in 流式桥接（**默认关** ⇒ 行为逐字不变）；见下方「流式工具轮」 |
+
+### 流式工具轮（`--enable-streaming`）
+
+`TurnProviderAdapter` 的流式桥接默认关闭；开启后带 `tools` 的轮次在 provider 宣告
+`ModelCapability::ToolUseStreaming` 且装饰链 forwarding 完整时走流式（文本增量 + 工具调用聚合）。
+
+```bash
+./build/examples/pdk_chat_demo/pdk_chat_demo --enable-streaming --print "查一下 TODO"
+```
+
+SDK 侧构造方式：
+
+```cpp
+auto adapter = std::make_shared<agenticdsl::TurnProviderAdapter>(
+    *engine->get_llm_provider(), /*enable_streaming=*/true);
+```
+
+⚠️ **预算口径提示**：开启流式后，工具轮暂按 `max_tokens` 扣减预算
+（`CostTrackingDecorator::TrackingStream` 的既有口径），而非实际用量；
+该口径不在本 change 修正范围内。
 
 ---
 
