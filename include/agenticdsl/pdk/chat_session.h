@@ -389,9 +389,16 @@ public:
     ///   **必须是同一个实例**，否则扩展订阅与派发点不在同一张表上。
     void set_extension_registry(agenticdsl::IExtensionRegistry* registry);
 
-    /// 注入审批门控（1.4b3）：`ToolExposure::kModelOnly` 的工具执行前必须过它。
+    /// 注入审批门控（1.4b3）：**仅当未注入 tool backend**（`set_tool_backend` 为空）时
+    /// 由本地执行回路调用（该回路只对 `ToolExposure::kModelOnly` 的工具调用它）；
     /// **不注入 ⇒ 默认拒绝**（安全默认：没有审批人就不该执行「需审批」的工具）。
     /// 返回 true = 放行；false = 拒绝（`ErrorCode::PermissionDenied`，`tool.execution.end` 照发）。
+    ///
+    /// ⚠️ **注入 `set_tool_backend` 后本门不生效**：审批改由 backend 的审批链负责
+    /// （`CoordinatorBackend`：`host_callback` → 传给它构造参数的 `gate` → 默认拒绝）。
+    /// 只调本方法而不给 backend 传审批回调 ⇒ 需审批的工具会被默认拒绝（fail-closed），
+    /// 而不是走这里注入的 gate。
+    /// ⚠️ 审批判据与 `ToolExposure` 无关（ADR-0092 §D2 解耦）：`kModelOnly` 不再隐含审批语义。
     void set_approval_gate(agenticdsl::ToolApprovalGate gate);
 
     // === 压缩 v2（Phase 2.2 / ADR-0079 v1.3 / Pi #30）===

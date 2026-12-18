@@ -14,7 +14,7 @@ HydraForge **不提供内置沙箱**。工具执行的安全性依赖下列**已
 |------|------|------|
 | `ToolRegistry` 元数据（layer / category / 注解） | 暴露度分层与审批门控的输入 | `src/common/policy/execution_policy.h` |
 | `ToolExposurePolicy` | hidden / model_only / deferred / direct 四档暴露度 | `include/agenticdsl/contract/tool_exposure_policy.h` |
-| `ToolApprovalGate` | `model_only` 工具执行前必须过审批；**未注入 ⇒ 默认拒绝** | `include/agenticdsl/contract/tool_approval.h` |
+| `ToolApprovalGate` | 本地执行回路（未注入 tool backend）对 `model_only` 工具的审批门；**未注入 ⇒ 默认拒绝**。注入 backend 后审批归 backend 审批链（`host_callback` → gate → 默认拒绝），`exposure` 不承担审批语义（ADR-0092 §D2） | `include/agenticdsl/contract/tool_approval.h` |
 | JSON Schema 校验 | 工具参数在进入执行前校验 + 宽松强制转换 | `src/common/tools/tool_schema_validator.cpp` |
 | `PathPolicy` / `ShellGuard` | 文件路径与 shell 命令的白名单约束 | `src/common/policy/` |
 | `SkillInterpreter` | **子进程**隔离（posix_spawn + IPC） | `src/modules/skill_interpreter/` |

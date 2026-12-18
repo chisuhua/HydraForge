@@ -730,8 +730,15 @@ ToolResult ToolCoordinator::execute(
   }
 
   // ===== Step 2: Approval check (委托 ApprovalHandler) =====
+  // 审批人必须看到真实参数（ADR-AF-006-U2 / issue #28）: effective_args 已含 pre-hook
+  // 修改与 coercion 后的值。审计日志仍走 args_hash / 参数键，不落 raw args。
+  nlohmann::json preview_args = nlohmann::json::object();
+  for (const auto& [k, v] : effective_args) preview_args[k] = v;
+  const std::string args_json_str = preview_args.dump();
   ToolPreview preview;
-  preview.command_line = meta.name + "(" + std::to_string(effective_args.size()) + " args)";
+  preview.command_line =
+      effective_args.empty() ? meta.name : meta.name + " " + args_json_str;
+  preview.arguments_json = args_json_str;
   preview.risk_summary = "Tool category: " + cat_str;
   preview.metadata_json = metadata_to_json(meta);  // C6: Attach metadata JSON for TUI approval display
 

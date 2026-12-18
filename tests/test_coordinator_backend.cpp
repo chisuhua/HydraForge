@@ -224,6 +224,46 @@ TEST_CASE("coordinator backend: approval-required tool without callback is denie
   }
 }
 
+TEST_CASE("coordinator backend: approval preview carries real tool arguments",
+          "[coordinator-backend][approval][preview]") {
+  // issue #28 (ADR-AF-006-U2): host_callback 收到的 ApprovalRequest.preview 必须带真实参数
+  // （此前只有 `name(N args)` 占位）。
+  Captured cap;
+  agenticdsl::ToolRegistry registry;
+  const std::string name = "demo/needs_approval";
+  auto meta = make_meta(name, agenticdsl::ToolExposure::kDirect);
+  meta.approval.force_approval_always = true;
+  registry.register_tool_function(
+      name, meta,
+      [&cap](const std::unordered_map<std::string, std::string>& args) {
+        cap.calls++;
+        cap.args = args;
+        return nlohmann::json{{"ok", true}};
+      });
+
+  agenticdsl::ApprovalRequest seen;
+  bool called = false;
+  auto host = [&](const agenticdsl::ApprovalRequest& req, int) {
+    called = true;
+    seen = req;
+    return true;
+  };
+  auto bus = std::make_shared<agenticdsl::InMemoryBus>();
+  auto policy = std::shared_ptr<agenticdsl::IExecutionPolicy>(
+      agenticdsl::PolicyFactory::create(agenticdsl::PolicyMode::Yolo));
+  agenticdsl::CoordinatorBackend backend(registry, policy, {}, bus, "sess-preview",
+                                         /*caller_layer=*/"workflow", host);
+  const auto batch = agenticdsl::execute_tool_calls(
+      registry, {agenticdsl::ToolCall{"c1", name, R"({"path":"a.txt"})"}},
+      "sess-preview", bus.get(), {}, {}, {}, &backend);
+  bus->wait_for_drain();
+
+  REQUIRE(batch.outcomes[0].ok());
+  REQUIRE(called);
+  REQUIRE(seen.preview.arguments_json == R"({"path":"a.txt"})");
+  REQUIRE(seen.preview.command_line == name + R"( {"path":"a.txt"})");
+}
+
 // ADR-0091 §五 V9：3 个调用（1 成功 + 1 未知工具 + 1 非法参数）⇒ 3 条 `tool.execution.end` 全发，
 // 且回填顺序 = 调用顺序。注入后端后这条才真正可判（非法参数现在由 Coordinator 的 schema 校验产生）。
 //

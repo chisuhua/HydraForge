@@ -17,11 +17,11 @@ namespace agenticdsl {
 /**
  * @brief 审批处理器 — 整合 policy 决策 + callback 调用
  *
- * 流程 (C3 tasks §6.3):
- * 1. 调用 policy.requires_approval(meta, ctx) 判断是否需要审批
- * 2. 若不需要审批, 直接返回 true (auto-approve)
- * 3. 若需要审批, 构造 ApprovalRequest 并调用注入的 callback
- * 4. callback 超时视为拒绝 (defense-in-depth)
+ * 流程 (与 approval_handler.cpp 实现顺序一致):
+ * 1. policy.should_execute(meta, ctx) == false ⇒ 返回 false (Plan 模式不自动执行)
+ * 2. policy.can_skip(meta, ctx) == true ⇒ 返回 true (跳过审批直接放行)
+ * 3. policy.requires_approval(meta, ctx) == false ⇒ 返回 true (不需要审批直接放行)
+ * 4. 需要审批 ⇒ 构造 ApprovalRequest 并调用注入的 callback (无 callback / 超时视为拒绝)
  *
  * 集成方式: 由 NodeExecutor 在 tool 调用前调用 process_request()
  *
@@ -43,10 +43,10 @@ class ApprovalHandler : public IApprovalHandler {
   /**
    * @brief 处理一次工具调用的审批请求 (Sprint 19: override IApprovalHandler)
    *
-   * 流程:
-   * 1. policy.requires_approval(meta, ctx) -> 是否需要审批
-   * 2. policy.can_skip(meta, ctx) -> 是否可跳过审批
-   * 3. policy.should_execute(meta, ctx) -> 是否应执行 (Plan 模式可能 false)
+   * 流程 (与实现顺序一致):
+   * 1. policy.should_execute(meta, ctx) == false -> false (Plan 模式可能 false)
+   * 2. policy.can_skip(meta, ctx) == true -> true (跳过审批直接放行)
+   * 3. policy.requires_approval(meta, ctx) == false -> true (不需要审批直接放行)
    * 4. 构造 ApprovalRequest + 调用 callback(req, timeout)
    *
    * @param meta 工具元数据

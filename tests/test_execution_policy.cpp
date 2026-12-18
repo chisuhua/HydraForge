@@ -238,6 +238,37 @@ TEST_CASE("yolo_switch_requires_confirmation", "[policy][switch]") {
  }
 }
 
+// ============ issue #29: IExecutionPolicy 兼容方法有默认实现 ============
+
+namespace {
+
+// 只实现 ApprovalHandler 实际消费的 3 个判定方法；request_approval / get_layer 不覆盖。
+class MinimalPolicy : public IExecutionPolicy {
+ public:
+  bool requires_approval(const ToolMetadata&, const ToolCallContext&) const override {
+    return false;
+  }
+  bool should_execute(const ToolMetadata&, const ToolCallContext&) const override {
+    return true;
+  }
+  bool can_skip(const ToolMetadata&, const ToolCallContext&) const override {
+    return true;
+  }
+};
+
+} // namespace
+
+TEST_CASE("execution_policy_compat_methods_have_defaults", "[policy][interface]") {
+ MinimalPolicy policy;
+ ToolMetadata meta = make_tool_meta(ToolCategory::ReadOnly);
+ ToolCallContext ctx = make_ctx();
+ ToolPreview preview = make_preview();
+
+ // 默认实现：get_layer = Workflow；request_approval = 恒拒绝（fail-closed）
+ REQUIRE(policy.get_layer(meta) == LayerProfile::Workflow);
+ REQUIRE(policy.request_approval(meta, ctx, preview, nullptr) == false);
+}
+
 // ============ §7.2.2 模式切换确认规则 ============
 
 TEST_CASE("plan_to_agent_silent", "[policy][switch]") {

@@ -19,11 +19,12 @@ namespace agenticdsl {
 /**
  * @brief 工具预览 — 用户审批时看到的变更摘要
  *
- * 由 executor 层在调用 IExecutionPolicy::request_approval 前构造.
- * 不包含敏感信息 (如密码), 仅用于用户决策 (defense-in-depth).
+ * 由 executor / ToolCoordinator 层在调用审批回调前构造.
+ * 仅用于用户决策 (defense-in-depth), **不得**原样写入审计日志/事件
+ * (审计侧另有 cmd_hash / args-only-keys 脱敏口径).
  */
 struct ToolPreview {
-  /// 完整命令 (如 `rm -rf /tmp/foo`)
+  /// 完整命令 / 参数摘要 (如 `rm -rf /tmp/foo`, ToolCoordinator 填 `tool {"arg":"v"}`)
   std::string command_line;
   /// 文件变更 diff (Edit/Write 工具)
   std::string diff_text;
@@ -35,6 +36,9 @@ struct ToolPreview {
   std::string risk_summary;
   /// ToolMetadata JSON (C6: 用于 TUI 审批展示)
   std::string metadata_json;
+  /// 工具实际参数 JSON 对象 (审批展示用; 由构造方填入, 如 ToolCoordinator 的
+  /// post-coercion effective_args). 空串 = 未提供
+  std::string arguments_json;
 };
 
 /**
@@ -63,7 +67,7 @@ struct ApprovalRequest {
 /**
  * @brief 审批回调 — Oracle 决议 sync callback 接口
  *
- * Executor 层在调用 IExecutionPolicy::request_approval 前注入此 callback.
+ * 由 ApprovalHandler / CoordinatorBackend 等构造方在调用审批前注入此 callback.
  * callback 实现可选用不同 transport: stdin / IInteractionBus / 测试桩.
  *
  * **不实现 EventBus request_id 关联基础设施** (Oracle 决议):

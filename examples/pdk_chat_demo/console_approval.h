@@ -115,7 +115,12 @@ inline agenticdsl::ToolApprovalGate make_demo_approval_gate(bool yolo,
     agenticdsl::ApprovalRequest req;
     req.tool_name = call.name;
     req.meta = meta;
-    req.preview.command_line = call.name;
+    // 与 ToolCoordinator 审批路径同口径：preview 带真实参数（issue #28）
+    req.preview.arguments_json = call.arguments;
+    req.preview.command_line =
+        call.arguments.empty() || call.arguments == "{}"
+            ? call.name
+            : call.name + " " + call.arguments;
     // 与 `ApprovalCallback` 同一个上界来源（backend 内部也传 300000）。
     return callback(req, /*timeout_ms=*/300000);
   };

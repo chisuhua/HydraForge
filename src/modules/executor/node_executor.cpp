@@ -809,9 +809,12 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   } else if (approval_handler_) {
     ToolPreview preview;
     preview.command_line = tool_name;
+    nlohmann::json preview_args = nlohmann::json::object();
     for (const auto& [k, v] : args) {
       preview.command_line += " " + k + "=" + v;
+      preview_args[k] = v;
     }
+    preview.arguments_json = preview_args.dump();
     preview.risk_summary = "Tool: " + tool_name + " at " + node_path;
 
     if (!approval_handler_->process_request(meta, tool_ctx, preview)) {
