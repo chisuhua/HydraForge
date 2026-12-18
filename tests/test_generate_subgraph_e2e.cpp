@@ -339,3 +339,25 @@ TEST_CASE("P2: output_keys stores an array for multiple generated graphs",
   REQUIRE(r.final_context.at("paths").is_array());
   REQUIRE(r.final_context.at("paths").size() == 2);
 }
+
+// ── Q: 生成图内 tool_call（2026-12-18 补）────────────────────────────────────
+// 架构文档 §十 Q2 的 tool_call 半边：A–I 实验只验过 assign / 再生成 / fork-join，
+// 这里用 mock（CI 无 key）钉住「动态图内 tool_call 可执行并写上下文」。
+// 真实 LLM 对应用例：tests/test_generate_subgraph_real_llm.cpp（must_realllm）。
+TEST_CASE("Q: a tool_call inside a generated dynamic graph executes",
+          "[meta-loop][e2e][tool_call]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/calc"]}
+    - {id: calc, type: tool_call, tool: calculate, arguments: {a: "2", b: "3", op: "+"}, output_keys: ["sum"], next: ["/dynamic/d1/done"]}
+    - {id: done, type: assign, assign: {tool_ran: "yes"}}
+  )"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/calc");
+  REQUIRE(r.final_context.value("tool_ran", "") == "yes");
+  REQUIRE(r.final_context.contains("sum"));
+  REQUIRE(r.final_context["sum"].value("result", 0.0) == 5.0);
+}

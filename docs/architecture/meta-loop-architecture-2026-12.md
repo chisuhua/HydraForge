@@ -198,7 +198,7 @@
 | # | 问题 | 为什么重要 |
 |---|---|---|
 | Q1 | 跨 turn 的残留：调度器状态已随每次 `run()` 新建（`engine.cpp:413`），待验证的是调用方跨 turn 传入的 Context/Session，以及显式 `DSLEngine::append_graphs`（`engine.cpp:445-448`）对 `full_graphs_` 的持久化 | ADR-0090 §2.9-1 的「每 turn 复位」需按此口径重新取证 |
-| Q2 | 生成图内 `tool_call` / `llm_call` 是否可用 | 只用 `assign` / 再生成 / `fork` 验过（研究 §六） |
+| Q2 | 生成图内 `tool_call` / `llm_call` 是否可用 | `tool_call` 已覆盖：mock 回归用例 Q（`test_generate_subgraph_e2e.cpp`，2026-12-18）+ 真实 LLM E2E（prompt 手写工具清单）；`llm_call` 仍未验 |
 | Q3 | `termination_mode: soft` 的动态 `end` 是否真能不终止 | 代码上可以，未实测 |
 | Q4 | 长链（>20 跳）耗时 / 内存 | 只验过「不崩溃」，未定量 |
 | Q5 | 是否需要 `dsl.*` 事件面与 `iteration` 计数 | 观测与协议化的前提 |

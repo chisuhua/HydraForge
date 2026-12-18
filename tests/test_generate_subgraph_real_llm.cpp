@@ -57,6 +57,9 @@ nodes:
     type: generate_subgraph
     prompt_template: |
       Task: {{ task }}
+      Available tools (hand-written list; the engine does not inject a tool schema yet):
+        - calculate: evaluates a op b, where op is one of + - * /.
+          arguments: a (number string), b (number string), op (operator string).
       Reply with exactly one AgenticDSL markdown block and nothing else.
       The block's heading line must be: ### AgenticDSL `/dynamic/llm_plan`
       Below the heading, wrap the body in a yaml code fence (triple backticks,
@@ -65,9 +68,11 @@ nodes:
       Inside the body emit:
         graph_type: subgraph
         nodes:
-          - {id: start, type: start, next: ["/dynamic/llm_plan/done"]}
+          - {id: start, type: start, next: ["/dynamic/llm_plan/calc"]}
+          - {id: calc, type: tool_call, tool: calculate, arguments: {a: "2", b: "3", op: "+"}, output_keys: ["sum"], next: ["/dynamic/llm_plan/done"]}
           - {id: done, type: assign, assign: {llm_generated: "yes"}}
-      Use only the node type assign; do not call tools.
+      The calculate call must compute 2 + 3 and write its result to the key `sum`.
+      Do not use any other tool and do not add other node types.
     output_keys: ["generated_path"]
 # --- END AgenticDSL ---
 ```
@@ -91,7 +96,7 @@ TEST_CASE("real LLM: generate_subgraph registers and executes a /dynamic graph e
   engine->set_llm_provider(std::move(provider));
 
   agenticdsl::Context ctx;
-  ctx["task"] = std::string("emit a minimal subgraph");
+  ctx["task"] = std::string("emit a minimal subgraph that calls calculate(a=2, b=3, op=+)");
 
   auto r = engine->run(ctx);
 
@@ -108,10 +113,16 @@ TEST_CASE("real LLM: generate_subgraph registers and executes a /dynamic graph e
 
   // 生成 → 注册 → 执行 → 上下文落地
   bool saw_dynamic_node = false;
+  bool saw_tool_node = false;
   for (const auto& t : engine->get_last_traces()) {
     if (t.node_path.rfind("/dynamic/llm_plan/", 0) == 0) saw_dynamic_node = true;
+    if (t.node_path == "/dynamic/llm_plan/calc") saw_tool_node = true;
   }
   REQUIRE(saw_dynamic_node);
+  REQUIRE(saw_tool_node);
+  // 动态图内的 tool_call 真执行了：calculate(2, 3, +) → sum.result == 5
+  REQUIRE(r.final_context.contains("sum"));
+  REQUIRE(r.final_context["sum"].value("result", 0.0) == 5.0);
   REQUIRE(r.final_context.value("llm_generated", "") == "yes");
   REQUIRE(r.final_context.value("generated_path", "") == "/dynamic/llm_plan");
 }
