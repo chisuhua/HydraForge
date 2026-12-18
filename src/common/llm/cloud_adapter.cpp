@@ -226,8 +226,10 @@ LLMError llm_error_for_status(int status_code) {
 // 重试：**流式路径不重试** —— 一旦吐过 delta，重放会产生重复内容。失败以
 // `error()` 暴露（非流式路径仍有 `do_post` 的指数退避重试）。
 // =====================================================================
-class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream,
-                                                       public IToolCallChunkStream {
+class CloudLLMAdapter::CloudStreamingGenerationStream
+    : public IGenerationStream,
+      public IToolCallChunkStream,
+      public IToolCallChunkStreamListener {
  public:
   CloudStreamingGenerationStream(LLMConfig config, std::string endpoint,
                                  httplib::Headers headers, std::string body)
@@ -270,9 +272,32 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
       }
 
       while (auto ev = decoder_->next()) {
-        if (auto delta = process_event(ev->data); delta.has_value()) {
-          return delta;
+        std::vector<ToolCallChunk> arrived;
+        auto delta = process_event(ev->data, &arrived);
+        if (!arrived.empty()) {
+          // 实时片段回调：必须在**释放锁之后**调用（不得持锁调外部回调）。
+          auto listener = chunk_listener_;
+          lk.unlock();
+          bool listener_failed = false;
+          if (listener) {
+            for (const auto& chunk : arrived) {
+              try {
+                listener(chunk);
+              } catch (...) {
+                listener_failed = true;
+                break;
+              }
+            }
+          }
+          lk.lock();
+          if (listener_failed) {
+            err_ = LLMError{LLMError::Code::ServerError,
+                            "tool_call chunk listener exception"};
+            active_ = false;
+            return std::nullopt;
+          }
         }
+        if (delta.has_value()) return delta;
         if (!active_) return std::nullopt;
       }
 
@@ -309,14 +334,22 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
     return finish_reason_;
   }
 
+  // === IToolCallChunkStreamListener（L1 私有可选实时回调）===
+  void set_tool_call_chunk_listener(
+      std::function<void(const ToolCallChunk&)> listener) override {
+    std::lock_guard<std::mutex> lk(mu_);
+    chunk_listener_ = std::move(listener);
+  }
+
  private:
   /// 处理一条 SSE data 载荷：
   ///  - `[DONE]` ⇒ 结束；
   ///  - `{"error": ...}` ⇒ 记 err_ + active_=false；
-  ///  - `choices[0].delta.tool_calls[]` ⇒ 入队 tool_chunks_；
+  ///  - `choices[0].delta.tool_calls[]` ⇒ 入队 tool_chunks_（同时收集到 `arrived`）；
   ///  - `choices[0].finish_reason` ⇒ 记 finish_reason_（尾块不丢）；
   ///  - `choices[0].delta.content` ⇒ 返回文本增量。
-  std::optional<std::string> process_event(const std::string& data) {
+  std::optional<std::string> process_event(const std::string& data,
+                                           std::vector<ToolCallChunk>* arrived = nullptr) {
     if (data.empty()) return std::nullopt;
     if (data == "[DONE]") {
       active_ = false;
@@ -373,6 +406,7 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
                                         : fn["arguments"].dump();
                 }
               }
+              if (arrived != nullptr) arrived->push_back(chunk);
               tool_chunks_.push_back(std::move(chunk));
             }
           }
@@ -431,6 +465,7 @@ class CloudLLMAdapter::CloudStreamingGenerationStream : public IGenerationStream
   bool active_ = true;
   std::optional<LLMError> err_;
   std::deque<ToolCallChunk> tool_chunks_;
+  std::function<void(const ToolCallChunk&)> chunk_listener_;
   std::optional<std::string> finish_reason_;
   std::atomic<bool> cancel_{false};
   std::thread worker_;

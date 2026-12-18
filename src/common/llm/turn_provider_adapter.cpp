@@ -156,6 +156,38 @@ bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_
   TurnResponse r;
   r.ok = true;
   bool cancelled = false;
+
+  // 实时 tool_call 进度（`coding-agent-toolcall-delta-progress`）：探测 L1 监听接口。
+  // 只对带 tools 的请求注册（无 tools 轮零回调）；未命中 ⇒ 保持既有「循环后排空」路径。
+  auto* chunk_stream = dynamic_cast<IToolCallChunkStream*>(stream.get());
+  const bool chunk_stream_ok =
+      chunk_stream != nullptr && chunk_stream->supports_tool_call_chunks();
+  ToolCallAggregator aggregator;
+  bool used_listener = false;
+  if (!request.tools.empty() && chunk_stream_ok) {
+    if (auto* listener_stream =
+            dynamic_cast<IToolCallChunkStreamListener*>(stream.get())) {
+      used_listener = true;
+      auto cb = tool_call_delta_cb_;
+      listener_stream->set_tool_call_chunk_listener(
+          [&aggregator, cb](const ToolCallChunk& chunk) {
+            aggregator.apply_chunk(chunk);
+            if (!cb) return;
+            // 空片段不发；首片仅带 name/id 而 arguments 为空串时照发。
+            if (chunk.arguments.empty() && chunk.name.empty() &&
+                chunk.id.empty()) {
+              return;
+            }
+            ToolCallDelta delta;
+            delta.index = chunk.has_index ? chunk.index : 0;
+            delta.arguments_delta = chunk.arguments;
+            delta.tool_call_id = chunk.id;
+            delta.name = chunk.name;
+            cb(delta);
+          });
+    }
+  }
+
   try {
     while (stream->is_active()) {
       if (token.stop_requested()) {
@@ -189,11 +221,11 @@ bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_
   }
 
   // 聚合 tool_call 片段 + 取 finish_reason（尾块）。
-  auto* chunk_stream = dynamic_cast<IToolCallChunkStream*>(stream.get());
-  if (chunk_stream != nullptr && chunk_stream->supports_tool_call_chunks()) {
-    ToolCallAggregator aggregator;
-    while (auto chunk = chunk_stream->next_chunk()) {
-      aggregator.apply_chunk(*chunk);
+  if (chunk_stream_ok) {
+    if (!used_listener) {
+      while (auto chunk = chunk_stream->next_chunk()) {
+        aggregator.apply_chunk(*chunk);
+      }
     }
     auto calls = aggregator.finish();
     if (!calls.has_value()) {

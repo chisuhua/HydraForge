@@ -10,13 +10,16 @@
 #pragma once
 
 #include "agenticdsl/contract/illm_turn.h"
+#include "agenticdsl/contract/iturn_provider_tool_call_delta.h"
 #include "common/llm/llm_types.h"
 
 #include <stop_token>
+#include <utility>
 
 namespace agenticdsl {
 
-class TurnProviderAdapter : public ITurnProvider {
+class TurnProviderAdapter : public ITurnProvider,
+                            public ITurnProviderToolCallDelta {
  public:
   /// @param enable_streaming opt-in 流式桥接（默认 false ⇒ 行为逐字不变）：
   ///        启用后，`generate_stream()` 经 `ILLMProvider::generate_stream` 产出文本增量
@@ -32,11 +35,18 @@ class TurnProviderAdapter : public ITurnProvider {
   bool generate_stream(const TurnRequest& request, std::stop_token token,
                        const TurnStreamCallback& on_delta, TurnResponse& out) override;
 
+  /// `ITurnProviderToolCallDelta`（可选接口；harness 在调用 generate_stream 前注册、后清除）。
+  void set_tool_call_delta_callback(ToolCallDeltaCallback cb) override {
+    tool_call_delta_cb_ = std::move(cb);
+  }
+
  private:
   ILLMProvider& provider_;
   bool enable_streaming_ = false;
   /// 构造期读取并缓存（AC-1：不得每轮调 available_models()）。
   bool tool_streaming_capable_ = false;
+  /// tool_call 片段实时回调（空 = 不发）。
+  ToolCallDeltaCallback tool_call_delta_cb_;
 };
 
 }  // namespace agenticdsl

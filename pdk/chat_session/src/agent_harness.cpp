@@ -3,6 +3,7 @@
 #include "agent_harness.h"
 
 #include "agenticdsl/contract/event_builder.h"
+#include "agenticdsl/contract/iturn_provider_tool_call_delta.h"
 #include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/tool_call_executor.h"
 #include "agenticdsl/tools/free_text_tool_call.h"
@@ -510,6 +511,28 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
         emit(bus_, "harness.token.delta",
              {{"turn", turn}, {"index", delta_index}, {"delta", delta}}, session_id);
       };
+      // tool_call 参数进度（`coding-agent-toolcall-delta-progress`）：
+      // 探测可选接口，注册回调发 `harness.tool_call.delta`；RAII 确保调用后清除
+      // （避免 provider 留住悬垂捕获）。未实现该接口 ⇒ 零行为变化。
+      auto* delta_provider =
+          dynamic_cast<agenticdsl::ITurnProviderToolCallDelta*>(provider_.get());
+      struct ToolCallDeltaGuard {
+        agenticdsl::ITurnProviderToolCallDelta* p;
+        ~ToolCallDeltaGuard() {
+          if (p) p->set_tool_call_delta_callback(nullptr);
+        }
+      } guard{delta_provider};
+      if (delta_provider != nullptr) {
+        delta_provider->set_tool_call_delta_callback(
+            [&](const agenticdsl::ToolCallDelta& d) {
+              nlohmann::json payload{{"turn", turn},
+                                     {"index", d.index},
+                                     {"arguments_delta", d.arguments_delta}};
+              if (!d.tool_call_id.empty()) payload["tool_call_id"] = d.tool_call_id;
+              if (!d.name.empty()) payload["name"] = d.name;
+              emit(bus_, "harness.tool_call.delta", std::move(payload), session_id);
+            });
+      }
       streamed = provider_->generate_stream(req, token, on_delta, resp);
     }
     if (!streamed) {

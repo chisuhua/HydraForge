@@ -16,6 +16,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace agenticdsl {
 
@@ -78,7 +79,9 @@ class ComplianceDecorator : public ILLMProviderDecorator {
    * 在流结束 (next() 返回 nullopt) 时计算 completion_hash 并 emit 单个
    * "compliance.log" event
    */
-  class ComplianceStream : public IGenerationStream, public IToolCallChunkStream {
+  class ComplianceStream : public IGenerationStream,
+                           public IToolCallChunkStream,
+                           public IToolCallChunkStreamListener {
    public:
     ComplianceStream(std::unique_ptr<IGenerationStream> inner,
                      std::shared_ptr<IInteractionBus> bus,
@@ -102,6 +105,12 @@ class ComplianceDecorator : public ILLMProviderDecorator {
     std::optional<std::string> finish_reason() const override {
       auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
       return inner ? inner->finish_reason() : std::nullopt;
+    }
+    // 实时片段监听：条件转发（内层不支持则 no-op）。
+    void set_tool_call_chunk_listener(
+        std::function<void(const ToolCallChunk&)> listener) override {
+      auto* inner = dynamic_cast<IToolCallChunkStreamListener*>(inner_.get());
+      if (inner) inner->set_tool_call_chunk_listener(std::move(listener));
     }
 
    private:

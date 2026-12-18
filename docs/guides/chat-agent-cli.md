@@ -97,6 +97,12 @@ assistant 文本**只以 `message_update` 的 `delta` 出现**（只带增量，
 （payload：`turn` / `index` / `delta`，带 `session_id`）；`message_update` 仍是 delta-only（增量文本，
 不重发全文）。非流式 provider（默认）行为逐字不变，不发该事件。
 
+**工具参数进度（harness 路径）**：当 provider 走流式且本轮带 tools 时，harness 在参数生成期间发
+总线事件 `harness.tool_call.delta`（payload：必填 `turn` / `index`（tool_call 槽位）/ `arguments_delta`
+（原始片段，可空串），可选 `tool_call_id` / `name`（空则省略键），带 `session_id`）。
+该事件是**只读进度**（不代表本轮会执行工具），全部早于 `harness.turn.decision`；
+消费方应忽略空 `arguments_delta`。非流式 / 无 tools / 未开启流式路径不发该事件。
+
 协议行 `type` 取值：`session` · `input` · `message` · `message_update` ·
 `tool_execution_start` · `tool_execution_end` · `turn_start` · `turn_decision` · `turn_end` ·
 `run_end` · `error` · `session_persisted` · `result` · `shutdown`。

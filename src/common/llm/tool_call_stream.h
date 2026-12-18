@@ -10,6 +10,7 @@
 
 #include "agenticdsl/contract/llm_protocol.h"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -35,6 +36,17 @@ class IToolCallChunkStream {
   virtual std::optional<ToolCallChunk> next_chunk() = 0;
   virtual bool supports_tool_call_chunks() const = 0;
   virtual std::optional<std::string> finish_reason() const { return std::nullopt; }
+};
+
+/// L1 私有可选「实时片段监听」接口（与 `IToolCallChunkStream` 分开 —— 不改它的方法集）。
+/// 语义：片段到达时（`next()` 消费 SSE 事件时）在**调用 `next()` 的线程**上同步回调；
+/// 未注册监听者时行为逐字不变。
+class IToolCallChunkStreamListener {
+ public:
+  virtual ~IToolCallChunkStreamListener() = default;
+  /// 注册回调（空 function = 取消）。
+  virtual void set_tool_call_chunk_listener(
+      std::function<void(const ToolCallChunk&)> listener) = 0;
 };
 
 /// 按 index 聚合 tool_call 片段；协议完整性失败返回 nullopt（AC-7）。

@@ -17,6 +17,7 @@
 #include <optional>
 #include <stop_token>
 #include <string>
+#include <utility>
 
 namespace agenticdsl {
 
@@ -80,7 +81,9 @@ class CostTrackingDecorator : public ILLMProviderDecorator {
    * 调用方中断) 时, next() 不会返回 nullopt, recorded_ 保持 false —
    * 由 ~TrackingStream 兜底完成计费, 避免 budget hole。
    */
-  class TrackingStream : public IGenerationStream, public IToolCallChunkStream {
+  class TrackingStream : public IGenerationStream,
+                         public IToolCallChunkStream,
+                         public IToolCallChunkStreamListener {
    public:
     TrackingStream(std::unique_ptr<IGenerationStream> inner,
                    std::shared_ptr<IBudgetController> budget,
@@ -104,6 +107,12 @@ class CostTrackingDecorator : public ILLMProviderDecorator {
     std::optional<std::string> finish_reason() const override {
       auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
       return inner ? inner->finish_reason() : std::nullopt;
+    }
+    // 实时片段监听：条件转发（内层不支持则 no-op）。
+    void set_tool_call_chunk_listener(
+        std::function<void(const ToolCallChunk&)> listener) override {
+      auto* inner = dynamic_cast<IToolCallChunkStreamListener*>(inner_.get());
+      if (inner) inner->set_tool_call_chunk_listener(std::move(listener));
     }
 
    private:
