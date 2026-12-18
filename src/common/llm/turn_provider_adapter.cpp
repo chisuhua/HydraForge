@@ -164,10 +164,24 @@ bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_
       chunk_stream != nullptr && chunk_stream->supports_tool_call_chunks();
   ToolCallAggregator aggregator;
   bool used_listener = false;
+  IToolCallChunkStreamListener* listener_stream = nullptr;
+  // 回调捕获栈上 aggregator ⇒ 返回前必须注销（不依赖 stream 生命周期）。
+  struct ListenerGuard {
+    IToolCallChunkStreamListener* s = nullptr;
+    ~ListenerGuard() {
+      if (s != nullptr) s->set_tool_call_chunk_listener(nullptr);
+    }
+  } listener_guard;
   if (!request.tools.empty() && chunk_stream_ok) {
-    if (auto* listener_stream =
-            dynamic_cast<IToolCallChunkStreamListener*>(stream.get())) {
+    // 两件套探测：dynamic_cast 只判最外层静态类型；还必须做链内能力查询
+    // （装饰器恒继承 listener 接口，内层不支持时 set 为 no-op）。
+    auto* candidate =
+        dynamic_cast<IToolCallChunkStreamListener*>(stream.get());
+    if (candidate != nullptr &&
+        candidate->supports_tool_call_chunk_listener()) {
+      listener_stream = candidate;
       used_listener = true;
+      listener_guard.s = listener_stream;
       auto cb = tool_call_delta_cb_;
       listener_stream->set_tool_call_chunk_listener(
           [&aggregator, cb](const ToolCallChunk& chunk) {

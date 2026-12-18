@@ -108,7 +108,11 @@ class CostTrackingDecorator : public ILLMProviderDecorator {
       auto* inner = dynamic_cast<const IToolCallChunkStream*>(inner_.get());
       return inner ? inner->finish_reason() : std::nullopt;
     }
-    // 实时片段监听：条件转发（内层不支持则 no-op）。
+    // 实时片段监听：条件转发（内层不支持则 no-op），能力查询向下递归。
+    bool supports_tool_call_chunk_listener() const override {
+      auto* inner = dynamic_cast<const IToolCallChunkStreamListener*>(inner_.get());
+      return inner != nullptr && inner->supports_tool_call_chunk_listener();
+    }
     void set_tool_call_chunk_listener(
         std::function<void(const ToolCallChunk&)> listener) override {
       auto* inner = dynamic_cast<IToolCallChunkStreamListener*>(inner_.get());

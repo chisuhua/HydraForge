@@ -335,6 +335,7 @@ class CloudLLMAdapter::CloudStreamingGenerationStream
   }
 
   // === IToolCallChunkStreamListener（L1 私有可选实时回调）===
+  bool supports_tool_call_chunk_listener() const override { return true; }
   void set_tool_call_chunk_listener(
       std::function<void(const ToolCallChunk&)> listener) override {
     std::lock_guard<std::mutex> lk(mu_);

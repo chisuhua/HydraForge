@@ -29,6 +29,14 @@ struct ToolCallDelta {
 using ToolCallDeltaCallback = std::function<void(const ToolCallDelta&)>;
 
 /// 可选实现：调用方（harness）用 `dynamic_cast` 探测；未实现者零行为变化。
+///
+/// 回调生命周期与并发契约：
+/// - 回调**仅在 `generate_stream()` 调用期间有效**：provider MUST NOT 在其返回后
+///   调用该回调（调用方按此假设在返回后即清除回调）。
+/// - 同一 provider 实例被并发调用 `generate_stream()` 时，后注册的回调覆盖先注册者
+///   （单一回调槽，不做多路复用）。
+/// - 回调可能被同步重入（调用方在回调内同步 `emit` 到总线），provider 不得持内部锁
+///   调用回调。
 class ITurnProviderToolCallDelta {
  public:
   virtual ~ITurnProviderToolCallDelta() = default;

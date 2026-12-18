@@ -39,11 +39,15 @@ class IToolCallChunkStream {
 };
 
 /// L1 私有可选「实时片段监听」接口（与 `IToolCallChunkStream` 分开 —— 不改它的方法集）。
+/// 两件套：supports_tool_call_chunk_listener() 做链内能力查询；
+///         set_tool_call_chunk_listener() 注册回调（空 function = 取消）。
 /// 语义：片段到达时（`next()` 消费 SSE 事件时）在**调用 `next()` 的线程**上同步回调；
 /// 未注册监听者时行为逐字不变。
 class IToolCallChunkStreamListener {
  public:
   virtual ~IToolCallChunkStreamListener() = default;
+  /// 链内能力查询：内层是否真的接受监听回调（包装流须向下递归转发）。
+  virtual bool supports_tool_call_chunk_listener() const = 0;
   /// 注册回调（空 function = 取消）。
   virtual void set_tool_call_chunk_listener(
       std::function<void(const ToolCallChunk&)> listener) = 0;

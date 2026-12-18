@@ -12,11 +12,13 @@
 #include "catch_amalgamated.hpp"
 
 #include "common/llm/cloud_adapter.h"
+#include "common/llm/cost_tracking_decorator.h"
 #include "common/llm/llm_types.h"
 #include "common/llm/mock_provider.h"
 #include "common/llm/tool_call_stream.h"
 #include "common/llm/turn_provider_adapter.h"
 #include "core/engine.h"
+#include "modules/budget/budget_controller.h"
 #include "test_helpers/http_mock_server.h"
 
 #include <atomic>
@@ -399,6 +401,41 @@ TEST_CASE("adapter tool_call delta: non-listener stream falls back to drain path
                                   [](const std::string&) {}, out));
   REQUIRE(out.ok);
   REQUIRE(got.load() == 0);  // 无实时回调，但聚合仍正确（既有排空路径）
+  REQUIRE(out.tool_calls.size() == 1);
+  REQUIRE(out.tool_calls[0].id == "call_a");
+  REQUIRE(out.tool_calls[0].name == "lookup");
+  REQUIRE(out.tool_calls[0].arguments == "{\"q\":\"cat\"}");
+}
+
+TEST_CASE("decorator tool_call listener: non-listener inner falls back to drain",
+          "[toolcall_delta][adapter]") {
+  std::vector<ToolCallChunk> chunks;
+  ToolCallChunk first;
+  first.index = 0;
+  first.id = "call_a";
+  first.name = "lookup";
+  first.arguments = "{\"q\":";
+  chunks.push_back(first);
+  ToolCallChunk second;
+  second.index = 0;
+  second.arguments = "\"cat\"}";
+  chunks.push_back(second);
+
+  // 外层装饰器恒继承 IToolCallChunkStreamListener；内层 NonListenerChunkStream 不支持。
+  // 链内能力查询必须返回 false ⇒ 回退既有排空路径，不得静默丢 tool_calls。
+  auto provider = std::make_unique<NonListenerProvider>(std::move(chunks));
+  auto decorated = std::make_unique<CostTrackingDecorator>(
+      std::move(provider), std::make_shared<BudgetController>());
+  TurnProviderAdapter adapter(*decorated, /*enable_streaming=*/true);
+  std::atomic<int> got{0};
+  adapter.set_tool_call_delta_callback(
+      [&](const ToolCallDelta&) { got.fetch_add(1); });
+
+  TurnResponse out;
+  REQUIRE(adapter.generate_stream(req_with_tools(), std::stop_token{},
+                                  [](const std::string&) {}, out));
+  REQUIRE(out.ok);
+  REQUIRE(got.load() == 0);
   REQUIRE(out.tool_calls.size() == 1);
   REQUIRE(out.tool_calls[0].id == "call_a");
   REQUIRE(out.tool_calls[0].name == "lookup");
