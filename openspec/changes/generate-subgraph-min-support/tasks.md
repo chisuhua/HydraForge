@@ -55,6 +55,13 @@
       断言 `sum.result == 5` + trace `/dynamic/llm_plan/calc`。
       同步补 CI 可跑的 mock 回归：`test_generate_subgraph_e2e.cpp` 用例 Q
       （动态图内 `tool_call` 执行并写上下文；per tests/AGENTS.md「只用真 LLM 守卫 = 反模式」）。
+- [x] 4.5（2026-12-18）`examples/meta_loop` 示例补**工具调用**与 `--real-llm` 模式：
+      - mock 场景 1 的两张动态图各含一个 `tool_call`（`calculate` 2+3 / 2*3），
+        断言 `sum.result==5`、`product.result==6`；
+      - `--real-llm` 用真实 provider（`HYDRAFORGE_REAL_LLM_PROVIDER` 选 minimax-cn /
+        opencode-go / deepseek / qwen）跑同一份 `meta_loop.agent.md`，prompt 手写工具清单，
+        断言模型生成的图含 `tool_call` 且 `sum.result==5`；
+      - 实跑：`=minimax-cn` 与 `=opencode-go` 均 PASS。
 
 ## Phase 5 增量注册（条件性，仅在长链成为实际用法时进入）
 
