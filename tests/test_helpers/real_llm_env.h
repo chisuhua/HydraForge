@@ -37,6 +37,10 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
+
+#include <unistd.h>  // getpid() — opencode-go 网关要求每个客户端带 x-opencode-session
 
 #include <catch_amalgamated.hpp>
 
@@ -50,7 +54,8 @@ namespace agenticdsl::test {
 //
 // 优先级：
 //   ① `HYDRAFORGE_SKIP_REAL_LLM=1`        —— 调用方自行短路（require_real_llm_env 静默返回）
-//   ② `HYDRAFORGE_REAL_LLM_PROVIDER`      —— 显式指定（deepseek | minimax | qwen）；
+//   ② `HYDRAFORGE_REAL_LLM_PROVIDER`      —— 显式指定（deepseek | minimax | minimax-cn |
+//                                            opencode-go | qwen）；
 //                                            **缺对应 key 即硬失败，不回退**（回退会静默用错家）
 //   ③ `DEEPSEEK_API_KEY` > `MINIMAX_API_KEY` —— 隐式回退链（**保持 2026-11 之前的原状**）
 //
@@ -74,7 +79,7 @@ inline std::string real_llm_provider_override() {
 
 struct ResolvedRealLLM {
   bool ok = false;
-  std::string provider;     // "deepseek" | "minimax" | "qwen"
+  std::string provider;     // "deepseek" | "minimax" | "minimax-cn" | "opencode-go" | "qwen"
   std::string api_key;
   std::string api_key_env;
   std::string error;        // ok=false 时的可读原因
@@ -97,13 +102,15 @@ inline ResolvedRealLLM resolve_real_llm_env() {
     const char* need = nullptr;
     if (want == "deepseek") {
       need = "DEEPSEEK_API_KEY";
-    } else if (want == "minimax") {
+    } else if (want == "minimax" || want == "minimax-cn") {
       need = "MINIMAX_API_KEY";
+    } else if (want == "opencode-go") {
+      need = "OPENCODE_GO_KEY";
     } else if (want == "qwen") {
       need = "DASHSCOPE_API_KEY";
     } else {
       r.error = "unknown HYDRAFORGE_REAL_LLM_PROVIDER='" + want +
-                "' (valid: deepseek | minimax | qwen)";
+                "' (valid: deepseek | minimax | minimax-cn | opencode-go | qwen)";
       return r;
     }
     if (pick(want.c_str(), need)) return r;
@@ -118,8 +125,9 @@ inline ResolvedRealLLM resolve_real_llm_env() {
   // qwen 只经显式覆盖启用（见文件头「为什么 qwen 不进隐式链」）。
   r.error =
       "real LLM env required: set DEEPSEEK_API_KEY or MINIMAX_API_KEY, "
-      "or set HYDRAFORGE_REAL_LLM_PROVIDER=qwen with DASHSCOPE_API_KEY "
-      "(other valid values: deepseek | minimax), "
+      "or set HYDRAFORGE_REAL_LLM_PROVIDER=opencode-go with OPENCODE_GO_KEY, "
+      "or HYDRAFORGE_REAL_LLM_PROVIDER=qwen with DASHSCOPE_API_KEY "
+      "(other valid values: deepseek | minimax | minimax-cn), "
       "or set HYDRAFORGE_SKIP_REAL_LLM=1 to opt-in skip";
   return r;
 }
@@ -252,13 +260,15 @@ inline bool real_llm_env_blocked(const agenticdsl::LLMError& err) {
 
 // Helper struct — 暴露从 env 解析后的 provider config
 struct RealLLMConfig {
-  std::string provider;       // "deepseek" | "minimax" | "qwen"
+  std::string provider;       // "deepseek" | "minimax" | "minimax-cn" | "opencode-go" | "qwen"
   std::string model;          // e.g. "deepseek-chat"
   std::string api_url;        // provider endpoint
   std::string api_endpoint;   // path
   std::string api_key;        // 取自 env (helper 内部绝不 log 此字段)
-  std::string api_key_env;    // "DEEPSEEK_API_KEY" | "MINIMAX_API_KEY" | "DASHSCOPE_API_KEY"
+  std::string api_key_env;    // "DEEPSEEK_API_KEY" | "MINIMAX_API_KEY" | "OPENCODE_GO_KEY" | ...
   std::string env_used;       // 同 api_key_env (冗余, 便于日志)
+  // 网关要求的额外请求头（opencode-go：x-opencode-session + 非默认 User-Agent）。
+  std::vector<std::pair<std::string, std::string>> custom_headers;
 };
 
 // 从 env 构造配置（provider 选择见 `resolve_real_llm_env()` 的优先级）
@@ -270,10 +280,27 @@ inline RealLLMConfig real_llm_config() {
   cfg.api_key = resolved.api_key;
   cfg.api_key_env = resolved.api_key_env.empty() ? "DEEPSEEK_API_KEY"
                                                  : resolved.api_key_env;
-  if (cfg.provider == "minimax") {
-    cfg.model = "minimax-text-01";
-    cfg.api_url = "https://api.minimax.chat";  // placeholder URL, 当前未使用
-    cfg.api_endpoint = "/v1/text/chatcompletion_v2";
+  if (cfg.provider == "opencode-go") {
+    // 对齐 ~/.config/opencode/opencode.jsonc 的 opencode-go provider：
+    //   baseURL https://opencode.ai/inference/go/openai/v1，key env OPENCODE_GO_KEY，
+    //   model deepseek-v4.1-flash。
+    // ⚠️ 网关硬要求：x-opencode-session（缺失 ⇒ 400 MissingSessionID）+ 非默认
+    //    User-Agent（默认 Python UA ⇒ Cloudflare 403 code 1010）—— 见
+    //    tests/test_cloud_llm_third_party.cpp / test_cloud_custom_headers.cpp。
+    cfg.model = "deepseek-v4.1-flash";
+    cfg.api_url = "https://opencode.ai";
+    cfg.api_endpoint = "/inference/go/openai/v1/chat/completions";
+    cfg.custom_headers = {
+        {"x-opencode-session", "hydraforge-real-llm-" + std::to_string(::getpid())},
+        {"User-Agent", "opencode/1.0"},
+    };
+  } else if (cfg.provider == "minimax" || cfg.provider == "minimax-cn") {
+    // 对齐 ~/.config/opencode/opencode.jsonc 的 minimax-cn-openai（OpenAI 兼容端点）：
+    //   baseURL https://api.minimaxi.com/v1；模型 MiniMax-M3.1-Flash。
+    // 旧值（https://api.minimax.chat + minimax-text-01）是 placeholder，真打不通。
+    cfg.model = "MiniMax-M3.1-Flash";
+    cfg.api_url = "https://api.minimaxi.com";
+    cfg.api_endpoint = "/v1/chat/completions";
   } else if (cfg.provider == "qwen") {
     // DashScope OpenAI 兼容端点（与 examples/pdk_chat_demo/config.json 的 qwen 段一致）
     cfg.model = "qwen-plus";
@@ -305,12 +332,22 @@ inline RealLLMConfig real_llm_config() {
 inline std::unique_ptr<agenticdsl::ILLMProvider> real_llm_provider() {
   auto cfg = real_llm_config();
   agenticdsl::LLMConfig llm_cfg;
-  llm_cfg.provider = cfg.provider;
+  // minimax-cn / opencode-go 是**选择名**（HYDRAFORGE_REAL_LLM_PROVIDER 的取值），
+  // 不是 LLMProviderFactory 的保留后端名（传未知后端会静默回落 MockLLMProvider！）
+  // ⇒ 映射到协议后端（CloudLLMAdapter 走 OpenAI 兼容协议）。
+  if (cfg.provider == "opencode-go") {
+    llm_cfg.provider = "openai";
+  } else if (cfg.provider == "minimax-cn") {
+    llm_cfg.provider = "minimax";
+  } else {
+    llm_cfg.provider = cfg.provider;
+  }
   llm_cfg.model = cfg.model;
   llm_cfg.api_url = cfg.api_url;
   llm_cfg.api_endpoint = cfg.api_endpoint;
   llm_cfg.api_key = cfg.api_key;
   llm_cfg.api_key_env = cfg.api_key_env;
+  llm_cfg.custom_headers = cfg.custom_headers;
 
   agenticdsl::LLMProviderFactory factory;
   return factory.create(llm_cfg);

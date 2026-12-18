@@ -47,6 +47,8 @@
       `DSLEngine::from_markdown` + `set_llm_provider` 真 provider → generate_subgraph →
       注册 → 执行 `/dynamic/llm_plan/done` → 上下文落地）；ctest label 已加入 `must_realllm`
       白名单（`tests/CMakeLists.txt`），`HYDRAFORGE_SKIP_REAL_LLM=1` 时短路 skip。
+      **2026-12-18 实跑**：`HYDRAFORGE_REAL_LLM_PROVIDER=minimax-cn` 与 `=opencode-go` 均 PASS
+      （provider 配置见 `tests/test_helpers/real_llm_env.h`，对齐 `~/.config/opencode/opencode.jsonc`）。
 - [x] 4.3 条件项：消费者只读单图 `output_keys`（字符串）⇒ 条件不成立，不做单/多图归一。
 - [x] 4.4 真实 LLM E2E 加 `tool_call`（2026-12-18）：prompt 里**手写工具清单**
       （`calculate` 及参数）—— Phase 2（D9）未做、prompt 不自带 schema 的临时手段；

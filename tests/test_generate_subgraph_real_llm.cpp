@@ -64,7 +64,8 @@ nodes:
       The block's heading line must be: ### AgenticDSL `/dynamic/llm_plan`
       Below the heading, wrap the body in a yaml code fence (triple backticks,
       optionally followed by yaml). The body must start with the comment line
-      # --- BEGIN AgenticDSL --- and end with # --- END AgenticDSL ---.
+      # --- BEGIN AgenticDSL --- and end with the matching END comment
+      (the same comment line with BEGIN replaced by END).
       Inside the body emit:
         graph_type: subgraph
         nodes:

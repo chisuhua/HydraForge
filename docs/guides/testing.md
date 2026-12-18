@@ -24,9 +24,9 @@
 | 触发条件 | helper 行为 | 测试应做 |
 |---|---|---|
 | `HYDRAFORGE_SKIP_REAL_LLM=1` | `require_real_llm_env()` 静默 return | 主体内调 `real_llm_env_skipped()` → `SUCCEED(...) + return`，不要构造空 api_key 的 provider |
-| `HYDRAFORGE_REAL_LLM_PROVIDER=<deepseek\|minimax\|qwen>` | 显式选中该 provider；**缺对应 key 即解析失败，不回退** | 想跑哪家就显式指定（多家 key 同时存在时唯一可靠手段） |
+| `HYDRAFORGE_REAL_LLM_PROVIDER=<deepseek\|minimax\|minimax-cn\|opencode-go\|qwen>` | 显式选中该 provider；**缺对应 key 即解析失败，不回退**（minimax-cn 走 minimaxi OpenAI 兼容端点，模型 `MiniMax-M3.1-Flash`；opencode-go 需 `OPENCODE_GO_KEY`，网关 `https://opencode.ai` + `/inference/go/openai/v1/chat/completions`，自动带 `x-opencode-session` + `User-Agent`，不进隐式链） | 想跑哪家就显式指定（多家 key 同时存在时唯一可靠手段） |
 | `DEEPSEEK_API_KEY` 已设置（非空） | `provider == "deepseek"` | 正常跑测试 |
-| `MINIMAX_API_KEY` 已设置（非空） | `provider == "minimax"` | 正常跑测试 |
+| `MINIMAX_API_KEY` 已设置（非空） | `provider == "minimax"`（`minimax-cn` 同配置：`https://api.minimaxi.com` + `/v1/chat/completions`，模型 `MiniMax-M3.1-Flash`；对齐 `~/.config/opencode/opencode.jsonc` 的 `minimax-cn-openai`） | 正常跑测试 |
 | `DASHSCOPE_API_KEY` 已设置（非空） | **仅配合** `HYDRAFORGE_REAL_LLM_PROVIDER=qwen` 生效（模型 `qwen-plus`，DashScope OpenAI 兼容端点）；**不进隐式链** | 想用 qwen 必须显式 opt-in |
 | 以上都没命中 | `FAIL("real LLM env required: set DEEPSEEK_API_KEY or MINIMAX_API_KEY, or set HYDRAFORGE_REAL_LLM_PROVIDER=qwen with DASHSCOPE_API_KEY ...")` | Catch2 标记当前 TEST_CASE 为 FAIL |
 
@@ -192,7 +192,7 @@ ctest --test-dir build/examples/pdk_chat_demo_evolution/tests -LE must_realllm -
 
 ### 2. 阶段 2: must_realllm 真实 LLM 回归（消耗 token, ~120s）
 
-**前置条件**: `DEEPSEEK_API_KEY` 已设置且账户余额 > 0（或 `MINIMAX_API_KEY`，但 MiniMax URL placeholder 仍阻塞真打, 详见 METHODOLOGY.md §8.4）
+**前置条件**: `DEEPSEEK_API_KEY` 已设置且账户余额 > 0（或 `MINIMAX_API_KEY` —— `minimax-cn` OpenAI 兼容端点 `https://api.minimaxi.com/v1/chat/completions`、模型 `MiniMax-M3.1-Flash`；或 `HYDRAFORGE_REAL_LLM_PROVIDER=opencode-go` + `OPENCODE_GO_KEY`）
 
 ```bash
 # 必须先跑阶段 1 通过! 阶段 1 失败时不要进入阶段 2 (token 浪费)

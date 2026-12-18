@@ -84,7 +84,10 @@ TEST_CASE("helper: real_llm_config falls back to MINIMAX",
 
   auto cfg = pdk_chat_demo::testing::real_llm_config();
   REQUIRE(cfg.provider == "minimax");
-  REQUIRE(cfg.model == "minimax-text-01");
+  // 2026-12-18：对齐 ~/.config/opencode/opencode.jsonc 的 minimax-cn-openai
+  REQUIRE(cfg.model == "MiniMax-M3.1-Flash");
+  REQUIRE(cfg.api_url == "https://api.minimaxi.com");
+  REQUIRE(cfg.api_endpoint == "/v1/chat/completions");
   REQUIRE(cfg.api_key == "test_minimax_key_abc");
   REQUIRE(cfg.api_key_env == "MINIMAX_API_KEY");
 }

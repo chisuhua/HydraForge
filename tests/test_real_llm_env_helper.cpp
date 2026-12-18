@@ -101,7 +101,12 @@ TEST_CASE("helper: real_llm_config falls back to MINIMAX",
 
   auto cfg = agenticdsl::test::real_llm_config();
   REQUIRE(cfg.provider == "minimax");
-  REQUIRE(cfg.model == "minimax-text-01");
+  // 2026-12-18：对齐 ~/.config/opencode/opencode.jsonc 的 minimax-cn-openai
+  // （baseURL https://api.minimaxi.com/v1，模型 MiniMax-M3.1-Flash）——
+  // 旧值 minimax-text-01 + api.minimax.chat 是 placeholder，真打不通。
+  REQUIRE(cfg.model == "MiniMax-M3.1-Flash");
+  REQUIRE(cfg.api_url == "https://api.minimaxi.com");
+  REQUIRE(cfg.api_endpoint == "/v1/chat/completions");
   REQUIRE(cfg.api_key == "test_minimax_key_abc");
   REQUIRE(cfg.api_key_env == "MINIMAX_API_KEY");
 }
@@ -155,7 +160,8 @@ TEST_CASE("helper: 未知的 provider 覆盖 → 报出合法取值",
 
   const auto resolved = agenticdsl::test::resolve_real_llm_env();
   REQUIRE_FALSE(resolved.ok);
-  REQUIRE(resolved.error.find("valid: deepseek | minimax | qwen") != std::string::npos);
+  REQUIRE(resolved.error.find("valid: deepseek | minimax | minimax-cn | opencode-go | qwen") !=
+          std::string::npos);
 }
 
 TEST_CASE("helper: 隐式链不含 qwen（只有 DashScope 时必须显式 opt-in）",
@@ -170,4 +176,59 @@ TEST_CASE("helper: 隐式链不含 qwen（只有 DashScope 时必须显式 opt-i
   const auto resolved = agenticdsl::test::resolve_real_llm_env();
   REQUIRE_FALSE(resolved.ok);
   REQUIRE(resolved.error.find("HYDRAFORGE_REAL_LLM_PROVIDER=qwen") != std::string::npos);
+}
+
+// ===== minimax-cn / opencode-go 显式 provider（2026-12-18，对齐 ~/.config/opencode）=====
+
+TEST_CASE("helper: HYDRAFORGE_REAL_LLM_PROVIDER=minimax-cn 选中 minimaxi OpenAI 兼容端点",
+          "[real-llm-core-coverage][helper][minimax-cn]") {
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "minimax-cn");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "deepseek_would_work_but_must_not_be_used");
+  EnvGuard mm_guard("MINIMAX_API_KEY", "test_minimax_cn_key");
+
+  const auto cfg = agenticdsl::test::real_llm_config();
+  REQUIRE(cfg.provider == "minimax-cn");
+  REQUIRE(cfg.model == "MiniMax-M3.1-Flash");
+  REQUIRE(cfg.api_url == "https://api.minimaxi.com");
+  REQUIRE(cfg.api_endpoint == "/v1/chat/completions");
+  REQUIRE(cfg.api_key == "test_minimax_cn_key");
+  REQUIRE(cfg.api_key_env == "MINIMAX_API_KEY");
+}
+
+TEST_CASE("helper: HYDRAFORGE_REAL_LLM_PROVIDER=opencode-go 选中 opencode 网关 + 必需请求头",
+          "[real-llm-core-coverage][helper][opencode-go]") {
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "opencode-go");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "deepseek_would_work_but_must_not_be_used");
+  EnvGuard go_guard("OPENCODE_GO_KEY", "test_opencode_go_key");
+
+  const auto cfg = agenticdsl::test::real_llm_config();
+  REQUIRE(cfg.provider == "opencode-go");
+  REQUIRE(cfg.model == "deepseek-v4.1-flash");
+  REQUIRE(cfg.api_url == "https://opencode.ai");
+  REQUIRE(cfg.api_endpoint == "/inference/go/openai/v1/chat/completions");
+  REQUIRE(cfg.api_key == "test_opencode_go_key");
+  REQUIRE(cfg.api_key_env == "OPENCODE_GO_KEY");
+  // 网关硬要求：x-opencode-session（缺失 ⇒ 400）+ 非默认 User-Agent（缺失 ⇒ Cloudflare 403）
+  bool has_session = false;
+  bool has_ua = false;
+  for (const auto& [k, v] : cfg.custom_headers) {
+    if (k == "x-opencode-session" && !v.empty()) has_session = true;
+    if (k == "User-Agent" && !v.empty()) has_ua = true;
+  }
+  REQUIRE(has_session);
+  REQUIRE(has_ua);
+}
+
+TEST_CASE("helper: opencode-go 显式覆盖缺 OPENCODE_GO_KEY 时不回退",
+          "[real-llm-core-coverage][helper][opencode-go]") {
+  EnvGuard skip_guard("HYDRAFORGE_SKIP_REAL_LLM", "");
+  EnvGuard override_guard("HYDRAFORGE_REAL_LLM_PROVIDER", "opencode-go");
+  EnvGuard ds_guard("DEEPSEEK_API_KEY", "deepseek_would_work_but_must_not_be_used");
+  EnvGuard go_guard("OPENCODE_GO_KEY", "");
+
+  const auto resolved = agenticdsl::test::resolve_real_llm_env();
+  REQUIRE_FALSE(resolved.ok);
+  REQUIRE(resolved.error.find("OPENCODE_GO_KEY") != std::string::npos);
 }

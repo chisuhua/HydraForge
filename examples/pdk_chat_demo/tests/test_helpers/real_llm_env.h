@@ -120,9 +120,12 @@ inline RealLLMConfig real_llm_config() {
   } else if (const char* mm = std::getenv("MINIMAX_API_KEY");
              mm && mm[0] != '\0') {
     cfg.provider = "minimax";
-    cfg.model = "minimax-text-01";
-    cfg.api_url = "https://api.minimax.chat";  // placeholder URL, 当前未使用
-    cfg.api_endpoint = "/v1/text/chatcompletion_v2";
+    // 2026-12-18：对齐 ~/.config/opencode/opencode.jsonc 的 minimax-cn-openai
+    // （baseURL https://api.minimaxi.com/v1，模型 MiniMax-M3.1-Flash）。
+    // 旧值 minimax-text-01 + api.minimax.chat 是 placeholder，真打不通。
+    cfg.model = "MiniMax-M3.1-Flash";
+    cfg.api_url = "https://api.minimaxi.com";
+    cfg.api_endpoint = "/v1/chat/completions";
     cfg.api_key = mm;
     cfg.api_key_env = "MINIMAX_API_KEY";
   }
