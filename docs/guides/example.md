@@ -139,7 +139,7 @@ type: generate_subgraph
 prompt_template: "方程 {{ $.expr }} 求解失败。请重写为标准形式并生成新DAG。"
 signature_validation: warn
 on_signature_violation: "/self/fallback"
-next: "/dynamic/repair_123"
+# 后续节点由生成的图自己包含：静态 next 不能指向未注册的动态路径
 ```
 
 #### AgenticDSL `/lib/human/approval`  # ✅ Core SDK 示例
@@ -306,7 +306,7 @@ prompt_template: "方程 {{ $.expr }} 求解失败。请重写为标准形式并
 output_keys: ["repair_graph_path"]
 signature_validation: warn
 on_signature_violation: "/self/fallback"
-next: "/dynamic/repair_123"
+# 后续节点由生成的图自己包含：静态 next 不能指向未注册的动态路径
 # --- END AgenticDSL ---
 ```
 

@@ -1,0 +1,218 @@
+# Meta-loop 架构定位（2026-12）
+
+**生成日期**: 2026-12-18
+**最后验证**: 2026-12-18（验证命令见 §十一）
+**作者**: build agent（general 模式）/ Architecture Working Group
+**状态**: 🔍 Proposed
+
+> **本文性质**：**架构定位与判据**，不是新 ADR。turn 归属的决策本体在
+> [`adr-0090-turn-loop-ownership-cpp-harness.md`](../adr/adr-0090-turn-loop-ownership-cpp-harness.md)；
+> DSL 节点扩展在 ADR-0071 §D3（ADR-0072 为派生实施；早期契约见 ADR-0009 与归档的 ADR-0019
+> 动态图执行模型）。本文回答：**meta-loop 是什么、不是什么、什么时候用、边界在哪。**
+> 实现步骤不写在这里（那是 OpenSpec change 的 tasks）。
+
+---
+
+## 一、一句话结论
+
+- **turn loop 是核心架构**：turn/run 循环由 C++ harness 持有（ADR-0090 §二）。
+- **meta-loop 是 turn 内的正交子能力**：模型每轮写一整张 `/dynamic/**` DAG，调度器执行；
+  它**不是**第二个 turn 持有者，**不**替代 turn loop（ADR-0090:293）。
+- **不需要新的运行时抽象**：`GenerateSubgraphNode` + `TopoScheduler` 动态图 + `ExecutionSession`
+  预算已经是 meta-loop 运行时。再包一层 `MetaLoopEngine` 只会复制调度器。
+- **需要的是判据与不变量**：谁拥有控制流、预算怎么归属、终止怎么判、两者怎么组合（本文 §三–§六）。
+- **当前限制（as-built）**：harness 侧没有暴露 meta-loop 的桥接工具，`lib/loop/*.agent.md` 也不含
+  该节点 ⇒ **turn → meta 在生产路径上暂不可达**（只有测试可达；Phase 4 补真实消费者）。
+
+---
+
+## 二、术语与两套 loop
+
+计数口径沿用 ADR-0090 §2.1（唯一定义）：**step** = 一次工具调用；**turn** = 一次 provider 响应
+及其派生的全部工具调用与结果；**run** = 从用户输入到 `agent_settled`。
+
+| | **turn loop**（核心） | **meta-loop**（子能力） |
+|---|---|---|
+| 载体 | harness（C++）：`pdk/chat_session/src/agent_harness.cpp`、`ChatSession` | DSL 调度器：`/dynamic/**` 图注册 + 重建 |
+| 循环体 | `prompt → assemble → provider → tool calls → 执行 → 观察 → 判断继续` | `模型生成图 → 注册 → 执行 → 模型再决定` |
+| 每轮模型输出 | 文本 + `tool_calls` | **一整张 DSL 图**（可含 `assign` / `fork/join` / 再次生成） |
+| 轮次计数 | 计入 turn | **不计入 turn**（ADR-0090 §2.9-1） |
+| 单趟形态 | 每 turn 内 DSL 单趟编排（ADR-0090 §2.2） | 动态图追加后重建 DAG，继续同一趟 |
+
+**一句话**：turn loop 是「模型选动作」，meta-loop 是「模型写程序」。
+
+---
+
+## 三、核心对照表（使用场景）
+
+| 维度 | turn loop（核心架构） | meta-loop（正交子能力） |
+|---|---|---|
+| 控制流所有者 | harness（固定循环） | **模型写图** + 引擎守边界 |
+| 执行者 | 工具注册表 | DSL 调度器 |
+| 状态 | 对话消息 + 会话（SessionManager） | Context（图内节点间流动） |
+| 终止 | `stop_reason` / `max_turns` / token 预算 | 模型不再出图 / 预算 / END 语义（见下行） |
+| 预算耗尽语义 | 由 harness 的 stop 语义决定 | **三态**：`max_subgraph_depth` = 优雅收尾；`max_llm_calls` / `max_nodes` = 硬失败 |
+| 预算归属 | `DSLEngine::budget_controller_`（harness 消费） | `ExecutionSession::budget_controller_`（持 `/__meta__` 预算）—— **两层未打通**（Q6） |
+| 观测 | harness 事件（`harness.*`） | trace + `dsl.*` 事件（**尚未实现**） |
+| 失败 | 工具错误回填给模型 | 解析错误无修复回路；签名违规可跳转（破坏性，见 §七） |
+| 需要人审 | 支持（工具审批面） | **无逐步审批面** |
+| 跨 turn | 支持（会话状态） | **不支持**（只能在单 turn 内） |
+| 适用 | 交互、工具协议、上下文管理、需要人审 | 任务分解、递归分解、并行计划、工作流综合、自我改写 |
+| 不适用 | 需要模型自写大结构的控制流 | 日常编码、需要稳定工具协议、逐步审批、低预算/实时 |
+
+---
+
+## 四、组合模型（单向）
+
+1. **turn → meta：架构上可以，当前无生产桥**。harness 的某一轮可以调用 meta-loop 做「综合子任务」，
+   但今天 `AgentHarness` 只经 `ToolRegistry` 调工具、不执行 DSL 图，且 `lib/loop/*.agent.md`
+   不含 `generate_subgraph` ⇒ 生产路径不可达（`examples/pdk_chat_demo/tests/test_generate_subgraph_pdk_chat.cpp:257-259`
+   记录该 Reachability Gap）。Phase 4 补消费者后才成立。
+2. **meta ⇸ turn：不行**。生成图内不得开启新的 turn 会话 / 不得决定「再来一轮 turn」。
+   这是 ADR-0090 §2.9-3 的直接推论。
+3. **邻近形态（已 ship，但不是 meta-loop 的迭代形态）**：`loop/execute_plan` 工具
+   （`lib/loop/plan_execute.agent.md:12-35`，实现 `pdk/loop_agent/src/pdk_entry.cpp:281-292`）
+   是**单趟** plan → execute → verify；`run_execute_plan` 新建**子 `DSLEngine`**（`:422-440`），
+   父子 Context 与预算**隔离**（`context` 需显式传 JSON 才进入子引擎）。
+   它证明「LLM 写计划→执行」在生产里已有消费者，但**没有** meta-loop 的再生成轮次。
+
+---
+
+## 五、不变量
+
+### 5.1 继承自 ADR-0090 §2.9（原文口径，本文只加必要澄清）
+
+1. meta-loop 只能在单 turn 内发生；动态图轮次不计入 turn，且**每 turn 复位**
+   （⚠️ 精确的待验证面见 §十 Q1，不要按字面当作已成立）。
+2. YIELD / `resume_yield` 不作为 turn 边界。
+3. DSL 内不得出现「决定是否再来一轮」的表达 —— **一轮 = turn**：禁止回边 / 自环 / 静态展开 N 段
+   的 turn 循环；**不禁止**单 turn 内动态追加 `/dynamic/**` 的生成轮次（这正是 meta-loop）。
+4. 共存期最多一个循环持有者 —— 选项 F 共存期已随 ADR-0090 V9 验收退出，此条保留为历史约束。
+
+### 5.2 meta-loop 自身（本文补充）
+
+| # | 不变量 | 依据 / 落点 |
+|---|---|---|
+| M1 | **迭代不是 turn**：生成/执行不产生 turn 事件、不计 turn | ADR-0090 §2.9-1 |
+| M2 | **预算分层且不可逃逸**：单次 run 内，生成调用计 `max_llm_calls`；深度/节点受全局 `execution_budget`。耗尽三态：深度 = 优雅收尾（`terminated_by_budget`）；LLM / 节点 = 硬失败。跨层（harness ↔ ExecutionSession）未打通，见 Q6 | `execution_session.cpp:201-223`、`budget.h` |
+| M3 | **命名空间隔离（不是能力沙箱）**：只注册 `/dynamic/**`（非动态块被**静默跳过**）；生成图自声明的 `permissions` 只校验 `tool:` 前缀 | `node_executor.cpp:113-127`、`:652` |
+| M4 | **终止可判**：模型停止 vs 格式错误可区分；`/dynamic/**` 的 END 只结束本图；主图 END 在有未执行动态节点时延后 | `node_executor.cpp:699-709`、`topo_scheduler.cpp:905-926` |
+| M5 | **失败可恢复**：跳转 / 整轮失败两态已实现；`retry`（`on_invalid`）为目标态（Phase 3，未实现） | `node_executor.cpp:722-724`、`process_jump`；`on_invalid` 在 `src/` 中不存在（§七） |
+| M6 | **可观测**：每次生成、注册、执行有事件（当前缺 `dsl.*` 事件） | `dsl-generator-loop-hardening` 第二阶段 |
+| M7 | **组合单向**：turn 可调 meta，meta 不得开 turn | §四 |
+| M8 | **注入口唯一**：动态图重建只发生在主 `execute` 循环的节点完成后。`FORK` / `JOIN` 在 `run_main_loop` 提前 `continue`，`execute_parallel`（taskflow 路径）无重建逻辑 ⇒ fork 分支内生成的图不会被展开（I7 为文档约束，无代码强制） | `topo_scheduler.cpp:254-268`、`:364-408`、`:503-551` |
+
+---
+
+## 六、使用场景判据
+
+**三条硬判据**（任一不满足 ⇒ 不用 meta-loop）：
+
+1. 结果必须在**单个 turn 内**收敛（meta-loop 不跨 turn）；
+2. 控制流**值得由模型写**（结构比单次工具调用复杂，且不是固定模板）；
+3. 生成图里的动作**不需要逐步人审**（meta-loop 无审批面）。
+
+> **全局前提**：下表所有 meta-loop 推荐以 §四.1 的桥接落地为前提 —— 当前只有测试可达，
+> 生产路径不可达。
+
+| 场景 | 推荐 | 说明 |
+|---|---|---|
+| 用户交互 / 追问 / 审批 | **turn loop** | 需要跨轮状态与人审 |
+| 单步工具调用、固定工作流 | turn loop 或纯 DSL 单趟 | 控制流已知，不需要模型写 |
+| 一个 turn 内的复杂子任务分解 | **meta-loop** | 需先有桥接（§四.1） |
+| 递归分解（每层可独立验证） | **meta-loop** | 深度受预算封顶 |
+| 并行计划搜索 | **meta-loop** + `fork/join` | 生成图可并行（实验 H 已验） |
+| 工作流综合 / 自我改写 | **meta-loop** | 产出是 DSL 本身 |
+| 需要每步人工审批 | turn loop | meta-loop 无该面 |
+| 长任务 / 跨轮记忆 | turn loop + session | meta-loop 不持会话 |
+| 低预算 / 实时 | turn loop | 生成整图的 token 成本高 |
+| 需要稳定工具协议 | turn loop | 生成 prompt 未注入工具 schema（D9） |
+
+---
+
+## 七、失败模式与当前处置
+
+| 失败模式 | 现状 | 处置 |
+|---|---|---|
+| 生成非法 DSL | 整轮失败（无修复） | `on_invalid: retry`（Phase 3，未做） |
+| 生成重复路径 | 注册阶段拒绝（D5 已修 2026-11-28） | 已闭合 |
+| 生成图内硬 `end` | 只结束本图（D2 已修） | 已闭合 |
+| `max_subgraph_depth` 耗尽 | 优雅收尾 `terminated_by_budget`（D3 已修） | 已闭合 |
+| `max_llm_calls` / `max_nodes` 耗尽 | **硬失败**（与深度不同） | 文档已写明；是否统一为优雅收尾属 §十 Q6 之外的开放问题 |
+| 主图 END 抢跑 | 延后终止（D1 已修） | 已闭合 |
+| 签名违规 | 有目标 ⇒ 跳转；无目标 ⇒ 整轮失败 | 已闭合（跳转语义见下行） |
+| **签名违规跳转的破坏性** | `process_jump` **清空待跑队列并短路被放弃分支** | 多分支图里会放弃兄弟节点，使用前必须知情 |
+| **静态 `next` 指向未注册 `/dynamic/...`** | `build_dag` 抛 `Next node not found` | 不支持；改用图内 `next` 或字符串 `wait_for` |
+| prompt 缺决策信息 | 只注入 `available_subgraphs`（D9） | Phase 2，未做 |
+| 每次重建全量 clone | O(N²)（D6） | Phase 5，条件性 |
+| fork 分支内 / 并行路径生成 | 不重建（M8） | 文档约束 I7；无代码强制 |
+| 跨 turn 状态污染 | 调度器状态已按 run 隔离；真正待验证的是调用方 Context/Session 与 `append_graphs` 持久化 | §十 Q1 |
+
+---
+
+## 八、当前实现态（as-built，可核对）
+
+| 组件 | 落点 | 状态 |
+|---|---|---|
+| 解析 | `src/modules/parser/node_factory.cpp:286-302`（注册 `:386`） | ✅ |
+| 节点类型 | `src/core/types/node.h:197-210` | ✅ |
+| 执行 | `src/modules/executor/node_executor.cpp:596-726` | ✅ |
+| 预算 / prompt 渲染 | `src/modules/scheduler/execution_session.cpp:201-223`、`:236-242` | ✅（prompt 注入面见 D9） |
+| 注册 / 重建 | `src/modules/scheduler/topo_scheduler.cpp:411-432`、`:823-886` | ✅ |
+| 终止语义 | `src/modules/scheduler/topo_scheduler.cpp:905-926` | ✅ |
+| 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（17 cases）、`test_dsl_semantics.cpp` | ✅ |
+| harness 桥接 | 无工具暴露该节点；`lib/loop/*.agent.md` 不含 | ❌ 不可达（Phase 4） |
+| **生产消费者** | `lib/` 0 处、`pdk/` 0 处、编译进构建的 `examples/` 0 处 | ❌ **零** |
+
+> **零消费者的取证口径**：`examples/superpowers/*.agent.md` 共有 **12 处**
+> `type: generate_subgraph`（**7 个文件**），但该目录**无 CMakeLists、不被测试加载** ⇒ 是参考文档，
+> 不是消费者。ChatSession / `chat()` 路径不使用它（动态子图走 `loop/execute_plan`，见 §四.3）。
+> 唯一真实执行者是测试。`docs/architecture/agent-orchestration-architecture-2026-08.md:480`
+> 在 2026-08-30 已记录「零生产用例」，2026-12-18 复核仍成立。
+
+---
+
+## 九、与既有决策 / 工件的关系
+
+| 工件 | 关系 |
+|---|---|
+| ADR-0090（turn 归属） | 本文的上级决策；§2.9 不变量被继承；本文不改变它 |
+| ADR-0071 §D3（DSL 节点扩展）/ ADR-0072 | `generate_subgraph` 作为 DSL 节点扩展的依据（§D5 是训练与 prompt 策略，不是节点扩展） |
+| ADR-0009（DSL 标准库）/ 归档 ADR-0019（动态图执行模型） | `generate_subgraph` 的早期契约与动态图模型 |
+| ADR-0021 / ADR-0089 | DSL 单趟编排；loop class 形态已停用（本文不复活） |
+| ADR-0068 | 事件面（`dsl.*` 事件若做，须走其登记流程） |
+| `docs/research/2026-11-27-generate-subgraph-loop-capability.md` | A–I 运行时证据 |
+| `.rddf/improvements/dsl-generator-loop-hardening.md` | 缺陷与第二阶段协议的登记（PARTIAL） |
+| `openspec/changes/generate-subgraph-min-support/` | 本文判据的落地批次（Phase 1 已做） |
+
+---
+
+## 十、开放问题（未验证，不得写成已决）
+
+| # | 问题 | 为什么重要 |
+|---|---|---|
+| Q1 | 跨 turn 的残留：调度器状态已随每次 `run()` 新建（`engine.cpp:413`），待验证的是调用方跨 turn 传入的 Context/Session，以及显式 `DSLEngine::append_graphs`（`engine.cpp:445-448`）对 `full_graphs_` 的持久化 | ADR-0090 §2.9-1 的「每 turn 复位」需按此口径重新取证 |
+| Q2 | 生成图内 `tool_call` / `llm_call` 是否可用 | 只用 `assign` / 再生成 / `fork` 验过（研究 §六） |
+| Q3 | `termination_mode: soft` 的动态 `end` 是否真能不终止 | 代码上可以，未实测 |
+| Q4 | 长链（>20 跳）耗时 / 内存 | 只验过「不崩溃」，未定量 |
+| Q5 | 是否需要 `dsl.*` 事件面与 `iteration` 计数 | 观测与协议化的前提 |
+| Q6 | harness 与 ExecutionSession 两套 `BudgetController` 未打通：`/__meta__` 上限是否应约束 harness turn？ | `chat_session.cpp:452-453` 消费的是 `engine.cpp:96` 创建的控制器，而 `/__meta__` 预算进入 `execution_session.cpp:37` |
+| Q7 | fork 分支内 / `execute_parallel` 路径是否应支持动态重建（I7） | 当前行为见 M8，文档约束无代码强制 |
+
+---
+
+## 十一、验证
+
+```bash
+# 消费者盘点：参考文档 12 处 / 7 文件；lib/ 与 pdk/ 应为 0
+grep -rn "type: generate_subgraph" examples/superpowers/ | wc -l
+grep -rc "type: generate_subgraph" examples/superpowers/*.agent.md 2>/dev/null | grep -v ':0' | wc -l
+grep -rl "type: generate_subgraph" lib/ pdk/ examples/ | sort
+# 节点实现与接线
+grep -n "execute_generate_subgraph" src/modules/executor/node_executor.cpp
+grep -n "append_dynamic_graphs\|rebuild_dynamic_graph" src/modules/scheduler/topo_scheduler.cpp
+# 预算三态
+grep -n "terminated_by_budget\|LLM call limit reached\|Node limit reached" src/modules/scheduler/execution_session.cpp
+# 回归
+ctest --test-dir build-test -R 'test_generate_subgraph_e2e|test_dsl_semantics' --output-on-failure
+```

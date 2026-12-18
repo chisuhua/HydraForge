@@ -501,7 +501,7 @@ on_failure: "/self/repair"
 **语义**：委托 LLM 生成结构化子图并动态注入调度器  
 **YAML 节点类型字符串**：`generate_subgraph`（参考实现使用此名）  
 **输出**：LLM 必须生成 `### AgenticDSL '/dynamic/...'` 块  
-**权限**：`generate_subgraph: { max_depth: N }`  
+**深度上限**：由全局预算 `execution_budget.max_subgraph_depth` 控制（节点级 `permissions` 不承载该上限）  
 **namespace_prefix** 强制为 `/dynamic/`，禁止 `/lib/` 或 `/main/`
 
 ```yaml
@@ -510,22 +510,22 @@ prompt_template: "{{ $.expr }} 求解失败。请重写为标准形式并生成�
 output_keys: ["generated_graph_path"]
 signature_validation: warn      # strict | warn | ignore
 on_signature_violation: "/self/fallback"
-next: "/dynamic/repair_123"
 ```
 
 **字段表**：
 | 字段 | 类型 | 必需 | 说明 |
 |------|------|------|------|
 | prompt_template | string | ✅ | Inja 模板提示词（执行前渲染） |
-| output_keys | string/list | ✅ | 写入上下文的输出字段名 |
+| output_keys | string/list | ✅ | 输出字段名；**只消费第一个 key**。恰好 1 张图时值为路径字符串，多张图时为字符串数组 |
 | signature_validation | string | ❌ | `strict`（默认）/ `warn` / `ignore` |
-| on_signature_violation | string | ❌ | 签名校验失败跳转路径 |
+| on_signature_violation | string | ❌ | 签名校验失败跳转路径（沿用 assert 跳转语义：清空待跑队列并短路被放弃分支） |
 | next | string/list | ❌ | 成功后跳转路径 |
 
 **执行器行为**：
 - 渲染 `prompt_template` 后通过 LLM 工具生成 DSL 文本
 - 解析生成的 `### AgenticDSL '/dynamic/...'` 块，动态注入调度器
-- 生成的子图通过 `AppendGraphsCallback` 回调注册，后续节点可通过 `next` 或 `wait_for` 引用
+- 生成的子图通过 `AppendGraphsCallback` 回调注册，节点路径为 `/dynamic/<id>/<node-id>`
+- **静态 `next` 不能指向尚未注册的动态路径**（`build_dag` 会抛 `Next node not found`）；跨图依赖用 `wait_for` 的字符串动态形式（运行时渲染），或在生成的图内部用 `next` 引用同图节点
 
 **Trace 输出**：
 ```json
@@ -843,8 +843,6 @@ resources:
       - multi_hop_query
       - evidence_path_extraction
       - subgraph_write
-  - type: generate_subgraph
-    max_depth: 2
   - type: tool
     name: image_generator
     scope: write
@@ -877,7 +875,6 @@ resources:
 | network | outbound.domains | ["api.example.com"] |
 | memory | backends | [kg, vector, profile] |
 | knowledge_graph | capabilities | [multi_hop_query, evidence_path_extraction] |
-| generate_subgraph | max_depth | 2 |
 | reasoning | capabilities | [text_generation, structured_generate, kv_continuation] |
 | native_inference_core | capabilities | [tokenize, kv_alloc, model_step] |
 
@@ -1113,7 +1110,6 @@ permissions:
   - tool: web_search → scope: read_only
   - runtime: python3 → allow_imports: [json, re]
   - network: outbound → domains: ["api.example.com"]
-  - generate_subgraph: { max_depth: 2 }
 ```
 
 **权限组合规则**：
@@ -1220,7 +1216,8 @@ permissions:
 
 ### 8.2 动态子图生成
 - LLM 必须输出 `### AgenticDSL '/dynamic/...'` 块
-- 新子图可被后续节点通过 `next: "/dynamic/plan_123"` 调用
+- 新子图注册后，其节点路径为 `/dynamic/<id>/<node-id>`
+- **主图节点不能用静态 `next` 指向尚未注册的动态路径**（`build_dag` 抛 `Next node not found`）；跨图依赖用 `wait_for` 的字符串动态形式，或在生成的图内部用 `next` 引用同图节点
 - **禁止行为**：LLM 生成的子图不得包含 `/lib/**` 写入或调用未声明工具
 - 动态子图必须通过运行时权限检查
 

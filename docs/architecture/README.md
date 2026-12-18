@@ -3,7 +3,7 @@
 > **定位**: ADR 的**证据输入**（工作文档，非决策本身）。架构分析、分层模型、缺失能力评估在此沉淀；
 > 决策结论必须提升为 `docs/adr/` 的 ADR 才具备执行效力。治理规则见 [`../GOVERNANCE.md`](../GOVERNANCE.md) §一.5。
 >
-> **最后更新**: 2026-12-07 | **Owner**: Architecture Working Group
+> **最后更新**: 2026-12-18 | **Owner**: Architecture Working Group
 
 ---
 
@@ -31,6 +31,7 @@
 | `pdk-chat-demo-distill-source-survey-2026-08.md` | pdk_chat_demo Session JSONL 临时数据源调研（推荐 SessionWriter JSONL 而非 pdk JSON） | ✅ Active (v1.0) | 2026-08-24 | SessionWriter 升级 / D10 v1.2 ship |
 | `defect-fix-roadmap-2026-08.md` | 架构缺陷修复路线图（12 个 rdd-workflow 提案节点 + Mermaid 依赖图） | ✅ Active (v1.0) | 2026-08-20 | 提案 ship / Sprint 收官交叉检查 |
 | `agent-orchestration-architecture-2026-08.md` | **多智能体编排架构总览**（5 层编排模型 + 5 种编排单元 + Loop×Pattern 行为矩阵 + 认知/领域协同 + 17 类应用场景映射 + LLM 编排蓝图 + 断链清单） | 🔍 Proposed (v1.5) | 2026-08-30 | 横切架构 / PDK Agent 家族 / Cognitive-Domain 协作演进（断链修复 P0 落地 / 场景智能体 P1 ship / Axis6 Phase 0+1 ship）|
+| [`meta-loop-architecture-2026-12.md`](meta-loop-architecture-2026-12.md) | **Meta-loop 架构定位**（turn loop 为核心架构；meta-loop 为 turn 内正交子能力；两套 loop 对照 + 使用场景判据 + 不变量 M1–M7 + as-built 消费者盘点） | 🔍 Proposed | 2026-12-18 | `generate_subgraph` 行为/文档变更 / ADR-0090 修订 / 真实消费者落地 |
 | `axis6-chain-workflow-architecture-2026-08.md` | **Axis6 Chain 完整工作流程架构**（双图宇宙第一性原理 + 6 阶段工作流程 + EvolutionReadinessGate + WorkflowMaterializer + GenerateSubGraph×Axis6 关系 + 7 项缺口 G1-G7） | 🔍 Proposed (v1.0) | 2026-08-31 | G1-G7 缺口修复 / ADR-0061-08 v1.1 Approved / GenerateSubGraph 断链修复 |
 | [`engineering-patterns.md`](engineering-patterns.md) | **工程模式库**（根 `AGENTS.md` `## ENGINEERING PATTERNS` 迁出的判据正文，16 条模式，编号沿用原编号；ADR-0093 D3 的判据落点） | ✅ Approved（ADR-0093 2026-12-13 签批；形态守卫已在默认门禁） | 2026-12-13 | 新模式沉淀 / 模式编号变更（须同步 `AGENTS.md` 索引表与守卫 `EXPECTED_PATTERN_IDS`） |
 | `multi-domain-agent-architecture.md` | **多领域智能体架构与服务协作**（Cognitive/Domain 分层 + IInteractionBus 事件驱动 + PDK 工具注册 + DSL DAG 直传） | ✅ Active (v1.0, 2026-08-30 从 `docs/guides/` 迁入) | 2026-08-30 | ADR-0020 / 0082 状态变化, 或 Cognitive-Domain 协作机制演进 |

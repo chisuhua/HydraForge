@@ -659,19 +659,18 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
                     else if (node->signature_validation == "ignore") mode = SignatureMode::Ignore;
 
                     SignatureValidator validator(mode);
-                    bool is_valid = true;
                     try {
                         validator.parse_signature_ast(graph.signature.value());
                     } catch (const std::exception& e) {
-                        is_valid = false;
+                        // 2026-12-18：on_signature_violation 现在真的跳转（此前抛 "not yet supported"）。
+                        // 跳转由 TopoScheduler::process_jump 消费消息里的 "Jumping to:" 标记（与 assert
+                        // 跳转同一契约，topo_scheduler.cpp:1063-1067）⇒ 这里只负责把目标写进消息；
+                        // 队列清空 / 被放弃分支短路 / 失败节点出边释放统一由 process_jump 处理。
                         if (node->on_signature_violation.has_value()) {
                             throw std::runtime_error("Signature violation: " + std::string(e.what())
-                                + " (jump target: " + node->on_signature_violation.value() + " not yet supported)");
+                                + " Jumping to: " + node->on_signature_violation.value());
                         }
                         throw std::runtime_error("GenerateSubGraphNode execution failed: " + std::string(e.what()));
-                    }
-                    if (!is_valid && mode == SignatureMode::Warn) {
-                        LOG_WARN("Signature validation warning (already thrown in strict mode)");
                     }
                 }
                 dynamic_paths.push_back(graph.path);

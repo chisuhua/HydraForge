@@ -254,3 +254,88 @@ TEST_CASE("L: a 20-hop generation chain completes without corruption", "[meta-lo
   dsl::expect_trace_has(h, "/dynamic/d" + std::to_string(kHops) + "/a");
   REQUIRE(r.final_context.value("final_ran", "") == "yes");
 }
+
+// ── M/N/O: on_signature_violation（2026-12-18：从 "not yet supported" 改为真跳转）──
+// 语义依据：跳转复用 assert 跳转的 "Jumping to:" 契约（topo_scheduler.cpp::process_jump）
+// ⇒ 清空待跑队列、短路被放弃分支。违规图在签名校验失败时**不注册**。
+
+namespace {
+// 带非法 signature 的动态图（strict 模式下 SignatureValidator 会抛）
+std::string dyn_bad_signature(const std::string& id) {
+  return "### AgenticDSL `/dynamic/" + id +
+         "`\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\n"
+         "signature: \"garbage\"\nnodes:\n"
+         "  - {id: start, type: start, next: [\"/dynamic/" + id + "/a\"]}\n"
+         "  - {id: a, type: assign, assign: {dynamic_ran: \"yes\"}}\n"
+         "# --- END AgenticDSL ---\n```\n";
+}
+}  // namespace
+
+TEST_CASE("M: on_signature_violation jumps to the declared target",
+          "[meta-loop][e2e][signature]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["p"], signature_validation: strict, on_signature_violation: "/main/handler", next: ["/main/handler"]}
+    - {id: handler, type: assign, assign: {recovered: "yes"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  h.mock().set_fixed_response(dyn_bad_signature("d1"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/main/handler");
+  dsl::expect_trace_missing(h, "/dynamic/d1/a");  // 违规图未注册
+  REQUIRE(r.final_context.value("recovered", "") == "yes");
+}
+
+TEST_CASE("N: signature violation without a target fails readably",
+          "[meta-loop][e2e][signature]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dyn_bad_signature("d1"));
+
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "Signature");
+}
+
+TEST_CASE("O: on_signature_violation with an unknown target fails readably",
+          "[meta-loop][e2e][signature]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["p"], signature_validation: strict, on_signature_violation: "/main/nope", next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  h.mock().set_fixed_response(dyn_bad_signature("d1"));
+
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "/main/nope");
+}
+
+// ── P: output_keys 的值类型（单图 = 字符串 / 多图 = 数组）──────────────────
+TEST_CASE("P1: output_keys stores a string for a single generated graph",
+          "[meta-loop][e2e][output_keys]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dyn_leaf("d1", "a_ran"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(r.final_context.at("paths").is_string());
+  REQUIRE(r.final_context.at("paths").get<std::string>() == "/dynamic/d1");
+}
+
+TEST_CASE("P2: output_keys stores an array for multiple generated graphs",
+          "[meta-loop][e2e][output_keys]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dyn_leaf("d1", "a_ran") + dyn_leaf("d2", "b_ran"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(r.final_context.at("paths").is_array());
+  REQUIRE(r.final_context.at("paths").size() == 2);
+}

@@ -312,7 +312,7 @@ next: "/end"
 type: generate_subgraph  # ← /lib/dslgraph/generate@v1
 prompt_template: "绕行障碍..."
 signature_validation: strict
-next: "/dynamic/avoid_{{ $.now }}"
+# 后续节点由生成的图自己包含：静态 next 不能指向未注册的动态路径
 ```
 
 > ⚠️ **禁止直接使用 `llm_generate_dsl`**（v3.9 §2.1, A2）

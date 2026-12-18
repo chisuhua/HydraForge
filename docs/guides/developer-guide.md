@@ -61,7 +61,7 @@ yaml
 type: generate_subgraph
 prompt_template: "方程 {{ $.expr }} 求解失败。请生成修复DAG。"
 signature_validation: warn
-next: "/dynamic/repair_1"
+# 后续节点由生成的图自己包含：静态 next 不能指向未注册的动态路径
 
 ### AgenticDSL `/main/end`
 yaml
@@ -379,8 +379,8 @@ prompt_template: >
   当前任务失败。上下文：{{ $.ctx }}。
   请生成修复DAG，最多再调用1层子图。
 signature_validation: warn
-permissions:
-  generate_subgraph: { max_depth: 1 }  # ✅ 限制递归深度
+# 递归深度由全局预算 execution_budget.max_subgraph_depth 限制
+# （节点级 permissions 不承载 generate_subgraph 的深度上限）
 ```
 
 ---
