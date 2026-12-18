@@ -4,21 +4,19 @@
 //          hook / 审计 / 输出截断全部自动生效（它们本来就走 ToolCoordinator 管道）。
 //
 // 硬约束 8b（审批门**怎么才算真的生效**）：
-//   ⚠️ 范围限定：这条**只在 `CoordinatorBackend` 这条执行路径上**成立，
-//   **不是**跨实现的保证 —— 裸 `ToolCoordinator`（`src/common/tools/tool_coordinator.h:75-77`）
-//   只收**一个** `ApprovalCallback`、**没有** exposure 分支 ⇒ 同一种 `kModelOnly` 工具
-//   接在「裸 Coordinator + 放行回调」上**会被执行**（实测由
-//   `tests/test_mcp_tool_registry.cpp` 的 `MCP governance boundary` 两 SECTION 对照钉住）。
-//   demo 自己就两条路径并存（harness 走 Backend=拒绝、command/DSL 走裸 Coordinator=放行）。
+//   审批判据归 `IExecutionPolicy`（按注册元数据决定 `requires_approval`），审批回调
+//   **缺省拒绝**（`CoordinatorBackend`：`host_callback` → `gate` → `false`）。
+//   MCP 工具的 `ApprovalPolicy` 第 4 位 `force_approval_always = true` + `category = Network`
+//   ⇒ 在 agent / yolo 档都需要审批；approval 回调缺失/拒绝 ⇒ 不执行。
+//   ⚠️ `exposure` 不承担审批语义（ADR-0092 §D2 解除条件已满足）：它只回答可见性。
+//   裸 `ToolCoordinator` 只收一个 `ApprovalCallback`，没有上述缺省拒绝分支 ⇒ 同一种工具
+//   接在「裸 Coordinator + 放行回调」上**会被执行**（实测由 `tests/test_mcp_tool_registry.cpp`
+//   的 `MCP governance boundary` 两 SECTION 对照钉住）。
 //   ⇒ 接入新宿主时必须**先看它用哪条路径**，不要把「设了 kModelOnly」当成一定过审批门。
-//   依据：`src/common/tools/coordinator_backend.cpp:106-111`：只有 `kModelOnly` 走 `gate_`
-//   （`!gate_ || call == nullptr` ⇒ `return false` **默认拒绝**）；其余档位一律走
-//   `host_callback_`，缺省 `return true`（**放行**）。
-//   ⇒ 单设 `ToolMetadata::approval` **不产生 fail-closed**，不能作为「审批门生效」的凭证
-//     （它只喂 `IExecutionPolicy::requires_approval`，最终仍落到同一个 `host_callback_`）。
+//
 //   本文件因此**强制**：注册用的 exposure 只从 config 取（config 加载期已限定
 //   只允许 model_only / hidden，见 mcp_types.cpp），且这里再兜一次，
-//   绝不把 direct/deferred 写进 MCP 工具的元数据。
+//   绝不把 direct/deferred 写进 MCP 工具的元数据（过渡期保守限制未随 D2 解耦放开）。
 //
 // 硬约束 8（注解按不可信提示，**只收紧不放松**）：
 //   缺 `destructiveHint` ⇒ destructive=true；缺 `openWorldHint` ⇒ open_world=true；

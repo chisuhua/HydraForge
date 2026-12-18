@@ -2,10 +2,10 @@
 // 功能描述：MCP 客户端的公共值类型 —— server 级配置、配置加载结果、协议口径常量。
 //          设计依据：openspec/changes/2026-12-04-phase4-mcp-client design D2 / D5。
 // 治理口径（硬约束 8c）：server 级 `exposure` 的**允许集合只有两档** ——
-//   `model_only` / `hidden`。`direct` / `deferred` 会绕过审批门
-//   （`src/common/tools/coordinator_backend.cpp:106-111` 的 `!= kModelOnly` 分支走
-//   `host_callback_`，缺省 `return true` 放行），与 design D4.4 规则 3 +
-//   spec「注解 MUST NOT 让审批要求变松」冲突 ⇒ 加载期**可读拒绝**，不得静默降级。
+//   `model_only` / `hidden`。⚠️ ADR-0092 §D2 两条解除条件已于 2026-12-18 满足
+//   （策略不再读 `exposure`；审批回调缺省拒绝）⇒ 过渡约束**可**放开，
+//   但放开 `direct`/`deferred` 是独立决定（见 ADR-0092 §D2），本批**未**放开：
+//   加载期仍**可读拒绝** `direct`/`deferred`，而非静默降级。
 // 作者：Phase 4.1 T1.1
 // 最后修改日期：2026-12-05
 #pragma once

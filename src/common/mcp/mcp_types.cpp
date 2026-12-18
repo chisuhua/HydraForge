@@ -9,10 +9,8 @@ namespace agenticdsl {
 namespace mcp {
 
 bool parse_server_exposure(const std::string& text, ToolExposure& out, std::string& error) {
-  // 硬约束 8c：允许集合**只有** model_only / hidden。
-  // direct / deferred 会让工具走 `coordinator_backend.cpp` 的 `!= kModelOnly` 分支
-  // （缺省 `return true` 放行）⇒ 绕过审批门，与 design D4.4 规则 3 和 spec
-  // 「注解 MUST NOT 让审批要求变松」直接冲突 ⇒ 这里**可读拒绝**，不静默改成 model_only：
+  // 硬约束 8c：允许集合**只有** model_only / hidden（D2 解除条件已满足，但放开
+  // direct/deferred 是独立决定，本批未放开）。这里**可读拒绝**，不静默改成 model_only：
   // 静默改写会让配置作者以为自己的 `direct` 生效了。
   if (text == "model_only") {
     out = ToolExposure::kModelOnly;

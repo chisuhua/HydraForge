@@ -101,12 +101,12 @@ MUST NOT 等待默认超时（300000ms）。
 
 ### Requirement: `--yolo` MUST NOT 绕过安全底线
 
-`--yolo` MUST 只跳过 **`force_approval_always == false`** 的工具的审批询问。
+`--yolo` 只跳过 **`force_approval_always == false`** 的工具的审批询问。
 `force_approval_always == true` 的工具（含**全部外部来源工具**）MUST 仍走审批询问，
 拿不到答复 MUST 拒绝。`--yolo` MUST NOT 放宽项目信任门控。
 
-本要求适用于**审批门已接线的路径**：路径 1 的两个分支（`kModelOnly` 的 `gate_` 与
-其余工具的 `host_callback_`）、路径 2、以及路径 3 的裸 `ToolCoordinator`。
+本要求适用于**审批门已接线的路径**：路径 1（`CoordinatorBackend` 统一审批回调 —
+`host_callback` → `gate` → 缺省拒绝）、路径 2、以及路径 3 的裸 `ToolCoordinator`。
 路径 3 的**元数据丢失**是另一条已知缺口（见上一条 Requirement）—— `--yolo` 不改变它。
 
 理由：`--yolo` 若无条件放行，会同时绕过 ADR-0004 §7 的**危险度底线**与

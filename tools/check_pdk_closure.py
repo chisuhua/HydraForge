@@ -265,6 +265,10 @@ def check() -> dict:
     expected |= {Path(dst_rel).relative_to("include") if dst_rel.startswith("include/") else Path(dst_rel)
                  for _, dst_rel in header_deps}
     expected |= {Path("agenticdsl/pdk") / h for h in standalone_entry}
+    # 额外公共头：原先 5 个恰好在 contract 闭包里；2026-12-18 起含可选扩展契约
+    # `iturn_provider_tool_call_delta.h`（turn_provider_adapter.h 的依赖，不在 17 头闭包里）
+    # ⇒ 显式并入期望集合（否则会被判成「发了不该发的」）。
+    expected |= {Path(rel) for rel in extra_public}
     # 独立仓把 pdk 头放在 include/hydraforge/pdk/ 下（路径重映射）
     pdk_root = pdk_repo / "include"
     actual: set[Path] = set()

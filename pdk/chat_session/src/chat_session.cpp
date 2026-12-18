@@ -29,6 +29,8 @@
 #include "core/compaction.h"                // 压缩 v2（ADR-0079 v1.3）：切点 / 摘要模板
 #include "agenticdsl/contract/model_catalog.h"  // compaction_threshold_tokens / lookup_model
 #include "request_assembly.h"                // Phase 2.1：#7/#8/#9/#10 请求组装（system 分段 + AGENTS.md）
+#include "common/llm/llm_types.h"            // ILLMProvider（set_llm_provider 的 L1 入口）
+#include "common/llm/turn_provider_adapter.h" // L1 → L3 适配器
 
 #include <atomic>
 #include <condition_variable>
@@ -604,6 +606,10 @@ void ChatSession::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provid
     if (impl_->harness_) {
         impl_->harness_->set_provider(impl_->turn_provider_);
     }
+}
+
+void ChatSession::set_llm_provider(agenticdsl::ILLMProvider& provider, bool enable_streaming) {
+    set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(provider, enable_streaming));
 }
 
 void ChatSession::set_model_capabilities(std::optional<bool> supports_native_tool_calls) {

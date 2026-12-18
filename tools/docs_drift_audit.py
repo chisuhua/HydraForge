@@ -633,6 +633,8 @@ NON_IMPLEMENTED_SYMBOLS = {
     "CEILINGS",
     "MAX_SLACK",
     "D5",
+    # ADR-0092 §D2：2026-12-18 解耦完成后**已删除**的包装策略类（原文只作历史引用）。
+    "ExposureAwarePolicy",
 }
 
 

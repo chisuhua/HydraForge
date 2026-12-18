@@ -67,6 +67,8 @@ PDK_HEADER_DEPS=(
   "src/common/llm/llm_types.h|include/common/llm/llm_types.h"
   "src/common/llm/llm_config.h|include/common/llm/llm_config.h"
   "src/core/types/tool_result.h|include/core/types/tool_result.h"
+  # ↓ 2026-12-18 新增（ADR-AF-005-U3）：streaming 开启面类型进发布面
+  "src/common/llm/turn_provider_adapter.h|include/common/llm/turn_provider_adapter.h"
 )
 
 # PDK 独立仓**额外发布**的公共头（`pdk-standalone-header-closure` (a) 项）
@@ -81,6 +83,10 @@ PDK_EXTRA_PUBLIC_HEADERS=(
   "agenticdsl/pdk/command_macros.h"
   "agenticdsl/types/execution_trace.h"
   "agenticdsl/types/reward_signal.h"
+  # ↓ 2026-12-18（ADR-AF-005-U3）：TurnProviderAdapter 的可选 tool-call delta 契约依赖；
+  #   不在 17 头 PDK_CONTRACT_DEPS 里（可选扩展点），但发布头 `turn_provider_adapter.h`
+  #   include 它 ⇒ 必须一起发布。
+  "agenticdsl/contract/iturn_provider_tool_call_delta.h"
 )
 
 # 独立仓**自有**的 pdk 入口头（standalone 形态 —— 与 monorepo 的同名头**不是同一份文件**：
@@ -203,7 +209,7 @@ sync_files() {
   log_info "Syncing files from monorepo..."
 
   local pdk_version
-  pdk_version=$(grep -oP 'HYDRAFORGE_PDK_VERSION\s+"\K[^"]+' "${SRC_INCLUDE_DIR}/pdk.h" 2>/dev/null || echo "0.2.0")
+  pdk_version=$(grep -oP 'HYDRAFORGE_PDK_VERSION\s+"\K[^"]+' "${SRC_INCLUDE_DIR}/pdk.h" 2>/dev/null || echo "0.3.0")
   local pdk_major pdk_minor pdk_patch
   IFS=. read -r pdk_major pdk_minor pdk_patch <<< "${pdk_version}"
   log_info "Detected PDK version: ${pdk_version}"
@@ -977,7 +983,7 @@ target_link_libraries(my_plugin PRIVATE hydraforge_pdk)
 
 **Standalone** (this repo):
 ```cmake
-find_package(hydraforge_pdk 0.2 REQUIRED)
+find_package(hydraforge_pdk 0.3 REQUIRED)
 target_link_libraries(my_plugin PRIVATE hydraforge::pdk)
 ```
 
@@ -1050,7 +1056,7 @@ GITIGNORE_EOF
   fi
 
   local version
-  version=$(grep -oP 'HYDRAFORGE_PDK_VERSION\s+"\K[^"]+' include/hydraforge/pdk/pdk.h 2>/dev/null || echo "0.1.0")
+  version=$(grep -oP 'HYDRAFORGE_PDK_VERSION\s+"\K[^"]+' include/hydraforge/pdk/pdk.h 2>/dev/null || echo "0.3.0")
 
   git commit -m "feat(pdk): sync v${version} from HydraForge monorepo" \
              -m "Automated sync via scripts/sync-pdk.sh (ADR-0021 §7 Dual-Repo Policy).

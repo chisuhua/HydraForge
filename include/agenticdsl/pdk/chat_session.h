@@ -131,6 +131,7 @@
 //   成员或类型的 TU，必须**自己**显式 include 内部头，不得依赖本文件传递。
 namespace agenticdsl {
 class DSLEngine;
+class ILLMProvider;
 class SessionManager;
 }  // namespace agenticdsl
 
@@ -349,6 +350,18 @@ public:
     /// 记账，§二.5 的「tokens_used > 0」不可达。
     /// 与 `enable_turn_loop` 无关：未开启 turn 循环时注入无副作用。
     void set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider);
+
+    /// 注入 L1 `ILLMProvider` 并选择是否开启流式桥接（SDK 公共面 streaming 开启入口）。
+    ///
+    /// 等价于宿主自己构造 `TurnProviderAdapter(provider, enable_streaming)` 后调用
+    /// `set_provider()`，但消费方**不必** include `common/llm/turn_provider_adapter.h`
+    /// （ADR-AF-005-U3 的上游处置）。
+    ///
+    /// ⚠️ 适配器持有 `provider` 的**引用**（不拥有）：`provider` 生命周期必须覆盖本会话
+    /// 的每次 `chat()`（与 `set_provider` 的装饰器链前置条件相同）。宿主仍应调用
+    /// `set_model_capabilities(...)` 装配能力位（ADR-0091 §二.7.4 fail-fast）。
+    /// 与 `set_provider()` 互斥：后调用者覆盖先调用者。
+    void set_llm_provider(agenticdsl::ILLMProvider& provider, bool enable_streaming = false);
 
     /// ADR-0091 §二.7.4：**装配期能力位**入口（能力表 `available_models()` 的投影）。
     ///

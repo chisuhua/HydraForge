@@ -28,7 +28,7 @@ endif()
 
 find_dependency(Threads)
 find_dependency(OpenSSL)
-find_dependency(hydraforge_pdk 0.2)
+find_dependency(hydraforge_pdk 0.3)
 
 set(_hydraforge_libdir "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@")
 set(_hydraforge_incdir "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_INCLUDEDIR@")

@@ -312,10 +312,16 @@ TEST_CASE("V5-4 a parallel batch still applies pre/post hooks to every call",
 TEST_CASE("V5-5 approval callbacks serialize, re-enter without deadlock, and restore the tls call",
           "[tool-parallel][v5][approval]") {
   agenticdsl::ToolRegistry registry;
+  // 这些工具需要审批：通过 `force_approval_always` 表达（不再依赖 exposure 充当审批开关）。
+  auto guarded_meta = [](const std::string& name) {
+    auto meta = make_meta(name, agenticdsl::ToolCategory::ReadOnly,
+                          agenticdsl::ToolExposure::kDirect);
+    meta.approval.force_approval_always = true;
+    return meta;
+  };
   for (const char* name : {"demo/outer", "demo/inner", "demo/after"}) {
     registry.register_tool_function(
-        name, make_meta(name, agenticdsl::ToolCategory::ReadOnly,
-                        agenticdsl::ToolExposure::kModelOnly),
+        name, guarded_meta(name),
         [](const std::unordered_map<std::string, std::string>&) {
           return nlohmann::json{{"ok", true}};
         });
@@ -348,9 +354,7 @@ TEST_CASE("V5-5 approval callbacks serialize, re-enter without deadlock, and res
     // 同线程重入：外层审批**持锁期间**再执行一次也需审批的调用。
     // 用普通 std::mutex 这里会自死锁（§二.7.2 条款 1 的递归要求）。
     const agenticdsl::ToolCall inner{"inner", "demo/inner", "{}"};
-    inner_ok = backend_ptr->execute(inner, make_meta("demo/inner", agenticdsl::ToolCategory::ReadOnly,
-                                                     agenticdsl::ToolExposure::kModelOnly))
-                   .ok;
+    inner_ok = backend_ptr->execute(inner, guarded_meta("demo/inner")).ok;
     // 内层 execute 返回后，本线程的「当前调用」必须**恢复**成外层（不是 nullptr）。
     const agenticdsl::ToolCall* after = agenticdsl::current_thread_tool_call();
     restored_after_inner = after == nullptr ? std::string("<null>") : after->id;
@@ -375,8 +379,7 @@ TEST_CASE("V5-5 approval callbacks serialize, re-enter without deadlock, and res
   // 批次结束后同一实例再执行一次：不得读到上一批次的悬垂指针
   approvals.clear();
   const auto after = backend.execute(agenticdsl::ToolCall{"after", "demo/after", "{}"},
-                                     make_meta("demo/after", agenticdsl::ToolCategory::ReadOnly,
-                                               agenticdsl::ToolExposure::kModelOnly));
+                                     guarded_meta("demo/after"));
   REQUIRE(after.ok);
   REQUIRE(approvals == std::vector<std::string>{"after"});
   REQUIRE(entry_call_matches);

@@ -37,7 +37,8 @@ struct HiddenFixture {
     meta.category = ToolCategory::Network;
     meta.min_layer = LayerProfile::Workflow;
     meta.exposure = ToolExposure::kHidden;
-    meta.approval = ApprovalPolicy{true, true, false, true};
+    // 非 force（Yolo 策略可跳过审批）：证明「hidden 被执行」与审批无关，只因没有审批要求。
+    meta.approval = ApprovalPolicy{true, true, false, false};
     meta.input_schema = nlohmann::json{{"type", "object"}};
     registry.register_tool_function(
         meta.name, meta, [this](const std::unordered_map<std::string, std::string>&) {
@@ -55,8 +56,8 @@ TEST_CASE("kHidden is a visibility property, not an approval property (ADR-0092 
   auto policy = std::shared_ptr<IExecutionPolicy>(PolicyFactory::create(PolicyMode::Yolo));
 
   SECTION("A2: 路径 1（CoordinatorBackend + 空 gate + 空 host_callback）放行 hidden 工具") {
-    // 取证：`coordinator_backend.cpp:106-108` 的分支只对 `kModelOnly` 走 `gate_`；
-    // `hidden` 落进 `!= kModelOnly` ⇒ `host_callback_` 为空时 `return true`（放行）。
+    // 取证：`exposure` 不参与审批（ADR-0092 §D2 解耦后 coordinator_backend.cpp 不再读它），
+    // 且该工具无审批底线（force=false）⇒ Yolo 策略 can_skip ⇒ 不需要任何审批回调。
     HiddenFixture fx;
     auto bus = std::make_shared<InMemoryBus>();
     CoordinatorBackend backend(fx.registry, policy, /*gate=*/{}, bus, "sess-hidden-1");

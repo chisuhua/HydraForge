@@ -5,7 +5,10 @@
 //   1. 把协议层的 `(ToolCall, ToolMetadata)` 映射成 `ToolCoordinator::execute(meta, ctx, args)`；
 //   2. 负责**参数展平**（协议 JSON 对象 → 工具期望的扁平 string map）；
 //   3. **单点发射**：注入本后端时，`tool.execution.*` 由 Coordinator 发，执行回路不发；
-//   4. 把 `kModelOnly` 的审批接回 harness 的 `ToolApprovalGate`（未注入 ⇒ 默认拒绝，1.4b3 语义不变）。
+//   4. 审批回调：`host_callback`（若注入）→ `gate`（若注入）→ 缺省拒绝。
+//      ⚠️ 不再按 `exposure` 分流（ADR-0092 §D2 解除条件已满足）：`exposure` 只决定可见性，
+//      是否需要审批由 `IExecutionPolicy` 按元数据决定；策略说需要审批时，没有可用审批
+//      回调就必须 fail-closed（不再「缺省放行」）。
 #pragma once
 
 #include <memory>
@@ -25,12 +28,12 @@ class CoordinatorBackend : public IToolExecutionBackend {
  public:
   /// @param registry      工具注册表（Coordinator 直接调用它）
   /// @param policy        内层执行策略（AgentMode / Plan / Yolo…）
-  /// @param gate          `kModelOnly` 的审批门（**空 ⇒ 默认拒绝**，1.4b3 语义）
+  /// @param gate          审批门（可空；`host_callback` 为空时的兜底来源）
   /// @param bus           事件总线（Coordinator 用它发 `tool.execution.*` / `tool.audit.*`）
   /// @param session_id    会话 id（写进事件 payload 与审计 meta）
   /// @param caller_layer  调用方层级（默认 workflow：harness 在 L4 编排层执行工具）
-  /// @param host_callback **非** `kModelOnly` 工具的审批回调（默认放行 = 与接线前行为一致；
-  ///                      宿主想收紧就传自己的实现）
+  /// @param host_callback 审批回调（优先于 `gate`；**空且 `gate` 也空 ⇒ 默认拒绝**。
+  ///                       ⚠️ 旧行为「非 kModelOnly 缺省放行」已随 ADR-0092 §D2 解除条件移除）
   CoordinatorBackend(IToolRegistry& registry, std::shared_ptr<IExecutionPolicy> policy,
                      ToolApprovalGate gate, std::shared_ptr<IInteractionBus> bus,
                      std::string session_id, std::string caller_layer = "workflow",

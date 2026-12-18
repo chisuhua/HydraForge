@@ -127,8 +127,11 @@ TEST_CASE("coordinator backend: no double tool.execution events (single emitter)
   REQUIRE(topics[1] == "end");
 }
 
-TEST_CASE("coordinator backend: model_only still defaults to deny without a gate",
-          "[coordinator-backend][model-only][approval]") {
+TEST_CASE("coordinator backend: exposure is not an approval switch (ADR-0092 D2)",
+          "[coordinator-backend][exposure][approval]") {
+  // ADR-0092 §D2：`exposure` 只回答「模型看不看得见」，不回答「执行前问不问人」。
+  // `kModelOnly` 工具在 Yolo 策略 + 默认 ApprovalPolicy（ReadOnly + force=false）下
+  // 由内层策略的 can_skip 直接放行 —— 不再被 ExposureAwarePolicy 强行要求审批。
   Captured cap;
   agenticdsl::ToolRegistry registry;
   add_tool(registry, "demo/gated", agenticdsl::ToolExposure::kModelOnly, cap);
@@ -136,29 +139,88 @@ TEST_CASE("coordinator backend: model_only still defaults to deny without a gate
   auto bus = std::make_shared<agenticdsl::InMemoryBus>();
   auto policy = std::shared_ptr<agenticdsl::IExecutionPolicy>(
       agenticdsl::PolicyFactory::create(agenticdsl::PolicyMode::Yolo));
+  agenticdsl::CoordinatorBackend backend(registry, policy, /*gate=*/{}, bus, "sess-be4");
+  const auto batch = agenticdsl::execute_tool_calls(
+      registry, {agenticdsl::ToolCall{"c1", "demo/gated", R"({"path":"a"})"}},
+      "sess-be4", bus.get(), {}, {}, {}, &backend);
+  bus->wait_for_drain();
+  REQUIRE(batch.outcomes[0].ok());
+  REQUIRE(cap.calls == 1);
+}
 
-  SECTION("no gate ⇒ denied") {
-    agenticdsl::CoordinatorBackend backend(registry, policy, /*gate=*/{}, bus, "sess-be4");
+TEST_CASE("coordinator backend: approval-required tool without callback is denied by default",
+          "[coordinator-backend][approval][default-deny]") {
+  Captured cap;
+  agenticdsl::ToolRegistry registry;
+
+  const std::string name = "demo/needs_approval";
+  auto meta = make_meta(name, agenticdsl::ToolExposure::kDirect);
+  meta.approval.force_approval_always = true;   // 策略说「需要审批」
+  registry.register_tool_function(
+      name, meta,
+      [&cap](const std::unordered_map<std::string, std::string>& args) {
+        cap.calls++;
+        cap.args = args;
+        return nlohmann::json{{"ok", true}};
+      });
+
+  auto bus = std::make_shared<agenticdsl::InMemoryBus>();
+  auto policy = std::shared_ptr<agenticdsl::IExecutionPolicy>(
+      agenticdsl::PolicyFactory::create(agenticdsl::PolicyMode::Yolo));
+
+  SECTION("no gate and no host_callback => denied (not allowed)") {
+    agenticdsl::CoordinatorBackend backend(registry, policy, /*gate=*/{}, bus, "sess-be4a");
     const auto batch = agenticdsl::execute_tool_calls(
-        registry, {agenticdsl::ToolCall{"c1", "demo/gated", R"({"path":"a"})"}},
-        "sess-be4", bus.get(), {}, {}, {}, &backend);
+        registry, {agenticdsl::ToolCall{"c1", name, R"({"path":"a"})"}},
+        "sess-be4a", bus.get(), {}, {}, {}, &backend);
     bus->wait_for_drain();
     REQUIRE_FALSE(batch.outcomes[0].ok());
     REQUIRE(batch.outcomes[0].result.error_code == agenticdsl::ErrorCode::PermissionDenied);
     REQUIRE(cap.calls == 0);
   }
 
-  SECTION("gate allows ⇒ executes") {
+  SECTION("gate is used as fallback when host_callback is absent") {
     auto gate = [](const agenticdsl::ToolCall& call, const agenticdsl::ToolMetadata& meta) {
       return call.name == meta.name;   // 放行
     };
     agenticdsl::CoordinatorBackend backend(registry, policy, gate, bus, "sess-be5");
     const auto batch = agenticdsl::execute_tool_calls(
-        registry, {agenticdsl::ToolCall{"c1", "demo/gated", R"({"path":"a"})"}},
+        registry, {agenticdsl::ToolCall{"c1", name, R"({"path":"a"})"}},
         "sess-be5", bus.get(), {}, {}, {}, &backend);
     bus->wait_for_drain();
     REQUIRE(batch.outcomes[0].ok());
     REQUIRE(cap.calls == 1);
+  }
+
+  SECTION("host_callback decides approval (preferred over gate)") {
+    int gate_calls = 0;
+    auto gate = [&gate_calls](const agenticdsl::ToolCall&, const agenticdsl::ToolMetadata&) {
+      ++gate_calls;
+      return true;
+    };
+    auto host = [](const agenticdsl::ApprovalRequest&, int) { return true; };
+    agenticdsl::CoordinatorBackend backend(registry, policy, gate, bus, "sess-be6",
+                                           /*caller_layer=*/"workflow", host);
+    const auto batch = agenticdsl::execute_tool_calls(
+        registry, {agenticdsl::ToolCall{"c1", name, R"({"path":"a"})"}},
+        "sess-be6", bus.get(), {}, {}, {}, &backend);
+    bus->wait_for_drain();
+    REQUIRE(batch.outcomes[0].ok());
+    REQUIRE(cap.calls == 1);
+    REQUIRE(gate_calls == 0);
+  }
+
+  SECTION("host_callback refuses => denied") {
+    auto host = [](const agenticdsl::ApprovalRequest&, int) { return false; };
+    agenticdsl::CoordinatorBackend backend(registry, policy, {}, bus, "sess-be7",
+                                           /*caller_layer=*/"workflow", host);
+    const auto batch = agenticdsl::execute_tool_calls(
+        registry, {agenticdsl::ToolCall{"c1", name, R"({"path":"a"})"}},
+        "sess-be7", bus.get(), {}, {}, {}, &backend);
+    bus->wait_for_drain();
+    REQUIRE_FALSE(batch.outcomes[0].ok());
+    REQUIRE(batch.outcomes[0].result.error_code == agenticdsl::ErrorCode::PermissionDenied);
+    REQUIRE(cap.calls == 0);
   }
 }
 

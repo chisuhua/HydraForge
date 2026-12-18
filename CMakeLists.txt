@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 # VERSION 供 SDK 打包（`AGENTICDSL_INSTALL_SDK=ON`）生成 hydraforgeConfigVersion.cmake；
 # 与 hydraforge-pdk 的 0.1.x 对齐（D1：下游 `find_package(hydraforge)` ⇒ find_dependency(pdk 0.1)）。
-project(AgenticDSL VERSION 0.2.0 LANGUAGES CXX)
+project(AgenticDSL VERSION 0.3.0 LANGUAGES CXX)
 
 option(AGENTICDSL_BUILD_TESTS "Build unit tests" OFF)
 option(AGENTICDSL_BUILD_EXAMPLES "Build example programs (agent_basic / agent_simple / agent_loop / slice_01 / phase1_*)" OFF)

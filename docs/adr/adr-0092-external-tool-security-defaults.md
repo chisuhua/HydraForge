@@ -25,7 +25,7 @@
 | Date | 2026-12-07（**D6 增量：2026-12-08**） |
 | Author | HydraForge（草案由 build/general 会话产出，签批人 = 作者） |
 | Parent | 取代 6 处既有表述 + 1 处登记（不复用 Deny 编码），清单见 §D3 |
-| 关联 change | `backlog: coding-agent-session-ux-trust`（4.3，**已归档**）+ `backlog: coding-agent-mcp-client`（4.4，**已归档**）—— 组 B 的落地 change：`2026-12-08-adr-0092-group-b-implementation`（**B1/B2/B3/B4/B5/B7**）+ `2026-12-08-fix-node-executor-caller-layer`（**B2 的 coordinator 分支守卫**）+ `2026-12-08-adr-0092-b6-verification`（**B6**）。⚠️ **B6 已于 2026-12-08 核对完毕**（见 §Verification 组 B 的 B6 行）；**§D2 的解除条件仍未满足** |
+| 关联 change | `backlog: coding-agent-session-ux-trust`（4.3，**已归档**）+ `backlog: coding-agent-mcp-client`（4.4，**已归档**）—— 组 B 的落地 change：`2026-12-08-adr-0092-group-b-implementation`（**B1/B2/B3/B4/B5/B7**）+ `2026-12-08-fix-node-executor-caller-layer`（**B2 的 coordinator 分支守卫**）+ `2026-12-08-adr-0092-b6-verification`（**B6**）。⚠️ **B6 已于 2026-12-08 核对完毕**（见 §Verification 组 B 的 B6 行）；**§D2 的解除条件已于 2026-12-18 满足**（见 §D2 现状订正） |
 | 影响 baseline | #60 #61 #64（4.3）/ #42 项目级那段（4.4） |
 
 ---
@@ -124,6 +124,13 @@
    既读 `exposure` **又是** `IExecutionPolicy` 的实现 ⇒ 按 D1.1 字面"只由 `IExecutionPolicy`
    决定"今天即可称"满足"，这是**误判**。判据必须是"策略代码里不出现对 `exposure` 的审批性判断"。
 2. `host_callback_` 对 `requires_approval` 为真的工具**缺省拒绝**（当前缺省 `return true`）。
+
+> **现状订正（2026-12-18）**：两条解除条件**均已满足** —— `ExposureAwarePolicy` 已删除，
+> `CoordinatorBackend` 直接把内层策略交给 `ToolCoordinator`（策略不再读 `exposure`）；
+> 审批回调统一为 `host_callback` → `gate` → 缺省拒绝。守卫：`tests/test_coordinator_backend.cpp`
+> （exposure 非审批开关 + 无回调缺省拒绝）与 `tests/test_hidden_exposure_boundary.cpp`。
+> ⚠️ 本批**未**放开 MCP 的 `direct`/`deferred` 允许集合（那是独立决定）；D6 无策略路径
+> 的 row 3（`kModelOnly ⇒ 拒绝`）仍按本 ADR 既批表执行。
 
 ⚠️ **归因订正**：`exposure` 的来源是**用户配置文件** `~/.hydraforge/mcp.json`
 （`mcp_config.cpp:140-155`，缺省 `model_only`），**不是**"MCP server 声明"。
@@ -403,6 +410,8 @@ D6 不是「该调用已被完全治理」的凭证。
       （`7868cf99` 已修），而是**裸 `ToolCoordinator` 没有 exposure 分支** ⇒ `kModelOnly` 的
       MCP 工具在路径 3 上不 fail-closed（守卫 `test_mcp_tool_registry.cpp` 的
       `MCP governance boundary`）⇒ §D2 的解除条件**仍未满足**。
+      ⚠️ **2026-12-18 更新**：§D2 两条解除条件已满足（见 §D2 现状订正）；B6 的历史核对
+      结论保持不变，路径 3 的「裸 `ToolCoordinator` 无缺省拒绝分支」仍是已知缺口。
 - [x] **B7**（v4 新增，✅ 2026-12-08）无策略路径按 **D6** 的闭合判定执行；守卫须含**双向**用例
       （放行格 + 四个拒绝格各 ≥1）。⚠️ 放行格样本须先确认存在（无样本 ⇒ 回来重审 D6）
       另须覆盖 D6 的两条 MUST：**未初始化 `category`**（如 `ToolMetadata meta;`）MUST 落 row 5 拒绝；
@@ -413,9 +422,10 @@ D6 不是「该调用已被完全治理」的凭证。
 
 ### 组 C｜失效条件（不是禁令，是"改了要回来重审"）
 
-- [ ] **C1** 若 `coordinator_backend.cpp` 的 `exposure` 分支被删除（D2 解耦完成）
+- [x] **C1** 若 `coordinator_backend.cpp` 的 `exposure` 分支被删除（D2 解耦完成）
       ⇒ D2 的**过渡约束**失效，但**决策**（exposure 不承担审批语义）仍成立；
       回归组 A 即可，**不需要**重新签批。
+      → **2026-12-18 已发生**：`coordinator_backend.cpp` 的 exposure 读取已删除（§D2 现状订正）。
 - [ ] **C2** 若将来**又把** `force_approval_always` 用于承载"来源"语义（本 ADR 已明令禁止）
       ⇒ §D1 矩阵、A5/A6 须重审；且必须先解掉「`Deny` 编码复用」这个冲突。
 

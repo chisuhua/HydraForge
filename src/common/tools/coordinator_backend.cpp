@@ -35,43 +35,6 @@ class CurrentCallScope {
   const ToolCall* previous_;
 };
 
-/// 把内层策略包一层：`kModelOnly` 的工具**强制**需要审批（即使内层策略认为不必）。
-///
-/// 理由：`model_only` 是**暴露度**语义（模型可见但执行前需授权），不是"执行策略"语义
-/// （Agent/Plan/Yolo 决定要不要问用户）。若只靠内层策略，一个 auto-approve 的 AgentModePolicy
-/// 会让 `model_only` 静默失效 ⇒ 1.4b3 的「默认拒绝」被绕过。
-class ExposureAwarePolicy : public IExecutionPolicy {
- public:
-  explicit ExposureAwarePolicy(std::shared_ptr<IExecutionPolicy> inner)
-      : inner_(std::move(inner)) {}
-
-  bool requires_approval(const ToolMetadata& meta, const ToolCallContext& ctx) const override {
-    if (meta.exposure == ToolExposure::kModelOnly) return true;
-    return inner_ ? inner_->requires_approval(meta, ctx) : false;
-  }
-  bool should_execute(const ToolMetadata& meta, const ToolCallContext& ctx) const override {
-    return inner_ ? inner_->should_execute(meta, ctx) : true;
-  }
-  bool can_skip(const ToolMetadata& meta, const ToolCallContext& ctx) const override {
-    if (meta.exposure == ToolExposure::kModelOnly) return false;   // 强制走审批
-    return inner_ ? inner_->can_skip(meta, ctx) : false;
-  }
-  LayerProfile get_layer(const ToolMetadata& meta) const override {
-    return inner_ ? inner_->get_layer(meta) : meta.min_layer;
-  }
-  bool request_approval(const ToolMetadata& meta, const ToolCallContext& ctx,
-                        const ToolPreview& preview, ApprovalCallback callback) const override {
-    // 审批的**终审**在 ToolCoordinator 的 ApprovalHandler（它会调用我们构造时给的 callback），
-    // 这里只把请求原样下传给内层策略（保持其既有语义）。
-    return inner_ ? inner_->request_approval(meta, ctx, preview, std::move(callback))
-                  : (callback ? callback(ApprovalRequest{meta.name, meta, ctx, preview, {}}, 300000)
-                              : false);
-  }
-
- private:
-  std::shared_ptr<IExecutionPolicy> inner_;
-};
-
 }  // namespace
 
 const ToolCall* current_thread_tool_call() { return g_current_call; }
@@ -88,9 +51,11 @@ CoordinatorBackend::CoordinatorBackend(IToolRegistry& registry,
       session_id_(std::move(session_id)),
       caller_layer_(std::move(caller_layer)),
       host_callback_(std::move(host_callback)),
-      coordinator_(registry, std::make_shared<ExposureAwarePolicy>(std::move(policy)),
-                   // 审批回调：model_only ⇒ harness 的 gate（空 ⇒ 默认拒绝）；
-                   // 其余 ⇒ 宿主回调（默认放行，与接线前行为一致）
+      coordinator_(registry, std::move(policy),
+                   // 审批回调：是否走到这里由 ApprovalHandler 按内层策略判定
+                   // （`should_execute` → `can_skip` → `requires_approval`）⇒ 此回调只在
+                   // 「策略说需要审批」时被调用。来源优先级：host_callback → gate → 默认拒绝。
+                   // ⚠️ 不读 `exposure`（ADR-0092 §D2 解耦完成）
                    [this](const ApprovalRequest& req, int timeout_ms) {
                      // 条款 1：`gate_` 与 `host_callback_` **两条**路径共用一把递归锁。
                      // 递归是必须的 —— 嵌套调用在同线程重入本回调（depth ≤ 2 被嵌套守卫允许）。
@@ -103,12 +68,13 @@ CoordinatorBackend::CoordinatorBackend(IToolRegistry& registry,
                      ApprovalRequest fresh = req;
                      fresh.created_at = std::chrono::steady_clock::now();
 
-                     if (fresh.meta.exposure != ToolExposure::kModelOnly) {
-                       return host_callback_ ? host_callback_(fresh, timeout_ms) : true;
+                     if (host_callback_) return host_callback_(fresh, timeout_ms);
+                     if (gate_) {
+                       const ToolCall* call = current_thread_tool_call();
+                       if (call == nullptr) return false;   // 默认拒绝
+                       return gate_(*call, fresh.meta);
                      }
-                     const ToolCall* call = current_thread_tool_call();
-                     if (!gate_ || call == nullptr) return false;   // 默认拒绝
-                     return gate_(*call, fresh.meta);
+                     return false;   // 缺省拒绝（不再放行）
                    },
                    // ⚠️ 必须用已初始化的 `bus_`，不能再用参数 `bus` —— 成员按声明顺序初始化，
                    // `bus_(std::move(bus))` 已经把参数搬空；再 std::move(bus) 会给 Coordinator

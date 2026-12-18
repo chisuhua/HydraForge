@@ -197,6 +197,7 @@ cat > "$CONSUMER/main.cpp" <<'EOF'
 #include <agenticdsl/plugin/plugin_loader.h>
 #include <agenticdsl/pdk/chat_session.h>
 #include <common/llm/llm_provider_factory.h>
+#include <common/llm/turn_provider_adapter.h>
 #include <common/tools/registry.h>
 #include <core/session_manager.h>
 #include <core/types/tool_result.h>
@@ -226,6 +227,9 @@ int main() {
   agenticdsl::LLMProviderFactory factory;
   auto p = factory.create(cfg);
   auto r = agenticdsl::ToolResult::success({{"k", 1}});
+  // ADR-AF-005-U3：TurnProviderAdapter 头在 SDK 安装树 + PDK 发布面均可见。
+  // （仅 include + 构造，不改变下面的 chat 测试桩。）
+  static_assert(sizeof(agenticdsl::TurnProviderAdapter) > 0);
 
   // ⚠️ 声明顺序：registry 必须**后**于 loader 声明（先析构）—— 它持有插件 .so 内的
   // std::function 目标；loader 析构会 dlclose。
@@ -256,6 +260,8 @@ int main() {
   hydraforge::pdk::ChatSession session(nullptr, bus, &registry, agent, sess_cfg,
                                        nullptr, nullptr, nullptr, nullptr, &mgr);
   session.set_model_capabilities(true);
+  // ADR-AF-005-U3：SDK 公共面 streaming 入口（符号 + 可调用；不触发真实流式请求）。
+  if (p) session.set_llm_provider(*p, /*enable_streaming=*/false);
   session.set_provider(std::make_shared<StubTurnProvider>());
   // 审批门：只验证符号可链接 + setter 可调用（不触发真实审批交互）。
   session.set_approval_gate([](const auto&, const auto&) { return false; });

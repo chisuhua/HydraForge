@@ -30,7 +30,6 @@
 #include <core/types/tool_result.h>
 #include <core/types/budget.h>
 #include <common/llm/llm_types.h>
-#include <common/llm/turn_provider_adapter.h>   // harness turn 体的 provider 适配 (ADR-0090 §二.4)
 #include <common/tools/tool_exposure_policy_file.h>  // 1.4b2: 暴露度策略文件
 #include <common/llm/mock_provider.h>
 #include <common/llm/llm_config.h>
@@ -967,8 +966,8 @@ int main(int argc, char* argv[]) {
         if (report.tools_registered > 0) {
           std::cout << "[main] MCP tools registered: " << report.tools_registered << std::endl;
           // Pi 4.3 / ADR-0092：审批门**已接线**（不再是空 gate）。
-          // MCP 工具一律 `kModelOnly` ⇒ 走 `CoordinatorBackend` 的 `gate_` 分支；
-          // 而它们的 `force_approval_always = true` ⇒ 即使 `--yolo` 也**仍然要问**
+          // MCP 工具的 `force_approval_always = true` ⇒ 无论 exposure 是什么，审批都由
+          // 策略判为「需要审批」并交统一审批回调；即使 `--yolo` 也**仍然要问**
           // （ADR-0092 §后果 1：「yolo 用户对 MCP 工具也要逐次批」）。
           // headless（无 TTY / CI / 管道）拿不到答复 ⇒ **立即拒绝**（不是等 5 分钟）。
           std::cerr << "[main] NOTE: MCP tools always require approval (even with --yolo). "
@@ -1036,11 +1035,9 @@ int main(int argc, char* argv[]) {
             /*gate=*/gate,
             bus, session.session_id(),
             /*caller_layer=*/"workflow",
-            // `host_callback`：**非** `kModelOnly` 工具的审批回调。
-            // 默认 null ⇒ 内部走 `return true`（放行）—— 那会让 `shell/exec` / `fs/write`
-            // 这类 **`kDirect` + `force_approval_always`** 的工具在 harness 路径上
-            // **永不询问**（ADR-0092 §D2 已把它登记为缺口）。
-            // 本 change 一并接上，语义与上面的 `gate` 一致：
+            // `host_callback`：统一审批回调（优先于 `gate`）；缺省拒绝。
+            // 不注入会让 `shell/exec` / `fs/write` 这类 `force_approval_always` 的工具
+            // 在 harness 路径上被拒绝（不再「缺省放行」）。语义与 `gate` 一致：
             //   yolo 只跳过无底线工具；有底线的仍问；拿不到答复即拒。
             /*host_callback=*/pdk_chat_demo::make_demo_host_callback(cli_options.yolo, ask));
         // ADR-0069 §8.1：chat 主路径的 coordinator 在 backend 内部，外部不可达 ⇒
@@ -1063,8 +1060,8 @@ int main(int argc, char* argv[]) {
     //     - 与 loop/run 的 DSL 路径共用一个 provider ⇒ 不双计、不分裂 mock 脚本。
     //     开关 enable_turn_loop 默认关闭 ⇒ 注入本身无行为影响。
     if (auto* provider = engine->get_llm_provider()) {
-        session.set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(
-            *provider, /*enable_streaming=*/cli_options.enable_streaming));
+        // ADR-AF-005-U3：经 ChatSession 的公共 streaming 入口（内部包 TurnProviderAdapter）。
+        session.set_llm_provider(*provider, /*enable_streaming=*/cli_options.enable_streaming);
         // ADR-0091 §二.7.4：**装配期能力位** = 能力表（`available_models()`）的投影。
         // 宿主在这里读能力表并把结论交给 ChatSession ⇒ harness 据此决定走原生协议
         // （true）还是自由文本 fallback（false）。

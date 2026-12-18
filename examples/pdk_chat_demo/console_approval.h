@@ -95,7 +95,7 @@ inline agenticdsl::ApprovalAskFn make_console_ask(std::ostream* out = &std::cerr
   };
 }
 
-/// 构造 demo 的 `kModelOnly` 审批门（`ToolApprovalGate`）。
+/// 构造 demo 的审批门（`ToolApprovalGate`，`CoordinatorBackend` 在 `host_callback` 为空时的兜底）。
 ///
 /// 语义（与 Phase 4.3 抽取前 `main.cpp` 里的 `gate` lambda **逐字一致**）：
 ///   - `yolo && !needs_floor_approval(meta)` ⇒ 直接放行（不询问）；
@@ -121,7 +121,7 @@ inline agenticdsl::ToolApprovalGate make_demo_approval_gate(bool yolo,
   };
 }
 
-/// 构造 demo 的**非** `kModelOnly` 工具的审批回调（`CoordinatorBackend::host_callback`）。
+/// 构造 demo 的审批回调（`CoordinatorBackend::host_callback`，优先于 `gate`）。
 ///
 /// 直接委托 `make_approval_callback`：同一份「`yolo && !force_approval_always` 才放行，
 /// 否则询问；拿不到答复即拒」语义。生产与 e2e 共用本函数。

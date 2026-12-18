@@ -259,6 +259,51 @@ TEST_CASE("harness token streaming: stop_token cancels an in-flight stream early
   REQUIRE(elapsed_ms < 400.0);
 }
 
+TEST_CASE("ChatSession::set_llm_provider: public streaming entry (enable_streaming opt-in)",
+          "[streaming][harness][token][sdk]") {
+  // ADR-AF-005-U3：SDK 公共面的 streaming 开启入口。消费方只依赖 ChatSession +
+  // ILLMProvider，不必 include TurnProviderAdapter / 自行构造适配器。
+  SECTION("enable_streaming=true bridges text deltas end-to-end") {
+    Fixture f;
+    // 无 tools 轮（provider 的流式能力位未宣告 ToolUseStreaming ⇒ 带 tools 请求按设计回落）。
+    for (const auto& name : f.registry.list_tools()) f.registry.unregister_tool_function(name);
+    agenticdsl::MockLLMProvider mock;
+    mock.set_stream_tokens({"to", "ken", "s"});
+    mock.set_fixed_response("should-not-be-used");
+    f.session->set_llm_provider(mock, /*enable_streaming=*/true);
+
+    DeltaCollector collector;
+    collector.attach(f.bus);
+    const auto res = f.session->chat("hello");
+    f.bus->wait_for_drain();
+
+    REQUIRE(res.success);
+    REQUIRE(res.response == "tokens");
+    REQUIRE(collector.deltas.size() == 3);
+    REQUIRE(collector.concatenated() == "tokens");
+  }
+
+  SECTION("enable_streaming=false keeps non-streaming behavior (zero delta events)") {
+    Fixture f;
+    for (const auto& name : f.registry.list_tools()) f.registry.unregister_tool_function(name);
+    agenticdsl::MockLLMProvider mock;
+    mock.set_stream_tokens({"to", "ken", "s"});
+    mock.set_fixed_response("plain-answer");
+    f.session->set_llm_provider(mock, /*enable_streaming=*/false);
+
+    std::atomic<int> delta_events{0};
+    f.bus->subscribe("harness.token.delta", [&](const agenticdsl::BusEvent&) {
+      delta_events.fetch_add(1);
+    });
+    const auto res = f.session->chat("hello");
+    f.bus->wait_for_drain();
+
+    REQUIRE(res.success);
+    REQUIRE(res.response == "plain-answer");
+    REQUIRE(delta_events.load() == 0);
+  }
+}
+
 TEST_CASE("TurnProviderAdapter streaming bridge: opt-in streams text chunks (no tools)",
           "[streaming][harness][token][adapter]") {
   agenticdsl::MockLLMProvider mock;

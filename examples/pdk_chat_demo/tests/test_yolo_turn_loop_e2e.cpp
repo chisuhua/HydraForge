@@ -15,8 +15,8 @@
 // 断言口径：每个场景同时记录「被问次数」（注入 ask 的调用计数）与「工具是否真执行」
 // （测试工具 handler 的调用计数）—— 二者合起来才能区分「被问但没答复」与「压根没问」。
 //
-// ⚠️ 测试工具 exposure 保持默认 kDirect ⇒ 走 `host_callback_` 分支（手填 kModelOnly 会改走
-//    `gate_`，测不到本用例的目标分支）。
+// ⚠️ 审批路由由 CoordinatorBackend 的优先级决定：host_callback 优先于 gate（均在
+//    策略判定「需要审批」后才被调用；exposure 不参与审批，ADR-0092 §D2 解耦完成）。
 // ⚠️ 拒绝断言用 backend 路径文案 `Approval denied by policy for tool: <name>`
 //    （`tool_coordinator.cpp:719-720`），不是 executor 本地 gate 的文案。
 #include "catch_amalgamated.hpp"
@@ -215,7 +215,7 @@ TEST_CASE("yolo turn-loop: needs-approval-no-floor tool runs without asking when
 TEST_CASE("yolo turn-loop: approval route is host_callback, not gate_ (kDirect tools)",
           "[yolo][turn-loop][e2e][approval][routing]") {
   // 结构性判别：底线工具被问（ask_count==1）而 gate_ 从未被调用 ⇒ 审批确实由 host_callback_ 决定。
-  // 若 coordinator_backend 的 `exposure != kModelOnly ⇒ host_callback_` 判据被反转，
+  // 若 coordinator_backend 的「host_callback_ 优先于 gate_」判据被反转，
   // 本 case 的 gate_calls 会 > 0 或 ask_count 变 0，从而与「结果一致」解耦。
   const auto r = run_case(/*yolo=*/false, "probe/floor", agenticdsl::ToolCategory::WriteFile,
                           /*requires_agent=*/true, /*force_always=*/true);
