@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-17 触发条件满足：AgentForge issue #3 已回复字段级消费需求）
+## Status: ✅ SHIPPED（2026-12-18；AC-S1…S8 + AC-F1…F4 全兑现 —— 实现 commit 57cd99d1 + 7cf7886c，critic 复审 APPROVE，验收见 .rddf/reviews/coding-agent-toolcall-delta-progress-verify.md，归档 openspec/changes/archive/2026-12-18-coding-agent-toolcall-delta-progress/）
 
 > **本单是 `coding-agent-toolcall-streaming`（2026-12-17 SHIPPED，commit `9acb2a7d`）在 D1 裁决下**移出**的范围**：
 > 该单交付了「工具轮可流式（文本增量）+ 能力位 + 降级语义 + 生产接线」，
