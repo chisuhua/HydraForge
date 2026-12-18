@@ -682,23 +682,20 @@ ToolResult ToolCoordinator::execute(
                                    std::move(m));
         }
       }
-      if (args_json.contains("cmd") && args_json["cmd"].is_string()) {
-        const std::string cmd = args_json["cmd"].get<std::string>();
-        if (policy::DangerousPatterns::contains_dangerous(cmd)) {
-          nlohmann::json m;
-          m["validation_stage"] = stage_name(ValidationStage::BusinessRules);
-          m["reason"] = "dangerous_pattern_detected";
-          m["matched_pattern"] = policy::DangerousPatterns::first_match(cmd);
-          m["args_hash"] = args_fingerprint(args_json);
-          // 不记录 raw cmd (defense-in-depth, 审计日志不落敏感命令)
-          emit_audit_denied(ValidationStage::BusinessRules, tool_name,
-                            "dangerous pattern detected: " +
-                                policy::DangerousPatterns::first_match(cmd),
-                            ctx);
-          return ToolResult::error(ErrorCode::InvalidParams,
-                                   "dangerous pattern detected for tool: " + tool_name,
-                                   std::move(m));
-        }
+      if (auto dangerous_cmd = policy::DangerousPatterns::find_dangerous_command(args_json)) {
+        nlohmann::json m;
+        m["validation_stage"] = stage_name(ValidationStage::BusinessRules);
+        m["reason"] = "dangerous_pattern_detected";
+        m["matched_pattern"] = policy::DangerousPatterns::first_match(*dangerous_cmd);
+        m["args_hash"] = args_fingerprint(args_json);
+        // 不记录 raw cmd (defense-in-depth, 审计日志不落敏感命令)
+        emit_audit_denied(ValidationStage::BusinessRules, tool_name,
+                          "dangerous pattern detected: " +
+                              policy::DangerousPatterns::first_match(*dangerous_cmd),
+                          ctx);
+        return ToolResult::error(ErrorCode::InvalidParams,
+                                 "dangerous pattern detected for tool: " + tool_name,
+                                 std::move(m));
       }
     }
 

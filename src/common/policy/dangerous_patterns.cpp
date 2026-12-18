@@ -47,4 +47,15 @@ std::string DangerousPatterns::first_match(std::string_view cmd) {
   return "";
 }
 
+std::optional<std::string> DangerousPatterns::find_dangerous_command(const nlohmann::json& args) {
+  if (!args.is_object()) return std::nullopt;
+  for (const auto key : kCommandArgKeys) {
+    const auto it = args.find(std::string(key));
+    if (it == args.end() || !it->is_string()) continue;
+    const std::string& cmd = it->get_ref<const std::string&>();
+    if (contains_dangerous(cmd)) return cmd;
+  }
+  return std::nullopt;
+}
+
 }  // namespace agenticdsl::policy

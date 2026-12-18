@@ -76,6 +76,35 @@ class IToolHookRegistry {
   // 默认 no-op 是为了不破坏既有实现（接口是纯虚的，新增纯虚会打断所有 mock）；
   // 真实实现（ToolHookRegistry）必须覆盖为真正清空。
   virtual void clear() {}
+
+  // ===== 来源可撤销注册（2026-12-18，把上面条件 6 机制化）=====
+  //
+  // 背景：只靠「宿主记得手动 clear()」时，任何一条遗漏的卸载路径都会在 dlclose 后留下
+  // 悬垂可调用体（实测：pdk_chat_demo 的三条早退路径都没 clear，而 budget_agent 确实
+  // 注册了 pre-hook）⇒ 让 **loader** 能按来源撤销，而不是要求每个宿主记得清空。
+  //
+  // ⚠ 默认实现转调既有 register_* / no-op ⇒ 不感知来源的旧实现行为不变
+  //   （与 clear() 同一 ABI 兼容策略：追加在末尾，不改既有槽位）。
+  virtual void register_pre_hook_from(const std::string& source_id,
+                                      const std::string& tool_glob,
+                                      PreHook hook,
+                                      int priority,
+                                      HookErrorPolicy policy) {
+    (void)source_id;
+    register_pre_hook(tool_glob, std::move(hook), priority, policy);
+  }
+
+  virtual void register_post_hook_from(const std::string& source_id,
+                                       const std::string& tool_glob,
+                                       PostHook hook,
+                                       int priority,
+                                       HookErrorPolicy policy) {
+    (void)source_id;
+    register_post_hook(tool_glob, std::move(hook), priority, policy);
+  }
+
+  // 撤销某来源注册的全部 hook（其他来源与无来源的不受影响）。
+  virtual void unregister_source(const std::string& /*source_id*/) {}
 };
 
 }  // namespace agenticdsl

@@ -19,6 +19,7 @@ struct PreHookEntry {
   int priority;
   HookErrorPolicy policy;
   std::size_t seq;
+  std::string source;  // 注册来源（插件名）；空 = 宿主直注册
 };
 
 struct PostHookEntry {
@@ -27,6 +28,7 @@ struct PostHookEntry {
   int priority;
   HookErrorPolicy policy;
   std::size_t seq;
+  std::string source;
 };
 
 class ToolHookRegistry : public IToolHookRegistry {
@@ -42,6 +44,21 @@ class ToolHookRegistry : public IToolHookRegistry {
                           PostHook hook,
                           int priority,
                           HookErrorPolicy policy) override;
+
+  // 2026-12-18：来源可撤销注册（见 IToolHookRegistry 的同名声明）。
+  void register_pre_hook_from(const std::string& source_id,
+                              const std::string& tool_glob,
+                              PreHook hook,
+                              int priority,
+                              HookErrorPolicy policy) override;
+
+  void register_post_hook_from(const std::string& source_id,
+                               const std::string& tool_glob,
+                               PostHook hook,
+                               int priority,
+                               HookErrorPolicy policy) override;
+
+  void unregister_source(const std::string& source_id) override;
 
   PreHookResult apply_pre_hooks(
       const ToolMetadata& meta,

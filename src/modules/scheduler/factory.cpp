@@ -29,6 +29,9 @@ std::unique_ptr<IScheduler> create(
     ts_config.tool_coordinator = config.tool_coordinator;
     ts_config.execution_flags = config.execution_flags;
     ts_config.stream_sink = config.stream_sink;
+    // 2026-12-18：脱敏闸口必须与 stream_sink 并列搬运 —— 漏搬 ⇒ TopoScheduler 恒 nullptr
+    // ⇒ 敏感工具 + 无 redactor 的 fail-closed 在真实 run() 里完全失效（fail-open 泄漏）。
+    ts_config.stream_redactor = config.stream_redactor;
     return std::make_unique<TopoScheduler>(
         std::move(ts_config),
         tools,

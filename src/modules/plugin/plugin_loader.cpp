@@ -109,6 +109,68 @@ std::vector<std::string> split_dependencies(const char* raw) {
   return result;
 }
 
+/// 只服务 `pdk_register_hooks` 的注册代理：给插件注册的 hook 打上来源标签，
+/// 卸载时 `unregister_source(插件名)` 才能只撤销它的 hook
+/// （ADR-0069 §7 条件 6 的机制化；不改 `pdk_register_hooks` 的 ABI）。
+class SourcedHookRegistry final : public ::agenticdsl::IToolHookRegistry {
+ public:
+  SourcedHookRegistry(::agenticdsl::IToolHookRegistry& inner, std::string source)
+      : inner_(inner), source_(std::move(source)) {}
+
+  void register_pre_hook(const std::string& tool_glob,
+                         ::agenticdsl::PreHook hook,
+                         int priority,
+                         ::agenticdsl::HookErrorPolicy policy) override {
+    inner_.register_pre_hook_from(source_, tool_glob, std::move(hook), priority, policy);
+  }
+
+  void register_post_hook(const std::string& tool_glob,
+                          ::agenticdsl::PostHook hook,
+                          int priority,
+                          ::agenticdsl::HookErrorPolicy policy) override {
+    inner_.register_post_hook_from(source_, tool_glob, std::move(hook), priority, policy);
+  }
+
+  ::agenticdsl::PreHookResult apply_pre_hooks(
+      const ::agenticdsl::ToolMetadata& meta,
+      const ::agenticdsl::ToolCallContext& ctx,
+      const std::unordered_map<std::string, std::string>& args,
+      std::vector<std::string>& warnings) const override {
+    return inner_.apply_pre_hooks(meta, ctx, args, warnings);
+  }
+
+  ::agenticdsl::ToolResult apply_post_hooks(
+      const ::agenticdsl::ToolMetadata& meta,
+      const ::agenticdsl::ToolCallContext& ctx,
+      ::agenticdsl::ToolResult result,
+      std::vector<std::string>& warnings) const override {
+    return inner_.apply_post_hooks(meta, ctx, std::move(result), warnings);
+  }
+
+  void clear() override { inner_.clear(); }
+  void register_pre_hook_from(const std::string& source_id,
+                              const std::string& tool_glob,
+                              ::agenticdsl::PreHook hook,
+                              int priority,
+                              ::agenticdsl::HookErrorPolicy policy) override {
+    inner_.register_pre_hook_from(source_id, tool_glob, std::move(hook), priority, policy);
+  }
+  void register_post_hook_from(const std::string& source_id,
+                               const std::string& tool_glob,
+                               ::agenticdsl::PostHook hook,
+                               int priority,
+                               ::agenticdsl::HookErrorPolicy policy) override {
+    inner_.register_post_hook_from(source_id, tool_glob, std::move(hook), priority, policy);
+  }
+  void unregister_source(const std::string& source_id) override {
+    inner_.unregister_source(source_id);
+  }
+
+ private:
+  ::agenticdsl::IToolHookRegistry& inner_;
+  std::string source_;
+};
+
 std::string next_trace_id() {
   static std::atomic<uint64_t> counter{0};
   return "pl-" + std::to_string(counter.fetch_add(1, std::memory_order_relaxed));
@@ -498,7 +560,10 @@ bool PluginLoader::load_so(const std::string& path,
       dlsym(handle, "pdk_register_hooks"));
   if (register_hooks_fn != nullptr) {
     if (impl_->hook_registry_ != nullptr) {
-      register_hooks_fn(*impl_->hook_registry_);
+      // 2026-12-18：经来源代理注册 ⇒ unload 时可只撤销本插件的 hook
+      // （直接传裸 registry 会让 hook 永久留在宿主里，dlclose 后即悬垂）。
+      SourcedHookRegistry sourced(*impl_->hook_registry_, std::string(info.name));
+      register_hooks_fn(sourced);
       log_info("pdk_register_hooks() called for " + path);
     } else {
       // 不 fail：未注入 = 零行为变化；但要留痕（否则插件声明的治理意图静默作废）。
@@ -665,7 +730,14 @@ bool PluginLoader::unload_plugin(const std::string& name) {
           it->info.name, it->info.name);
 
       void* handle = it->handle;
+      const std::string plugin_name(it->info.name);
       loaded_.erase(it);
+
+      // 2026-12-18：dlclose 之前必须撤销本插件注册的 hook（ADR-0069 §7 条件 6）。
+      // 此前只靠宿主手动 clear()，任何遗漏的路径都会在 dlclose 后留下悬垂可调用体。
+      if (impl_->hook_registry_ != nullptr) {
+        impl_->hook_registry_->unregister_source(plugin_name);
+      }
 
       if (handle) {
         dlclose(handle);

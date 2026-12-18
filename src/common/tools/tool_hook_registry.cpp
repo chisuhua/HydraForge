@@ -43,14 +43,40 @@ void ToolHookRegistry::register_pre_hook(const std::string& tool_glob,
                                          PreHook hook,
                                          int priority,
                                          HookErrorPolicy policy) {
-  pre_hooks_.push_back({tool_glob, std::move(hook), priority, policy, next_seq_++});
+  pre_hooks_.push_back({tool_glob, std::move(hook), priority, policy, next_seq_++, ""});
 }
 
 void ToolHookRegistry::register_post_hook(const std::string& tool_glob,
                                           PostHook hook,
                                           int priority,
                                           HookErrorPolicy policy) {
-  post_hooks_.push_back({tool_glob, std::move(hook), priority, policy, next_seq_++});
+  post_hooks_.push_back({tool_glob, std::move(hook), priority, policy, next_seq_++, ""});
+}
+
+void ToolHookRegistry::register_pre_hook_from(const std::string& source_id,
+                                              const std::string& tool_glob,
+                                              PreHook hook,
+                                              int priority,
+                                              HookErrorPolicy policy) {
+  pre_hooks_.push_back({tool_glob, std::move(hook), priority, policy, next_seq_++, source_id});
+}
+
+void ToolHookRegistry::register_post_hook_from(const std::string& source_id,
+                                               const std::string& tool_glob,
+                                               PostHook hook,
+                                               int priority,
+                                               HookErrorPolicy policy) {
+  post_hooks_.push_back({tool_glob, std::move(hook), priority, policy, next_seq_++, source_id});
+}
+
+void ToolHookRegistry::unregister_source(const std::string& source_id) {
+  // 空来源 = 宿主直注册，永不按来源撤销（否则一次空参数调用会清掉宿主的 hook）。
+  if (source_id.empty()) return;
+  auto by_source = [&source_id](const auto& e) { return e.source == source_id; };
+  pre_hooks_.erase(std::remove_if(pre_hooks_.begin(), pre_hooks_.end(), by_source),
+                   pre_hooks_.end());
+  post_hooks_.erase(std::remove_if(post_hooks_.begin(), post_hooks_.end(), by_source),
+                    post_hooks_.end());
 }
 
 PreHookResult ToolHookRegistry::apply_pre_hooks(

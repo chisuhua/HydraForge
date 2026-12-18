@@ -15,6 +15,7 @@
 #include "agenticdsl/tools/secure_tool_registry.h"
 
 #include "common/tools/registry.h"
+#include "common/policy/dangerous_patterns.h"  // 2026-12-18: 命令类参数键单一清单
 
 #include <utility>
 
@@ -134,10 +135,14 @@ std::optional<SecurityError> SecureToolRegistry::check_security(
   }
 
   // Step 4: Shell 工具 → 危险命令检测
-  // 工具名 == "shell.exec" + args 含 "command" 键 → 走 ShellGuard
-  if (tool_name == "shell.exec") {
-    auto cmd_it = args.find("command");
-    if (cmd_it != args.end()) {
+  // 工具名是 shell 命令执行器 + args 含命令类键 → 走 ShellGuard。
+  // ⚠ 2026-12-18：真实注册名是 "shell/exec"（斜杠），此前后只认 "shell.exec"（点）
+  //   ⇒ 守卫对真实工具恒不生效（实测同一命令两种名字一放一拦）。两种写法都认。
+  const bool is_shell_exec_tool = (tool_name == "shell.exec" || tool_name == "shell/exec");
+  if (is_shell_exec_tool) {
+    for (const auto key : policy::DangerousPatterns::kCommandArgKeys) {
+      auto cmd_it = args.find(std::string(key));
+      if (cmd_it == args.end()) continue;
       if (ShellGuard::is_dangerous(cmd_it->second)) {
         return SecurityError{
             SecurityError::Code::DangerousCommand,

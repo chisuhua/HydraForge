@@ -27,6 +27,7 @@
 #include "common/tools/tool_coordinator.h"
 #include "common/policy/fail_closed_readonly_policy.h"  // ADR-0092 D6: 无策略路径判定
 #include "common/policy/approval_handler.h"  // ADR-0092 D6: 默认策略的判定入口
+#include "common/policy/dangerous_patterns.h"  // 2026-12-18: 危险命令守卫（单一判据，与 ToolCoordinator 共用）
 
 namespace agenticdsl {
 
@@ -748,6 +749,27 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     throw std::runtime_error("Tool '" + tool_name +
                              "' has no registry metadata (refusing to execute) at node: " +
                              node_path);
+  }
+
+  // 危险命令守卫（2026-12-18）：执行回路是**所有**工具调用的汇聚点 ⇒ 判据放在这里。
+  // 为什么不能只靠 ToolCoordinator：DSLEngine 默认 `tool_coordinator_ == nullptr`
+  //   ⇒ 走下面的 approval_handler_ 分支直接进 registry，**不经过** BusinessRules
+  //   ⇒ 守卫在生产路径上根本不存在（实测 `rm -rf` 被原样执行）。
+  // 键名清单见 `DangerousPatterns::kCommandArgKeys`（"command" / "cmd"）——
+  //   不得在调用点另写键名判断（历史上只认 "cmd"，真实 shell/exec 的 "command" 被漏掉）。
+  if (meta.category == ToolCategory::Execute) {
+    nlohmann::json args_json = nlohmann::json::object();
+    for (const auto& [k, v] : args) args_json[k] = v;
+    if (auto dangerous_cmd = policy::DangerousPatterns::find_dangerous_command(args_json)) {
+      nlohmann::json m;
+      m["validation_stage"] = "business_rules";
+      m["reason"] = "dangerous_pattern_detected";
+      m["matched_pattern"] = policy::DangerousPatterns::first_match(*dangerous_cmd);
+      return {ToolResult::error(ErrorCode::InvalidParams,
+                                "dangerous pattern detected for tool: " + tool_name,
+                                std::move(m)),
+              Context{}};
+    }
   }
 
   ToolCallContext tool_ctx;
