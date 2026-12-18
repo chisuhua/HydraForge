@@ -272,6 +272,9 @@ if(AGENTICDSL_BUILD_EXAMPLES)
     # --- Sample: agent_loop (MockLLMProvider 多轮循环) ---
     add_subdirectory(examples/agent_loop)
 
+    # --- Sample: meta_loop (generate_subgraph 元循环, MockLLMProvider 模式) ---
+    add_subdirectory(examples/meta_loop)
+
     # --- Sample: slice_01_tool_call (Track 0.2 / B) ---
     add_subdirectory(examples/slice_01_tool_call)
 

@@ -204,7 +204,7 @@ function(add_catch_test TEST_NAME)
     # "只有通过了真实 LLM 验证才判定通过" + AGENTS.md Reverse Indicator Rule)
     # CI 跑两步: (1) ctest -LE must_realllm 跑所有非 LLM 测试;
     #              (2) ctest -L must_realllm 跑真 LLM (需 DEEPSEEK_API_KEY/MINIMAX_API_KEY)
-    if(TEST_NAME MATCHES "^test_react_loop_real_llm$|^test_plan_execute_realllm$|^test_gepa_loop_real_llm$|^test_skill_compiler_real_llm$|^test_distillation_capture_training_real_llm$|^test_harness_mutation_proposal_real_llm$|^test_pdk_chat_session_harness_real_llm$")
+    if(TEST_NAME MATCHES "^test_react_loop_real_llm$|^test_plan_execute_realllm$|^test_gepa_loop_real_llm$|^test_skill_compiler_real_llm$|^test_distillation_capture_training_real_llm$|^test_harness_mutation_proposal_real_llm$|^test_pdk_chat_session_harness_real_llm$|^test_generate_subgraph_real_llm$")
         set_tests_properties(${TEST_NAME} PROPERTIES LABELS "must_realllm")
     endif()
 
@@ -601,6 +601,19 @@ if(TARGET agent_loop)
              WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(examples_agent_loop_legacy_marker PROPERTIES
         LABELS "smoke" TIMEOUT 60)
+endif()
+
+# ─────────────────────────────────────────────────────────────
+# generate-subgraph-min-support Phase 4 — meta-loop 示例冒烟：
+# examples/meta_loop 必须可运行（退出码 0 + 汇总行）。
+# ─────────────────────────────────────────────────────────────
+if(TARGET meta_loop)
+    add_test(NAME examples_meta_loop_smoke
+             COMMAND $<TARGET_FILE:meta_loop> ${PROJECT_SOURCE_DIR}/examples/meta_loop/meta_loop.agent.md)
+    set_tests_properties(examples_meta_loop_smoke PROPERTIES
+        LABELS "smoke" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "meta_loop PASS generation_demo=ok budget_demo=ok"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
 # === Phase 4.1 MCP：假 server 子进程 fixture ==============================

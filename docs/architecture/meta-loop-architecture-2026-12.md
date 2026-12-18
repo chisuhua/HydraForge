@@ -22,7 +22,8 @@
   预算已经是 meta-loop 运行时。再包一层 `MetaLoopEngine` 只会复制调度器。
 - **需要的是判据与不变量**：谁拥有控制流、预算怎么归属、终止怎么判、两者怎么组合（本文 §三–§六）。
 - **当前限制（as-built）**：harness 侧没有暴露 meta-loop 的桥接工具，`lib/loop/*.agent.md` 也不含
-  该节点 ⇒ **turn → meta 在生产路径上暂不可达**（只有测试可达；Phase 4 补真实消费者）。
+  该节点 ⇒ **turn → meta 在生产路径上暂不可达**（示例/测试可达：`examples/meta_loop` +
+  `tests/test_generate_subgraph_real_llm.cpp`，2026-12-18 Phase 4）。
 
 ---
 
@@ -67,7 +68,8 @@
 1. **turn → meta：架构上可以，当前无生产桥**。harness 的某一轮可以调用 meta-loop 做「综合子任务」，
    但今天 `AgentHarness` 只经 `ToolRegistry` 调工具、不执行 DSL 图，且 `lib/loop/*.agent.md`
    不含 `generate_subgraph` ⇒ 生产路径不可达（`examples/pdk_chat_demo/tests/test_generate_subgraph_pdk_chat.cpp:257-259`
-   记录该 Reachability Gap）。Phase 4 补消费者后才成立。
+   记录该 Reachability Gap）。2026-12-18 Phase 4 已补示例消费者 `examples/meta_loop` 与
+   真实 LLM E2E，但 harness 桥接仍未建立 ⇒ **turn → meta 仍不可达**（桥接属另一变更）。
 2. **meta ⇸ turn：不行**。生成图内不得开启新的 turn 会话 / 不得决定「再来一轮 turn」。
    这是 ADR-0090 §2.9-3 的直接推论。
 3. **邻近形态（已 ship，但不是 meta-loop 的迭代形态）**：`loop/execute_plan` 工具
@@ -161,14 +163,18 @@
 | 注册 / 重建 | `src/modules/scheduler/topo_scheduler.cpp:411-432`、`:823-886` | ✅ |
 | 终止语义 | `src/modules/scheduler/topo_scheduler.cpp:905-926` | ✅ |
 | 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（17 cases）、`test_dsl_semantics.cpp` | ✅ |
-| harness 桥接 | 无工具暴露该节点；`lib/loop/*.agent.md` 不含 | ❌ 不可达（Phase 4） |
-| **生产消费者** | `lib/` 0 处、`pdk/` 0 处、编译进构建的 `examples/` 0 处 | ❌ **零** |
+| harness 桥接 | 无工具暴露该节点；`lib/loop/*.agent.md` 不含 | ❌ 不可达（仍缺） |
+| 示例消费者（2026-12-18，Phase 4） | `examples/meta_loop/`（可构建 + smoke `examples_meta_loop_smoke`） | ✅ |
+| 真实 LLM E2E（2026-12-18，Phase 4） | `tests/test_generate_subgraph_real_llm.cpp`（`must_realllm` label） | ✅ |
 
-> **零消费者的取证口径**：`examples/superpowers/*.agent.md` 共有 **12 处**
+> **消费者取证口径**：`examples/superpowers/*.agent.md` 共有 **12 处**
 > `type: generate_subgraph`（**7 个文件**），但该目录**无 CMakeLists、不被测试加载** ⇒ 是参考文档，
-> 不是消费者。ChatSession / `chat()` 路径不使用它（动态子图走 `loop/execute_plan`，见 §四.3）。
-> 唯一真实执行者是测试。`docs/architecture/agent-orchestration-architecture-2026-08.md:480`
-> 在 2026-08-30 已记录「零生产用例」，2026-12-18 复核仍成立。
+> 不是消费者。`lib/` 与 `pdk/` 仍为 **0 处**；ChatSession / `chat()` 路径不使用它
+> （动态子图走 `loop/execute_plan`，见 §四.3）。唯一可构建可跑的消费者是
+> `examples/meta_loop/`（2026-12-18 新增；mock 演示两 hop 自繁殖 + 预算优雅收尾），
+> 唯一真实 LLM E2E 是 `tests/test_generate_subgraph_real_llm.cpp`。
+> `docs/architecture/agent-orchestration-architecture-2026-08.md:480`
+> 在 2026-08-30 记录的「零生产用例」在 harness 桥接补齐前仍成立（示例不是生产路径）。
 
 ---
 
@@ -208,6 +214,10 @@
 grep -rn "type: generate_subgraph" examples/superpowers/ | wc -l
 grep -rc "type: generate_subgraph" examples/superpowers/*.agent.md 2>/dev/null | grep -v ':0' | wc -l
 grep -rl "type: generate_subgraph" lib/ pdk/ examples/ | sort
+# 可构建消费者冒烟（AGENTICDSL_BUILD_EXAMPLES=ON）：
+ctest --test-dir build-test -R examples_meta_loop_smoke --output-on-failure
+# 真 LLM E2E（需 key；无 key 时 ctest -LE must_realllm 自动排除该 label）：
+ctest --test-dir build-test -L must_realllm -R test_generate_subgraph_real_llm --output-on-failure
 # 节点实现与接线
 grep -n "execute_generate_subgraph" src/modules/executor/node_executor.cpp
 grep -n "append_dynamic_graphs\|rebuild_dynamic_graph" src/modules/scheduler/topo_scheduler.cpp

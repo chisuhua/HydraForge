@@ -37,9 +37,17 @@
 
 ## Phase 4 真实消费者 + 真实 LLM E2E（gate: Phase 3 完成）
 
-- [ ] 4.1 选一个可构建可跑的 `examples/` agent（非 `superpowers` 参考文档）作为消费者。
-- [ ] 4.2 `[must_realllm]` E2E：生成 → 注册 → 执行 → 上下文落地。
-- [ ] 4.3 条件项：若消费者需要稳定的 `output_keys` 类型，做单/多图归一（否则不做）。
+> ⚠️ 执行顺序：按用户指示在本批（2026-12-18）先于 Phase 2/3 落地；Phase 2/3 仍待办。
+
+- [x] 4.1 可构建可跑的消费者示例：`examples/meta_loop/`（`meta_loop.agent.md` + `meta_loop.cpp`
+      + `CMakeLists.txt`；根 `CMakeLists.txt` 的 examples 块注册）。演示两 hop 自繁殖后自然停止、
+      `output_keys` 单图字符串、`max_subgraph_depth: 1` 优雅收尾（`terminated_by_budget`）。
+      ctest smoke：`examples_meta_loop_smoke`（`tests/CMakeLists.txt`，`if(TARGET meta_loop)` 守卫）。
+- [x] 4.2 `[must_realllm]` E2E：`tests/test_generate_subgraph_real_llm.cpp`（真跑引擎：
+      `DSLEngine::from_markdown` + `set_llm_provider` 真 provider → generate_subgraph →
+      注册 → 执行 `/dynamic/llm_plan/done` → 上下文落地）；ctest label 已加入 `must_realllm`
+      白名单（`tests/CMakeLists.txt`），`HYDRAFORGE_SKIP_REAL_LLM=1` 时短路 skip。
+- [x] 4.3 条件项：消费者只读单图 `output_keys`（字符串）⇒ 条件不成立，不做单/多图归一。
 
 ## Phase 5 增量注册（条件性，仅在长链成为实际用法时进入）
 

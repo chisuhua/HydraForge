@@ -71,7 +71,7 @@
   `src/modules/scheduler/execution_session.cpp`（Phase 2）；`tests/`（Phase 1/4）；`examples/`（Phase 4）。
 - **风险**：`on_signature_violation` 跳转复用 `process_jump`，会清空待跑队列并短路被放弃分支
   （与 assert 跳转同语义）⇒ 文档必须写明；不改变默认行为（strict 默认、无跳转目标时仍失败）。
-- **依赖**：ADR-0090（turn 归属）、ADR-0071 §D5（LLM-native DSL）、ADR-0072 §D3（DSL 节点扩展）。
+- **依赖**：ADR-0090（turn 归属）、ADR-0071 §D3（DSL 节点扩展）、ADR-0072（派生实施）。
 - **Non-goals**：不替代 turn loop；不改 `/dynamic/**` END 语义与就绪序（已 ship）；
   不改预算模型；不为假想消费者扩 L3 契约。
 
@@ -84,3 +84,9 @@
 - [ ] AC-3 `output_keys` 语义文档与实现一致（单图/多图两态各一条断言）。
 - [ ] AC-4 静态 `next` 到未注册动态路径：文档明确「不支持」，且无可复制的错误示例。
 - [ ] AC-5 零回归：相关 ctest 全绿 + `openspec validate generate-subgraph-min-support` 通过。
+- [ ] AC-6 真实消费者示例：`examples/meta_loop` 在 `AGENTICDSL_BUILD_EXAMPLES=ON` 下可构建，
+      且有 ctest smoke `examples_meta_loop_smoke`（两 hop 自繁殖后停止 + `output_keys` 单图字符串 +
+      `max_subgraph_depth` 优雅收尾断言）。
+- [ ] AC-7 真实 LLM E2E：`tests/test_generate_subgraph_real_llm`（`must_realllm` label）真跑引擎并断言
+      「生成 → 注册 → 执行 → 上下文落地」；无 key 的 CI 被 `-LE must_realllm` 排除，
+      `HYDRAFORGE_SKIP_REAL_LLM=1` 时短路 skip。
