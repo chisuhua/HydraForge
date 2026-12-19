@@ -189,7 +189,7 @@
 | ADR-0068 | 事件面（`dsl.*` 事件若做，须走其登记流程） |
 | `docs/research/2026-11-27-generate-subgraph-loop-capability.md` | A–I 运行时证据 |
 | `.rddf/improvements/dsl-generator-loop-hardening.md` | 缺陷与第二阶段协议的登记（PARTIAL） |
-| `openspec/changes/generate-subgraph-min-support/` | 本文判据的落地批次（Phase 1 已做） |
+| `openspec/changes/archive/2026-12-19-generate-subgraph-min-support/` | 本文判据的落地批次（Phase 1–5 已归档；生效契约为 `openspec/specs/generate-subgraph-runtime/spec.md`） |
 
 ---
 
