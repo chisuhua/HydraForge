@@ -256,6 +256,9 @@ TEST_CASE("GenerateSubgraph NodeExecutor integration (替代 chat() 端到端路
           "[chat-real-llm-coverage][generate_subgraph][mock][integration]") {
   // chat() → loop/run → lib/loop/*.agent.md 不含 generate_subgraph 节点
   // (Oracle/Metis C5 Reachability Gap)
+  // 2026-12-19 (ADR-0094): harness → meta-loop 桥 = 单一工具 loop/meta_loop
+  //   (pdk/loop_agent) + lib/loop/meta_loop.agent.md —— 该 chat()/loop/run 路径仍不含
+  //   该节点；桥接守卫见 test_meta_loop_bridge.cpp。
   // 替代: 直接 NodeExecutor 级集成, 验证核心语义
   ToolRegistry registry;
   MockLLMProvider mock;

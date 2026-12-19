@@ -16,7 +16,8 @@
   "provided_tools": [
     "loop/run",
     "loop/plan_execute",
-    "loop/fork_join"
+    "loop/fork_join",
+    "loop/meta_loop"
   ],
   "capabilities": [
     "react_loop",

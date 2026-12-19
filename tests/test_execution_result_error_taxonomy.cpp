@@ -9,6 +9,7 @@
 
 #include "core/types/execution_result.h"
 #include "core/types/session.h"
+#include "core/engine.h"  // ADR-0094 D3: 调度层 error_code 填充守卫
 
 #include <optional>
 #include <string>
@@ -140,4 +141,65 @@ TEST_CASE("ExecutionResult 无 error_code 时兼容旧行为（失败可重试�
   ExecutionResult s;
   s.success = true;
   REQUIRE_FALSE(s.is_retryable());
+}
+// ── ADR-0094 D3：调度层只填 BudgetExhausted / ToolNotRegistered（其余保持 nullopt）──
+TEST_CASE("ADR-0094 D3: scheduler fills error_code only for budget exhaustion / unknown tool",
+          "[error_taxonomy][adr-0094][scheduler]") {
+  SECTION("unknown tool call -> ToolNotRegistered (is_retryable == false)") {
+    auto engine = DSLEngine::from_markdown(R"(
+### AgenticDSL `/main`
+```yaml
+# --- BEGIN AgenticDSL ---
+graph_type: subgraph
+nodes:
+  - {id: start, type: start, next: ["/main/call"]}
+  - {id: call, type: tool_call, tool: no/such/tool, arguments: {}, output_keys: ["x"], next: ["/main/end"]}
+  - {id: end, type: end}
+# --- END AgenticDSL ---
+```
+)");
+    LayeredContext ctx;
+    auto r = engine->run(ctx, ExecutionFlag::Autonomous);
+    INFO("message: " << r.message);
+    REQUIRE_FALSE(r.success);
+    REQUIRE(r.error_code.has_value());
+    REQUIRE(*r.error_code == ErrorCode::ToolNotRegistered);
+    REQUIRE_FALSE(r.is_retryable());
+  }
+  SECTION("max_llm_calls exhausted -> BudgetExhausted (still retryable)") {
+    auto engine = DSLEngine::from_markdown(R"(
+### AgenticDSL `/__meta__`
+```yaml
+# --- BEGIN AgenticDSL ---
+execution_budget:
+  max_llm_calls: 0
+# --- END AgenticDSL ---
+```
+
+### AgenticDSL `/main`
+```yaml
+# --- BEGIN AgenticDSL ---
+graph_type: subgraph
+nodes:
+  - {id: start, type: start, next: ["/main/call"]}
+  - {id: call, type: dsl_call, prompt_template: "hi", output_keys: ["out"], next: ["/main/end"]}
+  - {id: end, type: end}
+# --- END AgenticDSL ---
+```
+)");
+    LayeredContext ctx;
+    auto r = engine->run(ctx, ExecutionFlag::Autonomous);
+    INFO("message: " << r.message);
+    REQUIRE_FALSE(r.success);
+    REQUIRE(r.error_code.has_value());
+    REQUIRE(*r.error_code == ErrorCode::BudgetExhausted);
+    REQUIRE(r.is_retryable());
+  }
+  SECTION("other failures keep error_code nullopt (compat: retryable)") {
+    ExecutionResult r;
+    r.success = false;
+    r.message = "unclassified";
+    REQUIRE_FALSE(r.error_code.has_value());
+    REQUIRE(r.is_retryable());
+  }
 }

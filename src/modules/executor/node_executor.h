@@ -15,6 +15,7 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <stdexcept>
 #include "agenticdsl/contract/iparser.h" // ADR-0019 §1.4: 仅依赖解析器抽象接口
 #include "agenticdsl/contract/iinteraction_bus.h" // Phase 1 Sprint 1b (S1b.T3): IInteractionBus 事件推送契约 (ADR-0019 P2)
 #include "agenticdsl/contract/i_stream_handle.h" // ADR-0072 D1 阶段 B: IStreamHandle L1 契约层
@@ -44,6 +45,13 @@ class ToolCoordinator;
 class ExecutionSession;
 
 using AppendGraphsCallback = std::function<void(std::vector<ParsedGraph>)>;
+
+// ADR-0094 D3（2026-12-19）：typed 异常 —— 供 ExecutionSession 分类填
+// error_code=ToolNotRegistered（不做 message 字符串嗅探）。
+class ToolNotRegisteredError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 class NodeExecutor {
 public:

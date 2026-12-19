@@ -27,6 +27,7 @@
 #include <agenticdsl/plugin/plugin_info.h>
 #include <agenticdsl/types/layered_context.h>
 #include <core/engine.h>
+#include "core/types/tool_result.h"  // ADR-0094 D3: ErrorCode / error_code_to_string
 #include "agenticdsl/tools/tool_specs.h"
 #include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/free_text_tool_call.h"  // ADR-0091 §二.4: free_text 解析（与 harness 共用）
@@ -503,6 +504,160 @@ std::string load_agent_file(const std::string& loop_type) {
     return ss.str();
 }
 
+
+// ============================================================
+// ADR-0094（2026-12-19）：harness → meta-loop 桥接工具 loop/meta_loop
+//   - 子引擎加载 lib/loop/meta_loop.agent.md（start → generate_subgraph → end）跑 Autonomous
+//   - 显式通道仅 user_input(=prompt) 与 context(JSON 编码 string，必须 object)
+//   - provider 缺失 fail-fast ProviderNotConfigured（禁止 loop/run 的 mock fallback）
+//   - 失败真值表 / 返回字段按 docs/adr/adr-0094-meta-loop-harness-bridge.md D3
+// ============================================================
+inline nlohmann::json meta_loop_error(const char* ec, const std::string& err) {
+    nlohmann::json j;
+    j["ok"] = false;
+    j["success"] = false;
+    j["error_code"] = ec;
+    j["error"] = err;
+    j["terminated_by_budget"] = false;
+    j["dynamic_paths"] = nlohmann::json::array();
+    j["results"] = nlohmann::json::object();
+    return j;
+}
+
+// D5 工具白名单：子引擎只保留带 input_schema 的 calculate（+ llama-default LLM 工具，
+// 不在 list_metadata() 里）。剔除 DSLEngine 默认注册的 mock web_search / get_weather
+// 以及 session.* —— 不转发宿主工具。
+inline void apply_meta_loop_tool_whitelist(::agenticdsl::DSLEngine& child) {
+    auto& reg = child.get_tool_registry();
+    for (const char* name : {"web_search", "get_weather", "calculate",
+                             "session.create", "session.destroy",
+                             "session.set_var", "session.get_var"}) {
+        if (reg.has_tool(name)) reg.unregister_tool_function(name);
+    }
+    ::agenticdsl::ToolMetadata calc_meta;
+    calc_meta.name = "calculate";
+    calc_meta.description = "Evaluate a op b (op is one of + - * /)";
+    calc_meta.domain = "builtin";
+    calc_meta.category = ::agenticdsl::ToolCategory::ReadOnly;
+    calc_meta.min_layer = ::agenticdsl::LayerProfile::Workflow;
+    calc_meta.approval = ::agenticdsl::ApprovalPolicy{true, true, false, false};
+    calc_meta.input_schema = nlohmann::json{
+        {"type", "object"},
+        {"properties",
+         {{"a", {{"type", "string"}}},
+          {"b", {{"type", "string"}}},
+          {"op", {{"type", "string"}, {"enum", nlohmann::json::array({"+", "-", "*", "/"})}}}}},
+        {"required", nlohmann::json::array({"a", "b", "op"})}};
+    child.register_tool(
+        "calculate", calc_meta,
+        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+            auto a_it = args.find("a");
+            auto b_it = args.find("b");
+            auto op_it = args.find("op");
+            if (a_it == args.end() || b_it == args.end() || op_it == args.end()) {
+                return nlohmann::json{{"error", "Missing arguments: a, b, op"}};
+            }
+            try {
+                double a = std::stod(a_it->second);
+                double b = std::stod(b_it->second);
+                const std::string& op = op_it->second;
+                if (op == "/" && b == 0.0) return nlohmann::json{{"error", "Division by zero"}};
+                double result = 0.0;
+                if (op == "+") result = a + b;
+                else if (op == "-") result = a - b;
+                else if (op == "*") result = a * b;
+                else if (op == "/") result = a / b;
+                else return nlohmann::json{{"error", "Unsupported operator: " + op}};
+                return nlohmann::json{{"result", result}};
+            } catch (const std::exception&) {
+                return nlohmann::json{{"error", "Invalid number format"}};
+            }
+        });
+}
+
+inline nlohmann::json run_meta_loop(
+    const std::unordered_map<std::string, std::string>& args) {
+    // 校验顺序：参数 → provider → 建子引擎
+    auto prompt_it = args.find("prompt");
+    if (prompt_it == args.end() || prompt_it->second.empty()) {
+        return meta_loop_error("InvalidParams", "Missing 'prompt' argument");
+    }
+    nlohmann::json context_json = nlohmann::json::object();
+    auto ctx_it = args.find("context");
+    if (ctx_it != args.end() && !ctx_it->second.empty()) {
+        try {
+            context_json = nlohmann::json::parse(ctx_it->second);
+        } catch (const nlohmann::json::parse_error&) {
+            return meta_loop_error("InvalidParams", "context argument is not valid JSON");
+        }
+        if (!context_json.is_object()) {
+            return meta_loop_error("InvalidParams", "context argument must be a JSON object");
+        }
+    }
+    if (!tls_parent_provider) {
+        return meta_loop_error("ProviderNotConfigured",
+            "parent provider not set. Call loop/set_parent_provider first.");
+    }
+    try {
+        const std::string agent_content = load_agent_file("meta_loop");
+        auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *tls_parent_provider);
+        child->register_llm_tool(
+            "llama-default",
+            std::make_unique<ProviderLLMTool>(*tls_parent_provider, std::stop_token{}));
+        apply_meta_loop_tool_whitelist(*child);
+
+        ::agenticdsl::LayeredContext ctx;
+        for (auto it = context_json.begin(); it != context_json.end(); ++it) {
+            ctx.working[it.key()] = it.value();
+        }
+        // prompt > context.user_input：显式 prompt 入参优先
+        ctx.working["user_input"] = prompt_it->second;
+        // 模板 {{ context }} 的规范化渲染来源（同 loop/run 的 context 变量语义）
+        ctx.working["context"] = context_json.dump();
+
+        auto result = child->run(ctx, ::agenticdsl::ExecutionFlag::Autonomous);
+
+        nlohmann::json output;
+        const bool terminated = result.terminated_by_budget;
+        const bool ok = result.success && !terminated;
+        output["ok"] = ok;
+        output["success"] = result.success;
+        output["terminated_by_budget"] = terminated;
+        if (ok) {
+            output["error_code"] = nullptr;
+            // 成功路径**不得**输出字符串 `error` 键（否则 ToolCoordinator 会按错误处理）
+        } else {
+            std::string code = "Unknown";
+            if (terminated) {
+                code = "BudgetExhausted";
+            } else if (result.error_code.has_value()) {
+                code = ::agenticdsl::detail::error_code_to_string(*result.error_code);
+            }
+            output["error_code"] = code;
+            output["error"] = result.message;
+        }
+        nlohmann::json results = nlohmann::json::object();
+        if (auto pv = result.final_context.find("paths"); pv != result.final_context.end()) {
+            results["paths"] = *pv;
+        }
+        output["results"] = results;
+        nlohmann::json dynamic_paths = nlohmann::json::array();
+        if (auto pv = result.final_context.find("paths"); pv != result.final_context.end()) {
+            if (pv->is_string()) {
+                dynamic_paths.push_back(pv->get<std::string>());
+            } else if (pv->is_array()) {
+                for (const auto& item : *pv) {
+                    if (item.is_string()) dynamic_paths.push_back(item.get<std::string>());
+                }
+            }
+        }
+        output["dynamic_paths"] = dynamic_paths;
+        return output;
+    } catch (const std::exception& e) {
+        return meta_loop_error("Unknown", e.what());
+    }
+}
+
 }  // namespace
 
 // loop-agent-dsl-execution: thread_local storage for parent engine's LLM provider
@@ -620,6 +775,35 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
              return run_execute_plan(args);
          }
      );
+
+    // ============================================================
+    // loop/meta_loop — ADR-0094: harness → meta-loop 桥接（单一入口）
+    // ============================================================
+    registry.register_tool_function(
+        "loop/meta_loop",
+        ::agenticdsl::ToolMetadata{
+            .name = "loop/meta_loop",
+            .description = "Run a single-shot meta-loop (generate_subgraph) in a child DSL engine",
+            .domain = "loop",
+            .category = ::agenticdsl::ToolCategory::Execute,
+            .min_layer = ::agenticdsl::LayerProfile::Workflow,
+            .approval = ::agenticdsl::ApprovalPolicy{
+                .requires_approval_in_plan = false,
+                .requires_approval_in_agent = true,
+                .requires_approval_in_yolo = false,
+                .force_approval_always = false
+            },
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            .input_schema = nlohmann::json{
+                {"type", "object"},
+                {"properties",
+                 {{"prompt", {{"type", "string"}}},
+                  {"context", {{"type", "string"}}}}},
+                {"required", nlohmann::json::array({"prompt"})}}
+        },
+        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+            return run_meta_loop(args);
+        });
 
     // ============================================================
     // loop/process_task — 单分支执行器 (C1, design D3)

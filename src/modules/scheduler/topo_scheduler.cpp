@@ -279,7 +279,9 @@ ExecutionResult TopoScheduler::run_main_loop(DagState& state, Context& context) 
         }
         if (!session_result.success) {
             if (process_jump(session_result.message, found.path)) continue;
-            return {false, session_result.message, context, session_result.paused_at};
+            ExecutionResult r{false, session_result.message, context, session_result.paused_at};
+            r.error_code = session_result.error_code;  // ADR-0094 D3: 透传（仅 ToolNotRegistered / BudgetExhausted）
+            return r;
         }
 
         context = std::move(session_result.new_context);
@@ -743,7 +745,9 @@ TopoScheduler::dispatch_ready_nodes(DagState& state, const Context& context) {
 ExecutionResult TopoScheduler::finalize_execution(DagState& state, const Context& context) {
     (void)state; // Sprint 7 Day 6: state 参数预留, Day 7-8 实施真实纯函数化迁移到 state.*
     if (session_.is_budget_exceeded()) {
-        return {false, "Execution stopped: Budget exceeded", context, std::nullopt};
+        ExecutionResult r{false, "Execution stopped: Budget exceeded", context, std::nullopt};
+        r.error_code = ErrorCode::BudgetExhausted;  // ADR-0094 D3
+        return r;
     }
 
     std::set<NodePath> all_node_paths;

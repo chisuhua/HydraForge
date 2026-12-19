@@ -443,7 +443,7 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
         }
         std::string rendered_tool_name = InjaTemplateRenderer::render(node->tool_name, ctx);
         if (!tool_registry_.has_tool(rendered_tool_name)) {
-            throw std::runtime_error("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
+            throw ToolNotRegisteredError("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
         }
         // 2026-12-09：优先把工具**执行中的增量**直接推给 sink（真流式）；
         // 生产者不产出增量（工具未接 `stream_chunk`）时回退 V1 完成后切片回放。
@@ -511,7 +511,7 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
         }
     }
     if (model_hidden || !tool_registry_.has_tool(rendered_tool_name)) {
-        throw std::runtime_error("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
+        throw ToolNotRegisteredError("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
     }
 
 auto [tool_result, new_context] = dispatch_to_tool(rendered_tool_name, node->path, rendered_args);

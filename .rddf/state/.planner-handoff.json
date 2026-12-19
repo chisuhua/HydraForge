@@ -1,12 +1,12 @@
 {
   "schema": "planner-handoff-v1.1",
-  "version": 7,
+  "version": 8,
   "owner": "rdd-planner",
-  "planner_complete_at": "2026-12-17T13:31:13.687738+00:00",
+  "planner_complete_at": "2026-12-19T15:05:11.458041+00:00",
   "current_sprint": "sprint-2026-10-real-llm",
   "proposals_ready": [
     "wave-3-finetune-base-model",
-    "coding-agent-toolcall-delta-progress"
+    "meta-loop-harness-bridge"
   ],
   "proposals_approved_count": 1,
   "proposals_archived_count": 1,
@@ -80,14 +80,24 @@
           "物理风险 #2: ADR-0078 翻牌需同步多个 ADR cross-reference (harness-architecture-2026-09.md §十 + rsi-architecture-2026-09.md §十 + self-evolution-architecture-2026-08.md §十)"
         ]
       }
+    },
+    {
+      "feature_id": "meta-loop-harness-bridge",
+      "change_name": "meta-loop-harness-bridge",
+      "priority": "🟢 P2",
+      "theme": "harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md",
+      "status": "rdd-planner DONE (2026-12-19) → awaiting rdd-builder P0 5-option approval gate",
+      "adr_path": "docs/adr/adr-0094-meta-loop-harness-bridge.md (🔍 Proposed)",
+      "improvement_path": ".rddf/improvements/meta-loop-harness-bridge.md (metis gap 分析 1 轮已完成，结论在文件头部)",
+      "mapped": true
     }
   ],
   "awaiting_builder": [
     "wave-3-finetune-base-model",
-    "coding-agent-toolcall-delta-progress"
+    "meta-loop-harness-bridge"
   ],
   "recommended_route": "complex",
-  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) → 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) → 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-维 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + ≥3 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 翻牌 + schema migration + ILLMProvider stub; Wave 3 内部 Phase 1, 不进 Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status ⏸ GATED→🔴 OPEN; awaiting rdd-builder P0).",
+  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) → 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) → 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-维 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + ≥3 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 翻牌 + schema migration + ILLMProvider stub; Wave 3 内部 Phase 1, 不进 Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status ⏸ GATED→🔴 OPEN; awaiting rdd-builder P0). | 2026-12-19 rdd-planner: meta-loop-harness-bridge improvement 立项（metis 1 轮，6 面结论已落文件头部）; ADR-0094 Proposed 已落盘（oracle REJECT→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER）",
   "active_objectives": [
     "Cooling-off 等待中 (2026-10-16T17:50Z 后): r13-4-real-bug-fixes + env-vars-redaction-protocol P2 实施",
     "Wave 3 rdd-planner DONE, awaiting rdd-builder P0 启动 (本次会话状态登记完毕)"

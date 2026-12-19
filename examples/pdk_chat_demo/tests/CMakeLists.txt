@@ -1730,3 +1730,41 @@ target_compile_definitions(test_pdk_chat_session_trust_cli PRIVATE
     CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
 )
 add_test(NAME test_pdk_chat_session_trust_cli COMMAND test_pdk_chat_session_trust_cli)
+
+# test_meta_loop_bridge — ADR-0094: harness → meta-loop 桥接（loop/meta_loop）回归守卫（V1–V7）
+add_executable(test_meta_loop_bridge
+    test_meta_loop_bridge.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_meta_loop_bridge PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    pdk_chat_session
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_meta_loop_bridge PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/pdk/chat_session/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_meta_loop_bridge PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+    LOOP_AGENT_SO_PATH="${PROJECT_BINARY_DIR}/pdk/loop_agent/libLoopAgent.so"
+)
+target_link_options(test_meta_loop_bridge PRIVATE -Wl,--export-dynamic)
+add_test(
+    NAME test_meta_loop_bridge
+    COMMAND test_meta_loop_bridge
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../..
+)
+set_tests_properties(test_meta_loop_bridge PROPERTIES
+    ENVIRONMENT "HYDRAFORGE_PLUGIN_PATH=${PROJECT_BINARY_DIR}/pdk:${CMAKE_BINARY_DIR}/pdk"
+    TIMEOUT 120
+)

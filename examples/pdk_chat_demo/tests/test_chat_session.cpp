@@ -29,7 +29,8 @@ TEST_CASE("ChatConfig::from_json parses valid config", "[chat_session]") {
     REQUIRE(cfg.plugins.size() == 8);
     REQUIRE(cfg.plugins[0].id == "chat.loop");
     REQUIRE(cfg.plugins[0].lifecycle == "lazy");
-    REQUIRE(cfg.plugins[0].activation_events.size() == 1);
+    // ADR-0094: chat.loop 的 activation_events 含 onTool:loop/run + onTool:loop/meta_loop
+    REQUIRE(cfg.plugins[0].activation_events.size() == 2);
     REQUIRE(cfg.plugins[7].id == "skill.code_review_run");
 }
 

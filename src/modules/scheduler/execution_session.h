@@ -8,6 +8,7 @@
 #include "core/types/context.h"
 #include "core/types/node.h"
 #include "core/types/budget.h"
+#include "core/types/tool_result.h" // ADR-0094 D3: 嵌套 ExecutionResult 的 error_code（additive）
 // P1.T4: 改为 IToolRegistry 抽象 (不再拖入 common/tools/registry.h)
 #include "agenticdsl/contract/itool_registry.h" // P1.T2: IToolRegistry 抽象接口
 // Sprint 19 (OpenSpec pimpl-node-executor-h): 改用 IApprovalHandler 抽象
@@ -95,6 +96,7 @@ public:
         std::optional<NodePath> snapshot_key; // 如果触发了快照
         std::optional<NodePath> paused_at; // 如果暂停在 LLM 调用
         bool terminated_by_budget = false; // D3: max_subgraph_depth 耗尽 → 优雅收尾
+        std::optional<ErrorCode> error_code; // ADR-0094 D3: 仅预算耗尽 / 未注册工具（其余 nullopt）
     };
 
     ExecutionResult execute_node(Node* node, const Context& initial_context);

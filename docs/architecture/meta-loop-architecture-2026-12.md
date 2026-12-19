@@ -65,11 +65,14 @@
 
 ## 四、组合模型（单向）
 
-1. **turn → meta：架构上可以，当前无生产桥**。harness 的某一轮可以调用 meta-loop 做「综合子任务」，
-   但今天 `AgentHarness` 只经 `ToolRegistry` 调工具、不执行 DSL 图，且 `lib/loop/*.agent.md`
-   不含 `generate_subgraph` ⇒ 生产路径不可达（`examples/pdk_chat_demo/tests/test_generate_subgraph_pdk_chat.cpp:257-259`
-   记录该 Reachability Gap）。2026-12-18 Phase 4 已补示例消费者 `examples/meta_loop` 与
-   真实 LLM E2E，但 harness 桥接仍未建立 ⇒ **turn → meta 仍不可达**（桥接属另一变更）。
+1. **turn → meta：已有生产桥（2026-12-19，ADR-0094）**。harness 经 `ToolRegistry` 调单一工具
+   `loop/meta_loop` → 子 `DSLEngine` 加载 `lib/loop/meta_loop.agent.md`（含 `generate_subgraph`）
+   跑 `ExecutionFlag::Autonomous`（单一工具调用、在单 turn 内；`AgentHarness` 本身仍只经 `ToolRegistry`
+   调工具、不执行 DSL 图）。此前的 Reachability Gap 登记点
+   `examples/pdk_chat_demo/tests/test_generate_subgraph_pdk_chat.cpp:257-259` 仍成立
+   （`chat() → loop/run → lib/loop/*.agent.md` 路径不含 `generate_subgraph`；桥走新工具而非该路径）。
+   2026-12-18 Phase 4 的示例消费者 `examples/meta_loop` 与真实 LLM E2E 保持不变；
+   桥接守卫见 `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`。
 2. **meta ⇸ turn：不行**。生成图内不得开启新的 turn 会话 / 不得决定「再来一轮 turn」。
    这是 ADR-0090 §2.9-3 的直接推论。
 3. **邻近形态（已 ship，但不是 meta-loop 的迭代形态）**：`loop/execute_plan` 工具
@@ -163,7 +166,7 @@
 | 注册 / 重建 | `src/modules/scheduler/topo_scheduler.cpp:411-432`、`:823-960`（增量注册） | ✅ |
 | 终止语义 | `src/modules/scheduler/topo_scheduler.cpp:905-926` | ✅ |
 | 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（33 cases，含 prompt 注入 / retry / 20-hop stress / phase5 增量注册边语义 / 动态图内 dsl_call·llm_call 与 soft END）、`test_dsl_semantics.cpp` | ✅ |
-| harness 桥接 | 无工具暴露该节点；`lib/loop/*.agent.md` 不含 | ❌ 不可达（仍缺） |
+| harness 桥接 | ADR-0094（2026-12-19）：`pdk/loop_agent` 注册单一工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`（子引擎隔离）；回归 `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`；`lib/loop/*.agent.md`（react/plan_execute/fork_join）仍不含该节点 | ✅（经 `loop/meta_loop`） |
 | 示例消费者（2026-12-18，Phase 4） | `examples/meta_loop/`（可构建 + smoke `examples_meta_loop_smoke`） | ✅ |
 | 真实 LLM E2E（2026-12-18，Phase 4） | `tests/test_generate_subgraph_real_llm.cpp`（`must_realllm` label） | ✅ |
 
@@ -203,7 +206,7 @@
 | Q3 | `termination_mode: soft` 的动态 `end` 是否真能不终止 | 已实测（2026-12-19）：动态图内 soft END 不终止主图下游（用例 U2）；fork 分支内 soft END 被正确识别（用例 U3，非 soft 会抛 `HardEndException`） |
 | Q4 | 长链（>20 跳）耗时 / 内存 | 已定量（2026-12-19）：增量注册前 400 hops 1781.8ms/11592KB ⇒ 后 585.8ms/11080KB（20/50/100/200/400 两套基线见 design D8 与 tasks 5.1/5.3） |
 | Q5 | 是否需要 `dsl.*` 事件面与 `iteration` 计数 | 观测与协议化的前提 |
-| Q6 | harness 与 ExecutionSession 两套 `BudgetController` 未打通：`/__meta__` 上限是否应约束 harness turn？ | `chat_session.cpp:452-453` 消费的是 `engine.cpp:96` 创建的控制器，而 `/__meta__` 预算进入 `execution_session.cpp:37` |
+| Q6 | harness 与 ExecutionSession 两套 `BudgetController` 未打通：`/__meta__` 上限是否应约束 harness turn？ | `chat_session.cpp:452-453` 消费的是 `engine.cpp:96` 创建的控制器，而 `/__meta__` 预算进入 `execution_session.cpp:37`。ADR-0094（`loop/meta_loop`）只做 per-invocation 上限（子引擎 `/__meta__`），**未解决**本项 |
 | Q7 | fork 分支内 / `execute_parallel` 路径是否应支持动态重建（I7） | 当前行为见 M8，文档约束无代码强制 |
 
 ---

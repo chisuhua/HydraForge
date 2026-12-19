@@ -104,6 +104,30 @@
 - 未设 parent provider → `Unknown`
 - DSL 解析/执行异常 → `Unknown`
 
+### `loop/meta_loop`（harness → meta-loop 桥接，ADR-0094）
+
+`generate_subgraph` 单一入口：加载 `lib/loop/meta_loop.agent.md` → 子 `DSLEngine`
+（`ExecutionFlag::Autonomous`）→ 返回 JSON。harness 经 `ToolRegistry` 调它即进入 meta-loop
+（单一工具调用、单 turn 内）。
+
+**输入**（`input_schema`: Prompt 必填；context 为 **JSON 编码字符串**，缺省 `"{}"`）:
+```json
+{ "prompt": "任务文本（写入子引擎 working[user_input]）",
+  "context": "{\"key\":\"value\"}（可选，必须 JSON object）" }
+```
+
+**输出**（最小集）: `{ok, success, error_code, error, results, dynamic_paths, terminated_by_budget}`
+
+- 显式通道仅 `user_input`（= `prompt`）与 `context`（JSON object；不隐式继承 harness 会话历史）。
+- **错误码**：`InvalidParams`（缺/空 prompt、context 非 JSON/非 object）/ `ProviderNotConfigured`
+  （`tls_parent_provider == nullptr`，含并行 worker 线程；**无** mock fallback）/
+  `BudgetExhausted`（深度耗尽时 `success=true, terminated_by_budget=true, ok=false`；llm/node
+  耗尽 `ok=false`）/ `ToolNotRegistered` / `Unknown`。
+- **工具白名单**：子引擎只保留带 `input_schema` 的 `calculate` + `llama-default`；不转发宿主工具。
+- **预算**：模板 `/__meta__` 的 `execution_budget` 为 per-invocation 上限；不接 harness credit。
+- **已知限制**：取消/超时不打断进行中调用；`max_duration_sec` 仅在 `finalize_execution` / YIELD 检查；
+  并行 worker 线程无 TLS provider ⇒ fail-fast `ProviderNotConfigured`；内层无事件。
+
 ### `loop/process_task`（单分支执行器，C1）
 
 单线程单次 LLM 调用（经 ProviderLLMTool 桥接 tls_parent_provider）。

@@ -257,6 +257,7 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
         if (!budget_controller_->try_consume_llm_call()) {
             result.success = false;
             result.message = "Budget exceeded: LLM call limit reached";
+            result.error_code = ErrorCode::BudgetExhausted;
             return result;
         }
     }
@@ -266,6 +267,7 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
         if (!budget_controller_->try_consume_llm_call()) {
             result.success = false;
             result.message = "Budget exceeded: LLM call limit reached (generate_subgraph)";
+            result.error_code = ErrorCode::BudgetExhausted;
             return result;
         }
         if (!budget_controller_->try_consume_subgraph_depth()) {
@@ -274,6 +276,7 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
             // 而不是整个 run 失败（旧行为 = "Budget exceeded: Subgraph depth limit reached" + Unmet）。
             result.success = true;
             result.terminated_by_budget = true;
+            result.error_code = ErrorCode::BudgetExhausted;
             result.message = "Budget exhausted: subgraph depth limit reached (terminated_by_budget)";
             return result;
         }
@@ -281,6 +284,7 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
     if (!budget_controller_->try_consume_node()) {
         result.success = false;
         result.message = "Budget exceeded: Node limit reached";
+        result.error_code = ErrorCode::BudgetExhausted;
         return result;
     }
 
@@ -340,6 +344,10 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
     } catch (const std::exception& e) {
         result.success = false;
         result.message = std::string("Node execution failed: ") + e.what();
+        // ADR-0094 D3：typed 异常分类（不嗅探 message）；其余失败保持 nullopt。
+        if (dynamic_cast<const ToolNotRegisteredError*>(&e) != nullptr) {
+            result.error_code = ErrorCode::ToolNotRegistered;
+        }
         // DSL_CALL nodes that fail (e.g., LLM unavailable) should pause so caller can supply content
         // Wave 2 P0 (Oracle M1): 同样 guard catch 块 — Autonomous 模式跳过暂停
         if (node->type == NodeType::DSL_CALL) {
