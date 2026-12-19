@@ -519,7 +519,16 @@ on_signature_violation: "/self/fallback"
 | output_keys | string/list | ✅ | 输出字段名；**只消费第一个 key**。恰好 1 张图时值为路径字符串，多张图时为字符串数组 |
 | signature_validation | string | ❌ | `strict`（默认）/ `warn` / `ignore` |
 | on_signature_violation | string | ❌ | 签名校验失败跳转路径（沿用 assert 跳转语义：清空待跑队列并短路被放弃分支） |
+| on_invalid | string | ❌ | `fail`（默认）/ `retry`：解析/格式错误时把错误回喂模型重试 1 次（仍失败按 `fail`）；每次调用（含重试）计入 `max_llm_calls`；签名违规与重复路径注册失败不重试 |
 | next | string/list | ❌ | 成功后跳转路径 |
+
+**prompt_template 可用的注入变量**（渲染时由引擎注入，与用户上下文并列）：
+| 变量 | 内容 |
+|------|------|
+| `available_subgraphs` | 可用子图清单（`/lib/**` + 已存在的 `/dynamic/**`，含 `signature`） |
+| `available_tools` | 已注册函数工具：`[{name, description, input_schema?}]`（无工具时为 `[]`） |
+| `last_generated` | 上一轮成功生成写入的键值（该节点 `output_keys[0]` → 生成路径）；无上一轮时为 `null` |
+| `remaining_budget` | `{subgraph_depth_left, llm_calls_left, nodes_left}`；`max - used`，无上限为 `null`（本节点消耗已计入） |
 
 **执行器行为**：
 - 渲染 `prompt_template` 后通过 LLM 工具生成 DSL 文本

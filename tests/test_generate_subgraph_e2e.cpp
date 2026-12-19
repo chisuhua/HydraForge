@@ -361,3 +361,221 @@ TEST_CASE("Q: a tool_call inside a generated dynamic graph executes",
   REQUIRE(r.final_context.contains("sum"));
   REQUIRE(r.final_context["sum"].value("result", 0.0) == 5.0);
 }
+
+// ── R: Phase 2 prompt 注入（available_tools / last_generated / remaining_budget）────
+// 依据: openspec/changes/generate-subgraph-min-support/design.md §D5
+TEST_CASE("R1: prompt carries available_tools and remaining_budget",
+          "[meta-loop][e2e][prompt]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "TOOLS={{ available_tools }}|BUDGET={{ remaining_budget }}", output_keys: ["p"]}
+  )", "execution_budget:\n  max_nodes: 10\n  max_llm_calls: 5\n  max_subgraph_depth: 3");
+  Harness h(md);
+  ToolMetadata meta;
+  meta.name = "echo_tool";
+  meta.description = "Echo input";
+  meta.domain = "test";
+  meta.category = ToolCategory::ReadOnly;
+  meta.min_layer = LayerProfile::Workflow;
+  meta.approval = ApprovalPolicy{true, true, false, false};
+  meta.input_schema = nlohmann::json{{"type", "object"},
+                                     {"properties", {{"text", {{"type", "string"}}}}}};
+  h.engine().register_tool(
+      "echo_tool", meta,
+      [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+        return nlohmann::json{{"echo", args.at("text")}};
+      });
+  h.mock().set_fixed_response(dyn_leaf("d1", "a_ran"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(h.mock().call_count() == 1);
+  const std::string prompt = h.mock().call_history().front().prompt;
+  INFO("prompt: " << prompt);
+  REQUIRE(prompt.find("echo_tool") != std::string::npos);
+  REQUIRE(prompt.find("\"input_schema\"") != std::string::npos);
+  REQUIRE(prompt.find("\"description\":\"Echo input\"") != std::string::npos);
+  // 渲染时点：本节点已扣一次 llm / depth / node（5-1=4 / 3-1=2）；
+  // node 计数还含 3 个 /__system__ END 节点 + /main/start + gen = 5 used ⇒ 10-5=5。
+  REQUIRE(prompt.find("\"llm_calls_left\":4") != std::string::npos);
+  REQUIRE(prompt.find("\"subgraph_depth_left\":2") != std::string::npos);
+  REQUIRE(prompt.find("\"nodes_left\":5") != std::string::npos);
+}
+
+TEST_CASE("R2: last_generated carries the previous round's result into the next prompt",
+          "[meta-loop][e2e][prompt]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  // 主图 gen 的 output_keys 是 ["paths"]；d1 内 gen2 的 prompt 引用 last_generated
+  h.mock().enqueue_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/gen2"]}
+    - {id: gen2, type: generate_subgraph, prompt_template: "SECOND LAST={{ last_generated }}", output_keys: ["p"]}
+  )"));
+  h.mock().enqueue_response(dyn_leaf("d2", "hop2_done"));
+  h.mock().set_fixed_response("");
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(h.mock().call_count() == 2);
+  const std::string second = h.mock().call_history()[1].prompt;
+  REQUIRE(second.rfind("SECOND LAST=", 0) == 0);
+  REQUIRE(second.find("\"paths\"") != std::string::npos);
+  REQUIRE(second.find("/dynamic/d1") != std::string::npos);
+}
+
+TEST_CASE("R3: prompt injection defaults are empty and do not throw",
+          "[meta-loop][e2e][prompt]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "TOOLS={{ available_tools }}|LAST={{ last_generated }}|BUDGET={{ remaining_budget }}", output_keys: ["p"]}
+  )");
+  Harness h(md);
+  auto& reg = h.engine().get_tool_registry();
+  for (const auto& name : reg.list_tools()) reg.unregister_tool_function(name);
+  h.mock().set_fixed_response(dyn_leaf("d1", "a_ran"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(h.mock().call_count() == 1);
+  const std::string prompt = h.mock().call_history().front().prompt;
+  INFO("prompt: " << prompt);
+  REQUIRE(prompt.find("TOOLS=[]|LAST=|BUDGET=") != std::string::npos);
+  REQUIRE(prompt.find("\"llm_calls_left\":null") != std::string::npos);
+  REQUIRE(prompt.find("\"subgraph_depth_left\":null") != std::string::npos);
+  REQUIRE(prompt.find("\"nodes_left\":null") != std::string::npos);
+}
+
+// ── S: Phase 3 on_invalid: retry | fail ──────────────────────────────────────
+// 依据: openspec/changes/generate-subgraph-min-support/design.md §D6
+namespace {
+// 非法 YAML（解析异常）
+std::string dyn_parse_error(const std::string& id) {
+  return "### AgenticDSL `/dynamic/" + id +
+         "`\n```yaml\n# --- BEGIN AgenticDSL ---\ngraph_type: subgraph\n"
+         "nodes: [unclosed\n# --- END AgenticDSL ---\n```\n";
+}
+}  // namespace
+
+TEST_CASE("S1: on_invalid: retry feeds the parse error back and succeeds",
+          "[meta-loop][e2e][retry]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "make a graph", output_keys: ["p"], on_invalid: retry}
+  )");
+  Harness h(md);
+  h.mock().enqueue_response(dyn_parse_error("d1"));
+  h.mock().enqueue_response(dyn_leaf("d1", "a_ran"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(h.mock().call_count() == 2);
+  const std::string second = h.mock().call_history()[1].prompt;
+  REQUIRE(second.find("make a graph") != std::string::npos);
+  REQUIRE(second.find("Your previous reply was invalid:") != std::string::npos);
+  REQUIRE(second.find("YAML parse error") != std::string::npos);
+  dsl::expect_trace_has(h, "/dynamic/d1/a");
+  REQUIRE(r.final_context.value("a_ran", "") == "yes");
+}
+
+TEST_CASE("S2: on_invalid: retry recovers from a block without graph_type",
+          "[meta-loop][e2e][retry]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "make a graph", output_keys: ["p"], on_invalid: retry}
+  )");
+  Harness h(md);
+  h.mock().enqueue_response(dsl::dynamic_graph_without_type("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a"]}
+    - {id: a, type: assign, assign: {a_ran: "yes"}}
+  )"));
+  h.mock().enqueue_response(dyn_leaf("d1", "a_ran"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(h.mock().call_count() == 2);
+  const std::string second = h.mock().call_history()[1].prompt;
+  REQUIRE(second.find("graph_type: subgraph") != std::string::npos);
+  REQUIRE(r.final_context.value("a_ran", "") == "yes");
+}
+
+TEST_CASE("S3: on_invalid: retry gives up after one retry and fails readably",
+          "[meta-loop][e2e][retry]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "make a graph", output_keys: ["p"], on_invalid: retry}
+  )");
+  Harness h(md);
+  h.mock().set_fixed_response(dsl::dynamic_graph_without_type("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a"]}
+    - {id: a, type: assign, assign: {a_ran: "yes"}}
+  )"));
+
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "graph_type");
+  REQUIRE(h.mock().call_count() == 2);
+}
+
+TEST_CASE("S4: default on_invalid (fail) does not retry", "[meta-loop][e2e][retry]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dsl::dynamic_graph_without_type("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a"]}
+    - {id: a, type: assign, assign: {a_ran: "yes"}}
+  )"));
+
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "graph_type");
+  REQUIRE(h.mock().call_count() == 1);
+}
+
+TEST_CASE("S5a: a retry consumes a second max_llm_calls slot", "[meta-loop][e2e][retry]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "make a graph", output_keys: ["p"], on_invalid: retry}
+  )", "execution_budget:\n  max_llm_calls: 2");
+  Harness h(md);
+  h.mock().enqueue_response(dyn_parse_error("d1"));
+  h.mock().enqueue_response(dyn_leaf("d1", "a_ran"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(h.mock().call_count() == 2);
+  REQUIRE(r.final_context.value("a_ran", "") == "yes");
+}
+
+TEST_CASE("S5b: a retry is refused when max_llm_calls is exhausted",
+          "[meta-loop][e2e][retry]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "make a graph", output_keys: ["p"], on_invalid: retry}
+  )", "execution_budget:\n  max_llm_calls: 1");
+  Harness h(md);
+  h.mock().enqueue_response(dyn_parse_error("d1"));
+  h.mock().enqueue_response(dyn_leaf("d1", "a_ran"));
+
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "LLM call limit reached");
+  REQUIRE(h.mock().call_count() == 1);
+}
+
+TEST_CASE("S6: a signature violation is not retried by on_invalid: retry",
+          "[meta-loop][e2e][retry]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["p"], signature_validation: strict, on_invalid: retry}
+  )");
+  Harness h(md);
+  h.mock().set_fixed_response(dyn_bad_signature("d1"));
+
+  auto r = h.run();
+
+  dsl::expect_failed_with(r, "Signature");
+  REQUIRE(h.mock().call_count() == 1);
+}

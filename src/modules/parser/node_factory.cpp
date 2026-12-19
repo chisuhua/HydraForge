@@ -292,11 +292,13 @@ std::unique_ptr<Node> make_generate_subgraph(const NodePath& path, const nlohman
   if (j.contains("on_signature_violation") && j["on_signature_violation"].is_string()) {
     on_violation = j["on_signature_violation"].get<std::string>();
   }
+  std::string on_invalid = j.value("on_invalid", std::string("fail"));
   auto node = std::make_unique<GenerateSubgraphNode>(path, std::move(prompt),
                                                      std::move(output_keys),
                                                      std::move(ctx.next_paths));
   node->signature_validation = sig_validation;
   node->on_signature_violation = on_violation;
+  node->on_invalid = on_invalid;
   apply_context(*node, ctx);
   return node;
 }

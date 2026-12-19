@@ -32,6 +32,7 @@ ExecutionSession::ExecutionSession(
     AppendGraphsCallback append_graphs_callback)
     : session_id_(session_id),
       resource_manager_(resource_manager), // ← 初始化 (引用)
+      tool_registry_(tool_registry), // Phase 2: available_tools 注入来源
       execution_flags_(execution_flags), // Wave 2 P0: 存储 flag
       context_engine_(std::make_unique<ContextEngine>()),
       budget_controller_(std::make_unique<BudgetController>(std::move(initial_budget))),
@@ -41,6 +42,9 @@ ExecutionSession::ExecutionSession(
       append_graphs_callback_(std::move(append_graphs_callback)) { // Store callback
 
     node_executor_->set_append_graphs_callback(append_graphs_callback_);
+    // Phase 3 (on_invalid: retry): 重试的额外 LLM 调用也计入 max_llm_calls。
+    node_executor_->set_llm_call_consumer(
+        [this]() { return budget_controller_->try_consume_llm_call(); });
     if (initial_budget.has_value()) {
         size_t max_snapshots = (initial_budget->max_snapshots >= 0)
             ? static_cast<size_t>(initial_budget->max_snapshots) : 10;
@@ -155,11 +159,69 @@ nlohmann::json ExecutionSession::build_available_subgraphs_context() const {
     return libs;
 }
 
+nlohmann::json ExecutionSession::build_available_tools_context() const {
+    // Phase 2（design D5）：可用工具 = 既有 IToolRegistry 的函数工具面（不新造状态）。
+    nlohmann::json tools = nlohmann::json::array();
+    for (const auto& [name, meta] : tool_registry_.list_metadata()) {
+        nlohmann::json entry;
+        entry["name"] = name;
+        entry["description"] = meta.description;
+        if (meta.input_schema.has_value()) {
+            entry["input_schema"] = *meta.input_schema;
+        }
+        tools.push_back(std::move(entry));
+    }
+    return tools;
+}
+
+nlohmann::json ExecutionSession::build_last_generated_context() const {
+    // Phase 2（design D5）：上一轮生成结果 = TraceExporter 里最近一条已成功的
+    // generate_subgraph 记录的 context_delta（即该节点写入的 output_keys[0] → 生成路径）。
+    // 过滤 `__` 内部键（如 __rendered_prompt__）。无记录 ⇒ null。
+    nlohmann::json last = nullptr;
+    const std::string gen_type = std::to_string(static_cast<int>(NodeType::GENERATE_SUBGRAPH));
+    for (const auto& rec : trace_exporter_->get_traces()) {
+        if (rec.type != gen_type || rec.status != "success") continue;
+        if (!rec.context_delta.is_object()) continue;
+        nlohmann::json delta = nlohmann::json::object();
+        for (auto it = rec.context_delta.begin(); it != rec.context_delta.end(); ++it) {
+            if (it.key().rfind("__", 0) == 0) continue;
+            delta[it.key()] = it.value();
+        }
+        if (!delta.empty()) last = std::move(delta);
+    }
+    return last;
+}
+
+nlohmann::json ExecutionSession::build_remaining_budget_context() const {
+    // Phase 2（design D5）：剩余预算 = 既有 ExecutionBudget 的 max - used。
+    // max < 0（无限制）或无预算 ⇒ null。
+    nlohmann::json out = {
+        {"subgraph_depth_left", nullptr},
+        {"llm_calls_left", nullptr},
+        {"nodes_left", nullptr},
+    };
+    const auto& budget = budget_controller_->get_budget();
+    if (!budget.has_value()) return out;
+    auto left = [](int max, int used) -> nlohmann::json {
+        if (max < 0) return nullptr;
+        int remaining = max - used;
+        return remaining > 0 ? remaining : 0;
+    };
+    out["subgraph_depth_left"] = left(budget->max_subgraph_depth, budget->subgraph_depth_used.load());
+    out["llm_calls_left"] = left(budget->max_llm_calls, budget->llm_calls_used.load());
+    out["nodes_left"] = left(budget->max_nodes, budget->nodes_used.load());
+    return out;
+}
+
 std::string ExecutionSession::inject_subgraphs_into_prompt(
     const std::string& base_prompt,
     const Context& context) const {
     Context ctx = context;
     ctx["available_subgraphs"] = build_available_subgraphs_context();
+    ctx["available_tools"] = build_available_tools_context();
+    ctx["last_generated"] = build_last_generated_context();
+    ctx["remaining_budget"] = build_remaining_budget_context();
     return InjaTemplateRenderer::render(base_prompt, ctx);
 }
 

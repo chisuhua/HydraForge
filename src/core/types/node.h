@@ -200,6 +200,7 @@ struct GenerateSubgraphNode : public Node {
     std::vector<std::string> output_keys; // e.g., ["generated_graph_path"]
     std::string signature_validation = "strict"; // v3.1: strict, warn, ignore
     std::optional<NodePath> on_signature_violation; // v3.1
+    std::string on_invalid = "fail"; // Phase 3: retry | fail (解析/格式错误时回喂模型重试 1 次)
 
     GenerateSubgraphNode(NodePath path, std::string prompt, std::vector<std::string> output_keys, std::vector<NodePath> next_paths = {});
     [[nodiscard]] LayeredContext execute(LayeredContext& ctx) override; // Implementation in executor

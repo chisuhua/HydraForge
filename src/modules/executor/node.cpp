@@ -206,6 +206,7 @@ std::unique_ptr<Node> GenerateSubgraphNode::clone() const {
     node->permissions = permissions;
     node->signature_validation = signature_validation;
     node->on_signature_violation = on_signature_violation;
+    node->on_invalid = on_invalid;
     return node;
 }
 

@@ -147,6 +147,7 @@ public:
 
 private:
     ResourceManager& resource_manager_; // ← 成员引用 (PIMPL-lite 后保持)
+    IToolRegistry& tool_registry_; // Phase 2 prompt 注入: available_tools 来源（既有注册表，不拥有）
     // Sprint 19 D-8: PIMPL-lite 模式 — 4 个值成员改为 unique_ptr (PIMPL 间接持有)
     std::unique_ptr<ContextEngine> context_engine_;
     std::unique_ptr<BudgetController> budget_controller_;
@@ -168,6 +169,9 @@ private:
 
     //Context execute_generate_subgraph_with_callback(const GenerateSubgraphNode* node, const Context& ctx);
     nlohmann::json build_available_subgraphs_context() const;
+    nlohmann::json build_available_tools_context() const;   // Phase 2: IToolRegistry::list_metadata()
+    nlohmann::json build_last_generated_context() const;    // Phase 2: TraceExporter 最近成功的 generate_subgraph
+    nlohmann::json build_remaining_budget_context() const;  // Phase 2: BudgetController 的 ExecutionBudget
     std::string inject_subgraphs_into_prompt(const std::string& base_prompt, const Context& context) const;
 
     // Helper to determine if snapshot is needed for a node type

@@ -24,16 +24,29 @@
 
 ## Phase 2 prompt 注入（gate: Phase 1 完成）
 
-- [ ] 2.1 design 补字段来源（只取既有注册表/预算，不新造状态）。
-- [ ] 2.2 `inject_subgraphs_into_prompt` 注入 `available_tools` / `last_generated` / `remaining_budget`。
-- [ ] 2.3 守卫测试：prompt 含三字段且缺省时为空而不抛。
-- [ ] 2.4 `[must_realllm]` 生成质量对照（可选，有 key 时跑）。
+- [x] 2.1 design 补字段来源（只取既有注册表/预算，不新造状态）。见 design D5：
+      `available_tools` ← `IToolRegistry::list_metadata()`；`last_generated` ← trace 最近成功
+      `generate_subgraph` 的 `context_delta`（过滤 `__` 内部键）；`remaining_budget` ←
+      `ExecutionBudget` 的 `max - used`。spec delta 已补。
+- [x] 2.2 `inject_subgraphs_into_prompt` 注入 `available_tools` / `last_generated` / `remaining_budget`
+      （`execution_session.cpp`；`ExecutionSession` 新增 `IToolRegistry&` 成员引用）。
+- [x] 2.3 守卫测试：`tests/test_generate_subgraph_e2e.cpp` 用例 R1（含 schema 的工具 + 剩余预算值）、
+      R2（`last_generated` 带入第二轮 prompt）、R3（缺省 `[]` / `null` 且不抛）。
+- [x] 2.4 `[must_realllm]` 生成质量对照（可选，有 key 时跑）：`test_generate_subgraph_real_llm.cpp`
+      新增「injected available_tools drive a tool_call generation」（prompt 不手写工具清单，
+      靠注入 schema 生成 `tool_call(add_numbers)`）；2026-12-19
+      `HYDRAFORGE_REAL_LLM_PROVIDER=minimax-cn` 实跑 PASS。
 
 ## Phase 3 失败重试（gate: Phase 2 完成）
 
-- [ ] 3.1 `on_invalid: retry|fail`（默认 `fail` = 现状），文档写清。
-- [ ] 3.2 retry 把解析错误回喂模型 1 次；仍失败按 fail。
-- [ ] 3.3 测试：retry 成功 / retry 仍失败 / `max_llm_calls` 仍按每次调用计数。
+- [x] 3.1 `on_invalid: retry|fail`（默认 `fail` = 现状），文档写清（`dsl.md §5.7` 字段表 +
+      执行器行为；`node.h` / `node_factory.cpp` / `node.cpp::clone` 同步）。
+- [x] 3.2 retry 把解析错误回喂模型 1 次；仍失败按 fail（范围限解析/格式错误；签名违规 /
+      重复路径注册失败 / provider 错误不重试）。每次重试的 LLM 调用经 `set_llm_call_consumer`
+      计入 `max_llm_calls`。
+- [x] 3.3 测试：`tests/test_generate_subgraph_e2e.cpp` S1（解析错误回喂后成功）/ S2（缺
+      `graph_type` 格式错误回喂后成功）/ S3（两次都失败）/ S4（默认 fail 不重试）/
+      S5a-S5b（`max_llm_calls` 按每次调用计数、耗尽时拒绝重试）/ S6（签名违规不重试）。
 
 ## Phase 4 真实消费者 + 真实 LLM E2E（gate: Phase 3 完成）
 

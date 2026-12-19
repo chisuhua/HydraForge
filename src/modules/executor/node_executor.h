@@ -68,6 +68,14 @@ public:
         append_graphs_callback_ = std::move(cb);
     }
 
+    // Phase 3 (on_invalid: retry)：消费一次 LLM 调用预算（成功返回 true）。
+    // 由 ExecutionSession 注入（→ budget_controller_->try_consume_llm_call()）；
+    // 未注入时（独立 NodeExecutor）不做预算记账。
+    using LlmCallConsumer = std::function<bool()>;
+    void set_llm_call_consumer(LlmCallConsumer consumer) {
+        llm_call_consumer_ = std::move(consumer);
+    }
+
     // ADR-0031 (2026-07-31): 注入审批处理器（nullptr 跳过审批）
     // C4 Sprint 14 (Oracle ses_0ed4408faffeLv8VfrC0s5PzW7): 已废弃 — C4 起改用 set_tool_coordinator
     // Sprint 19: 参数类型 ApprovalHandler* → IApprovalHandler* (依赖抽象, ADR-0019 §1.4)
@@ -101,6 +109,7 @@ private:
     // C₁.2: ILLMProvider 接口注入点（可为 nullptr）
     ILLMProvider* llm_provider_;
     AppendGraphsCallback append_graphs_callback_;
+    LlmCallConsumer llm_call_consumer_; // Phase 3: on_invalid retry 的额外 LLM 调用计入预算
     // ADR-0019 §1.4 + Stage 4 Task 20: 通过 IParser 抽象持有具体解析器
     std::unique_ptr<IParser> parser_;
 

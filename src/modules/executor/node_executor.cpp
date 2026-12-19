@@ -599,112 +599,137 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
         if (!ctx.contains("__rendered_prompt__")) {
             throw std::runtime_error("Missing __rendered_prompt__ in context for GenerateSubgraphNode");
         }
-        std::string rendered_prompt = ctx.at("__rendered_prompt__").get<std::string>();
-        // Add budget info to prompt context if needed by LLM
-        // [DEBUG-removed] Context prompt_ctx = ctx;
-        // [DEBUG-removed] prompt_ctx["available_subgraphs"] = PromptBuilder::build_available_libraries_context();
-         // Add budget info (nodes_left, depth_left, etc.) - This requires access to ExecutionSession's budget
-         // [DEBUG-removed] For now, assume budget info is added by the calling context or PromptBuilder
-         // [DEBUG-removed] prompt_ctx["budget"] = ...; // Access budget from ExecutionSession
+        const std::string rendered_prompt = ctx.at("__rendered_prompt__").get<std::string>();
 
-        // 2. Call LLM（C₁.2: 使用 ILLMProvider 接口，std::expected<T,E> 风格）
-        std::string generated_dsl;
-        if (llm_provider_) {
-            GenerationRequest req;
-            req.prompt = rendered_prompt;
-            // ⚠️ NOT redundant: LLMParams = LLMConfig 别名, 默认 model = "gpt-4o-mini"
-            // (非空). 若不清空, CloudLLMAdapter::build_request_body L164
-            // (req.params.model.empty() ? config_.model : req.params.model)
-            // 会拿默认 "gpt-4o-mini" 遮蔽 adapter 构造时 factory 设置的真实 model
-            // (如 deepseek-v4-flash) → deepseek server 拒绝
-            // ("you passed gpt-4o-mini"). 站点无 model 概念, 清空让 adapter fallback.
-            // 实测: real-llm-core-coverage Phase A A.2 测试中加此行后 PASS.
-            // 详见 openspec/changes/fix-generation-request-model-default/.
-            req.params.model.clear();
-            auto result = llm_provider_->generate(req, {});
-            if (!result.has_value()) {
-                throw std::runtime_error("LLM provider error: " + result.error().message);
-            }
-            generated_dsl = std::move(result.value().text);
-        } else {
-            throw std::runtime_error("LLM provider not available for generate_subgraph");
-        }
-
-        // 3. Parse LLM output for `### AgenticDSL '/dynamic/...'` blocks
-        // This requires access to the main engine's parser and graph storage mechanism.
-        // A reference or callback to the engine might be needed here, or the parsing result is returned.
-        // For this executor, assume a global or injected mechanism or return the result for the scheduler to handle.
-        // Let's assume the scheduler calls a parser and handles the dynamic graph registration.
-        // Here, we just parse and return the generated paths in the context.
-        // Stage 4 Task 20: 通过 IParser 抽象调用；IParser::parse 返回单 ParsedGraph，包装为 vector 以兼容下游 for-range
-        // 注意：ParsedGraph 禁止拷贝（仅可移动），故不能使用 initializer_list 构造；改用 push_back 走移动路径
-        std::vector<ParsedGraph> new_graphs;
-        {
-            auto* md_parser = dynamic_cast<MarkdownParser*>(parser_.get());
-            if (md_parser) {
-                new_graphs = md_parser->parse_from_string(generated_dsl);
-            } else {
-                new_graphs.push_back(parser_->parse(generated_dsl));
-            }
-        }
+        // Phase 3（on_invalid）：仅「解析/格式错误」允许把错误回喂模型重试 1 次（默认 fail = 不重试）。
+        // 签名违规（on_signature_violation）、注册失败（重复路径）、provider 错误不重试。
+        const bool allow_retry = (node->on_invalid == "retry");
+        const int max_attempts = allow_retry ? 2 : 1;
+        std::string retry_feedback;
         std::vector<std::string> dynamic_paths; // Collect paths of generated graphs
-        for (auto& graph : new_graphs) {
-            if (graph.path.rfind("/dynamic/", 0) == 0) { // Ensure it's dynamic
-                // 4. Validate signature if present (T4 signature-validation-real-impl)
-                if (graph.signature.has_value()) {
-                    using agenticdsl::executor::SignatureMode;
-                    using agenticdsl::executor::SignatureValidator;
-                    SignatureMode mode = SignatureMode::Strict;
-                    if (node->signature_validation == "warn") mode = SignatureMode::Warn;
-                    else if (node->signature_validation == "ignore") mode = SignatureMode::Ignore;
 
-                    SignatureValidator validator(mode);
-                    try {
-                        validator.parse_signature_ast(graph.signature.value());
-                    } catch (const std::exception& e) {
-                        // 2026-12-18：on_signature_violation 现在真的跳转（此前抛 "not yet supported"）。
-                        // 跳转由 TopoScheduler::process_jump 消费消息里的 "Jumping to:" 标记（与 assert
-                        // 跳转同一契约，topo_scheduler.cpp:1063-1067）⇒ 这里只负责把目标写进消息；
-                        // 队列清空 / 被放弃分支短路 / 失败节点出边释放统一由 process_jump 处理。
-                        if (node->on_signature_violation.has_value()) {
-                            throw std::runtime_error("Signature violation: " + std::string(e.what())
-                                + " Jumping to: " + node->on_signature_violation.value());
-                        }
-                        throw std::runtime_error("GenerateSubGraphNode execution failed: " + std::string(e.what()));
-                    }
-                }
-                dynamic_paths.push_back(graph.path);
-                if (append_graphs_callback_) {
-                    // 保存 path：graph 会被 move 进 to_register，move 后 path 已空（日志会打空串）
-                    const std::string reg_path = graph.path;
-                    try {
-                        std::vector<agenticdsl::ParsedGraph> to_register;
-                        to_register.push_back(std::move(graph));
-                        append_graphs_callback_(std::move(to_register));
-                    } catch (const std::exception& cb_err) {
-                        // D5（dsl-generator-loop-hardening）：注册失败（如重复路径）必须让节点失败，
-                        // 不能只 LOG 后继续 —— 否则用户看到的是下游误导性的 "Unmet dependencies"。
-                        LOG_ERROR("GenerateSubGraphNode: append_graphs_callback_ threw for graph '"
-                                  << reg_path << "': " << cb_err.what());
-                        throw;
-                    }
-                } else {
-                    LOG_WARN("GenerateSubGraphNode: append_graphs_callback_ not set, graph '"
-                             << graph.path << "' dropped (call ExecutionSession::set_append_graphs_callback first)");
+        for (int attempt = 0;; ++attempt) {
+            if (attempt > 0) {
+                // 每次重试都是一次新的 LLM 调用 ⇒ 必须计入 max_llm_calls
+                if (llm_call_consumer_ && !llm_call_consumer_()) {
+                    throw std::runtime_error(
+                        "Budget exceeded: LLM call limit reached (generate_subgraph retry)");
                 }
             }
-        }
+            const std::string prompt =
+                retry_feedback.empty()
+                    ? rendered_prompt
+                    : rendered_prompt + "\n\nYour previous reply was invalid: " + retry_feedback +
+                          "\nReturn only corrected AgenticDSL `/dynamic/...` block(s).";
 
-        // A2（dsl-generator-loop-hardening）：区分「模型主动停止」与「格式错误」。
-        // parser 对缺 `graph_type: subgraph` 的块是**静默跳过**的（markdown_parser.cpp 的
-        // `if (json_doc["graph_type"] == "subgraph")` 守卫），结果就是「跑完了但什么也没注册」。
-        // 判据：响应里出现了 `### AgenticDSL` 块却产不出任何 `/dynamic/**` 图 ⇒ 格式错误，回错给模型；
-        // 响应里完全没有 DSL 块 ⇒ 视为模型主动停止（no-op，沿用旧行为）。
-        if (dynamic_paths.empty() && generated_dsl.find("### AgenticDSL") != std::string::npos) {
-            throw std::runtime_error(
-                "Generated DSL contains AgenticDSL block(s) but no `/dynamic/...` subgraph was "
-                "registered (each block must declare `graph_type: subgraph` and a `/dynamic/<id>` "
-                "path; blocks without graph_type are silently skipped by the parser)");
+            // 2. Call LLM（C₁.2: 使用 ILLMProvider 接口，std::expected<T,E> 风格）
+            std::string generated_dsl;
+            if (llm_provider_) {
+                GenerationRequest req;
+                req.prompt = prompt;
+                // ⚠️ NOT redundant: LLMParams = LLMConfig 别名, 默认 model = "gpt-4o-mini"
+                // (非空). 若不清空, CloudLLMAdapter::build_request_body L164
+                // (req.params.model.empty() ? config_.model : req.params.model)
+                // 会拿默认 "gpt-4o-mini" 遮蔽 adapter 构造时 factory 设置的真实 model
+                // (如 deepseek-v4-flash) → deepseek server 拒绝
+                // ("you passed gpt-4o-mini"). 站点无 model 概念, 清空让 adapter fallback.
+                // 实测: real-llm-core-coverage Phase A A.2 测试中加此行后 PASS.
+                // 详见 openspec/changes/fix-generation-request-model-default/.
+                req.params.model.clear();
+                auto result = llm_provider_->generate(req, {});
+                if (!result.has_value()) {
+                    throw std::runtime_error("LLM provider error: " + result.error().message);
+                }
+                generated_dsl = std::move(result.value().text);
+            } else {
+                throw std::runtime_error("LLM provider not available for generate_subgraph");
+            }
+
+            // 3. Parse LLM output for `### AgenticDSL '/dynamic/...'` blocks
+            // Stage 4 Task 20: 通过 IParser 抽象调用；IParser::parse 返回单 ParsedGraph，包装为 vector 以兼容下游 for-range
+            // 注意：ParsedGraph 禁止拷贝（仅可移动），故不能使用 initializer_list 构造；改用 push_back 走移动路径
+            std::vector<ParsedGraph> new_graphs;
+            try {
+                auto* md_parser = dynamic_cast<MarkdownParser*>(parser_.get());
+                if (md_parser) {
+                    new_graphs = md_parser->parse_from_string(generated_dsl);
+                } else {
+                    new_graphs.push_back(parser_->parse(generated_dsl));
+                }
+            } catch (const std::exception& e) {
+                // 解析异常属于「解析错误」⇒ 可重试（此时尚未注册任何动态图）
+                if (attempt + 1 < max_attempts) {
+                    retry_feedback = std::string(e.what());
+                    continue;
+                }
+                throw;
+            }
+
+            dynamic_paths.clear();
+            for (auto& graph : new_graphs) {
+                if (graph.path.rfind("/dynamic/", 0) == 0) { // Ensure it's dynamic
+                    // 4. Validate signature if present (T4 signature-validation-real-impl)
+                    if (graph.signature.has_value()) {
+                        using agenticdsl::executor::SignatureMode;
+                        using agenticdsl::executor::SignatureValidator;
+                        SignatureMode mode = SignatureMode::Strict;
+                        if (node->signature_validation == "warn") mode = SignatureMode::Warn;
+                        else if (node->signature_validation == "ignore") mode = SignatureMode::Ignore;
+
+                        SignatureValidator validator(mode);
+                        try {
+                            validator.parse_signature_ast(graph.signature.value());
+                        } catch (const std::exception& e) {
+                            // 2026-12-18：on_signature_violation 现在真的跳转（此前抛 "not yet supported"）。
+                            // 跳转由 TopoScheduler::process_jump 消费消息里的 "Jumping to:" 标记（与 assert
+                            // 跳转同一契约，topo_scheduler.cpp:1063-1067）⇒ 这里只负责把目标写进消息；
+                            // 队列清空 / 被放弃分支短路 / 失败节点出边释放统一由 process_jump 处理。
+                            if (node->on_signature_violation.has_value()) {
+                                throw std::runtime_error("Signature violation: " + std::string(e.what())
+                                    + " Jumping to: " + node->on_signature_violation.value());
+                            }
+                            throw std::runtime_error("GenerateSubGraphNode execution failed: " + std::string(e.what()));
+                        }
+                    }
+                    dynamic_paths.push_back(graph.path);
+                    if (append_graphs_callback_) {
+                        // 保存 path：graph 会被 move 进 to_register，move 后 path 已空（日志会打空串）
+                        const std::string reg_path = graph.path;
+                        try {
+                            std::vector<agenticdsl::ParsedGraph> to_register;
+                            to_register.push_back(std::move(graph));
+                            append_graphs_callback_(std::move(to_register));
+                        } catch (const std::exception& cb_err) {
+                            // D5（dsl-generator-loop-hardening）：注册失败（如重复路径）必须让节点失败，
+                            // 不能只 LOG 后继续 —— 否则用户看到的是下游误导性的 "Unmet dependencies"。
+                            LOG_ERROR("GenerateSubGraphNode: append_graphs_callback_ threw for graph '"
+                                      << reg_path << "': " << cb_err.what());
+                            throw;
+                        }
+                    } else {
+                        LOG_WARN("GenerateSubGraphNode: append_graphs_callback_ not set, graph '"
+                                 << graph.path << "' dropped (call ExecutionSession::set_append_graphs_callback first)");
+                    }
+                }
+            }
+
+            // A2（dsl-generator-loop-hardening）：区分「模型主动停止」与「格式错误」。
+            // parser 对缺 `graph_type: subgraph` 的块是**静默跳过**的（markdown_parser.cpp 的
+            // `if (json_doc["graph_type"] == "subgraph")` 守卫），结果就是「跑完了但什么也没注册」。
+            // 判据：响应里出现了 `### AgenticDSL` 块却产不出任何 `/dynamic/**` 图 ⇒ 格式错误，回错给模型；
+            // 响应里完全没有 DSL 块 ⇒ 视为模型主动停止（no-op，沿用旧行为）。
+            if (dynamic_paths.empty() && generated_dsl.find("### AgenticDSL") != std::string::npos) {
+                const std::string format_error =
+                    "Generated DSL contains AgenticDSL block(s) but no `/dynamic/...` subgraph was "
+                    "registered (each block must declare `graph_type: subgraph` and a `/dynamic/<id>` "
+                    "path; blocks without graph_type are silently skipped by the parser)";
+                if (attempt + 1 < max_attempts) {
+                    retry_feedback = format_error;
+                    continue;
+                }
+                throw std::runtime_error(format_error);
+            }
+            break;
         }
 
         // 6. Store generated graph path(s) in context

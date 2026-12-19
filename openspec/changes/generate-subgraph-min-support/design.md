@@ -85,15 +85,41 @@
 2. 跨图用 `wait_for` 的**字符串动态形式**（运行时渲染后再解析依赖，`topo_scheduler.cpp:774-790`）；
 3. 或让生成的图自己包含后续节点（continuation 写在图内）。
 
-## 3. Phase 2–5 概要（进入前先补 design 细节与 spec delta）
+## 3. Phase 2–3 决策点（进入前补齐字段来源 + spec delta）
 
-- **Phase 2 prompt 注入**：`inject_subgraphs_into_prompt`（`execution_session.cpp:158-164`）
-  增加 `available_tools`（名 + 参数 schema）、`last_generated`（上轮路径/结果）、
-  `remaining_budget`（剩余子图深度 / LLM 调用 / 节点）。字段来源必须是既有注册表/预算对象，
-  不新造状态。
-- **Phase 3 失败重试**：`on_invalid: retry|fail`（默认 fail = 现状）。retry 时把解析错误
-  作为一轮补充 prompt 回喂模型 1 次；仍失败则按 fail。不得改变 `max_llm_calls` 记账
-  （每次生成调用都计数）。
+### D5 Phase 2 prompt 注入：三个字段的来源（不新造持久状态）
+
+`inject_subgraphs_into_prompt` 渲染时往 Inja 上下文加三个键（与既有 `available_subgraphs` 并列）：
+
+| 键 | 来源（既有对象） | 形状 | 缺省 |
+|---|---|---|---|
+| `available_tools` | `IToolRegistry::list_metadata()`（函数工具面；`ExecutionSession` 持有构造入参的引用） | `[{name, description, input_schema?}]`（`input_schema` 仅元数据带 schema 时出现） | `[]` |
+| `last_generated` | `TraceExporter` 中最近一条 `status=="success"` 的 `GENERATE_SUBGRAPH` 记录的 `context_delta`（去掉 `__` 开头的内部键，如 `__rendered_prompt__`） | JSON 对象：该节点写入的键值（`output_keys[0]` → 生成路径）；例 `{"paths": "/dynamic/d1"}` | `null` |
+| `remaining_budget` | `BudgetController::get_budget()`（既有 `ExecutionBudget`） | `{subgraph_depth_left, llm_calls_left, nodes_left}`，值 = `max - *_used`（`max < 0` = 无限制 ⇒ `null`） | 三键皆 `null` |
+
+- 三键在渲染时**无条件写入**（用户 context 已有同名键会被覆盖，与 `available_subgraphs` 一致）。
+- `remaining_budget` 的取值时点：本节点的预算已在 `ExecutionSession::execute_node` 先扣 ⇒
+  `*_left` 是「扣完本节点之后」的剩余量。
+- 不改 `available_subgraphs` 的既有语义。
+
+### D6 Phase 3 失败重试：`on_invalid: retry|fail`（默认 `fail`）
+
+- 新字段 `on_invalid`（默认 `"fail"` = 现状）。仅 `"retry"` 触发重试，其余值按 `fail`。
+- **重试范围**仅「解析/格式错误」：① `parse_from_string` 抛出的解析异常；② 响应含
+  `### AgenticDSL` 块却没有 `/dynamic/**` 图（既有格式错误分支）。签名违规
+  （`on_signature_violation`）、`append_graphs_callback_` 注册失败（重复路径）、LLM provider
+  错误**不重试**（各自既有语义）。
+- retry 的第二次请求 prompt = 原渲染 prompt + 首轮错误文本
+  （`Your previous reply was invalid: <error>` + 要求只回合法 `/dynamic/...` 块）。最多重试 1 次；
+  仍失败按 `fail`（抛出原错误）。
+- **预算**：每次额外 LLM 调用必须计入 `max_llm_calls` —— `ExecutionSession` 注入
+  `NodeExecutor::set_llm_call_consumer`（→ `budget_controller_->try_consume_llm_call()`）；
+  消费失败 ⇒ 节点失败 `Budget exceeded: LLM call limit reached (generate_subgraph retry)`，
+  不再调用 LLM。首次调用仍由 `ExecutionSession::execute_node` 扣（既有行为）。
+- 两次 LLM 调用都只在「解析/格式错误且尚未注册任何动态图」时发生 ⇒ 重试不会重复注册。
+
+## 4. Phase 4–5 概要
+
 - **Phase 4 真实消费者**：优先 `examples/` 里可构建可跑的 agent（不是 `superpowers` 参考文档）；
   E2E 用 `[must_realllm]` 口径，无 key 时 skip，断言「生成 → 注册 → 执行 → 上下文落地」。
 - **Phase 5 增量注册**：`rebuild_dynamic_graph` 当前全量 clone（`topo_scheduler.cpp:841-851`）。

@@ -91,3 +91,9 @@
       「生成 → 注册 → 执行 → 上下文落地」；含动态图内 `tool_call`（prompt 手写工具清单）；
       无 key 的 CI 被 `-LE must_realllm` 排除，`HYDRAFORGE_SKIP_REAL_LLM=1` 时短路 skip；
       另有 mock 回归 `test_generate_subgraph_e2e.cpp` 用例 Q 在 CI 守护同一路径。
+- [ ] AC-8 prompt 注入（Phase 2）：`available_tools` / `last_generated` / `remaining_budget`
+      三个变量在 `prompt_template` 可渲染；来源为既有注册表/预算/轨迹对象（design D5）；
+      缺省时为空（`[]` / `null`）且不抛异常（守卫测试）。
+- [ ] AC-9 失败重试（Phase 3）：`on_invalid: retry|fail`（默认 `fail`）；retry 把解析/格式错误
+      回喂模型 1 次（成功 / 仍失败两态）；默认 fail 不重试；每次 LLM 调用（含重试）计入
+      `max_llm_calls`（design D6）。
