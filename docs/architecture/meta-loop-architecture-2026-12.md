@@ -162,7 +162,7 @@
 | 预算 / prompt 渲染 | `src/modules/scheduler/execution_session.cpp:158-225`、`:236-242`、`:280-310` | ✅（Phase 2 注入 `available_tools`/`last_generated`/`remaining_budget`） |
 | 注册 / 重建 | `src/modules/scheduler/topo_scheduler.cpp:411-432`、`:823-960`（增量注册） | ✅ |
 | 终止语义 | `src/modules/scheduler/topo_scheduler.cpp:905-926` | ✅ |
-| 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（30 cases，含 prompt 注入 / retry / 20-hop stress / phase5 增量注册边语义）、`test_dsl_semantics.cpp` | ✅ |
+| 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（33 cases，含 prompt 注入 / retry / 20-hop stress / phase5 增量注册边语义 / 动态图内 dsl_call·llm_call 与 soft END）、`test_dsl_semantics.cpp` | ✅ |
 | harness 桥接 | 无工具暴露该节点；`lib/loop/*.agent.md` 不含 | ❌ 不可达（仍缺） |
 | 示例消费者（2026-12-18，Phase 4） | `examples/meta_loop/`（可构建 + smoke `examples_meta_loop_smoke`） | ✅ |
 | 真实 LLM E2E（2026-12-18，Phase 4） | `tests/test_generate_subgraph_real_llm.cpp`（`must_realllm` label） | ✅ |
@@ -198,8 +198,8 @@
 | # | 问题 | 为什么重要 |
 |---|---|---|
 | Q1 | 跨 turn 的残留：调度器状态已随每次 `run()` 新建（`engine.cpp:413`），待验证的是调用方跨 turn 传入的 Context/Session，以及显式 `DSLEngine::append_graphs`（`engine.cpp:445-448`）对 `full_graphs_` 的持久化 | ADR-0090 §2.9-1 的「每 turn 复位」需按此口径重新取证 |
-| Q2 | 生成图内 `tool_call` / `llm_call` 是否可用 | `tool_call` 已覆盖：mock 回归用例 Q（`test_generate_subgraph_e2e.cpp`，2026-12-18）+ 真实 LLM E2E（Phase 2 注入 `available_tools` 版，2026-12-19）；`llm_call` 仍未验 |
-| Q3 | `termination_mode: soft` 的动态 `end` 是否真能不终止 | 代码上可以，未实测 |
+| Q2 | 生成图内 `tool_call` / `llm_call` 是否可用 | 已闭合（2026-12-19）：`tool_call` 覆盖见 mock 用例 Q（2026-12-18）+ 真实 LLM E2E；`llm_call`（默认工具 `llama-default`）/ `dsl_call`（显式 `llm_tool_name`）见用例 U1（`test_generate_subgraph_e2e.cpp`，Autonomous 跑完、写回上下文） |
+| Q3 | `termination_mode: soft` 的动态 `end` 是否真能不终止 | 已实测（2026-12-19）：动态图内 soft END 不终止主图下游（用例 U2）；fork 分支内 soft END 被正确识别（用例 U3，非 soft 会抛 `HardEndException`） |
 | Q4 | 长链（>20 跳）耗时 / 内存 | 已定量（2026-12-19）：增量注册前 400 hops 1781.8ms/11592KB ⇒ 后 585.8ms/11080KB（20/50/100/200/400 两套基线见 design D8 与 tasks 5.1/5.3） |
 | Q5 | 是否需要 `dsl.*` 事件面与 `iteration` 计数 | 观测与协议化的前提 |
 | Q6 | harness 与 ExecutionSession 两套 `BudgetController` 未打通：`/__meta__` 上限是否应约束 harness turn？ | `chat_session.cpp:452-453` 消费的是 `engine.cpp:96` 创建的控制器，而 `/__meta__` 预算进入 `execution_session.cpp:37` |

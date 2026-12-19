@@ -6,6 +6,7 @@
 // 回归守卫（A/D/E/F 均带 [regression]）。历史: 这 4 条最初以 KNOWN_DEFECT 形式登记，
 // 修复后 Catch2 报 unexpected pass → 标记已移除、登记表已移入「已修复」。
 #include "test_helpers/dsl_harness.h"
+#include "common/llm/llm_tool.h"  // ILLMTool（动态图内 dsl_call/llm_call 用 mock 工具）
 
 using namespace agenticdsl;
 using dsl::Harness;
@@ -622,5 +623,123 @@ TEST_CASE("T2: conditional on_failure target in a dynamic graph is not seeded as
   REQUIRE(r.final_context.value("ok_ran", "") == "yes");
   dsl::expect_trace_missing(h, "/dynamic/d1/handler");
   REQUIRE_FALSE(r.final_context.contains("handled"));
+}
+
+// ── U: 动态图内 dsl_call / llm_call（Q2 残留）+ soft END（Q3）──────────────
+namespace {
+// 核心测试树不加载 PDK loop_agent plugin ⇒ dsl_call/llm_call 依赖的 LLM 工具
+// 需显式注册（同 tests/test_fork_join_dsl_real_parallel.cpp 的 ForkJoinMockLlmTool）。
+class RecordingMockLlmTool : public ILLMTool {
+ public:
+  explicit RecordingMockLlmTool(std::string tool_name) : name_(std::move(tool_name)) {}
+  LLMResult generate(const std::string& prompt, const LLMParams& = {}) override {
+    prompts.push_back(prompt);
+    LLMResult r;
+    r.success = true;
+    r.text = name_ + ":" + prompt;
+    r.tokens_generated = 4;
+    return r;
+  }
+  bool is_available() const override { return true; }
+  std::string name() const override { return name_; }
+
+  std::vector<std::string> prompts;
+
+ private:
+  std::string name_;
+};
+}  // namespace
+
+TEST_CASE("U1: dsl_call / llm_call inside a generated dynamic graph execute",
+          "[meta-loop][e2e][dsl_call]") {
+  // Q2 残留：tool_call 已在用例 Q 覆盖；本例验证 dsl_call（显式 llm_tool_name）
+  // 与旧别名 llm_call（默认工具 llama-default）在动态图内可执行并写回上下文。
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  auto tool_default = std::make_unique<RecordingMockLlmTool>("llama-default");
+  auto* default_raw = tool_default.get();
+  h.engine().register_llm_tool("llama-default", std::move(tool_default), LLMParams{});
+  auto tool_named = std::make_unique<RecordingMockLlmTool>("mock_summarizer");
+  auto* named_raw = tool_named.get();
+  h.engine().register_llm_tool("mock_summarizer", std::move(tool_named), LLMParams{});
+
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/llm"]}
+    - {id: llm, type: llm_call, prompt_template: "Explain the task", output_keys: ["summary"], next: ["/dynamic/d1/dsl"]}
+    - {id: dsl, type: dsl_call, llm_tool_name: "mock_summarizer", prompt_template: "Summarize: {{ summary }}", output_keys: ["out2"], next: ["/dynamic/d1/done"]}
+    - {id: done, type: assign, assign: {llm_ran: "yes"}}
+  )"));
+
+  // dsl_call / llm_call 默认 pause（ExecutionFlag::None）⇒ 需 Autonomous 跑完同一 run。
+  auto r = h.engine().run(to_context(h.ctx()), ExecutionFlag::Autonomous);
+  const auto traces = h.engine().get_last_traces();
+
+  INFO("message: " << r.message);
+  REQUIRE(r.success);
+  REQUIRE(default_raw->prompts.size() == 1);
+  REQUIRE(default_raw->prompts.front() == "Explain the task");
+  REQUIRE(named_raw->prompts.size() == 1);
+  REQUIRE(named_raw->prompts.front().find("Explain the task") != std::string::npos);
+  REQUIRE(r.final_context.value("summary", "") == "llama-default:Explain the task");
+  REQUIRE(r.final_context.value("out2", "") == "mock_summarizer:Summarize: llama-default:Explain the task");
+  REQUIRE(r.final_context.value("llm_ran", "") == "yes");
+  bool has_llm = false, has_done = false;
+  for (const auto& t : traces) {
+    if (t.node_path == "/dynamic/d1/llm") has_llm = true;
+    if (t.node_path == "/dynamic/d1/done") has_done = true;
+  }
+  REQUIRE(has_llm);
+  REQUIRE(has_done);
+}
+
+TEST_CASE("U2: a soft END inside a generated dynamic graph does not terminate the run",
+          "[meta-loop][e2e][end-scope]") {
+  // Q3：dsl.md §5.6 把 termination_mode: soft 列为 end 的顶层字段。
+  // 动态图里的 soft end 只结束本图（不触发全局终止）—— 主图下游照常执行。
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["paths"], next: ["/main/after"]}
+    - {id: after, type: assign, assign: {after_ran: "yes"}, next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  Harness h(md);
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a", "/dynamic/d1/soft_end"]}
+    - {id: a, type: assign, assign: {a_ran: "yes"}}
+    - {id: soft_end, type: end, termination_mode: soft}
+  )"));
+
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/a");
+  dsl::expect_trace_has(h, "/dynamic/d1/soft_end");
+  REQUIRE(r.final_context.value("a_ran", "") == "yes");
+  // 若 soft end 误触发全局终止，/main/after 不会执行。
+  dsl::expect_trace_has(h, "/main/after");
+  REQUIRE(r.final_context.value("after_ran", "") == "yes");
+}
+
+TEST_CASE("U3: soft END inside a dynamic graph fork branch is honored",
+          "[meta-loop][e2e][end-scope]") {
+  // 软 end 与硬 end 在 check_end_termination 对动态节点都返回 false（D2），
+  // 能区分二者的是 fork 分支路径 process_branch_end_node：mode != "soft" 会抛
+  // HardEndException（整轮失败）。本用例证明顶层 termination_mode: soft 在动态图
+  // 的解析与分支收尾两处都真正生效。
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/f"]}
+    - {id: f, type: fork, branches: ["/dynamic/d1/e1", "/dynamic/d1/e2"], next: ["/dynamic/d1/j"]}
+    - {id: e1, type: end, termination_mode: soft}
+    - {id: e2, type: end, termination_mode: soft}
+    - {id: j, type: join, join_strategy: "all"}
+  )"));
+
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  dsl::require_ok(r);
+  dsl::expect_trace_has(h, "/dynamic/d1/e1");
+  dsl::expect_trace_has(h, "/dynamic/d1/e2");
 }
 
