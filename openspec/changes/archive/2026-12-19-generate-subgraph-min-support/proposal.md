@@ -77,23 +77,24 @@
 
 ## Acceptance
 
-- [ ] AC-1 文档契约一致：`dsl.md` 不再声明任何未实现的 `generate_subgraph` 字段/权限；
+- [x] AC-1 文档契约一致：`dsl.md` 不再声明任何未实现的 `generate_subgraph` 字段/权限；
       被删除的每条声明在 design 里有裁决理由。
-- [ ] AC-2 签名违规跳转：单测证明 strict 下签名违规跳到 `on_signature_violation` 目标且 run success；
+- [x] AC-2 签名违规跳转：单测证明 strict 下签名违规跳到 `on_signature_violation` 目标且 run success；
       目标不存在时是可读失败。
-- [ ] AC-3 `output_keys` 语义文档与实现一致（单图/多图两态各一条断言）。
-- [ ] AC-4 静态 `next` 到未注册动态路径：文档明确「不支持」，且无可复制的错误示例。
-- [ ] AC-5 零回归：相关 ctest 全绿 + `openspec validate generate-subgraph-min-support` 通过。
-- [ ] AC-6 真实消费者示例：`examples/meta_loop` 在 `AGENTICDSL_BUILD_EXAMPLES=ON` 下可构建，
+- [x] AC-3 `output_keys` 语义文档与实现一致（单图/多图两态各一条断言）。
+- [x] AC-4 静态 `next` 到未注册动态路径：文档明确「不支持」，且无可复制的错误示例。
+- [x] AC-5 零回归：相关 ctest 全绿 + `openspec validate generate-subgraph-min-support` 通过。
+- [x] AC-6 真实消费者示例：`examples/meta_loop` 在 `AGENTICDSL_BUILD_EXAMPLES=ON` 下可构建，
       且有 ctest smoke `examples_meta_loop_smoke`（两 hop 自繁殖后停止 + `output_keys` 单图字符串 +
       `max_subgraph_depth` 优雅收尾断言）。
-- [ ] AC-7 真实 LLM E2E：`tests/test_generate_subgraph_real_llm`（`must_realllm` label）真跑引擎并断言
-      「生成 → 注册 → 执行 → 上下文落地」；含动态图内 `tool_call`（prompt 手写工具清单）；
+- [x] AC-7 真实 LLM E2E：`tests/test_generate_subgraph_real_llm`（`must_realllm` label）真跑引擎并断言
+      「生成 → 注册 → 执行 → 上下文落地」；含动态图内 `tool_call`（Phase 2 起 prompt 由引擎注入
+      `available_tools` schema 驱动，2026-12-19 对齐）；
       无 key 的 CI 被 `-LE must_realllm` 排除，`HYDRAFORGE_SKIP_REAL_LLM=1` 时短路 skip；
       另有 mock 回归 `test_generate_subgraph_e2e.cpp` 用例 Q 在 CI 守护同一路径。
-- [ ] AC-8 prompt 注入（Phase 2）：`available_tools` / `last_generated` / `remaining_budget`
+- [x] AC-8 prompt 注入（Phase 2）：`available_tools` / `last_generated` / `remaining_budget`
       三个变量在 `prompt_template` 可渲染；来源为既有注册表/预算/轨迹对象（design D5）；
       缺省时为空（`[]` / `null`）且不抛异常（守卫测试）。
-- [ ] AC-9 失败重试（Phase 3）：`on_invalid: retry|fail`（默认 `fail`）；retry 把解析/格式错误
+- [x] AC-9 失败重试（Phase 3）：`on_invalid: retry|fail`（默认 `fail`）；retry 把解析/格式错误
       回喂模型 1 次（成功 / 仍失败两态）；默认 fail 不重试；每次 LLM 调用（含重试）计入
       `max_llm_calls`（design D6）。
