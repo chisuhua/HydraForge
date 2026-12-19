@@ -125,6 +125,13 @@
       （计数/状态行）；**ADR-0094 元数据回填**（`关联 change` → change 名、`AC 映射` = V1–V8 ↔ AC-1..AC-8、
       状态决定）——由 architect / builder 收口，且 `tools/check_adr_status_parity.py` 通过。
 
+## 已知债务与登记（2026-12-19 实施后核查）
+
+- **输出键耦合**：`run_meta_loop` 按硬编码键 `"paths"` 构造 `results` / `dynamic_paths`（`pdk/loop_agent/src/pdk_entry.cpp`），与模板 `output_keys: ["paths"]` 隐式耦合 —— 目前由模板守卫测试（`test_meta_loop_bridge.cpp` V5 段）锁住，改模板须同改桥接。
+- **manifest 元数据滞后**：`pdk/loop_agent/pdk_manifest.json` 的 `provided_tools` 已含 `loop/meta_loop`，但 `capabilities` 未声明 meta-loop，且 `input_schema` 仍是 `loop/run` 的 schema（无 per-tool schema）。
+- **`is_retryable()` 翻转**：`ToolNotRegistered` 使 `ExecutionResult::is_retryable()` 由 `true`（nullopt 兜底）翻为 `false`；生产消费者 `DSLEngine::run(UserSession&…)` → `TaskSession::record_failure()`。无 openspec change/design.md，登记于 ADR-0094 §四 + 本文件 Impact。
+- **`ToolCoordinator` 丢弃结构化 `error_code`**：经 harness/`CoordinatorBackend` 消费时桥接的 `ToolNotRegistered` / `BudgetExhausted` 只剩 message 文本（`tool_coordinator.cpp:807-815` 归 `Unknown`）—— 已登记 ADR-0094 §六 第 7 条，另案裁决。
+
 ## Capabilities
 
 - turn → meta-loop 首次有可运行、可测试、可文档化的生产路径（harness 经工具面调 `loop/meta_loop`）。

@@ -29,6 +29,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -116,6 +118,73 @@ GenerationResult text_response(const std::string& text, int prompt_tokens = 3,
   return r;
 }
 
+// 事件捕获（V2）：分发线程并发写 ⇒ 读断言前必须 wait_for_drain。
+struct EventLog {
+  std::vector<std::string> topics;
+  std::vector<nlohmann::json> payloads;
+
+  void attach(InMemoryBus& bus) {
+    for (const char* t : {"harness.turn.start", "harness.turn.decision", "harness.turn.end",
+                          "harness.run.done", "harness.run.error", "tool.execution.start"}) {
+      bus.subscribe(t, [this](const BusEvent& e) {
+        topics.push_back(e.topic);
+        payloads.push_back(e.payload.data);
+      });
+    }
+  }
+
+  int count(const std::string& topic) const {
+    int n = 0;
+    for (const auto& t : topics) {
+      if (t == topic) ++n;
+    }
+    return n;
+  }
+};
+
+// 模板注入（V7 / V3）：find_loop_dir() 优先读 HYDRAFORGE_LOOP_DIR ⇒ 临时目录可覆盖模板。
+std::string read_text_file(const fs::path& p) {
+  std::ifstream in(p);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+std::string real_meta_loop_template() {
+  return read_text_file(fs::current_path() / "lib" / "loop" / "meta_loop.agent.md");
+}
+
+struct TempLoopDir {
+  fs::path dir;
+  explicit TempLoopDir(const std::string& template_content) {
+    dir = fs::temp_directory_path() /
+          ("ml_tpl_" + std::to_string(
+                           std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir);
+    std::ofstream(dir / "meta_loop.agent.md") << template_content;
+  }
+  ~TempLoopDir() {
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+  }
+};
+
+struct ScopedEnv {
+  std::string name;
+  std::optional<std::string> old;
+  ScopedEnv(std::string n, const std::string& v) : name(std::move(n)) {
+    if (const char* o = std::getenv(name.c_str())) old = std::string(o);
+    setenv(name.c_str(), v.c_str(), 1);
+  }
+  ~ScopedEnv() {
+    if (old.has_value()) {
+      setenv(name.c_str(), old->c_str(), 1);
+    } else {
+      unsetenv(name.c_str());
+    }
+  }
+};
+
 }  // namespace
 
 // Fixture: 顺序 = loader 先于 engine（loader 析构 dlclose 必须晚于 engine 的 registry）。
@@ -175,6 +244,8 @@ TEST_CASE("loop/meta_loop: harness turn reaches meta-loop through the bridge (V1
   f.mock->enqueue_response(text_response("done"));
 
   auto bus = std::make_shared<InMemoryBus>();
+  EventLog events;
+  events.attach(*bus);
   hydraforge::pdk::AgentHarness harness(f.engine->get_tool_registry(), bus.get());
   harness.set_provider(std::make_shared<TurnProviderAdapter>(*f.parent));
 
@@ -203,6 +274,26 @@ TEST_CASE("loop/meta_loop: harness turn reaches meta-loop through the bridge (V1
   REQUIRE(result.tokens_used == 14);
   // V2: 父账本（CostTrackingDecorator）含 meta-loop 的 token ⇒ cost 单次增长
   REQUIRE(f.engine->get_session_cost() > cost_before);
+
+  // V2: 事件面 —— 只有 harness 自己的 turn 事件（2 turn），子引擎响应不产生额外 turn；
+  // 已退役的 loop.* 事件族零命中；外层工具事件属于 loop/meta_loop，内层 calculate 无事件。
+  INFO("topics: " << nlohmann::json(events.topics).dump());
+  REQUIRE(events.count("harness.turn.start") == 2);
+  REQUIRE(events.count("harness.turn.decision") == 2);
+  REQUIRE(events.count("harness.turn.end") == 2);
+  REQUIRE(events.count("harness.run.done") == 1);
+  REQUIRE(events.count("harness.run.error") == 0);
+  for (const auto& t : events.topics) {
+    REQUIRE(t.rfind("loop.", 0) != 0);
+  }
+  bool saw_outer_tool_event = false;
+  for (std::size_t i = 0; i < events.topics.size(); ++i) {
+    if (events.topics[i] != "tool.execution.start") continue;
+    const auto& d = events.payloads[i];
+    if (d.value("tool", std::string()) == "loop/meta_loop") saw_outer_tool_event = true;
+    REQUIRE(d.value("tool", std::string()) != "calculate");  // 内层工具无 bus ⇒ 无事件
+  }
+  REQUIRE(saw_outer_tool_event);
 
   // 取 role:"tool" 回填信封（第 2 次 request 的 messages）
   bool found_tool_msg = false;
@@ -266,8 +357,147 @@ TEST_CASE("loop/meta_loop: template carries /__meta__ execution_budget (V5)",
   REQUIRE(tpl.find("max_llm_calls:") != std::string::npos);
   REQUIRE(tpl.find("max_subgraph_depth:") != std::string::npos);
   REQUIRE(tpl.find("max_nodes:") != std::string::npos);
+  REQUIRE(tpl.find("max_duration_sec:") != std::string::npos);
   REQUIRE(tpl.find("type: generate_subgraph") != std::string::npos);
   REQUIRE(tpl.find("output_keys: [\"paths\"]") != std::string::npos);
+}
+
+TEST_CASE("loop/meta_loop: multiple generated graphs yield an array paths value (V4)",
+          "[meta-loop][bridge][multi]") {
+  BridgeFixture f;
+  f.set_parent_provider();
+  const std::string two =
+      dynamic_graph("m1", R"(
+    - {id: start, type: start, next: ["/dynamic/m1/a"]}
+    - {id: a, type: assign, assign: {m1_ran: "yes"}}
+  )") + dynamic_graph("m2", R"(
+    - {id: start, type: start, next: ["/dynamic/m2/a"]}
+    - {id: a, type: assign, assign: {m2_ran: "yes"}}
+  )");
+  f.mock->enqueue_response(text_response(two));
+
+  auto out = f.call_meta_loop("two graphs");
+
+  INFO("out: " << out.dump());
+  REQUIRE(out.value("ok", false));
+  REQUIRE(out["results"]["paths"].is_array());
+  REQUIRE(out["results"]["paths"].size() == 2);
+  REQUIRE(out["dynamic_paths"].size() == 2);
+}
+
+TEST_CASE("loop/meta_loop: serial calls do not leak results across invocations (V3)",
+          "[meta-loop][bridge][isolation]") {
+  BridgeFixture f;
+  f.set_parent_provider();
+  f.mock->enqueue_response(text_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a"]}
+    - {id: a, type: assign, assign: {a_ran: "yes"}}
+  )")));
+  f.mock->enqueue_response(text_response(dynamic_graph("d2", R"(
+    - {id: start, type: start, next: ["/dynamic/d2/a"]}
+    - {id: a, type: assign, assign: {a2_ran: "yes"}}
+  )")));
+
+  auto r1 = f.call_meta_loop("first", R"({"SECRET_CTX_KEY": "s3cr3t-value"})");
+  auto r2 = f.call_meta_loop("second");
+
+  INFO("r1: " << r1.dump() << " r2: " << r2.dump());
+  REQUIRE(r1.value("ok", false));
+  REQUIRE(r1["dynamic_paths"][0] == "/dynamic/d1");
+  REQUIRE(r2.value("ok", false));
+  REQUIRE(r2["dynamic_paths"][0] == "/dynamic/d2");
+  REQUIRE(r2["results"]["paths"] == "/dynamic/d2");
+  // 第二次调用不携带第一次的 context / 结果（每次调用新建子引擎）
+  REQUIRE(r2.dump().find("s3cr3t-value") == std::string::npos);
+  REQUIRE(r2.dump().find("SECRET_CTX_KEY") == std::string::npos);
+}
+
+TEST_CASE("loop/meta_loop: generated llm_call executes (llama-default registered in child) (V5)",
+          "[meta-loop][bridge][llm_call]") {
+  BridgeFixture f;
+  f.set_parent_provider();
+  f.mock->enqueue_response(text_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/llm"]}
+    - {id: llm, type: llm_call, prompt_template: "say hi", output_keys: ["answer"]}
+  )")));
+  f.mock->enqueue_response(text_response("hello from llm"));
+
+  auto out = f.call_meta_loop("use llm");
+
+  INFO("out: " << out.dump());
+  // 子引擎未注册 llama-default 时该节点会以 ToolNotRegistered 失败 ⇒ ok=true 即证明已注册。
+  REQUIRE(out.value("ok", false));
+}
+
+TEST_CASE("loop/meta_loop: provider error maps to Unknown with ok=false (V4)",
+          "[meta-loop][bridge][failures]") {
+  BridgeFixture f;
+  f.set_parent_provider();
+  f.mock->set_simulate_error(LLMError::Code::NetworkError, "boom-network");
+
+  auto out = f.call_meta_loop("fail please");
+
+  INFO("out: " << out.dump());
+  REQUIRE(out.value("ok", true) == false);
+  REQUIRE(out.value("success", true) == false);
+  REQUIRE(out.value("error_code", std::string()) == "Unknown");
+  REQUIRE(out.value("error", std::string()).find("boom-network") != std::string::npos);
+}
+
+TEST_CASE("loop/meta_loop: max_duration_sec is checked only at the run boundary (V7)",
+          "[meta-loop][bridge][duration]") {
+  // 模板改 max_duration_sec: 0 + 阻塞 provider 1.1s：
+  // 进行中的调用不被打断（睡满），时长上限只在 finalize 检查 ⇒ 整轮失败。
+  std::string tpl = real_meta_loop_template();
+  const std::string needle = "max_duration_sec: 120";
+  REQUIRE(tpl.find(needle) != std::string::npos);
+  tpl.replace(tpl.find(needle), needle.size(), "max_duration_sec: 0");
+  TempLoopDir temp(tpl);
+  ScopedEnv env("HYDRAFORGE_LOOP_DIR", temp.dir.string());
+
+  ensure_plugin_path_env();
+  hydraforge::PluginLoader loader;
+  pdk_chat_demo::testing::MockBlockingProvider blocking(std::chrono::milliseconds(1100));
+  auto engine = DSLEngine::from_markdown(kDummyMain);
+  REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+  {
+    auto sp = engine->get_tool_registry().call_tool(
+        "loop/set_parent_provider",
+        std::unordered_map<std::string, std::string>{{"provider_ptr", ptr_to_str(&blocking)}});
+    REQUIRE(sp.value("success", false));
+  }
+
+  const auto t0 = std::chrono::steady_clock::now();
+  auto out = engine->get_tool_registry().call_tool(
+      "loop/meta_loop", std::unordered_map<std::string, std::string>{{"prompt", "slow"}});
+  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now() - t0)
+                              .count();
+
+  INFO("elapsed_ms=" << elapsed_ms << " out=" << out.dump());
+  REQUIRE(elapsed_ms >= 1000);  // 未被中途打断
+  REQUIRE(out.value("ok", true) == false);
+  REQUIRE(out.value("error_code", std::string()) == "BudgetExhausted");
+}
+
+TEST_CASE("loop/meta_loop: a missing template variable surfaces as a readable error (V3)",
+          "[meta-loop][bridge][context]") {
+  BridgeFixture f;  // ctor 先把 HYDRAFORGE_LOOP_DIR 指向真实模板
+  std::string tpl = real_meta_loop_template();
+  const std::string needle = "Task: {{ user_input }}";
+  REQUIRE(tpl.find(needle) != std::string::npos);
+  tpl.replace(tpl.find(needle), needle.size(),
+              "Task: {{ user_input }} missing={{ no_such_var }}");
+  TempLoopDir temp(tpl);
+  ScopedEnv env("HYDRAFORGE_LOOP_DIR", temp.dir.string());  // 后设 ⇒ 覆盖 fixture 的值
+  f.set_parent_provider();
+
+  auto out = f.call_meta_loop("hi");
+
+  INFO("out: " << out.dump());
+  REQUIRE(out.value("ok", true) == false);
+  REQUIRE(out.value("error_code", std::string()) == "Unknown");
+  REQUIRE(out.value("error", std::string()).find("no_such_var") != std::string::npos);
 }
 
 TEST_CASE("loop/meta_loop: bridge failure truth table (V4/V5/V6)",
