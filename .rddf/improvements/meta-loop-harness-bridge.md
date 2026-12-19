@@ -8,7 +8,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-19：AC-1..AC-8 全兑现 —— 实现 commit 38d0ae04（ADR-0094 实施）；守卫 examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp + tests/test_execution_result_error_taxonomy.cpp；轻量路径，无 openspec change/archive）
 
 ## metis 结论（2026-12-19 · 立项 gap 分析，预算 1 轮）
 
@@ -86,20 +86,20 @@
 
 （= ADR-0094 §五 V1–V8；每个 AC 附测试载体）
 
-- [ ] AC-1（V1，可达性 mock）：载体 = `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`（新增；
+- [x] AC-1（V1，可达性 mock）：载体 = `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`（新增；
       `CMakeLists.txt` 加 `add_executable`+`add_test`+`LOOP_AGENT_SO_PATH`+`-Wl,--export-dynamic`，参照
       `:1466-1500` 的 `test_loop_agent_autonomous` 块）。前置：`agent_cfg.tools` 含 `"loop/meta_loop"` +
       `set_model_capabilities(true)`；`enable_turn_loop` 开启后，harness 的 tool_call 调 `loop/meta_loop`
       （经 `CoordinatorBackend`，带非空 `context`）→ 子引擎注册 ≥1 张 `/dynamic/**` 图并执行其节点；
       `results` 出现在返回 JSON。
-- [ ] AC-2（V2，turn / 事件零污染）：同一载体。该 turn 只产生自己的 `harness.turn.*`；子引擎 provider 响应
+- [x] AC-2（V2，turn / 事件零污染）：同一载体。该 turn 只产生自己的 `harness.turn.*`；子引擎 provider 响应
       不计入 turn / `tokens_used`；父引擎 `get_session_cost()` / tokens 单次增长；已退役事件族精确 pattern
       `grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` = 0（沿用
       ADR-0090 V9 口径，单次执行即可，不新造 guard 脚本）。
-- [ ] AC-3（V3，上下文隔离）：同一载体。子引擎 `working` 层只来自两个显式通道（`user_input` = `prompt`；
+- [x] AC-3（V3，上下文隔离）：同一载体。子引擎 `working` 层只来自两个显式通道（`user_input` = `prompt`；
       `context` JSON 字符串，解析失败 → `InvalidParams`）；harness 会话历史/敏感键不出现在生成 prompt
       与返回结果；串行两次调用第二次 `results` 不含第一次的键；`context` 非对象 JSON 不崩（返回可诊断错误）。
-- [ ] AC-4（V4，失败可判，按 ADR-0094 D3 真值表）：载体 = `test_meta_loop_bridge.cpp`（桥接 JSON 断言）+
+- [x] AC-4（V4，失败可判，按 ADR-0094 D3 真值表）：载体 = `test_meta_loop_bridge.cpp`（桥接 JSON 断言）+
       `tests/test_execution_result_error_taxonomy.cpp`（新增 case：`ToolNotRegistered` ⇒ `is_retryable()==false`；
       `BudgetExhausted` 两态仍 true；**其余失败保持 `nullopt` ⇒ 仍 true**）。显式断言：深度耗尽 →
       `success=true` / JSON `ok=false` / `terminated_by_budget=true` / `error_code="BudgetExhausted"`
@@ -107,18 +107,18 @@
       `InvalidParams` / `ProviderNotConfigured` / `Unknown` 可区分；**无** mock fallback 假成功；0 图
       （`dynamic_paths=[]`、`ok=true`）/ 单图（string）/ 多图（array）三态各断言；design.md 含
       `is_retryable()` 翻转登记（含生产消费者 `TaskSession::record_failure()` 影响）。
-- [ ] AC-5（V5，预算生效）：同载体 + 模板守卫（模板定位用 `HYDRAFORGE_LOOP_DIR`，不依赖 cwd 上溯——
+- [x] AC-5（V5，预算生效）：同载体 + 模板守卫（模板定位用 `HYDRAFORGE_LOOP_DIR`，不依赖 cwd 上溯——
       否则 ctest `WORKING_DIRECTORY` 不同会假失败）：模板 `/__meta__` 的 `max_llm_calls` / `max_nodes` /
       `max_subgraph_depth` 在桥接路径实际生效（不重复造 `test_generate_subgraph_e2e` 已覆盖的 E/J/S5a/S5b
       同型用例，只补桥接端到端一条）；模板必含 `/__meta__ execution_budget` 且子引擎注册 `llama-default`。
-- [ ] AC-6（V6，无宿主工具转发 / 白名单）：同载体。生成 prompt 的 `available_tools` 不含 mock 工具
+- [x] AC-6（V6，无宿主工具转发 / 白名单）：同载体。生成 prompt 的 `available_tools` 不含 mock 工具
       （`web_search` / `get_weather`）、`session.*`、宿主工具（`llama-default` 是 LLM 工具、不在
       `list_metadata()`，断言口径注明）；子引擎调宿主工具（如 `fs/read`）得 `ToolNotRegistered`。
-- [ ] AC-7（V7，取消/超时/并行限制有断言锁死）：取消载体 = `examples/pdk_chat_demo/tests/mock_blocking_provider.h`
+- [x] AC-7（V7，取消/超时/并行限制有断言锁死）：取消载体 = `examples/pdk_chat_demo/tests/mock_blocking_provider.h`
       （参照 `test_loop_agent_cancellation.cpp`）：取消不打断进行中的 provider 调用；`max_duration_sec`
       仅在收尾/YIELD 检查；并行 worker 线程 provider 缺失走 `ProviderNotConfigured` fail-fast（确定性构造，
       不靠 sleep 造 flaky）。
-- [ ] AC-8（V8，文档/治理同步）：`meta-loop-architecture-2026-12.md` §四 第 1 条 / §八 / Q6（行 206）；
+- [x] AC-8（V8，文档/治理同步）：`meta-loop-architecture-2026-12.md` §四 第 1 条 / §八 / Q6（行 206）；
       `test_generate_subgraph_pdk_chat.cpp:255-259` 注释；`pdk/loop_agent/pdk_manifest.json`
       （`provided_tools += "loop/meta_loop"`，`entry_tool` 不动）+ README；`examples/pdk_chat_demo/config.json`
       两处（`agent.tools` + `activation_events`，注明插件加载器现状为解析型）；`docs/active-status.md`

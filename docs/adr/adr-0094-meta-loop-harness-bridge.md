@@ -1,7 +1,7 @@
 # ADR-0094: harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离
 
 **日期**: 2026-12-19
-**状态**: 🔍 Proposed（审稿：oracle 1 轮 REJECT（5 项必改全闭）+ 第 2 轮复审 APPROVE；critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER（mergeable: yes）；记录见 `.rddf/reviews/adr-0094.md`）
+**状态**: 🔍 Proposed（审稿：oracle 1 轮 REJECT（5 项必改全闭）+ 第 2 轮复审 APPROVE；critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER（mergeable: yes）；记录见 `.rddf/reviews/adr-0094.md`。实施：commit `38d0ae04`，V1–V8 已勾）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0094.md`）
 **父决策**: [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md)（turn loop 归 harness；§2.9 不变量）、[meta-loop-architecture-2026-12.md](../architecture/meta-loop-architecture-2026-12.md)（M1–M8 / Q1–Q7）、[ADR-0071](adr-0071-llm-native-agenticdsl-architecture.md) §D3（DSL 节点扩展）、[ADR-0091](adr-0091-native-tool-calling-protocol.md)（工具协议）、[ADR-0092](adr-0092-external-tool-security-defaults.md)（审批判据归属）
 **关联 change**: `.rddf/improvements/meta-loop-harness-bridge.md`（2026-12-19 立项，AC-1..AC-8；openspec change 待建）
@@ -107,14 +107,14 @@
 
 ## 五、Verification（可勾选验收判据）
 
-- [ ] V1（可达性，mock，`ctest -LE must_realllm`）：`enable_turn_loop` 开启后，harness 的 tool_call 调 `loop/meta_loop`（经 `CoordinatorBackend`，带非空 `context`）→ 子引擎注册 ≥1 张 `/dynamic/**` 图并执行其节点；`results` 出现在返回 JSON。
-- [ ] V2（turn / 事件零污染）：该 turn 只产生自己的 `harness.turn.*`；子引擎 provider 响应不计入 turn / `tokens_used`；父引擎 `get_session_cost()` / tokens 单次增长（防裸 provider 零记账）；已退役事件族精确 pattern `grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` 仍 0 命中（沿用 ADR-0090 V9 口径）。
-- [ ] V3（上下文隔离）：子引擎 `working` 层只来自两个显式通道（`user_input` = `prompt` 入参；`context` JSON 字符串，解析失败 → `InvalidParams`；缺必填变量给可诊断错误）；harness 会话历史/敏感键不出现在生成 prompt 与返回结果。
-- [ ] V4（失败可判，按 D3 真值表）：`BudgetExhausted`（深度耗尽 `ok=false, terminated_by_budget=true`；llm/node 耗尽 `ok=false`）/ `ToolNotRegistered` / `InvalidParams` / `ProviderNotConfigured` / `Unknown` 可区分；**无** mock fallback 假成功。
-- [ ] V5（预算生效）：模板 `/__meta__` 的 `max_llm_calls` / `max_nodes` / `max_subgraph_depth` 在桥接路径实际生效；守卫测试断言模板必含 `/__meta__` `execution_budget` 且子引擎注册 `llama-default`。
-- [ ] V6（无宿主工具转发 / 白名单）：生成 prompt 的 `available_tools` 不含 mock 工具（`web_search` / `get_weather`）、`session.*`、宿主工具；子引擎调宿主工具（如 `fs/read`）得 `ToolNotRegistered`。
-- [ ] V7（取消/超时/并行限制有断言锁死）：取消不打断进行中的 provider 调用；`max_duration_sec` 仅在收尾/YIELD 检查；并行 worker 线程 provider 缺失走 `ProviderNotConfigured` fail-fast。
-- [ ] V8（文档同步）：`meta-loop-architecture-2026-12.md` §四.1 / §八 / Q6；`test_generate_subgraph_pdk_chat.cpp:255-259` 注释；`pdk/loop_agent/pdk_manifest.json` + README；`examples/pdk_chat_demo/config.json`（工具暴露/激活）；`docs/active-status.md`。
+- [x] V1（可达性，mock，`ctest -LE must_realllm`）：`enable_turn_loop` 开启后，harness 的 tool_call 调 `loop/meta_loop`（经 `CoordinatorBackend`，带非空 `context`）→ 子引擎注册 ≥1 张 `/dynamic/**` 图并执行其节点；`results` 出现在返回 JSON。
+- [x] V2（turn / 事件零污染）：该 turn 只产生自己的 `harness.turn.*`；子引擎 provider 响应不计入 turn / `tokens_used`；父引擎 `get_session_cost()` / tokens 单次增长（防裸 provider 零记账）；已退役事件族精确 pattern `grep -rn "loop\.turn\|loop\.decision\|loop\.done\|loop\.error" src/ pdk/ examples/` 仍 0 命中（沿用 ADR-0090 V9 口径）。
+- [x] V3（上下文隔离）：子引擎 `working` 层只来自两个显式通道（`user_input` = `prompt` 入参；`context` JSON 字符串，解析失败 → `InvalidParams`；缺必填变量给可诊断错误）；harness 会话历史/敏感键不出现在生成 prompt 与返回结果。
+- [x] V4（失败可判，按 D3 真值表）：`BudgetExhausted`（深度耗尽 `ok=false, terminated_by_budget=true`；llm/node 耗尽 `ok=false`）/ `ToolNotRegistered` / `InvalidParams` / `ProviderNotConfigured` / `Unknown` 可区分；**无** mock fallback 假成功。
+- [x] V5（预算生效）：模板 `/__meta__` 的 `max_llm_calls` / `max_nodes` / `max_subgraph_depth` 在桥接路径实际生效；守卫测试断言模板必含 `/__meta__` `execution_budget` 且子引擎注册 `llama-default`。
+- [x] V6（无宿主工具转发 / 白名单）：生成 prompt 的 `available_tools` 不含 mock 工具（`web_search` / `get_weather`）、`session.*`、宿主工具；子引擎调宿主工具（如 `fs/read`）得 `ToolNotRegistered`。
+- [x] V7（取消/超时/并行限制有断言锁死）：取消不打断进行中的 provider 调用；`max_duration_sec` 仅在收尾/YIELD 检查；并行 worker 线程 provider 缺失走 `ProviderNotConfigured` fail-fast。
+- [x] V8（文档同步）：`meta-loop-architecture-2026-12.md` §四.1 / §八 / Q6；`test_generate_subgraph_pdk_chat.cpp:255-259` 注释；`pdk/loop_agent/pdk_manifest.json` + README；`examples/pdk_chat_demo/config.json`（工具暴露/激活）；`docs/active-status.md`。
 
 ## 六、关联、前置与后续
 
