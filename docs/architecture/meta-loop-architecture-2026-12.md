@@ -1,7 +1,7 @@
 # Meta-loop 架构定位（2026-12）
 
 **生成日期**: 2026-12-18
-**最后验证**: 2026-12-18（验证命令见 §十一）
+**最后验证**: 2026-12-19（验证命令见 §十一）
 **作者**: build agent（general 模式）/ Architecture Working Group
 **状态**: 🔍 Proposed
 
@@ -21,9 +21,11 @@
 - **不需要新的运行时抽象**：`GenerateSubgraphNode` + `TopoScheduler` 动态图 + `ExecutionSession`
   预算已经是 meta-loop 运行时。再包一层 `MetaLoopEngine` 只会复制调度器。
 - **需要的是判据与不变量**：谁拥有控制流、预算怎么归属、终止怎么判、两者怎么组合（本文 §三–§六）。
-- **当前限制（as-built）**：harness 侧没有暴露 meta-loop 的桥接工具，`lib/loop/*.agent.md` 也不含
-  该节点 ⇒ **turn → meta 在生产路径上暂不可达**（示例/测试可达：`examples/meta_loop` +
-  `tests/test_generate_subgraph_real_llm.cpp`，2026-12-18 Phase 4）。
+- **桥接（2026-12-19，ADR-0094 实施）**：harness 经 `ToolRegistry` 调单一工具 `loop/meta_loop`
+  → 子 `DSLEngine` 加载 `lib/loop/meta_loop.agent.md`（含 `generate_subgraph`）跑 `Autonomous`；
+  `lib/loop/*.agent.md`（react / plan_execute / fork_join）仍不含该节点。示例/测试消费者：
+  `examples/meta_loop` + `tests/test_generate_subgraph_real_llm.cpp`（2026-12-18 Phase 4），
+  桥接回归 `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`。
 
 ---
 
@@ -117,14 +119,15 @@
 2. 控制流**值得由模型写**（结构比单次工具调用复杂，且不是固定模板）；
 3. 生成图里的动作**不需要逐步人审**（meta-loop 无审批面）。
 
-> **全局前提**：下表所有 meta-loop 推荐以 §四.1 的桥接落地为前提 —— 当前只有测试可达，
-> 生产路径不可达。
+> **全局前提**：下表所有 meta-loop 推荐以 §四.1 的桥接（`loop/meta_loop`，ADR-0094，2026-12-19）
+> 为前提 —— 桥接已落地；但子引擎工具面本期只含白名单（`calculate` + `llama-default`），
+> 宿主工具转发未开放（ADR-0094 D5）。
 
 | 场景 | 推荐 | 说明 |
 |---|---|---|
 | 用户交互 / 追问 / 审批 | **turn loop** | 需要跨轮状态与人审 |
 | 单步工具调用、固定工作流 | turn loop 或纯 DSL 单趟 | 控制流已知，不需要模型写 |
-| 一个 turn 内的复杂子任务分解 | **meta-loop** | 需先有桥接（§四.1） |
+| 一个 turn 内的复杂子任务分解 | **meta-loop** | 经 `loop/meta_loop`（§四.1；ADR-0094） |
 | 递归分解（每层可独立验证） | **meta-loop** | 深度受预算封顶 |
 | 并行计划搜索 | **meta-loop** + `fork/join` | 生成图可并行（实验 H 已验） |
 | 工作流综合 / 自我改写 | **meta-loop** | 产出是 DSL 本身 |
@@ -172,12 +175,14 @@
 
 > **消费者取证口径**：`examples/superpowers/*.agent.md` 共有 **12 处**
 > `type: generate_subgraph`（**7 个文件**），但该目录**无 CMakeLists、不被测试加载** ⇒ 是参考文档，
-> 不是消费者。`lib/` 与 `pdk/` 仍为 **0 处**；ChatSession / `chat()` 路径不使用它
-> （动态子图走 `loop/execute_plan`，见 §四.3）。唯一可构建可跑的消费者是
-> `examples/meta_loop/`（2026-12-18 新增；mock 演示两 hop 自繁殖 + 预算优雅收尾），
-> 唯一真实 LLM E2E 是 `tests/test_generate_subgraph_real_llm.cpp`。
-> `docs/architecture/agent-orchestration-architecture-2026-08.md:480`
-> 在 2026-08-30 记录的「零生产用例」在 harness 桥接补齐前仍成立（示例不是生产路径）。
+> 不是消费者。`lib/loop/meta_loop.agent.md`（2026-12-19，ADR-0094）与 `pdk/loop_agent` 的
+> `loop/meta_loop` 是新的生产入口（`lib/loop/{react,plan_execute,fork_join}.agent.md` 仍不含它）；
+> `chat()` 的 legacy `loop/run` 路径仍不使用它（动态子图走 `loop/execute_plan`，见 §四.3）。
+> 唯一可构建可跑的示例消费者是 `examples/meta_loop/`（2026-12-18 新增；mock 演示两 hop 自繁殖 +
+> 预算优雅收尾），唯一真实 LLM E2E 是 `tests/test_generate_subgraph_real_llm.cpp`；
+> harness 桥接回归 = `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`。
+> `docs/architecture/agent-orchestration-architecture-2026-08.md:480` 的「零生产用例」是
+> 2026-08-30 的历史记录（当日尚无桥接；2026-12-19 起 `turn → meta` 有 `loop/meta_loop`）。
 
 ---
 
@@ -214,7 +219,7 @@
 ## 十一、验证
 
 ```bash
-# 消费者盘点：参考文档 12 处 / 7 文件；lib/ 与 pdk/ 应为 0
+# 消费者盘点：参考文档 12 处 / 7 文件；lib/loop/meta_loop.agent.md + pdk/loop_agent 的 bridge 为 ADR-0094
 grep -rn "type: generate_subgraph" examples/superpowers/ | wc -l
 grep -rc "type: generate_subgraph" examples/superpowers/*.agent.md 2>/dev/null | grep -v ':0' | wc -l
 grep -rl "type: generate_subgraph" lib/ pdk/ examples/ | sort
@@ -229,4 +234,6 @@ grep -n "append_dynamic_graphs\|rebuild_dynamic_graph" src/modules/scheduler/top
 grep -n "terminated_by_budget\|LLM call limit reached\|Node limit reached" src/modules/scheduler/execution_session.cpp
 # 回归
 ctest --test-dir build-test -R 'test_generate_subgraph_e2e|test_dsl_semantics' --output-on-failure
+# harness 桥接（ADR-0094）回归
+ctest --test-dir build-test -R 'test_meta_loop_bridge|test_execution_result_error_taxonomy' --output-on-failure
 ```

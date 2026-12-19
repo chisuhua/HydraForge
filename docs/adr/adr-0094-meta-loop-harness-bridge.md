@@ -125,4 +125,4 @@
   3. 宿主工具转发 + 审批/审计盲区 + 防递归（另立 ADR）；
   4. 取消/超时贯通（`ToolCallContext` / `stop_token` 进 `generate_subgraph`）；
   5. provider 传播贯通：并行 worker 线程（`ToolCallContext` / 装配期 provider 回退）—— 本期 fail-fast；
-  6. `meta-loop-harness-bridge` improvement 立项（planner；立项后回填 AC 映射）。
+  6. ~~`meta-loop-harness-bridge` improvement 立项~~ ✅ 已立项（2026-12-19，`.rddf/improvements/meta-loop-harness-bridge.md`，AC-1..AC-8；openspec change 未建）。

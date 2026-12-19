@@ -4,7 +4,7 @@
 
 ## 概述
 
-`loop_agent` 是 HydraForge DSL 执行引擎的 Loop Agent 插件。它实现了 6 个 loop-specific 工具供 ChatSession 通过 ToolRegistry 调用，以及 thread_local provider/capture-mode 基础设施。
+`loop_agent` 是 HydraForge DSL 执行引擎的 Loop Agent 插件。它实现了 9 个 loop-specific 工具供 ChatSession 通过 ToolRegistry 调用（含 2026-12-19 ADR-0094 的 `loop/meta_loop`），以及 thread_local provider/capture-mode 基础设施。
 
 关联 ADR:
 - ADR-0067 (Layered Plugin Architecture)

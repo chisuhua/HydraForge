@@ -105,6 +105,7 @@ docs/
 | `adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md` | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (C++ Agent Loop 软停用, ForkJoinLoop 不在范围) | ✅ Approved (2026-10-10 ship — commits `7dc83a7`/`87aadc4`/`96172e3`, Oracle dual-review 通过; canonical surface 于 2026-11-28 被 ADR-0090 修订为「DSL 单 turn + harness 并列」) |
 | `adr-0090-turn-loop-ownership-cpp-harness.md` | turn/run 循环由 C++ Harness 持有, DSL 降级为单 turn 推理与编排 (三态定义 + 事件单点发射 + max_turns 取代 max_steps) | ✅ Approved (2026-12-16 翻牌 — 决策未变; §五 Verification V1…V9 全勾：V4 真实 LLM 已跑通 · V5/V7/V8 均已兑现（V8 逐条核对见 §七.3）) |
 | `adr-0091-native-tool-calling-protocol.md` | 工具调用协议以原生 function calling 为默认, 自由文本解析降级为 fallback (provider 承载 messages/tools/tool_calls + 声明集 + 事件单点) | 🟡 Partial (2026-11-30 翻牌 — 决策未变; 协议层 + 声明集已落地并勾选 V-F1/V1/V3/V6/V10; 参数校验 / 截断 / 并行 / fallback 能力表未落地) |
+| `adr-0094-meta-loop-harness-bridge.md` | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`（子引擎隔离 / 上下文与失败真值表 / per-invocation 预算 / 工具白名单） | 🔍 Proposed (2026-12-19 起草；oracle 1 轮 REJECT→修订→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER；实施 commit `38d0ae04`，V1–V8 已勾) |
 
 ### adr/plugin/ - Plugin 化候选清单
 
