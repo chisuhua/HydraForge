@@ -190,6 +190,7 @@
 | `docs/research/2026-11-27-generate-subgraph-loop-capability.md` | A–I 运行时证据 |
 | `.rddf/improvements/dsl-generator-loop-hardening.md` | 缺陷与第二阶段协议的登记（PARTIAL） |
 | `openspec/changes/archive/2026-12-19-generate-subgraph-min-support/` | 本文判据的落地批次（Phase 1–5 已归档；生效契约为 `openspec/specs/generate-subgraph-runtime/spec.md`） |
+| [ADR-0094](../adr/adr-0094-meta-loop-harness-bridge.md)（harness 桥接，🔍 Proposed） | harness → meta-loop 的桥接决策：`pdk/loop_agent` 新增工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`；§八「harness 桥接 ❌」的落地依据 |
 
 ---
 
