@@ -53,7 +53,8 @@
 
 - `ProviderNotConfigured` 为**桥接层自有字符串码**（共享 `ErrorCode` 枚举无此值；MUST NOT 为它新增枚举值 —— 如需进 P9 taxonomy 另走登记）。
 - **provider 前置**：`tls_parent_provider == nullptr` 时 **fail-fast 返回错误**，**禁止**沿用 `loop/run` 的 mock fallback（假成功）。
-- **允许改动面**：`pdk/loop_agent` 工具注册 + `lib/loop/meta_loop.agent.md` + 测试 + **core additive**：在 `ExecutionSession` / `TopoScheduler` 填充 `ExecutionResult.error_code`（预算耗尽 → `BudgetExhausted`；未注册工具 → `ToolNotRegistered`；其余透传）。**不**改 `agent_harness.cpp` / `tool_call_executor.h`；若实现需要碰它们，视为范围超出，改走 design_drift。
+- **允许改动面**：`pdk/loop_agent` 工具注册 + `lib/loop/meta_loop.agent.md` + 测试 + **core additive**：在 `ExecutionSession` / `TopoScheduler` 填充 `ExecutionResult.error_code`（预算耗尽 → `BudgetExhausted`；未注册工具 → `ToolNotRegistered`；其余保持 `nullopt`）+ **`node_executor.{h,cpp}`**：以 typed 异常（`ToolNotRegisteredError`）标识未注册工具、由 `ExecutionSession` catch 分类（**不做 message 字符串嗅探**）。**不**改 `agent_harness.cpp` / `tool_call_executor.h`。
+- **返回 JSON 细节**（2026-12-19 修订，对齐实现）：成功路径**不输出** `error` 键（`ToolCoordinator` 见字符串 `error` 即把结果判为失败，`tool_coordinator.cpp:807-815`）；子引擎失败时 `error` = 子引擎 `result.message`，桥接前置拦截（`InvalidParams` / `ProviderNotConfigured`）与异常路径为桥接层错误信息。`results` 取模板 `output_keys` 的值（当前模板只有 `paths`），`dynamic_paths` 由 `paths` 归一化（string ⇒ 单元素数组）。
 
 ### D4 预算契约（per-invocation 上限，非总上限）
 
@@ -125,4 +126,5 @@
   3. 宿主工具转发 + 审批/审计盲区 + 防递归（另立 ADR）；
   4. 取消/超时贯通（`ToolCallContext` / `stop_token` 进 `generate_subgraph`）；
   5. provider 传播贯通：并行 worker 线程（`ToolCallContext` / 装配期 provider 回退）—— 本期 fail-fast；
-  6. ~~`meta-loop-harness-bridge` improvement 立项~~ ✅ 已立项（2026-12-19，`.rddf/improvements/meta-loop-harness-bridge.md`，AC-1..AC-8；openspec change 未建）。
+  6. ~~`meta-loop-harness-bridge` improvement 立项~~ ✅ 已立项（2026-12-19，`.rddf/improvements/meta-loop-harness-bridge.md`，AC-1..AC-8；openspec change 未建）；
+  7. `ToolCoordinator` 对工具 raw 结果的信封化会丢弃结构化 `error_code`（`tool_coordinator.cpp:807-815`：见字符串 `error` 或 `success=false` 即归 `Unknown`）⇒ 经 harness/`CoordinatorBackend` 消费时桥接的 `ToolNotRegistered` / `BudgetExhausted` 只剩 message 文本。属跨模块既有模式（`loop/run` 同款），登记为债务、另案裁决。
