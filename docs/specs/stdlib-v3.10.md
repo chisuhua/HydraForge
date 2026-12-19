@@ -439,9 +439,10 @@ next: "/lib/reasoning/plan/create_graph"
 
 AgenticDSL `/lib/reasoning/plan/create_graph`
 type: generate_subgraph
-arguments:
-  template: "sequential_tasks"
-  tasks: "{{ $.subtasks }}"
+prompt_template: |
+  根据以下子任务列表生成可执行的 /dynamic/** 子图：
+  {{ subtasks }}
+output_keys: ["generated_graph_path"]
 next: "/main/execute_tasks"
 ```
 
@@ -707,10 +708,11 @@ next: "/lib/cognitive/route/dispatch"
 
 AgenticDSL `/lib/cognitive/route/dispatch`
 type: generate_subgraph
-arguments:
-  template: "route_dispatch"
-  route: "{{ $.selected_route }}"
-  context: "{{ $.user_input }}"
+prompt_template: |
+  根据选中的路由与用户输入生成 /dynamic/** 派发子图。
+  route: {{ selected_route }}
+  user_input: {{ user_input }}
+output_keys: ["generated_path"]
 ```
 
 ---
@@ -762,28 +764,34 @@ output:
 
 ## 子图管理 API
 
-### 生成子图
+### 生成子图（设计草案，未实现）
 
-**路径**: `/lib/dslgraph/generate`
+> ⚠️ **状态**：`/lib/dslgraph/generate` **尚未在 `lib/` 中实现**（`StandardLibraryLoader` 无该子图）——
+> 本节是规划中的 API 草案，勿在可运行 DSL 中引用。实际可用的是执行器节点
+> `generate_subgraph`（字段见 `docs/specs/dsl.md §5.7`）。
 
-标准库提供 `generate_subgraph` 原语，用于动态生成子图：
+**路径（规划）**: `/lib/dslgraph/generate`
+
+节点字段使用 `GenerateSubgraphNode` 的真实字段（`prompt_template` / `output_keys`，不是 `arguments:`）：
 
 ```markdown
 AgenticDSL `/lib/dslgraph/generate`
 type: generate_subgraph
-arguments:
-  template: "sequential_tasks"  # 模板类型
-  tasks: "{{ $.subtasks }}"    # 任务列表
-output_keys: ["generated_paths", "success"]
+prompt_template: |
+  根据任务列表生成 /dynamic/** 子图：
+  {{ subtasks }}
+output_keys: ["generated_path"]
 ```
 
 ### 签名验证
 
 | 参数 | 类型 | 说明 |
 |------|------|------|
-| `prompt_template` | string | 生成提示模板 |
-| `signature_validation` | string | 验证模式：strict, warn, ignore |
-| `archive_on_success` | string | 成功时归档路径 |
+| `signature_validation` | string | 验证模式：strict（默认）, warn, ignore |
+| `on_signature_violation` | string | 签名违规跳转路径（沿用 assert 跳转语义）；未声明 ⇒ 整轮失败 |
+| `on_invalid` | string | fail（默认）/ retry：解析/格式错误时回喂模型重试 1 次 |
+
+> `prompt_template` / `output_keys` 为必填字段（见 `docs/specs/dsl.md §5.7`）；原 `archive_on_success` 字段不存在。
 
 ---
 

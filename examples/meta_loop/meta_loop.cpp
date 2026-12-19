@@ -8,10 +8,12 @@
 //             预算耗尽 = 优雅收尾（terminated_by_budget）。
 //           --real-llm 模式：用真实 LLM provider（环境变量选 minimax-cn / opencode-go /
 //             deepseek / qwen）跑同一份 meta_loop.agent.md，模型自己写 /dynamic 图（含工具调用）。
+//           prompt 里的工具清单来自引擎注入的 available_tools（Phase 2 D5），不再手写；
+//           本示例把内置 calculate 重注册为带 input_schema 的工具，让注入 schema 可见参数。
 // 设计依据：docs/architecture/meta-loop-architecture-2026-12.md
-//          openspec/changes/generate-subgraph-min-support/（Phase 4 真实消费者）
+//          openspec/changes/generate-subgraph-min-support/（Phase 4 真实消费者 / Phase 2 注入）
 // 作者：build agent (general 模式)
-// 最后修改日期：2026-12-18
+// 最后修改日期：2026-12-19
 
 #include "core/engine.h"
 #include "common/llm/mock_provider.h"
@@ -50,6 +52,54 @@ agenticdsl::MockLLMProvider* get_mock(agenticdsl::ILLMProvider* provider) {
   return nullptr;
 }
 
+// 内置 calculate 的 ToolMetadata 没有 input_schema（注入的 available_tools 只有名字）。
+// 示例把同名 calculate 重注册为带参数 schema 的工具，让 prompt 注入的 schema 能看到 a / b / op。
+void register_typed_calculate(agenticdsl::DSLEngine& engine) {
+  auto& registry = engine.get_tool_registry();
+  registry.unregister_tool_function("calculate");
+
+  agenticdsl::ToolMetadata meta;
+  meta.name = "calculate";
+  meta.description = "Evaluate a op b (op is one of + - * /)";
+  meta.domain = "builtin";
+  meta.category = agenticdsl::ToolCategory::ReadOnly;
+  meta.min_layer = agenticdsl::LayerProfile::Workflow;
+  meta.approval = agenticdsl::ApprovalPolicy{true, true, false, false};
+  meta.input_schema = nlohmann::json{
+      {"type", "object"},
+      {"properties",
+       {{"a", {{"type", "string"}}},
+        {"b", {{"type", "string"}}},
+        {"op", {{"type", "string"}, {"enum", nlohmann::json::array({"+", "-", "*", "/"})}}}}},
+      {"required", nlohmann::json::array({"a", "b", "op"})}};
+
+  engine.register_tool(
+      "calculate", meta,
+      [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+        auto a_it = args.find("a");
+        auto b_it = args.find("b");
+        auto op_it = args.find("op");
+        if (a_it == args.end() || b_it == args.end() || op_it == args.end()) {
+          return nlohmann::json{{"error", "Missing arguments: a, b, op"}};
+        }
+        try {
+          double a = std::stod(a_it->second);
+          double b = std::stod(b_it->second);
+          const std::string& op = op_it->second;
+          if (op == "/" && b == 0.0) return nlohmann::json{{"error", "Division by zero"}};
+          double result = 0.0;
+          if (op == "+") result = a + b;
+          else if (op == "-") result = a - b;
+          else if (op == "*") result = a * b;
+          else if (op == "/") result = a / b;
+          else return nlohmann::json{{"error", "Unsupported operator: " + op}};
+          return nlohmann::json{{"result", result}};
+        } catch (const std::exception&) {
+          return nlohmann::json{{"error", "Invalid number format"}};
+        }
+      });
+}
+
 std::vector<std::string> dynamic_trace_paths(const agenticdsl::DSLEngine& engine) {
   std::vector<std::string> out;
   for (const auto& t : engine.get_last_traces()) {
@@ -71,6 +121,7 @@ int run_generation_demo(const std::string& dsl_path) {
     std::cerr << "[ERROR] engine is not using MockLLMProvider\n";
     return 1;
   }
+  register_typed_calculate(*engine);
 
   // hop 1：动态图 d1 = start → tool_call(calculate 2+3) → assign → 再生成(gen2)。
   mock->enqueue_response(dynamic_graph("d1", R"(
@@ -113,6 +164,13 @@ int run_generation_demo(const std::string& dsl_path) {
       r.final_context["next_path"].get<std::string>() == "/dynamic/d2";
   // d1: start/calc/prep/gen2 + d2: start/calc/finish = 7
   const bool dynamic_nodes = dyn_paths.size() == 7;
+  // prompt 注入守卫：渲染给 generate_subgraph 的 prompt 含工具 schema（input_schema）与剩余预算。
+  const std::string first_prompt =
+      mock->call_history().empty() ? std::string() : mock->call_history().front().prompt;
+  const bool prompt_injected =
+      first_prompt.find("\"subgraph_depth_left\"") != std::string::npos &&
+      first_prompt.find("\"input_schema\"") != std::string::npos &&
+      first_prompt.find("\"calculate\"") != std::string::npos;
 
   std::cout << "[INFO] tool_call: calculate(2+3) -> sum.result=5.0=" << (sum_ok ? "yes" : "no")
             << ", calculate(2*3) -> product.result=6.0=" << (product_ok ? "yes" : "no") << "\n";
@@ -120,9 +178,11 @@ int run_generation_demo(const std::string& dsl_path) {
             << (generated_path_is_string ? "yes" : "no")
             << ", next_path='/dynamic/d2' (string)=" << (next_path_is_string ? "yes" : "no")
             << ", dynamic_nodes=" << dyn_paths.size() << "\n";
+  std::cout << "[INFO] prompt_injection: available_tools(schema)+remaining_budget="
+            << (prompt_injected ? "yes" : "no") << "\n";
 
   return (r.success && hop1 && hop2 && sum_ok && product_ok && generated_path_is_string &&
-          next_path_is_string && dynamic_nodes)
+          next_path_is_string && dynamic_nodes && prompt_injected)
              ? 0
              : 1;
 }
@@ -295,6 +355,7 @@ int run_real_llm_demo(const std::string& dsl_path) {
     std::cerr << "[ERROR] DSLEngine::from_file returned null: " << dsl_path << "\n";
     return 1;
   }
+  register_typed_calculate(*engine);
 
   agenticdsl::LLMConfig llm_cfg;
   llm_cfg.provider = p.backend;

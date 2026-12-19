@@ -99,7 +99,7 @@
 | M2 | **预算分层且不可逃逸**：单次 run 内，生成调用计 `max_llm_calls`；深度/节点受全局 `execution_budget`。耗尽三态：深度 = 优雅收尾（`terminated_by_budget`）；LLM / 节点 = 硬失败。跨层（harness ↔ ExecutionSession）未打通，见 Q6 | `execution_session.cpp:201-223`、`budget.h` |
 | M3 | **命名空间隔离（不是能力沙箱）**：只注册 `/dynamic/**`（非动态块被**静默跳过**）；生成图自声明的 `permissions` 只校验 `tool:` 前缀 | `node_executor.cpp:113-127`、`:652` |
 | M4 | **终止可判**：模型停止 vs 格式错误可区分；`/dynamic/**` 的 END 只结束本图；主图 END 在有未执行动态节点时延后 | `node_executor.cpp:699-709`、`topo_scheduler.cpp:905-926` |
-| M5 | **失败可恢复**：跳转 / 整轮失败两态已实现；`retry`（`on_invalid`）为目标态（Phase 3，未实现） | `node_executor.cpp:722-724`、`process_jump`；`on_invalid` 在 `src/` 中不存在（§七） |
+| M5 | **失败可恢复**：跳转 / 整轮失败两态已实现；`on_invalid: retry` 已实现（Phase 3，2026-12-19）—— 解析/格式错误回喂模型 1 次（每次调用计入 `max_llm_calls`）；签名违规 / 重复路径注册失败不重试 | `node_executor.cpp:596-745`、`process_jump`；节点字段 `GenerateSubgraphNode::on_invalid`（`node.h`） |
 | M6 | **可观测**：每次生成、注册、执行有事件（当前缺 `dsl.*` 事件） | `dsl-generator-loop-hardening` 第二阶段 |
 | M7 | **组合单向**：turn 可调 meta，meta 不得开 turn | §四 |
 | M8 | **注入口唯一**：动态图重建只发生在主 `execute` 循环的节点完成后。`FORK` / `JOIN` 在 `run_main_loop` 提前 `continue`，`execute_parallel`（taskflow 路径）无重建逻辑 ⇒ fork 分支内生成的图不会被展开（I7 为文档约束，无代码强制） | `topo_scheduler.cpp:254-268`、`:364-408`、`:503-551` |
@@ -128,7 +128,7 @@
 | 需要每步人工审批 | turn loop | meta-loop 无该面 |
 | 长任务 / 跨轮记忆 | turn loop + session | meta-loop 不持会话 |
 | 低预算 / 实时 | turn loop | 生成整图的 token 成本高 |
-| 需要稳定工具协议 | turn loop | 生成 prompt 未注入工具 schema（D9） |
+| 需要稳定工具协议 | turn loop | 生成 prompt 已注入 `available_tools` schema / `remaining_budget` / `last_generated`（Phase 2，2026-12-19）；严格协议保证仍以 turn loop 为主 |
 
 ---
 
@@ -136,7 +136,7 @@
 
 | 失败模式 | 现状 | 处置 |
 |---|---|---|
-| 生成非法 DSL | 整轮失败（无修复） | `on_invalid: retry`（Phase 3，未做） |
+| 生成非法 DSL | `on_invalid` 默认 `fail`；`retry` 可回喂模型 1 次（Phase 3，2026-12-19 已做） | 已闭合（解析/格式错误范围；签名违规/重复路径/provider 错误不重试） |
 | 生成重复路径 | 注册阶段拒绝（D5 已修 2026-11-28） | 已闭合 |
 | 生成图内硬 `end` | 只结束本图（D2 已修） | 已闭合 |
 | `max_subgraph_depth` 耗尽 | 优雅收尾 `terminated_by_budget`（D3 已修） | 已闭合 |
@@ -145,8 +145,8 @@
 | 签名违规 | 有目标 ⇒ 跳转；无目标 ⇒ 整轮失败 | 已闭合（跳转语义见下行） |
 | **签名违规跳转的破坏性** | `process_jump` **清空待跑队列并短路被放弃分支** | 多分支图里会放弃兄弟节点，使用前必须知情 |
 | **静态 `next` 指向未注册 `/dynamic/...`** | `build_dag` 抛 `Next node not found` | 不支持；改用图内 `next` 或字符串 `wait_for` |
-| prompt 缺决策信息 | 只注入 `available_subgraphs`（D9） | Phase 2，未做 |
-| 每次重建全量 clone | O(N²)（D6） | Phase 5，条件性 |
+| prompt 缺决策信息 | 注入 `available_subgraphs` + `available_tools` / `last_generated` / `remaining_budget`（Phase 2，2026-12-19 已做） | 已闭合（字段来源见 design D5） |
+| 每次重建全量 clone | 增量注册：只 clone 新节点 + 清空待注册队列（Phase 5，2026-12-19 已做）；400-hop 基线 1781.8→585.8ms | 已闭合（design D8） |
 | fork 分支内 / 并行路径生成 | 不重建（M8） | 文档约束 I7；无代码强制 |
 | 跨 turn 状态污染 | 调度器状态已按 run 隔离；真正待验证的是调用方 Context/Session 与 `append_graphs` 持久化 | §十 Q1 |
 
@@ -158,11 +158,11 @@
 |---|---|---|
 | 解析 | `src/modules/parser/node_factory.cpp:286-302`（注册 `:386`） | ✅ |
 | 节点类型 | `src/core/types/node.h:197-210` | ✅ |
-| 执行 | `src/modules/executor/node_executor.cpp:596-726` | ✅ |
-| 预算 / prompt 渲染 | `src/modules/scheduler/execution_session.cpp:201-223`、`:236-242` | ✅（prompt 注入面见 D9） |
-| 注册 / 重建 | `src/modules/scheduler/topo_scheduler.cpp:411-432`、`:823-886` | ✅ |
+| 执行 | `src/modules/executor/node_executor.cpp:596-745` | ✅ |
+| 预算 / prompt 渲染 | `src/modules/scheduler/execution_session.cpp:158-225`、`:236-242`、`:280-310` | ✅（Phase 2 注入 `available_tools`/`last_generated`/`remaining_budget`） |
+| 注册 / 重建 | `src/modules/scheduler/topo_scheduler.cpp:411-432`、`:823-960`（增量注册） | ✅ |
 | 终止语义 | `src/modules/scheduler/topo_scheduler.cpp:905-926` | ✅ |
-| 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（17 cases）、`test_dsl_semantics.cpp` | ✅ |
+| 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（30 cases，含 prompt 注入 / retry / 20-hop stress / phase5 增量注册边语义）、`test_dsl_semantics.cpp` | ✅ |
 | harness 桥接 | 无工具暴露该节点；`lib/loop/*.agent.md` 不含 | ❌ 不可达（仍缺） |
 | 示例消费者（2026-12-18，Phase 4） | `examples/meta_loop/`（可构建 + smoke `examples_meta_loop_smoke`） | ✅ |
 | 真实 LLM E2E（2026-12-18，Phase 4） | `tests/test_generate_subgraph_real_llm.cpp`（`must_realllm` label） | ✅ |
@@ -198,9 +198,9 @@
 | # | 问题 | 为什么重要 |
 |---|---|---|
 | Q1 | 跨 turn 的残留：调度器状态已随每次 `run()` 新建（`engine.cpp:413`），待验证的是调用方跨 turn 传入的 Context/Session，以及显式 `DSLEngine::append_graphs`（`engine.cpp:445-448`）对 `full_graphs_` 的持久化 | ADR-0090 §2.9-1 的「每 turn 复位」需按此口径重新取证 |
-| Q2 | 生成图内 `tool_call` / `llm_call` 是否可用 | `tool_call` 已覆盖：mock 回归用例 Q（`test_generate_subgraph_e2e.cpp`，2026-12-18）+ 真实 LLM E2E（prompt 手写工具清单）；`llm_call` 仍未验 |
+| Q2 | 生成图内 `tool_call` / `llm_call` 是否可用 | `tool_call` 已覆盖：mock 回归用例 Q（`test_generate_subgraph_e2e.cpp`，2026-12-18）+ 真实 LLM E2E（Phase 2 注入 `available_tools` 版，2026-12-19）；`llm_call` 仍未验 |
 | Q3 | `termination_mode: soft` 的动态 `end` 是否真能不终止 | 代码上可以，未实测 |
-| Q4 | 长链（>20 跳）耗时 / 内存 | 只验过「不崩溃」，未定量 |
+| Q4 | 长链（>20 跳）耗时 / 内存 | 已定量（2026-12-19）：增量注册前 400 hops 1781.8ms/11592KB ⇒ 后 585.8ms/11080KB（20/50/100/200/400 两套基线见 design D8 与 tasks 5.1/5.3） |
 | Q5 | 是否需要 `dsl.*` 事件面与 `iteration` 计数 | 观测与协议化的前提 |
 | Q6 | harness 与 ExecutionSession 两套 `BudgetController` 未打通：`/__meta__` 上限是否应约束 harness turn？ | `chat_session.cpp:452-453` 消费的是 `engine.cpp:96` 创建的控制器，而 `/__meta__` 预算进入 `execution_session.cpp:37` |
 | Q7 | fork 分支内 / `execute_parallel` 路径是否应支持动态重建（I7） | 当前行为见 M8，文档约束无代码强制 |

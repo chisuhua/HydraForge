@@ -118,14 +118,47 @@
   不再调用 LLM。首次调用仍由 `ExecutionSession::execute_node` 扣（既有行为）。
 - 两次 LLM 调用都只在「解析/格式错误且尚未注册任何动态图」时发生 ⇒ 重试不会重复注册。
 
-## 4. Phase 4–5 概要
+## 4. Phase 4–5 决策点
 
-- **Phase 4 真实消费者**：优先 `examples/` 里可构建可跑的 agent（不是 `superpowers` 参考文档）；
-  E2E 用 `[must_realllm]` 口径，无 key 时 skip，断言「生成 → 注册 → 执行 → 上下文落地」。
-- **Phase 5 增量注册**：`rebuild_dynamic_graph` 当前全量 clone（`topo_scheduler.cpp:841-851`）。
-  仅当长链成为实际用法时做；做时必须有性能基线。
+### D7 Phase 4 真实消费者（已完成，2026-12-18）
 
-## 4. 架构合规性
+优先 `examples/` 里可构建可跑的 agent（不是 `superpowers` 参考文档）；E2E 用
+`[must_realllm]` 口径，无 key 时 skip，断言「生成 → 注册 → 执行 → 上下文落地」。
+2026-12-19 起 `examples/meta_loop` 的 prompt 改用 Phase 2 注入的 `available_tools` /
+`remaining_budget`（示例把 builtin `calculate` 重注册为带 `input_schema` 的同名工具）。
+
+### D8 Phase 5 增量注册（已完成，2026-12-19）
+
+**问题（D6）**：`rebuild_dynamic_graph` 每次全量 clone `all_nodes_` + `build_dag()` 全量重算；
+且 `dynamic_graphs_` 在 rebuild 后**不清空**（`assign(move)` 留下 moved-from 元素）⇒ 首个动态图
+之后**每次节点完成**都触发一次全量重建 ⇒ O(N²) clone。
+
+**裁决**：
+
+- `dynamic_graphs_` 语义改为「**待注册队列**」：`append_dynamic_graphs` 入队，`rebuild_dynamic_graph`
+  增量注册后**清空**；注册后只在再次 `append_dynamic_graphs` 时重建（不再每节点重建）。
+- 只 clone / 注册**新图**的节点；既有节点保持原指针（`node_map_` / `DagState.nodes` 引用不失效）。
+- 增量更新 DAG 状态（只处理新节点的 `next` / 静态 `wait_for` / fork `branches` / `conditional_only_`）：
+  `add_dynamic_edges_for_new_nodes()`；就绪队列重排口径不变（D1：新动态根 → 旧队列 → 其它新 seed）：
+  `seed_incremental_ready_queue()`。
+- `state.dynamic_graphs`（`DagState` 字段，先前只写不读）不再填充（`copy_dag_state_to` 原本也会清空它）。
+
+**基线（5.1 / 5.3）**：mock 自繁殖链（每 hop 1 生成节点 + 1 start 节点，最后 hop 叶子；`/tmp/opencode`
+bench 同配置，Release 构建，单进程，RSS = `getrusage(RUSAGE_SELF).ru_maxrss`）：
+
+| hops | 改前 elapsed_ms / maxrss_kb | 改后 elapsed_ms / maxrss_kb |
+|---|---|---|
+| 20 | 19.9 / 7720 | 11.2 / 7700 |
+| 50 | 58.8 / 7964 | 32.3 / 8044 |
+| 100 | 183.2 / 8552 | 86.8 / 8492 |
+| 200 | 514.5 / 9444 | 183.9 / 9436 |
+| 400 | 1781.8 / 11592 | 585.8 / 11080 |
+
+⇒ 400 hops 耗时约 −67%（3.0× 加速）；曲线由明显超线性转近线性（剩余部分主要是 trace/上下文
+拷贝等非 Phase 5 热点）。回归：`test_generate_subgraph_e2e`（含 20-hop stress L）/ `test_dsl_semantics`
+全绿。
+
+## 5. 架构合规性
 
 | 约束 | 本设计如何满足 |
 |---|---|

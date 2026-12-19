@@ -18,9 +18,11 @@
       （实测：384/384 ctest PASS；openspec validate --strict 通过；docs_drift_audit 0 drift）
 - [x] 1.8 同批修正其它可复制错误示例：`dsl.md §8.2`、`developer-guide.md`、`app-dev-guide.md`、
       `example.md`（`next: /dynamic/...`）；`developer-guide.md` 的 `max_depth` 权限示例。
-- [ ] 1.9（noted，不在本批）`docs/specs/stdlib-v3.10.md` 的 `/lib/dslgraph/generate` 示例用
-      `arguments:`（非 `GenerateSubgraphNode` 字段）且该库 API 未实现 —— 属设计文档；
-      若该 API 立项再对齐。
+- [x] 1.9（2026-12-19 对齐）`docs/specs/stdlib-v3.10.md`：`/lib/dslgraph/generate` 节明确标注
+      **设计草案，未在 `lib/` 实现**（勿在可运行 DSL 引用）；3 处 `type: generate_subgraph` 示例
+      （`/lib/reasoning/plan/create_graph`、`/lib/cognitive/route/dispatch`、`/lib/dslgraph/generate`）
+      的伪 `arguments:` 改为真实字段 `prompt_template` / `output_keys`；签名验证表删除不存在的
+      `archive_on_success`，补 `on_signature_violation` / `on_invalid`（对齐 `dsl.md §5.7`）。
 
 ## Phase 2 prompt 注入（gate: Phase 1 完成）
 
@@ -50,7 +52,11 @@
 
 ## Phase 4 真实消费者 + 真实 LLM E2E（gate: Phase 3 完成）
 
-> ⚠️ 执行顺序：按用户指示在本批（2026-12-18）先于 Phase 2/3 落地；Phase 2/3 仍待办。
+> ⚠️ 执行顺序：按用户指示在本批（2026-12-18）先于 Phase 2/3 落地；Phase 2/3 已于 2026-12-19 补齐。
+> 2026-12-19：`examples/meta_loop` 切换到 Phase 2 注入版——`meta_loop.agent.md` 的 prompt 改用
+> `{{ available_tools }}` / `{{ remaining_budget }}`（不再手写工具清单）；`meta_loop.cpp` 把内置
+> `calculate` 重注册为带 `input_schema` 的同名工具，mock smoke 断言渲染 prompt 含 `input_schema`
+> 与 `subgraph_depth_left`；`--real-llm`（HYDRAFORGE_REAL_LLM_PROVIDER=minimax-cn）实跑 PASS。
 
 - [x] 4.1 可构建可跑的消费者示例：`examples/meta_loop/`（`meta_loop.agent.md` + `meta_loop.cpp`
       + `CMakeLists.txt`；根 `CMakeLists.txt` 的 examples 块注册）。演示两 hop 自繁殖后自然停止、
@@ -76,8 +82,16 @@
         断言模型生成的图含 `tool_call` 且 `sum.result==5`；
       - 实跑：`=minimax-cn` 与 `=opencode-go` 均 PASS。
 
-## Phase 5 增量注册（条件性，仅在长链成为实际用法时进入）
+## Phase 5 增量注册（2026-12-19 进入：design D8）
 
-- [ ] 5.1 性能基线（跳数 / 内存）。
-- [ ] 5.2 只 clone 新节点的增量注册。
-- [ ] 5.3 回归：既有 meta-loop E2E 全绿 + 基线改善可量化。
+- [x] 5.1 性能基线（跳数 / 内存）：mock 自繁殖链（1 生成节点/hop + start，末 hop 叶子）
+      20/50/100/200/400 hops（Release 构建）：改前 elapsed_ms = 19.9 / 58.8 / 183.2 / 514.5 / 1781.8，
+      maxrss_kb = 7720 / 7964 / 8552 / 9444 / 11592（明显超线性；每次节点完成都全量 clone）。
+- [x] 5.2 只 clone 新节点的增量注册：`dynamic_graphs_` 改为待注册队列（注册后清空，不再每节点
+      触发 rebuild）；`rebuild_dynamic_graph` 只 clone 新图节点并增量更新
+      `in_degree_`/`reverse_edges_`/`wait_for_dependents_`/`conditional_only_`，就绪队列重排
+      保留 D1 口径（新动态根 → 旧队列 → 其它新 seed）。
+- [x] 5.3 回归 + 量化改善：`test_generate_subgraph_e2e`（含 20-hop L + 新增 phase5 回归 T1 静态
+      `wait_for` / T2 条件 `on_failure` 目标）/ `test_dsl_semantics` 全绿；
+      改后 elapsed_ms = 11.2 / 32.3 / 86.8 / 183.9 / 585.8，maxrss_kb = 7700 / 8044 / 8492 / 9436 / 11080
+      ⇒ 400 hops 耗时约 −67%（3.0×）；曲线转近线性。详见 design D8。

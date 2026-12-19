@@ -579,3 +579,48 @@ TEST_CASE("S6: a signature violation is not retried by on_invalid: retry",
   dsl::expect_failed_with(r, "Signature");
   REQUIRE(h.mock().call_count() == 1);
 }
+
+// ── T: Phase 5 增量注册（只注册新动态图节点）的 DAG 边语义回归 ───────────────
+// 依据: design D8 —— 新节点的 next / 静态 wait_for / conditional_only_ 必须与全量 build_dag 同口径。
+TEST_CASE("T1: static wait_for inside a dynamic graph is honored after incremental registration",
+          "[meta-loop][e2e][phase5]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/a", "/dynamic/d1/b"]}
+    - {id: a, type: assign, assign: {a_ran: "yes"}}
+    - {id: b, type: assign, assign: {b_ran: "yes"}, wait_for: {all_of: ["/dynamic/d1/a"]}}
+  )"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(r.final_context.value("a_ran", "") == "yes");
+  REQUIRE(r.final_context.value("b_ran", "") == "yes");
+  int a_idx = -1, b_idx = -1;
+  const auto& traces = h.traces();
+  for (int i = 0; i < static_cast<int>(traces.size()); ++i) {
+    if (traces[i].node_path == "/dynamic/d1/a") a_idx = i;
+    if (traces[i].node_path == "/dynamic/d1/b") b_idx = i;
+  }
+  REQUIRE(a_idx >= 0);
+  REQUIRE(b_idx > a_idx);  // wait_for ⇒ b 必须在 a 之后执行
+}
+
+TEST_CASE("T2: conditional on_failure target in a dynamic graph is not seeded as a root",
+          "[meta-loop][e2e][phase5]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/check"]}
+    - {id: check, type: assert, condition: "{{ 1 }}", on_failure: "/dynamic/d1/handler", next: ["/dynamic/d1/ok"]}
+    - {id: handler, type: assign, assign: {handled: "yes"}}
+    - {id: ok, type: assign, assign: {ok_ran: "yes"}}
+  )"));
+
+  auto r = h.run();
+
+  dsl::require_ok(r);
+  REQUIRE(r.final_context.value("ok_ran", "") == "yes");
+  dsl::expect_trace_missing(h, "/dynamic/d1/handler");
+  REQUIRE_FALSE(r.final_context.contains("handled"));
+}
+

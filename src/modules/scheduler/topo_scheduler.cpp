@@ -820,49 +820,81 @@ void TopoScheduler::process_fork_join(Node* current_node, Context& context) {
     LOG_DEBUG("Join completed, merged context.");
 }
 
-void TopoScheduler::rebuild_dynamic_graph(DagState& state) {
-    if (dynamic_graphs_.empty()) return;
-
-    // D1（dsl-generator-loop-hardening）：重建后新动态图的根节点必须**先于**主图下游执行。
-    // 旧行为：build_dag → seed_initial_ready_queue 把新根**追加**到旧队列尾部，主图下游
-    // （如 /main/end）先出队并硬终止 → 动态图从未运行（实验 A 的 Unmet）。
-    // 修法：先保存旧队列（不清空 —— 里面可能有合法的兄弟节点，实验 G），重建后按
-    // 「新动态根 → 旧队列 → 其它新 seed」的顺序重排。
-    std::vector<NodePath> pending_old_queue;
-    while (!ready_queue_.empty()) {
-        pending_old_queue.push_back(ready_queue_.front());
-        ready_queue_.pop();
+void TopoScheduler::add_dynamic_edges_for_new_nodes(const std::vector<NodePath>& new_node_paths) {
+    // 初始化新节点的 DAG 状态（其余节点保持原值不动 —— 与全量 build_dag 重算同口径：
+    // 旧节点的 in_degree 只可能因新边「增加」，不会被本次注册重置）。
+    for (const auto& p : new_node_paths) {
+        in_degree_[p] = 0;
+        reverse_edges_[p] = {};
+        wait_for_dependents_[p] = {};
     }
-
-    state.dynamic_graphs.assign(
-        std::make_move_iterator(dynamic_graphs_.begin()),
-        std::make_move_iterator(dynamic_graphs_.end())
-    );
-    std::vector<std::unique_ptr<Node>> all_nodes_copy;
-    for (auto& n : all_nodes_) {
-        all_nodes_copy.push_back(n->clone());
-    }
-    for (auto& graph : state.dynamic_graphs) {
-        for (const auto& node_ptr : graph.nodes) {
-            if (node_ptr) {
-                all_nodes_copy.push_back(node_ptr->clone());
+    for (const auto& path : new_node_paths) {
+        Node* node = node_map_.at(path);
+        for (const auto& next_path : node->next) {
+            if (node_map_.count(next_path) == 0) {
+                throw std::runtime_error("Next node not found: " + next_path);
+            }
+            reverse_edges_[next_path].push_back(path);
+            ++in_degree_[next_path];
+        }
+        if (node->metadata.contains("wait_for") && !node->metadata["wait_for"].is_string()) {
+            std::vector<NodePath> deps;
+            collect_wait_for_deps(node->metadata["wait_for"], deps);
+            for (const auto& dep_path : deps) {
+                if (node_map_.count(dep_path) == 0) {
+                    throw std::runtime_error("wait_for dependency not found: " + dep_path);
+                }
+                reverse_edges_[path].push_back(dep_path);
+                wait_for_dependents_[dep_path].push_back(path);
+                ++in_degree_[path];
+            }
+        }
+        if (node->type == NodeType::FORK) {
+            const auto* fork_node = dynamic_cast<const ForkNode*>(node);
+            if (fork_node && !fork_node->branches.empty()) {
+                for (const auto& branch_path : fork_node->branches) {
+                    if (node_map_.count(branch_path) == 0) {
+                        throw std::runtime_error("Fork branch node not found: " + branch_path);
+                    }
+                    reverse_edges_[branch_path].push_back(path);
+                    ++in_degree_[branch_path];
+                }
             }
         }
     }
-    node_map_.clear();
-    reverse_edges_.clear();
-    in_degree_.clear();
-    all_nodes_.clear();
-    // register_node 重建 node_map_ + all_nodes_（build_dag 依赖 node_map_ 校验 next 边）
-    for (auto& n : all_nodes_copy) {
-        register_node(std::move(n));
+    // conditional_only_（与 build_dag 同口径）：新 assert 的 on_failure 目标若 in_degree==0 则入集；
+    // 旧目标若因新入边使 in_degree>0，则不再是 conditional-only 根 ⇒ 移除。
+    for (const auto& path : new_node_paths) {
+        Node* node = node_map_.at(path);
+        if (node->type != NodeType::ASSERT) continue;
+        const auto* assert_node = dynamic_cast<const AssertNode*>(node);
+        if (!assert_node || !assert_node->on_failure.has_value()) continue;
+        const auto& target = assert_node->on_failure.value();
+        auto deg = in_degree_.find(target);
+        if (deg != in_degree_.end() && deg->second == 0) {
+            conditional_only_.insert(target);
+        }
     }
-    build_dag();
-    // build_dag 已把 in_degree==0 的节点（含已执行过的与新的动态根）压入 ready_queue_
+    for (auto it = conditional_only_.begin(); it != conditional_only_.end();) {
+        auto deg = in_degree_.find(*it);
+        if (deg != in_degree_.end() && deg->second > 0) {
+            it = conditional_only_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void TopoScheduler::seed_incremental_ready_queue(const std::vector<NodePath>& new_node_paths,
+                                                 const std::vector<NodePath>& pending_old_queue) {
+    // 排队口径同全量 rebuild 的 D1 修法：新动态根优先 → 旧队列 → 其它新 seed。
+    // 增量版的目标集合只剩「新节点里 in_degree==0 且非 conditional-only」的 seed。
     std::vector<NodePath> seeded;
-    while (!ready_queue_.empty()) {
-        seeded.push_back(ready_queue_.front());
-        ready_queue_.pop();
+    for (const auto& p : new_node_paths) {
+        auto it = in_degree_.find(p);
+        if (it == in_degree_.end() || it->second != 0) continue;
+        if (conditional_only_.count(p) > 0) continue;
+        seeded.push_back(p);
     }
     auto is_dynamic_root = [](const NodePath& p) { return p.rfind("/dynamic/", 0) == 0; };
     std::unordered_set<NodePath> pushed;
@@ -875,12 +907,52 @@ void TopoScheduler::rebuild_dynamic_graph(DagState& state) {
     for (const auto& p : seeded) {
         if (is_dynamic_root(p)) push_once(p);
     }
-    // 2) 旧队列（保持原相对顺序）
-    for (const auto& p : pending_old_queue) push_once(p);
-    // 3) 其它新 seed（主图 in_degree==0 的孤立节点等）
+    // 2) 旧队列（保持原相对顺序）；新边可能让旧队列节点不再就绪 ⇒ 需按当前 in_degree 过滤。
+    for (const auto& p : pending_old_queue) {
+        auto it = in_degree_.find(p);
+        if (it != in_degree_.end() && it->second != 0) continue;
+        if (conditional_only_.count(p) > 0) continue;
+        push_once(p);
+    }
+    // 3) 其它新 seed
     for (const auto& p : seeded) {
         if (!is_dynamic_root(p)) push_once(p);
     }
+}
+
+void TopoScheduler::rebuild_dynamic_graph(DagState& state) {
+    if (dynamic_graphs_.empty()) return;
+
+    // Phase 5（5.2）：只 clone / 注册**新**动态图的节点，增量更新 DAG 状态。
+    // 旧实现每次重建都 clone 整个 all_nodes_ 并全量 build_dag（且 dynamic_graphs_ 不清空
+    // ⇒ 首个动态图之后每次节点完成都会重建）⇒ O(N²) clone。现在 dynamic_graphs_ 是待注册
+    // 队列：注册完即清空，且既有节点保持原指针（node_map_ / DagState 引用不失效）。
+    //
+    // D1（dsl-generator-loop-hardening）语义保留：新动态根优先于主图下游 → 旧队列 → 其它新 seed。
+    std::vector<NodePath> pending_old_queue;
+    while (!ready_queue_.empty()) {
+        pending_old_queue.push_back(ready_queue_.front());
+        ready_queue_.pop();
+    }
+
+    // 1) 只 clone 新图的节点（旧节点不重克隆）
+    std::vector<NodePath> new_node_paths;
+    for (const auto& graph : dynamic_graphs_) {
+        for (const auto& node_ptr : graph.nodes) {
+            if (!node_ptr) continue;
+            NodePath path = node_ptr->path;
+            register_node(node_ptr->clone());
+            new_node_paths.push_back(std::move(path));
+        }
+    }
+    dynamic_graphs_.clear(); // 已注册完毕（下次只在有新图 append 时 rebuild）
+
+    // 2) 只更新新节点的边 / in_degree / wait_for / fork / conditional_only
+    add_dynamic_edges_for_new_nodes(new_node_paths);
+
+    // 3) 重排 ready_queue：新动态根 → 旧队列 → 其它新 seed
+    seed_incremental_ready_queue(new_node_paths, pending_old_queue);
+
     // Sprint 18 D-5: 复用 copy_dag_state_to helper (替代原 7 行内联迁移)
     copy_dag_state_to(state);
 }

@@ -28,9 +28,9 @@ nodes:
     type: generate_subgraph
     prompt_template: |
       Task: {{ task }}
-      Available tools (hand-written list; the engine does not inject a tool schema yet):
-        - calculate: evaluates a op b, where op is one of + - * /.
-          arguments: a (number string), b (number string), op (operator string).
+      Available tools (injected by the engine as JSON: name / description / input_schema):
+      {{ available_tools }}
+      Remaining budget: {{ remaining_budget }}
       Reply with exactly one AgenticDSL markdown block and nothing else.
       The block's heading line must be: ### AgenticDSL `/dynamic/llm_step`
       Below the heading, wrap the body in a yaml code fence (triple backticks,

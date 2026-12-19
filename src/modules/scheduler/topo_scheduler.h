@@ -119,8 +119,10 @@ private:
     // Sprint 18 D-2.1: parse_node_wait_for_deps 内联 wait_for JSON 解析再拆分 (满足 ≤50 行)
     void collect_wait_for_deps(const nlohmann::json& wf, std::vector<NodePath>& deps) const;
 
-    std::vector<ParsedGraph> dynamic_graphs_; // Store newly generated graphs
-    // D5: 已注册动态图路径（永不清空 —— dynamic_graphs_ 的元素会被 rebuild 的 assign(move) 掏空）
+    // Phase 5（5.2）：待注册的新动态图队列（append 入队；rebuild 增量注册后清空）。
+    // 旧语义是「历史全量 + rebuild 里 assign(move) 不清空」⇒ 每次节点完成都触发全量重建。
+    std::vector<ParsedGraph> dynamic_graphs_;
+    // D5: 已注册动态图路径（永不清空 —— dynamic_graphs_ 注册后会清空，去重靠本集合）
     std::unordered_set<NodePath> registered_dynamic_paths_;
     //
     void load_graphs(const std::vector<std::unique_ptr<Node>>& nodes); // Helper for registration/building
@@ -188,6 +190,10 @@ private:
         Node* current_node, const NodePath& current_path, const Context& context, bool& can_execute);
     void process_fork_join(Node* current_node, Context& context);
     void rebuild_dynamic_graph(DagState& state);
+    // Phase 5（5.2）增量注册 helpers：只处理新动态图节点的边/就绪队列
+    void add_dynamic_edges_for_new_nodes(const std::vector<NodePath>& new_node_paths);
+    void seed_incremental_ready_queue(const std::vector<NodePath>& new_node_paths,
+                                      const std::vector<NodePath>& pending_old_queue);
     void handle_fork_branches_block();
     void handle_fork_node(Node* current_node, const Context& context);
     bool check_end_termination(Node* current_node, const NodePath& current_path);
