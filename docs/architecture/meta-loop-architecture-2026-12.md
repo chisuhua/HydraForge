@@ -1,7 +1,7 @@
 # Meta-loop 架构定位（2026-12）
 
 **生成日期**: 2026-12-18
-**最后验证**: 2026-12-19（验证命令见 §十一）
+**最后验证**: 2026-12-20（验证命令见 §十一）
 **作者**: build agent（general 模式）/ Architecture Working Group
 **状态**: 🔍 Proposed
 
@@ -171,6 +171,7 @@
 | 回归守卫 | `tests/test_generate_subgraph_e2e.cpp`（33 cases，含 prompt 注入 / retry / 20-hop stress / phase5 增量注册边语义 / 动态图内 dsl_call·llm_call 与 soft END）、`test_dsl_semantics.cpp` | ✅ |
 | harness 桥接 | ADR-0094（2026-12-19）：`pdk/loop_agent` 注册单一工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`（子引擎隔离）；回归 `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`；`lib/loop/*.agent.md`（react/plan_execute/fork_join）仍不含该节点 | ✅（经 `loop/meta_loop`） |
 | 示例消费者（2026-12-18，Phase 4） | `examples/meta_loop/`（可构建 + smoke `examples_meta_loop_smoke`） | ✅ |
+| turn-loop 示例（2026-12-20，change `turn-loop-example`） | `examples/turn_loop/`（可构建 + smoke `examples_turn_loop_smoke`；mock S1–S10 + `--real-llm` S1/S2/S3/S4/S6/S8） | ✅ |
 | 真实 LLM E2E（2026-12-18，Phase 4） | `tests/test_generate_subgraph_real_llm.cpp`（`must_realllm` label） | ✅ |
 
 > **消费者取证口径**：`examples/superpowers/*.agent.md` 共有 **12 处**
@@ -178,9 +179,10 @@
 > 不是消费者。`lib/loop/meta_loop.agent.md`（2026-12-19，ADR-0094）与 `pdk/loop_agent` 的
 > `loop/meta_loop` 是新的生产入口（`lib/loop/{react,plan_execute,fork_join}.agent.md` 仍不含它）；
 > `chat()` 的 legacy `loop/run` 路径仍不使用它（动态子图走 `loop/execute_plan`，见 §四.3）。
-> 唯一可构建可跑的示例消费者是 `examples/meta_loop/`（2026-12-18 新增；mock 演示两 hop 自繁殖 +
-> 预算优雅收尾），唯一真实 LLM E2E 是 `tests/test_generate_subgraph_real_llm.cpp`；
-> harness 桥接回归 = `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`。
+> 可构建可跑的示例消费者：`examples/meta_loop/`（2026-12-18 新增；DSLEngine 直连 `generate_subgraph`，
+> mock 演示两 hop 自繁殖 + 预算优雅收尾）与 `examples/turn_loop/`（2026-12-20；harness turn loop →
+> `loop/meta_loop` 组合，mock S1–S10 + `--real-llm` S1/S2/S3/S4/S6/S8）。唯一真实 LLM ctest E2E 是
+> `tests/test_generate_subgraph_real_llm.cpp`；harness 桥接回归 = `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`。
 > `docs/architecture/agent-orchestration-architecture-2026-08.md:480` 的「零生产用例」是
 > 2026-08-30 的历史记录（当日尚无桥接；2026-12-19 起 `turn → meta` 有 `loop/meta_loop`）。
 
@@ -225,6 +227,9 @@ grep -rc "type: generate_subgraph" examples/superpowers/*.agent.md 2>/dev/null |
 grep -rl "type: generate_subgraph" lib/ pdk/ examples/ | sort
 # 可构建消费者冒烟（AGENTICDSL_BUILD_EXAMPLES=ON）：
 ctest --test-dir build-test -R examples_meta_loop_smoke --output-on-failure
+ctest --test-dir build-test -R examples_turn_loop_smoke --output-on-failure
+# turn-loop 示例真实 LLM（人工，需 key；无 key 不宣称 pass）：
+#   DEEPSEEK_API_KEY=... ./build-test/examples/turn_loop/turn_loop --real-llm
 # 真 LLM E2E（需 key；无 key 时 ctest -LE must_realllm 自动排除该 label）：
 ctest --test-dir build-test -L must_realllm -R test_generate_subgraph_real_llm --output-on-failure
 # 节点实现与接线

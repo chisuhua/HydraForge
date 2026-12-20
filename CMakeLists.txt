@@ -275,6 +275,9 @@ if(AGENTICDSL_BUILD_EXAMPLES)
     # --- Sample: meta_loop (generate_subgraph 元循环, MockLLMProvider 模式) ---
     add_subdirectory(examples/meta_loop)
 
+    # --- Sample: turn_loop (harness turn loop + loop/meta_loop 组合, mock + --real-llm) ---
+    add_subdirectory(examples/turn_loop)
+
     # --- Sample: slice_01_tool_call (Track 0.2 / B) ---
     add_subdirectory(examples/slice_01_tool_call)
 

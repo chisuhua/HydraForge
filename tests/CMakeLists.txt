@@ -616,6 +616,20 @@ if(TARGET meta_loop)
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
+# ─────────────────────────────────────────────────────────────
+# turn-loop-example — mock 冒烟（examples/turn_loop，AC-2）
+# if(TARGET turn_loop) 守卫：AGENTICDSL_BUILD_EXAMPLES=OFF 的 tests 树不注册
+# ─────────────────────────────────────────────────────────────
+if(TARGET turn_loop)
+    add_test(NAME examples_turn_loop_smoke
+             COMMAND $<TARGET_FILE:turn_loop>)
+    set_tests_properties(examples_turn_loop_smoke PROPERTIES
+        LABELS "smoke" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "\\[SUMMARY\\] turn_loop PASS mock_scenarios=10"
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        ENVIRONMENT "HYDRAFORGE_PLUGIN_PATH=${PROJECT_BINARY_DIR}/pdk")
+endif()
+
 # === Phase 4.1 MCP：假 server 子进程 fixture ==============================
 # tests/test_mcp_stdio_transport.cpp 要验的是 **spawn / 换行分帧 / stderr 隔离 /
 # 超时 / EOF** 这些进程级行为 —— 只有真子进程能测到，故这里产出一个可执行 fixture。
