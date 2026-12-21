@@ -43,7 +43,7 @@
 | [coding-agent-toolcall-streaming](improvements/coding-agent-toolcall-streaming.md) | post-4 | 🟠 P1 | ✅ SHIPPED | 工具轮无法流式：provider 层 tool_calls delta 缺失 + 流式桥接零生产接线（解除回落前须先立能力位与降级语义） |
 | [coding-agent-toolcall-delta-progress](improvements/coding-agent-toolcall-delta-progress.md) | post-4 | 🟠 P2 | ✅ SHIPPED | 工具轮参数生成期无可见进度：`harness.tool_call.delta` 总线主题（字段级需求已到位，2026-12-17） |
 | [meta-loop-harness-bridge](improvements/meta-loop-harness-bridge.md) | post-4 | 🟢 P2 | ✅ SHIPPED | harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md |
-| [turn-loop-example](improvements/turn-loop-example.md) | post-4 | 🟠 P2 | 🔴 OPEN | examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14） |
+| [turn-loop-example](improvements/turn-loop-example.md) | post-4 | 🟠 P2 | ✅ SHIPPED | examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -138,6 +138,7 @@
 | [tool-execution-event-contract-unification](improvements/tool-execution-event-contract-unification.md) | ✅ SHIPPED（2026-12-11；工作项 ①②③ 全部完成） | 🟠 P1 | ADR-0072 D1 收尾 | 工具事件的**契约统一** —— `session_id` 键位两位置 + 缺省语义差异、DSL 无事件路径、`dsl_call` 仅回放，三件事收进同一份「事件契约」 |
 | [tool-execution-update-streaming](improvements/tool-execution-update-streaming.md) | ✅ SHIPPED（2026-12-09，change `2026-12-09-tool-execution-update-streaming` 归档） | 🟠 P1 | pi-alignment Phase 4 后（E 组） | 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者 |
 | [tool-registry-read-safety](improvements/tool-registry-read-safety.md) | ✅ SHIPPED（2026-12-07 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN` 是状态漂移，非未实施） | 🟠 P1（核心类潜在 UB + 解锁两项已登记缺口；**不是**在跑的 bug，故非 P0） | 工程债 / 并发契约 | `ToolRegistry` 读路径无锁 ⇒ 每轮声明集构建与运行期增删工具冲突 |
+| [turn-loop-example](improvements/turn-loop-example.md) | ✅ SHIPPED（2026-12-21：AC-1..AC-14 验收完成——13 pass / 1 partial（AC-1 allowlist 文本 caveat）/ 0 fail，verdict cache codebase_commit 261ed637；实现 commit 8cdf530b；归档 openspec/changes/archive/2026-12-21-turn-loop-example/；守卫 examples_turn_loop_smoke + qwen real-llm S1/S2/S3/S4/S6/S8 6/6 PASS） | 🟠 P2 | post-4 | examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14） |
 | [wave-3-finetune-base-model](improvements/wave-3-finetune-base-model.md) | ✅ SHIPPED（Phase 1 于 2026-09-23 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN「cooling-off 中」` 是**审计快照过期**） |  |  |  |
 | [wave-3-phase-2-d4-lora-pipeline](improvements/wave-3-phase-2-d4-lora-pipeline.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 |  |  |
 | [coding-agent-interfaces](improvements/coding-agent-interfaces.md) | 🟡 PARTIAL（3.1 两段均 ship；**#68 ✅ / #67 🟡** —— Pi 的 RPC 是 33 命令；**2026-12-03 3.1b 已补**：清单本体产出（33 条逐条 + **11 条显式 N/A 集**逐条理由），本批实现 **11 条**（clear_queue / new_session / cycle_model / get_available_models / switch_session / get_session_stats / get_fork_messages / get_entries / get_last_assistant_text / set_session_name / get_commands）⇒ 命令面 **22/33**；守卫 `test_pdk_chat_demo_rpc_commands`（表驱动 + 8 定向，10 例 / 91 断言）⇒ core 301/301 + examples 40/40 + TSan 0 warning；change `2026-12-03-interfaces-rpc-commands` 已归档。**2026-12-03 作者裁决：#67 记 🟡**（只认命令面 22/33 实做；**11 条显式 N/A 不计覆盖**）⇒ **O1 = 52**、加权 **54.0/70 = 77.1%** ⇒ **Phase 3 出口 O1 门（≥53）未达成，差 1 条**（加权门已达成）。后续路径：① 从 Phase 4 取 1 条转 ✅（`#47`/`#48`，属范围扩展）；② 调出口阈值（需 architect）） | 🟠 P1 | pi-alignment P3（3.1） | print / JSON / RPC / SDK 四种接口共用同一 agent + session |
@@ -146,7 +147,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [turn-loop-example](improvements/turn-loop-example.md) | 🔴 OPEN | 🟠 P2 | post-4 | examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -175,7 +175,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 121 份** — SHIPPED 87 · PARTIAL 6 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 121 份** — SHIPPED 88 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
