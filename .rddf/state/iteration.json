@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-21T02:32:58.573169+00:00",
+  "updated_at": "2026-12-21T22:18:21.186194+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -576,6 +576,12 @@
       "plan_path": ".rddf/plans/turn-loop-example.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-21T22:01:22.467044+00:00",
+      "name": "loop-runtime-execution-scope-e1",
+      "status": "proposed",
+      "tasks_total": 9
     }
   ]
 }
