@@ -2,9 +2,11 @@
   "schema": "planner-handoff-v1.1",
   "version": 8,
   "owner": "rdd-planner",
-  "planner_complete_at": "2026-12-19T15:05:11.458041+00:00",
+  "planner_complete_at": "2026-12-21T16:50:11.399964+00:00",
   "current_sprint": "sprint-2026-10-real-llm",
-  "proposals_ready": [],
+  "proposals_ready": [
+    "loop-runtime-execution-scope"
+  ],
   "proposals_approved_count": 1,
   "proposals_archived_count": 1,
   "proposals_archived": [
@@ -97,14 +99,49 @@
       "architecture_path": "docs/architecture/turn-loop-example-2026-12.md (🔍 Proposed；oracle 3 轮 APPROVE)",
       "improvement_path": ".rddf/improvements/turn-loop-example.md (metis gap 分析 1 轮已完成，结论在文件头部)",
       "mapped": true
+    },
+    {
+      "feature_id": "loop-runtime-execution-scope",
+      "change_name": "loop-runtime-execution-scope-e1",
+      "priority": "🟠 P1",
+      "theme": "loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通",
+      "status": "🟡 PLANNED（2026-12-22：improvement 立项完成，metis 1 轮已落文件头部；awaiting rdd-builder P0）",
+      "adr_path": "docs/adr/adr-0096-loop-execution-scope-authority.md (✅ Approved 2026-12-21)",
+      "improvement_path": ".rddf/improvements/loop-runtime-execution-scope.md (metis gap 分析 1 轮已完成，结论在文件头部)",
+      "objective_path": ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md (Gate 1–5)",
+      "mapped": true
+    },
+    {
+      "feature_id": "tool-error-envelope-wire-code",
+      "change_name": "tool-error-envelope-wire-code",
+      "priority": "🟠 P2",
+      "theme": "ADR-0023 v1.1 错误信封 lossless wire code 的 as-built 追溯记录",
+      "status": "✅ SHIPPED（2026-12-22：追溯记录落盘；实现 commit 19313ef957b87c2be97dee4dd5fe440616ae5a9d；轻量路径，无 openspec change；ADR 指针回填待 architect）",
+      "adr_path": "docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md (✅ Approved 2026-12-21)",
+      "improvement_path": ".rddf/improvements/tool-error-envelope-wire-code.md (metis gap 分析 1 轮已完成，结论在文件头部)",
+      "mapped": true
     }
   ],
-  "awaiting_builder": [],
+  "awaiting_builder": [
+    "loop-runtime-execution-scope-e1"
+  ],
   "recommended_route": "complex",
-  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) → 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) → 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-维 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + ≥3 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 翻牌 + schema migration + ILLMProvider stub; Wave 3 内部 Phase 1, 不进 Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status ⏸ GATED→🔴 OPEN; awaiting rdd-builder P0). | 2026-12-19 rdd-planner: meta-loop-harness-bridge improvement 立项（metis 1 轮，6 面结论已落文件头部）; ADR-0094 Proposed 已落盘（oracle REJECT→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER） | 2026-12-19 rdd-planner: turn-loop-example improvement 立项（metis 1 轮，6 面结论已落文件头部；AC-1..AC-14 含 metis P0 修订）；架构依据 docs/architecture/turn-loop-example-2026-12.md（🔍 Proposed；oracle 3 轮 APPROVE）；awaiting rdd-builder P0",
+  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) → 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) → 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-维 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + ≥3 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 翻牌 + schema migration + ILLMProvider stub; Wave 3 内部 Phase 1, 不进 Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status ⏸ GATED→🔴 OPEN; awaiting rdd-builder P0). | 2026-12-19 rdd-planner: meta-loop-harness-bridge improvement 立项（metis 1 轮，6 面结论已落文件头部）; ADR-0094 Proposed 已落盘（oracle REJECT→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER） | 2026-12-19 rdd-planner: turn-loop-example improvement 立项（metis 1 轮，6 面结论已落文件头部；AC-1..AC-14 含 metis P0 修订）；架构依据 docs/architecture/turn-loop-example-2026-12.md（🔍 Proposed；oracle 3 轮 APPROVE）；awaiting rdd-builder P0 | 2026-12-22 rdd-planner: loop-runtime-execution-scope improvement 立项（metis 1 轮，6 面结论已落文件头部；13 个 P0 缺口已吸收 —— L-C9 已修的事实改正、主线程同样 ProviderNotConfigured 的根因、resolver 接口 4 条硬约束、取消穿透清单、ADR-0094 迁移矩阵、AC 全改写为「载体+断言+正负向」）；范围按 metis 结论收窄为 **E1 切片**（E2 另立 loop-runtime-execution-scope-e2，Gate 1 后），与 objective objective-loop-runtime-hardening Gate 1–5 一致；objective 已建（.rddf/roadmap/objectives/objective-loop-runtime-hardening.md，schema 校验 0 错误）；awaiting rdd-builder P0（change 名 loop-runtime-execution-scope-e1，P0 用 --from-improvement=loop-runtime-execution-scope）| 2026-12-22 planner 交接（handoff-resume 接手自 ses_d69547a4dffebIcc0W8P3N9mTK）：本路径未启用 rdd-planner/rdd-builder skill 脚本（planner_stage_exit.sh 结构性不适用 —— 本仓无 .rddf/roadmap.md 且要求 change 目录已存在 = builder 产物），planner 侧走内置流程（tools/new-improvement.py + 手写 handoff）| 2026-12-22 planner: 补 C3 追溯记录 —— .rddf/improvements/tool-error-envelope-wire-code.md（✅ SHIPPED 追溯记录；metis 1 轮；C3 文件集按实测重列：tool_result.h / tool_call_executor.h / tool_coordinator.cpp / test_tool_result.cpp / test_tool_event_payload_shape.cpp；docs_drift_audit.py 为跨切面豁免；test_agent_harness.cpp 不属 C3）；残余 3 项（PDK 工具端 canonical / 真 LLM E2E / standalone 构建）不属该提案；ADR-0023 v1.1 的「关联 change」+「AC 映射」回填需 architect 角色",
   "active_objectives": [
-    "Cooling-off 等待中 (2026-10-16T17:50Z 后): r13-4-real-bug-fixes + env-vars-redaction-protocol P2 实施",
-    "Wave 3 rdd-planner DONE, awaiting rdd-builder P0 启动 (本次会话状态登记完毕)"
+    {
+      "id": "objective-loop-runtime-hardening",
+      "priority": "P1",
+      "status": "active",
+      "review_by": "2027-03-22",
+      "theme": "loop runtime hardening：run 级执行作用域（provider/取消/预算/用量）+ 子引擎安全契约（ADR-0095/0096/0097 + ADR-0023 v1.1）",
+      "next_sprint_candidates": [
+        "E1：loop-runtime-execution-scope-e1（improvement loop-runtime-execution-scope 已立项；范围仅 ADR-0096 V1/V2/V5/V6）",
+        "E2：loop-runtime-execution-scope-e2（Gate 1 通过后另立 improvement；范围 ADR-0096 V3/V4）",
+        "E3：loop-subengine-policy-audit（Gate 2 通过后立项；ADR-0097 V1–V6）",
+        "阶段 B 筹备：loop-default-path-convergence（ADR-0095 阶段 B + 迁移矩阵；Gate 3 四条件齐备后才翻转）",
+        "ADR 指针回填：ADR-0095/0096/0097/ADR-0023 v1.1 的「关联 change」+ AC 映射（architect 侧动作）"
+      ]
+    }
   ],
   "skip_rationale": {
     "phase_0_roadmap_bootstrap": "Project maintains roadmap in .rddf/roadmap/*.md (2 files: 2026-09-21-pre-wave3 + 2026-10-07-post-l2) rather than single .rddf/roadmap.md. Single-Dev mode simplification per AGENTS.md Single-Dev section.",

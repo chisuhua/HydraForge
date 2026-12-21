@@ -1,0 +1,132 @@
+---
+id: objective-loop-runtime-hardening
+status: active
+created: 2026-12-22
+last_revised: 2026-12-22
+review_by: 2027-03-22
+owner: rdd-planner
+priority: P1
+manual_deps: []
+supersedes: null
+theme: loop runtime hardening：run 级执行作用域（provider/取消/预算/用量）+ 子引擎安全契约（ADR-0095/0096/0097 + ADR-0023 v1.1）
+---
+
+# Objective: objective-loop-runtime-hardening
+
+## 1. 驱动诊断（Why now）
+
+- **决策已签批、实施未开始**：2026-12-21 一次性签批 loop 决策包四篇 —— ADR-0094（as-built）、
+  ADR-0095（默认路径收敛）、ADR-0096（run 级执行作用域）、ADR-0097（子引擎工具面/审批/审计），
+  外加 ADR-0023 v1.1 amendment（错误信封 lossless wire code）。四篇的「关联 change」目前全部是
+  `backlog: <name>` 占位（ADR-0095/0096/0097/0023-v1.1）⇒ **决策已决但没有落地载体**，
+  是当前 loop 线最大的悬空。
+- **阶段 A 已完成、阶段 B 未启动**：ADR-0095 阶段 A（显式 `enable_turn_loop=true` 缺 provider/harness
+  ⇒ `ProviderNotConfigured` fail-fast，不再静默回落 legacy）随 commit `19313ef9` 落地；**阶段 B
+  （默认翻转 `enable_turn_loop` 默认值）受时间窗约束**，未到窗口不得翻。
+- **E1/E2/E3 三段缺口可数**：ADR-0096 V1/V2/V5/V6（provider resolver/bundle、取消域贯通、兼容/回滚、
+  构建与依赖）= E1；V3/V4（父子预算真值表、单账本多投影）= E2；ADR-0097 V1–V6（两轴矩阵、错误码语义、
+  审批传播、默认安全、宿主工具默认关闭、迁移）= E3。三段各自可独立验收，**不得捆成一个 change**。
+- **不做编排的后果**：run 级执行作用域没有单一权威 ⇒ 并行 worker 无 provider、取消域断裂、预算双计/失控、
+  用量双计四条缺陷会随 demo/config 逐步暴露，且每次暴露都要在生产路径上返工。
+- **窗口事实**：ADR-0095 签批日 = 2026-12-21 ⇒ 阶段 B 最早「签批后 1 个 Sprint 且阶段 A 观察 ≥5 个工作日」
+  之后；E1/E2/E3 最小闭环前，demo/config **不得**默认暴露 `loop/meta_loop` 或默认翻转
+  `enable_turn_loop`。
+
+## 2. 目标愿景 + 完成判据（done-when）
+
+**愿景**：loop runtime 具备**单一跨层权威** —— 每次 `chat()` 建立一个根 run scope，provider / 取消域 /
+预算 / 用量全部挂在它上面；子引擎（`loop/meta_loop`/`loop/run`/`loop/execute_plan`）在默认安全面
+（工具面 `isolated` + 审批面 fail-closed）内运行，不自签权限、不借用 TLS 权威。
+
+**done-when（全部满足才算完成）**：
+
+1. ADR-0096 V1–V6 全部有**可机判证据**（表驱动测试 + 端到端测试 + 构建/依赖证据），且
+   「**不双写权威账本**」「**不回退 TLS 权威路径**」两条不变量有负向断言。
+2. ADR-0097 V1–V6 全部有证据：两轴矩阵表驱动、错误码语义可穿透 ADR-0023 v1.1 信封、
+   审批传播（父拒绝⇒子拒绝 / 只问一次 / 只审计一次 / 无死锁）、默认安全（无非测试路径
+   `make_test_auto_callback(true)` 继承 / 无 `uncensored` 逃生口 / 生成图不自签权限）、
+   宿主工具默认关闭的负向测试、迁移清单。
+3. ADR-0095 V1–V7 全部有证据，其中 **V7 暴露分离**成立：默认 harness 不自动暴露 `loop/meta_loop`；
+   阶段 B 默认翻转在时间窗 + 前置条件同时满足后执行并留证。
+4. ADR-0023 v1.1 V1–V5 全部有证据（wire code 端到端无损 + round-trip + 优先级/冲突 + 信封/投影/事件 +
+   不变量与兼容），且 wire code 能穿过 ADR-0096/0097 的子引擎/审批/审计边界。
+5. **ADR 指针回填**：ADR-0095 / 0096 / 0097 / ADR-0023 v1.1 的「关联 change」由 `backlog: <name>`
+   改为实际 change 名 + AC 映射；ADR-0094 D4/D6/V7 的旧条款与旧测试断言按迁移清单**逐条闭合**
+   （保留回归覆盖，不删断言）。
+6. **默认路径迁移**：demo / 示例 / 测试夹具 / 外部默认配置清单逐条处置（显式 legacy 显式化、
+   `loop/meta_loop` 过渡期 pin），`hydraforge-pdk` 独立仓构建验证通过。
+
+## 3. 架构依据
+
+| ADR | 决策要点 | 本 objective 的位置 |
+|---|---|---|
+| [ADR-0090](../../docs/adr/adr-0090-turn-loop-ownership-cpp-harness.md) | turn loop 归 harness；`max_turns` 用尽不是错误 | 上游语义约束（不重开） |
+| [ADR-0091](../../docs/adr/adr-0091-native-tool-calling-protocol.md) | 能力位 fail-fast（`CapabilityUnknown`） | ADR-0095 阶段 A 依据 |
+| [ADR-0092](../../docs/adr/adr-0092-external-tool-security-defaults.md) | 审批判据归属（`IExecutionPolicy` + 注册元数据 + transport） | ADR-0097 审批面依据 |
+| [ADR-0094](../../docs/adr/adr-0094-meta-loop-harness-bridge.md) | harness→meta-loop 桥接（as-built 签批）；**D4/D6/V7 的已知限制由 ADR-0096 取代** | 迁移清单来源 |
+| [ADR-0095](../../docs/adr/adr-0095-default-loop-path-convergence.md) | 默认路径收敛；阶段 A 已落地，阶段 B 受时间窗约束 | 默认翻转 + 迁移矩阵 |
+| [ADR-0096](../../docs/adr/adr-0096-loop-execution-scope-authority.md) | run 级执行作用域是 provider/取消/预算/用量唯一跨层权威 | **E1 + E2 主依据** |
+| [ADR-0097](../../docs/adr/adr-0097-subengine-capability-approval-audit.md) | 子引擎工具面 `isolated` 默认 + 审批面独立 + 审计 + 宿主转发默认关闭 | **E3 主依据** |
+| [ADR-0023 v1.1 amendment](../../docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md) | 错误信封 lossless wire code + 字段优先级 | E2/E3 的错误语义底座（C3 已落地部分） |
+
+## 5. 反例（不做什么 / 已否决的路径）
+
+- **不再加 TLS 权威路径**：`tls_parent_provider` 不得作为 provider 权威（ADR-0096 D5 回滚边界）。
+- **不双写两个权威账本**：harness usage + CostTracker + ToolUsage + 事件用量**禁止相加**（ADR-0096 D4）。
+- **不把 `ILLMProvider*` 临时塞进 `ToolCallContext`**（ADR-0096 选项 C 已否决 ⇒ 禁止诱发第二次临时上下文设计）。
+- **不引入通用 `uncensored` 逃生口**；回滚只能退到更严格的 `isolated`/fail-closed（ADR-0097 D3/D5）。
+- **不在 E1/E2/E3 夹带**：`max_turns`/事件/重放改造、结构化并发、宿主工具转发开放、硬实时取消/强杀 provider。
+
+## 9. 目标依赖与 Decision Gate
+
+### 9.1 前置 objective 依赖
+
+无（本 objective 为本仓 loop runtime 线首个子 objective）。
+
+外部前置（不在本 objective 内实现，但被其引用）：
+
+- ADR-0095 阶段 A（已完成，commit `19313ef9`）—— 阶段 B 的技术前置。
+- ADR-0023 v1.1 C3 实现（已落地）—— E2/E3 错误码透传的底座。
+- ADR-0094 as-built 签批（已落地，commit `38d0ae04`）—— E1 的被迁移方。
+
+### 9.2 Go / No-Go Decision Gate
+
+**Gate 1（E1 → E2）**：E1（provider resolver/bundle + run scope + 取消域贯通 + 兼容/回滚 + 构建/依赖）
+经 verifier 逐条验收通过（ADR-0096 V1/V2/V5/V6）⇒ 才开 E2。**E1 不过 ⇒ E2 不启动**（预算真值表
+依赖 E1 建立的 run scope / ledger 载体）。
+
+**Gate 2（E2 → E3）**：E2（单 run ledger + 多投影 + 父子预算真值表 + 原子预留/释放 + usage 不双计/不伪造）
+验收通过（ADR-0096 V3/V4）⇒ 才开 E3。E3 依赖 E1 建立的 provider/取消上下文（子引擎策略测试需要
+真实 provider 注入路径）。
+
+**Gate 3（阶段 B 默认翻转）**：四个条件**同时**满足才允许把 `enable_turn_loop` 默认值翻为 `true`：
+
+1. ADR-0095 签批（2026-12-21）后 ≥ 1 个 Sprint；
+2. 阶段 A 观察窗口 ≥ 5 个工作日且取消/兼容矩阵无回归（ADR-0095 V4 证据）；
+3. ADR-0095 阶段 A 的 fail-fast 路径 + 兼容矩阵（V1/V2/V3）在默认配置下全绿；
+4. 迁移清单（V6）逐条处置完毕 + `hydraforge-pdk` 独立仓构建验证通过。
+
+**Gate 4（默认暴露 `loop/meta_loop`）**：ADR-0094 状态处置完成 **且** ADR-0096 E1/E2 就绪 **且**
+ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `enable_turn_loop=false` 或从默认工具集
+移除 `loop/meta_loop`（ADR-0095 D3/V7）。
+
+**Gate 5（每段独立提交）**：E1/E2/E3 各自独立 improvement + OpenSpec change + 独立 commit，
+不得合并为一个 change / 一个 commit（避免范围蔓延与不可回滚）。
+
+## 10. next_sprint_candidates
+
+- **E1**：`loop-runtime-execution-scope-e1`（improvement `loop-runtime-execution-scope` 已含 E1+E2 切片，
+  建议按 E1 切片立项为独立 change）——范围仅 ADR-0096 V1/V2/V5/V6。
+- **E2**：`loop-runtime-execution-scope-e2` ——范围仅 ADR-0096 V3/V4（单 run ledger / 多投影 /
+  父子预算真值表 / 原子预留释放 / usage 不双计不伪造）；**Gate 1 通过后**才可立项。
+- **E3**：`loop-subengine-policy-audit` ——覆盖 ADR-0097 V1–V6；**Gate 2 通过后**才可立项。
+- **阶段 B 筹备**：`loop-default-path-convergence`（ADR-0095 阶段 B + 迁移矩阵 + 默认值翻转）；
+  **只筹备不提前实施**，须等 Gate 3 四条件同时满足。
+- **ADR 指针回填**：ADR-0095/0096/0097/ADR-0023 v1.1 的「关联 change」+ AC 映射回填（architect 侧动作，
+  需切 architect 角色）。
+
+## 11. 跟踪台账（append-only）
+
+| Sprint | kind | 内容 | Decision/调整 | 原因 |
+|--------|------|------|---------------|------|
+| sprint-2026-12 | sprint-review | objective 创建：loop runtime hardening（E1→E2→E3 + ADR-0095 阶段 B 分轨） | — | initial |

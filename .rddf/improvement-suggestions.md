@@ -44,6 +44,8 @@
 | [coding-agent-toolcall-delta-progress](improvements/coding-agent-toolcall-delta-progress.md) | post-4 | 🟠 P2 | ✅ SHIPPED | 工具轮参数生成期无可见进度：`harness.tool_call.delta` 总线主题（字段级需求已到位，2026-12-17） |
 | [meta-loop-harness-bridge](improvements/meta-loop-harness-bridge.md) | post-4 | 🟢 P2 | ✅ SHIPPED | harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md |
 | [turn-loop-example](improvements/turn-loop-example.md) | post-4 | 🟠 P2 | ✅ SHIPPED | examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14） |
+| [loop-runtime-execution-scope](improvements/loop-runtime-execution-scope.md) | post-4 | 🟠 P1 | 🔴 OPEN | loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通（不含 E2 预算账本） |
+| [tool-error-envelope-wire-code](improvements/tool-error-envelope-wire-code.md) | post-4 | 🟠 P2 | ✅ SHIPPED | ADR-0023 v1.1 错误信封 lossless wire code 的 as-built 追溯记录（实现 commit 19313ef9；轻量路径，无 openspec change） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -135,6 +137,7 @@
 | [session-tree-commands](improvements/session-tree-commands.md) | ✅ SHIPPED（2026-12-04，change `2026-12-04-phase4-session-tree-ux` 归档） | P2 | wave-1 | PlanExecute循环 |
 | [session-tree-tui](improvements/session-tree-tui.md) | ✅ SHIPPED（2026-08-07 归档；2026-12-09 验真订正 —— 原 `⛔ BLOCKED` 是**过期阻塞**，非未实施） | P2 | wave-2 | PlanExecute循环 |
 | [tf-integration-coverage](improvements/tf-integration-coverage.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | default | canonical topic registry |
+| [tool-error-envelope-wire-code](improvements/tool-error-envelope-wire-code.md) | ✅ SHIPPED（2026-12-22：追溯记录落盘；实现 commit `19313ef957b87c2be97dee4dd5fe440616ae5a9d`；轻量路径，无 openspec change；残余 3 项（PDK 工具产出端切 canonical / 真 LLM E2E / 独立 `hydraforge-pdk` 构建验证）不属本提案，见 `loop-cleanup-plan-2026-12.md:186`） | 🟠 P2 | post-4 | ADR-0023 v1.1 错误信封 lossless wire code 的 as-built 追溯记录（实现 commit 19313ef9；轻量路径，无 openspec change） |
 | [tool-execution-event-contract-unification](improvements/tool-execution-event-contract-unification.md) | ✅ SHIPPED（2026-12-11；工作项 ①②③ 全部完成） | 🟠 P1 | ADR-0072 D1 收尾 | 工具事件的**契约统一** —— `session_id` 键位两位置 + 缺省语义差异、DSL 无事件路径、`dsl_call` 仅回放，三件事收进同一份「事件契约」 |
 | [tool-execution-update-streaming](improvements/tool-execution-update-streaming.md) | ✅ SHIPPED（2026-12-09，change `2026-12-09-tool-execution-update-streaming` 归档） | 🟠 P1 | pi-alignment Phase 4 后（E 组） | 让工具执行产出**实时增量**——把 ADR-0072 D1 已 ship 但**生产从未接线**的流式通道真正接上，并让 Pi #35 的 `tool.execution.update` 有真实生产者 |
 | [tool-registry-read-safety](improvements/tool-registry-read-safety.md) | ✅ SHIPPED（2026-12-07 归档；2026-12-09 验真订正 —— 原 `🔴 OPEN` 是状态漂移，非未实施） | 🟠 P1（核心类潜在 UB + 解锁两项已登记缺口；**不是**在跑的 bug，故非 P0） | 工程债 / 并发契约 | `ToolRegistry` 读路径无锁 ⇒ 每轮声明集构建与运行期增删工具冲突 |
@@ -147,6 +150,7 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [loop-runtime-execution-scope](improvements/loop-runtime-execution-scope.md) | 🔴 OPEN | 🟠 P1 | post-4 | loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通（不含 E2 预算账本） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -175,7 +179,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 121 份** — SHIPPED 88 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 123 份** — SHIPPED 89 · PARTIAL 6 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
