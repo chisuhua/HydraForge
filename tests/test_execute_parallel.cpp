@@ -206,3 +206,83 @@ TEST_CASE("execute_parallel respects Config::num_workers injection",
     REQUIRE(result.success);
     REQUIRE(max_concurrent.load() <= 2);
 }
+
+// L-C7 入口取证：动态图重建只在串行 execute() 主循环的节点完成后发生；
+// execute_parallel() 的 taskflow 派发路径无 rebuild 分支。这两个用例锁定 as-built
+// 行为（fork 分支内 generate_subgraph 已在解析层确定性拒绝，见 markdown_parser.cpp）。
+namespace {
+ParsedGraph make_dynamic_d1_graph_for_test() {
+    ParsedGraph g;
+    g.path = "/dynamic/d1";
+    g.nodes.push_back(std::make_unique<StartNode>(
+        "/dynamic/d1/start", std::vector<NodePath>{"/dynamic/d1/a"}));
+    g.nodes.push_back(std::make_unique<ToolCallNode>(
+        "/dynamic/d1/a", "dyn_leaf",
+        std::unordered_map<std::string, std::string>{}, std::vector<std::string>{}));
+    return g;
+}
+}  // namespace
+
+TEST_CASE("L-C7 evidence: serial execute() rebuilds a dynamic graph appended during a node",
+          "[scheduler][lc7]") {
+    ToolRegistry tools;
+    std::atomic<int> dyn_leaf_calls{0};
+    TopoScheduler::Config config;
+    TopoScheduler scheduler(std::move(config), tools, nullptr, nullptr);
+    tools.register_tool_function("trigger",
+        agenticdsl::ToolMetadata{"trigger", "test", "test", agenticdsl::ToolCategory::ReadOnly,
+                                 agenticdsl::LayerProfile::Workflow},
+        [&scheduler](const auto&) -> nlohmann::json {
+            std::vector<ParsedGraph> graphs;
+            graphs.push_back(make_dynamic_d1_graph_for_test());
+            scheduler.append_dynamic_graphs(std::move(graphs));
+            return {{"ok", true}};
+        });
+    tools.register_tool_function("dyn_leaf",
+        agenticdsl::ToolMetadata{"dyn_leaf", "test", "test", agenticdsl::ToolCategory::ReadOnly,
+                                 agenticdsl::LayerProfile::Workflow},
+        [&dyn_leaf_calls](const auto&) -> nlohmann::json {
+            dyn_leaf_calls.fetch_add(1);
+            return {{"ok", true}};
+        });
+    scheduler.register_node(std::make_unique<ToolCallNode>(
+        "/main/trigger", "trigger", std::unordered_map<std::string, std::string>{},
+        std::vector<std::string>{}));
+
+    Context ctx;
+    auto result = scheduler.execute(ctx);
+    REQUIRE(result.success);
+    REQUIRE(dyn_leaf_calls.load() == 1);
+}
+
+TEST_CASE("L-C7 evidence: execute_parallel() does not rebuild a dynamic graph appended during execution",
+          "[scheduler][lc7]") {
+    ToolRegistry tools;
+    std::atomic<int> dyn_leaf_calls{0};
+    TopoScheduler::Config config;
+    TopoScheduler scheduler(std::move(config), tools, nullptr, nullptr);
+    tools.register_tool_function("trigger",
+        agenticdsl::ToolMetadata{"trigger", "test", "test", agenticdsl::ToolCategory::ReadOnly,
+                                 agenticdsl::LayerProfile::Workflow},
+        [&scheduler](const auto&) -> nlohmann::json {
+            std::vector<ParsedGraph> graphs;
+            graphs.push_back(make_dynamic_d1_graph_for_test());
+            scheduler.append_dynamic_graphs(std::move(graphs));
+            return {{"ok", true}};
+        });
+    tools.register_tool_function("dyn_leaf",
+        agenticdsl::ToolMetadata{"dyn_leaf", "test", "test", agenticdsl::ToolCategory::ReadOnly,
+                                 agenticdsl::LayerProfile::Workflow},
+        [&dyn_leaf_calls](const auto&) -> nlohmann::json {
+            dyn_leaf_calls.fetch_add(1);
+            return {{"ok", true}};
+        });
+    scheduler.register_node(std::make_unique<ToolCallNode>(
+        "/main/trigger", "trigger", std::unordered_map<std::string, std::string>{},
+        std::vector<std::string>{}));
+
+    Context ctx;
+    auto result = scheduler.execute_parallel(ctx);
+    REQUIRE(result.success);
+    REQUIRE(dyn_leaf_calls.load() == 0);
+}

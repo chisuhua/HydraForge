@@ -15,9 +15,14 @@
   "entry_tool": "loop/run",
   "provided_tools": [
     "loop/run",
-    "loop/plan_execute",
-    "loop/fork_join",
-    "loop/meta_loop"
+    "loop/meta_loop",
+    "loop/decide_react",
+    "loop/execute_plan",
+    "loop/process_task",
+    "loop/set_capture_mode",
+    "loop/set_parent_provider",
+    "loop/run_plan",
+    "loop/run_verify"
   ],
   "capabilities": [
     "react_loop",

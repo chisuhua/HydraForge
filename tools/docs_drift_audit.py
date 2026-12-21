@@ -635,6 +635,16 @@ NON_IMPLEMENTED_SYMBOLS = {
     "D5",
     # ADR-0092 §D2：2026-12-18 解耦完成后**已删除**的包装策略类（原文只作历史引用）。
     "ExposureAwarePolicy",
+    # Loop 决策包（ADR-0023 v1.1 amendment / ADR-0094 / ADR-0095 / ADR-0096，2026-12-21）：
+    # 以下均为**错误码字符串**或**头文件/模块名**，不是 C++ 类，按场景 4 的
+    # 「ADR 声称已实现的类」口径不适用（反引号提取会把它们误当类名）：
+    #   ProviderNotConfigured / CapabilityUnknown —— 字符串错误码（见
+    #       `pdk/loop_agent/src/pdk_entry.cpp:598` / `pdk/chat_session/src/agent_harness.cpp:311`）；
+    #   ToolCallExecutor —— `include/agenticdsl/tools/tool_call_executor.h` 的模块/函数族名，
+    #       该头文件定义的是 `ToolExecutionOutcome` / `ToolExecutionBatch` / `EndEmitGuard` 等（无同名类）。
+    "ProviderNotConfigured",
+    "CapabilityUnknown",
+    "ToolCallExecutor",
 }
 
 

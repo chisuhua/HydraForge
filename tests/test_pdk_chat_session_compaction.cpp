@@ -93,9 +93,11 @@ struct Fixture {
   std::unique_ptr<ChatSession> session;
   std::string sid = "sess_compact";
 
-  explicit Fixture(bool with_provider = true) {
+  explicit Fixture(bool with_provider = true, bool enable_turn_loop = true) {
     agent.provider = "mock";
-    agent.enable_turn_loop = true;
+    // ADR-0095 阶段 A：显式 enable_turn_loop=true 缺 provider 会 fail-fast（不再隐式落 legacy）。
+    // 依赖 legacy loop/run 的用例必须显式 enable_turn_loop=false。
+    agent.enable_turn_loop = enable_turn_loop;
     // 阈值 = 16384 - 15000 = 1384 token（≈ 5536 chars）；两条 3000 字符消息即可超过
     agent.compaction_reserve_tokens = 15000;
     agent.compaction_keep_recent_tokens = 500;  // 切点靠近尾部
@@ -196,8 +198,8 @@ TEST_CASE("host summarizer replaces the summary body",
 
 TEST_CASE("without a provider compaction fails visibly instead of silently",
           "[compaction][chat][no-provider]") {
-  Fixture f(/*with_provider=*/false);
-  // 无 provider ⇒ chat 走 legacy loop/run 路径，需要一个 mock 工具
+  Fixture f(/*with_provider=*/false, /*enable_turn_loop=*/false);
+  // 无 provider + 显式 enable_turn_loop=false => chat 走 legacy loop/run 路径，需要一个 mock 工具
   f.registry.register_tool_function(
       "loop/run",
       agenticdsl::ToolMetadata{.name = "loop/run",

@@ -14,7 +14,7 @@
 
 - `examples/meta_loop` 已覆盖 **DSLEngine 直连 `generate_subgraph`** 的运行时（mock 两跳自繁殖 + 预算优雅收尾；
   `--real-llm` 单跳）。它不经过 harness。
-- **turn → meta 的生产桥**（`loop/meta_loop`，ADR-0094）目前只有单测
+- **turn → meta 的桥接**（`loop/meta_loop`，ADR-0094；实现已落地，2026-12-21 as-built 签批）目前只有单测
   `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp` 与 TUI 应用 `examples/pdk_chat_demo`
   （多插件 + 配置文件 + `enable_turn_loop` 默认 `false`）⇒ 缺一个**独立、可构建、可读、可跑真实 LLM**
   的 turn-loop 示例。
@@ -86,9 +86,9 @@
 | ID | 场景 | mock | real-llm | 覆盖的用法 / 断言意图 |
 |---|---|---|---|---|
 | S1 | turn loop 基线（`tool_call: calculate` → 最终文本） | ✅ | ✅ | harness 自身：2 次 provider 响应 = 2 turn；工具回填；`harness.turn.*` 事件 |
-| S2 | harness → `loop/meta_loop` 单图（生成图含 `tool_call: calculate`） | ✅ | ✅ | 生产桥；子引擎迭代不计 turn；prompt 注入 `available_tools`（含 `input_schema`）/ `remaining_budget`；返回 `ok` + `dynamic_paths` |
+| S2 | harness → `loop/meta_loop` 单图（生成图含 `tool_call: calculate`） | ✅ | ✅ | 桥接（ADR-0094 实现已落地并 as-built 签批）；子引擎迭代不计 turn；prompt 注入 `available_tools`（含 `input_schema`）/ `remaining_budget`；返回 `ok` + `dynamic_paths` |
 | S3 | `context` 显式通道 + 上下文隔离（验桥接显式通道白名单：不复制 harness 历史） | ✅ | ✅ | 仅 `prompt` + `context` 进入子引擎；harness 历史哨兵不出现在子引擎 prompt |
-| S4 | 生成图内 `fork/join`（**逻辑** fan-out/join） | ✅ | ✅ | 生成图可承载 `fork`/`join`（实验 H）；当前 `execute_fork_branches` 串行（`topo_scheduler.cpp:465-466`），不断言并发；**不在** fork 分支内放 `generate_subgraph`（M8/I7） |
+| S4 | 生成图内 `fork/join`（**逻辑** fan-out/join） | ✅ | ✅ | 生成图可承载 `fork`/`join`（实验 H）；当前 `execute_fork_branches` 串行（`topo_scheduler.cpp:465-466`），不断言并发；**不在** fork 分支内放 `generate_subgraph`（M8/I7；L-C7 起解析层确定性拒绝） |
 | S5 | 生成图自繁殖（递归分解，2 hop） | ✅ | ❌ | 生成图内再 `generate_subgraph`；hop2 换唯一图路径；harness turns 不变；hop2 prompt 含 `last_generated` |
 | S6 | 生成图内 `llm_call`（`llama-default`）+ 写回 | ✅ | ✅ | `llm_call` 写 `answer` → 后续生成节点 prompt 引用 `{{ answer }}`；证子步结果写回 |
 | S7 | 深度预算耗尽优雅收尾 | ✅ | ❌ | 工具结果 `data.ok=false` + `terminated_by_budget=true` + `error_code=BudgetExhausted`；harness 仍收尾 |
@@ -161,6 +161,7 @@
   `{ok, data, meta}`（`tool_call_executor.h:278-287`）：`data` = 工具 raw JSON（桥接 `run_meta_loop` 输出：
   `ok` / `error_code` / `terminated_by_budget` / `dynamic_paths` / `results`）；**失败时 `meta.error_code`
   被本地回路统一写成 `"Unknown"`**（`tool_call_executor.h:426-438`）⇒ 断言一律用 `data.error_code`。
+  （注：ADR-0023 v1.1 amendment 草案签批后 canonical wire code 变为 `meta.error_code` + 兼容期；届时按该 amendment D4 迁移断言，本轮基线不改。）
   mock 下该消息经 `MockLLMProvider::call_history()` 的 `GenerationRequest.messages` 读取（`TurnProviderAdapter`
   以 `messages` 传请求；`fold_turns=true` 时 `session.history()` 只有 user/assistant，不含 tool 消息）；
   子引擎生成请求在 `call_history()` 里 `prompt` 非空（`generate_subgraph` 用 `req.prompt`），harness 请求

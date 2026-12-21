@@ -3,7 +3,7 @@
 > **定位**: ADR 的**证据输入**（工作文档，非决策本身）。架构分析、分层模型、缺失能力评估在此沉淀；
 > 决策结论必须提升为 `docs/adr/` 的 ADR 才具备执行效力。治理规则见 [`../GOVERNANCE.md`](../GOVERNANCE.md) §一.5。
 >
-> **最后更新**: 2026-12-20 | **Owner**: Architecture Working Group
+> **最后更新**: 2026-12-21 | **Owner**: Architecture Working Group
 
 ---
 
@@ -33,6 +33,10 @@
 | `agent-orchestration-architecture-2026-08.md` | **多智能体编排架构总览**（5 层编排模型 + 5 种编排单元 + Loop×Pattern 行为矩阵 + 认知/领域协同 + 17 类应用场景映射 + LLM 编排蓝图 + 断链清单） | 🔍 Proposed (v1.5) | 2026-08-30 | 横切架构 / PDK Agent 家族 / Cognitive-Domain 协作演进（断链修复 P0 落地 / 场景智能体 P1 ship / Axis6 Phase 0+1 ship）|
 | [`meta-loop-architecture-2026-12.md`](meta-loop-architecture-2026-12.md) | **Meta-loop 架构定位**（turn loop 为核心架构；meta-loop 为 turn 内正交子能力；两套 loop 对照 + 使用场景判据 + 不变量 M1–M7 + as-built 消费者盘点） | 🔍 Proposed | 2026-12-18 | `generate_subgraph` 行为/文档变更 / ADR-0090 修订 / 真实消费者落地 |
 | [`turn-loop-example-2026-12.md`](turn-loop-example-2026-12.md) | **turn_loop 示例架构与验收**（turn loop + harness → `loop/meta_loop` 组合；场景矩阵 S1–S10 + AC-1..AC-14 验收判据 + as-built 装配约束） | 🔍 Proposed | 2026-12-19 | `loop/meta_loop` 桥接行为变更 / `ChatSession` 装配面变更 / 示例实现落地 |
+| [`loop-architecture-2026-12.md`](loop-architecture-2026-12.md) | **Loop 体系架构梳理**（三层循环模型、启动面矩阵、组合矩阵与结构性缺口索引） | 🔍 Proposed | 2026-12-21 | loop 归属/桥接/组合契约变化；组合矩阵或缺口索引更新 |
+| [`loop-cleanup-plan-2026-12.md`](loop-cleanup-plan-2026-12.md) | **Loop 结构性风险清理（P0）**（默认路径、legacy 语义陷阱、错误码、TLS provider、预算/取消/策略穿透、fork 语义、deprecated/清单漂移、`L-C9` 取消断链） | 🔍 Proposed | 2026-12-21 | `L-C1`–`L-C9` 路由裁决 / 清理项 ship / 新结构性风险发现 |
+| [`loop-contracts-observability-2026-12.md`](loop-contracts-observability-2026-12.md) | **Loop 组合契约与可观测性改进（P1）**（ExecutionContext、事件/Trace/Replay、子引擎契约、meta 硬化、结构化并发、上下文/记忆、evolution 集成） | 🔍 Proposed | 2026-12-21 | `L-I1`–`L-I8` 落地/拆分；事件主题/契约变更 |
+| [`sota-agent-engine-principles-2026-12.md`](sota-agent-engine-principles-2026-12.md) | **SOTA Agent 引擎原则与路线**（十条架构原则、目标参考架构、Phase 0–4 路线、指标与反模式） | 🔍 Proposed | 2026-12-21 | 架构原则/目标架构/路线图更新；Phase 出口评估 |
 | `axis6-chain-workflow-architecture-2026-08.md` | **Axis6 Chain 完整工作流程架构**（双图宇宙第一性原理 + 6 阶段工作流程 + EvolutionReadinessGate + WorkflowMaterializer + GenerateSubGraph×Axis6 关系 + 7 项缺口 G1-G7） | 🔍 Proposed (v1.0) | 2026-08-31 | G1-G7 缺口修复 / ADR-0061-08 v1.1 Approved / GenerateSubGraph 断链修复 |
 | [`engineering-patterns.md`](engineering-patterns.md) | **工程模式库**（根 `AGENTS.md` `## ENGINEERING PATTERNS` 迁出的判据正文，16 条模式，编号沿用原编号；ADR-0093 D3 的判据落点） | ✅ Approved（ADR-0093 2026-12-13 签批；形态守卫已在默认门禁） | 2026-12-13 | 新模式沉淀 / 模式编号变更（须同步 `AGENTS.md` 索引表与守卫 `EXPECTED_PATTERN_IDS`） |
 | `multi-domain-agent-architecture.md` | **多领域智能体架构与服务协作**（Cognitive/Domain 分层 + IInteractionBus 事件驱动 + PDK 工具注册 + DSL DAG 直传） | ✅ Active (v1.0, 2026-08-30 从 `docs/guides/` 迁入) | 2026-08-30 | ADR-0020 / 0082 状态变化, 或 Cognitive-Domain 协作机制演进 |
@@ -67,7 +71,7 @@
 |----|------|
 | 谁可以写 | 任何人（Architecture Working Group 评审） |
 | 合并条件 | ① 头部四字段齐全 ② 计数数据可复现（附验证命令）③ 不与现有 ADR 结论冲突（冲突须先改 ADR） |
-| 数据引用 | ADR 状态一律引用 `adr-implementation-status-gap-analysis.md`，禁止维护状态副本表 |
+| 数据引用 | ADR 状态唯一事实源 = `docs/adr/*.md` 的 `## 状态` 字段；`docs/active-status.md` / `docs/README.md` / `docs/adr-management/relationships.md` / `adr-implementation-status-gap-analysis.md` 为滚动视图层（与 ADR 文件冲突时以 ADR 文件为准）；禁止新增重复状态副本表 |
 | 生命周期 | 结论被 ADR 吸收 → 文档标注承接关系保留；被新分析替代 → ⛔ Superseded → 归档 |
 | 审查频率 | 每月 1 次（与 GOVERNANCE.md 季审视并行，本目录单独月度档） |
 
@@ -99,3 +103,4 @@
 | 2026-08-24 | **v1.1 Oracle 评审输入**: `capability-application-map-2026-08.md` §八 新增 Agent 蒸馏+自进化专题（Oracle session ses_fcba5e477ffeG9wEBHVhU64J0o 识别 6 项架构层缺口 G10-G15）；§一/§二/§三/§四/§五 全部对齐 v1.1；新增 T14-T22 任务映射（E 轨工程 + R 轨研究双轨） |
 | 2026-08-24 | **v1.1.2-1.1.3 任务推进**: T14 行为回归套件 ship（6 cases PASS, 183/183 ctest 0 回归, OpenSpec validate --strict PASS）；3 个新 ADR 草案（ADR-0083 IEvaluator + ADR-0080 v1.2 amendment + ADR-0061-13 蒸馏输出格式）；新建 pdk-chat-demo-distill-source-survey 调研报告（推荐 SessionWriter JSONL 作为过渡数据源） |
 | 2026-09-20 | **v2.6.0 / Phase 6c MetaRSI-v1 关键路径 ship**: ADR-0086 v1.0+v1.1 ✅ Approved (2026-09-20) — `agenticdsl::evolution` 命名空间 `attribution_record.h` + `attribution_version_pair_diff.h` + `src/evolution/` (新增 `agenticdsl_evolution` 静态库) + `tests/test_credit_assignment.cpp` 12 cases / 40 assertions PASS + 4 atomic commits (5819f55 feat + 9deca7d docs ADR + 53396cf docs C3 + 798b6c6 chore archive) + merge commit `886def1`。`capability-application-map-2026-08.md` §一 +#32 (31→32 项能力, L4 12→13, v2.4+v2.5 新增行) + §六 6.1 验证附录 + ADR-0086 grep 验证命令。`self-evolution-architecture-2026-08.md` §1.3 信用分配契约 + §五 ADR-0086 行 + §七 #6 Approved 翻牌 + 头部 v1.2→v1.3。`docs/README.md` ADR 表 ADR-0086 行状态翻牌 🔍 Proposed → ✅ Approved (v1.1, 2026-09-20) + 字段扩展 (HarnessChange + kMinBaselineSamples + judge_data_freshness + GenomeVersion)。**G16 Closed, C3 h-d-m-transition-guard unblocked, C4 harness-rsi-pilot 待填**。 |
+| 2026-12-21 | **Loop 体系文档组沉淀**：新增 `loop-architecture-2026-12.md`（三层循环、启动面、组合矩阵、缺口索引）、`loop-cleanup-plan-2026-12.md`（P0 结构风险 `L-C1`–`L-C9`，含 oracle 复核新增 `L-C9` 取消断链）、`loop-contracts-observability-2026-12.md`（P1 改进 `L-I1`–`L-I8`）、`sota-agent-engine-principles-2026-12.md`（SOTA 原则/路线）；均为 🔍 Proposed 证据输入，决策仍归 ADR/OpenSpec。同批 ADR-0095/0096/0097 + ADR-0023 v1.1 amendment 起草并于同日经作者签批（✅ Approved）；ADR-0094 同日 as-built 签批；对齐审计见 `.rddf/reviews/loop-doc-alignment-2026-12-21.md`。 |

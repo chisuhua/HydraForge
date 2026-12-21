@@ -3,7 +3,7 @@
 > 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 115
+> ADR 总数: 119
 
 ---
 
@@ -39,6 +39,7 @@
 | adr-0022 | 插件加载机制 | ✅ Approved | 2026-06-24 |  |
 | adr-0023 | ADR-0023 Implementation Scope Audit | 📋 Audit | 2026-06-24 |  |
 | adr-0023 | ToolResult 标准化 | ✅ Approved | 2026-06-24 |  |
+| adr-0023 | ADR-0023 v1.1 amendment：ToolResult 错误信封 lossless wire code 与字段优先级 | ✅ Approved | Unknown |  |
 | adr-0030 | ADR-0030 V2: Phase 2 异步运行时（Taskflow DAG + std::jthread Worker Pool） | 🟡 Partial | 2026-06-26 |  |
 | adr-0031 | IExecutionPolicy 执行策略与三模式审批 | 🟡 Partial | 2026-05-27 |  |
 | adr-0033 | ADR-0033 Implementation Scope Audit | 📋 Audit | Unknown |  |
@@ -125,7 +126,10 @@
 | adr-0091 | 工具调用协议以原生 function calling 为默认，自由文本解析降级为 fallback | 🟡 Partial | Unknown |  |
 | adr-0092 | ADR-0092：外部工具的审批判据归属 | ✅ Approved | Unknown |  |
 | adr-0093 | AGENTS.md 定位为 agent 运行时契约（不再承载流水账） | ✅ Approved | Unknown |  |
-| adr-0094 | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离 | 🔍 Proposed | Unknown |  |
+| adr-0094 | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离 | ✅ Approved | Unknown |  |
+| adr-0095 | ChatSession 默认控制路径收敛与 legacy 隐式 fallback 处置 | ✅ Approved | Unknown |  |
+| adr-0096 | run 级执行作用域是 provider、取消、预算与用量归属的跨层权威 | ✅ Approved | Unknown |  |
+| adr-0097 | 子引擎工具面边界、审批传播与审计安全契约 | ✅ Approved | Unknown |  |
 
 ---
 
@@ -161,6 +165,7 @@ graph TD
     adr_0022["adr-0022: 插件加载机制"]
     adr_0023["adr-0023: ADR-0023 Implementation Scope Audit"]
     adr_0023["adr-0023: ToolResult 标准化"]
+    adr_0023["adr-0023: ADR-0023 v1.1 amendment：ToolResult 错误信封 "]
     adr_0030["adr-0030: ADR-0030 V2: Phase 2 异步运行时（Taskflow DAG "]
     adr_0031["adr-0031: IExecutionPolicy 执行策略与三模式审批"]
     adr_0033["adr-0033: ADR-0033 Implementation Scope Audit"]
@@ -248,6 +253,9 @@ graph TD
     adr_0092["adr-0092: ADR-0092：外部工具的审批判据归属"]
     adr_0093["adr-0093: AGENTS.md 定位为 agent 运行时契约（不再承载流水账）"]
     adr_0094["adr-0094: harness → meta-loop 桥接：单一工具 `loop/meta_l"]
+    adr_0095["adr-0095: ChatSession 默认控制路径收敛与 legacy 隐式 fallback"]
+    adr_0096["adr-0096: run 级执行作用域是 provider、取消、预算与用量归属的跨层权威"]
+    adr_0097["adr-0097: 子引擎工具面边界、审批传播与审计安全契约"]
 
     adr_0031 --> adr_0002
     adr_0031 --> adr_0019
@@ -265,7 +273,7 @@ graph TD
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 115 个节点、12 条依赖边、2 条替代边。
+> 图中包含 119 个节点、12 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -292,11 +300,11 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 60 |
+| ✅ Approved | 65 |
 | 🟡 Partial | 11 |
 | ❌ Not Implemented | 1 |
 | ⛔ Superseded | 1 |
-| 🔍 Proposed | 8 |
+| 🔍 Proposed | 7 |
 | 📋 Reserved | 2 |
 | 📋 Audit | 32 |
 

@@ -203,6 +203,8 @@ ToolRegistry::call_tool(name, args):
 
 ### 2.4 Loop Agent 双重模型（ADR-0060 决策 3）
 
+> ⚠️ **事件名已过时（2026-12-21 注）**：`loop.*` 主题已由 ADR-0090 整族退役并改由 `harness.*` 单点发射（`harness.turn.start/end/decision`、`harness.run.done/error`；见 ADR-0068 附录 A 注）。下表保留作历史对照，现行事件契约以 ADR-0068 与 ADR-0090 为准。
+
 ```
 ┌──────────────────────────┬────────────────────────────────┐
 │ tau yield                │ HydraForge                      │

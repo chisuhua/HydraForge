@@ -105,7 +105,11 @@ docs/
 | `adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md` | ADR-0089 v1.4 amendment: Soft-Deprecate ReactLoop / PlanExecuteLoop / DEFINE_AGENT (C++ Agent Loop 软停用, ForkJoinLoop 不在范围) | ✅ Approved (2026-10-10 ship — commits `7dc83a7`/`87aadc4`/`96172e3`, Oracle dual-review 通过; canonical surface 于 2026-11-28 被 ADR-0090 修订为「DSL 单 turn + harness 并列」) |
 | `adr-0090-turn-loop-ownership-cpp-harness.md` | turn/run 循环由 C++ Harness 持有, DSL 降级为单 turn 推理与编排 (三态定义 + 事件单点发射 + max_turns 取代 max_steps) | ✅ Approved (2026-12-16 翻牌 — 决策未变; §五 Verification V1…V9 全勾：V4 真实 LLM 已跑通 · V5/V7/V8 均已兑现（V8 逐条核对见 §七.3）) |
 | `adr-0091-native-tool-calling-protocol.md` | 工具调用协议以原生 function calling 为默认, 自由文本解析降级为 fallback (provider 承载 messages/tools/tool_calls + 声明集 + 事件单点) | 🟡 Partial (2026-11-30 翻牌 — 决策未变; 协议层 + 声明集已落地并勾选 V-F1/V1/V3/V6/V10; 参数校验 / 截断 / 并行 / fallback 能力表未落地) |
-| `adr-0094-meta-loop-harness-bridge.md` | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`（子引擎隔离 / 上下文与失败真值表 / per-invocation 预算 / 工具白名单） | 🔍 Proposed (2026-12-19 起草；oracle 1 轮 REJECT→修订→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER；实施 commit `38d0ae04`，V1–V8 已勾) |
+| `adr-0094-meta-loop-harness-bridge.md` | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`（子引擎隔离 / 上下文与失败真值表 / per-invocation 预算 / 工具白名单） | ✅ Approved (2026-12-21 as-built 签批；D4/D6/V7 限制保留待 ADR-0096 实施同步；此前 2026-12-19 起草、oracle+critic 审稿通过、实施 commit `38d0ae04` V1–V8 已勾) |
+| `adr-0095-default-loop-path-convergence.md` | ChatSession 默认控制路径收敛（默认 harness；`enable_turn_loop=true` 缺配置 fail-fast；只弃用隐式 3b fallback；默认 harness ≠ 默认暴露 meta-loop） | ✅ Approved (2026-12-21 作者批准；默认翻转按阶段 A/B 条件门，不早于签批后 1 Sprint/5 工作日观察窗) |
+| `adr-0096-loop-execution-scope-authority.md` | run 级执行作用域为 provider/取消/预算/用量归属的跨层权威（L3/L1 provider resolver、同一取消域、父子限额真值表、单账本多投影） | ✅ Approved (2026-12-21 作者批准；父 run 限额优先归因已写入 D3) |
+| `adr-0097-subengine-capability-approval-audit.md` | 子引擎工具面边界、审批传播与审计安全契约（工具面 `isolated` 默认 / 审批面独立 fail-closed / 无 `uncensored` / 宿主转发默认关闭） | ✅ Approved (2026-12-21 作者批准) |
+| `adr-0023-v1-1-amendment-tool-error-envelope.md` | ADR-0023 v1.1 amendment：ToolResult 错误信封 lossless wire code + 字段优先级（已知 typed enum + 扩展 wire string；不改枚举） | ✅ Approved (2026-12-21 作者批准；canonical `meta.error_code` + 顶层 typed mirror；`error.code`/`data.error_code` 兼容期 ≥ 1 Sprint/下一个小版本) |
 
 ### adr/plugin/ - Plugin 化候选清单
 
@@ -164,6 +168,10 @@ docs/
 | `2026-11-27-coding-agent-objective.md` | **Pi 对齐目标与架构**（L3.5 Harness + 关键决策 + 非目标） | ✅ Active — Pi 对齐工作的"目标是什么"的唯一来源 |
 | `2026-11-30-coding-agent-phase1-as-built.md` | **Phase 1–4.2 as-built**（逐条能力 × 证据 × 遗留；含覆盖率复算账本） | 🔄 滚动更新（Phase 4 收口前持续追加） |
 | `2026-12-04-pi-alignment-phase3-closure.md` | **Phase 3 出口判定**（四判据 + 9 change + 质量债登记） | ✅ Phase 3 已收口 |
+| [`loop-architecture-2026-12.md`](architecture/loop-architecture-2026-12.md) | **Loop 体系架构梳理**（三层循环、启动面矩阵、组合矩阵、结构性缺口索引） | 🔍 Proposed |
+| [`loop-cleanup-plan-2026-12.md`](architecture/loop-cleanup-plan-2026-12.md) | **Loop 结构性风险清理（P0）**（`L-C1`–`L-C9`） | 🔍 Proposed |
+| [`loop-contracts-observability-2026-12.md`](architecture/loop-contracts-observability-2026-12.md) | **Loop 组合契约与可观测性改进（P1）**（`L-I1`–`L-I8`） | 🔍 Proposed |
+| [`sota-agent-engine-principles-2026-12.md`](architecture/sota-agent-engine-principles-2026-12.md) | **SOTA Agent 引擎原则与路线**（十条原则、参考架构、Phase 0–4、指标） | 🔍 Proposed |
 
 > 归档版本（v1.0/v1.1 架构、v1 SOTA 定位）见 [archive/architecture/](archive/architecture/)。
 
@@ -335,3 +343,4 @@ docs/
 | 2026-06-12 | Stage 2 / Task 9：合并 `memory.md` (MEP-001 v3.2 Draft) + `dsl.md` §10.3 为 `memory-v3.10.md`；`memory.md` 已删除 |
 | 2026-07-31 | 文档治理修正：新增 architecture/ 章节 + 其他目录速览；ADR 表补齐 0030/0037-0039/0042/0045/0046/0050/0051/0052-0066 行；目录结构块补全 8 个缺失目录；`application-layer-sota-positioning.md` v1 归档至 `archive/architecture/` |
 | 2026-12-07 | **P0 文档沉淀**：新增 `specs/tool-exposure-and-annotations.md` / `specs/mcp-client.md` / `guides/chat-agent-cli.md`；`specs/` 补登 `extension-events.md`；`architecture/` 补登 3 篇 Pi 对齐文档（此前索引 0 收录，实为孤儿风险）；`architecture/README.md` 同步 |
+| 2026-12-21 | 新增 `architecture/loop-architecture-2026-12.md` / `loop-cleanup-plan-2026-12.md` / `loop-contracts-observability-2026-12.md` / `sota-agent-engine-principles-2026-12.md`（Loop 体系事实基线、P0 清理、P1 契约与可观测性、SOTA 原则与路线）；ADR-0095 / ADR-0096 / ADR-0097 / ADR-0023 v1.1 amendment 经作者签批（Approved），ADR-0094 同日 as-built 签批（D4/D6/V7 限制保留待 ADR-0096 实施同步）；`architecture/README.md` 同步索引；对齐审计记录 `.rddf/reviews/loop-doc-alignment-2026-12-21.md` |

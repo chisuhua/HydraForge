@@ -102,17 +102,28 @@ TEST_CASE("loop/set_parent_provider callable", "[loop-agent][plugin]") {
     engine.reset();
 }
 
-TEST_CASE("loop/run mock fallback when no provider", "[loop-agent][plugin][fallback]") {
+TEST_CASE("loop/run fails with ProviderNotConfigured when no provider (L-C2a)",
+          "[loop-agent][plugin][fallback]") {
     ensure_plugin_path_env();
     hydraforge::PluginLoader loader;
     auto engine = std::make_unique<DSLEngine>(std::vector<ParsedGraph>{});
     REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+    // No parent provider + no explicit mock_fallback => must fail (no silent fake success).
     auto result = engine->get_tool_registry().call_tool("loop/run",
         std::unordered_map<std::string, std::string>{{"loop_type", "react"}, {"prompt", "test"}});
-    REQUIRE(result.contains("response"));
-    REQUIRE(result.value("ok", false) == true);
-    bool no_error_code_or_null = !result.contains("error_code") || result["error_code"].is_null();
-    REQUIRE(no_error_code_or_null);
+    REQUIRE(result.value("success", true) == false);
+    REQUIRE(result.value("ok", true) == false);
+    REQUIRE(result.value("error_code", "") == "ProviderNotConfigured");
+
+    // Explicit mock_fallback=true is allowed (test/mock wiring) but must not fake usage.
+    auto mock_result = engine->get_tool_registry().call_tool("loop/run",
+        std::unordered_map<std::string, std::string>{
+            {"loop_type", "react"}, {"prompt", "test"}, {"mock_fallback", "true"}});
+    REQUIRE(mock_result.value("success", false) == true);
+    REQUIRE(mock_result.value("ok", false) == true);
+    REQUIRE(mock_result.value("tokens_used", 1) == 0);
+    REQUIRE(mock_result.value("cost_usd", 1.0) == 0.0);
+    REQUIRE(mock_result.value("usage_available", true) == false);
     engine.reset();
 }
 

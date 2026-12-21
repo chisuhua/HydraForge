@@ -59,9 +59,10 @@
 | 路径 | 触发条件 | `ok` | `success` | `error_code` | `response` | `steps` |
 |------|---------|:---:|:---:|----------|----------|:---:|
 | #1 | Invalid loop_type | `false` | `false` | `"InvalidParams"` | — | — |
-| #2 | Mock fallback (parent provider 未设) | `true` | `true` | `null` | `"[loop_agent/...]"` | `1` |
+| #2 | 显式 `mock_fallback=true`（仅 mock/测试装配，**不伪造 usage**：`usage_available=false`） | `true` | `true` | `null` | `"[loop_agent/...]"` | `1` |
+| #2' | parent provider 未设且未显式 `mock_fallback=true` | `false` | `false` | `"ProviderNotConfigured"` | `""` | `0` |
 | #3 | cancellation_token stop_requested | `false` | `false` | `"Cancelled"` | `""` | `0` |
-| #4 | DSL 执行成功 | `true` | `true` | `null` | `<LLM 输出>` | `1` |
+| #4 | DSL 执行成功（`tokens_used=0`/`cost_usd=0`，`usage_available=false`） | `true` | `true` | `null` | `<LLM 输出>` | `1` |
 | #4' | DSL 执行失败 | `false` | `false` | `"Unknown"` | `<fallback>` | `1` |
 | #5 | catch 异常 | `false` | `false` | `"Unknown"` | `""` | `0` |
 
@@ -260,7 +261,7 @@ ctest -R test_loop_agent_plugin --output-on-failure
 22 个 TEST_CASE（C1 loop-agent-tools 后）:
 - `LoopAgent loads and registers tools` (加载验证)
 - `loop/set_parent_provider callable` (配置)
-- `loop/run mock fallback when no provider` (#2)
+- `loop/run fails with ProviderNotConfigured when no provider (L-C2a)` (#2'/#2)
 - `loop/run rejects invalid loop_type` (#1)
 - `loop/run file-not-found error path` (#5)
 - `all loop agent DSL files exist and are loadable`

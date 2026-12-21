@@ -19,8 +19,11 @@
 #include "common/tools/registry.h"
 #include "core/engine.h"
 
+#include <atomic>
+#include <chrono>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 using hydraforge::pdk::AgentHarness;
@@ -48,6 +51,29 @@ class ScriptedTurnProvider : public agenticdsl::ITurnProvider {
     auto next = script.front();
     script.erase(script.begin());
     return next;
+  }
+};
+
+/// 阻塞到 stop_token 被请求的 provider（用于 ChatSession 取消回归，L-C9）。
+class BlockingTurnProvider : public agenticdsl::ITurnProvider {
+ public:
+  std::atomic<bool> started{false};
+
+  agenticdsl::TurnResponse generate(const agenticdsl::TurnRequest&,
+                                     std::stop_token token) override {
+    started.store(true, std::memory_order_release);
+    for (int i = 0; i < 600 && !token.stop_requested(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    agenticdsl::TurnResponse r;
+    if (token.stop_requested()) {
+      r.ok = false;
+      r.error_message = "cancelled";
+    } else {
+      r.ok = true;
+      r.text = "timeout";
+    }
+    return r;
   }
 };
 
@@ -542,6 +568,49 @@ TEST_CASE("chat session uses the harness when enable_turn_loop is on",
   REQUIRE(user_msgs == 1);
 }
 
+TEST_CASE("ChatSession::request_stop cancels an in-flight harness provider call",
+          "[agent-harness][cancellation][lc9]") {
+  ChatSessionFixture fx(/*enable_turn_loop=*/true);
+  auto provider = std::make_shared<BlockingTurnProvider>();
+  fx.session->set_provider(provider);
+
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&]() { result = fx.session->chat("hello"); });
+
+  for (int i = 0; i < 400 && !provider->started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider->started.load(std::memory_order_acquire));
+
+  fx.session->request_stop();
+  worker.join();
+
+  REQUIRE_FALSE(result.success);
+}
+
+TEST_CASE("external stop_token cancels an in-flight harness provider call",
+          "[agent-harness][cancellation][lc9]") {
+  ChatSessionFixture fx(/*enable_turn_loop=*/true);
+  auto provider = std::make_shared<BlockingTurnProvider>();
+  fx.session->set_provider(provider);
+
+  std::stop_source external_stop;
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&]() {
+    result = fx.session->chat("hello", external_stop.get_token());
+  });
+
+  for (int i = 0; i < 400 && !provider->started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider->started.load(std::memory_order_acquire));
+
+  external_stop.request_stop();
+  worker.join();
+
+  REQUIRE_FALSE(result.success);
+}
+
 TEST_CASE("harness injects a steering message at the turn boundary",
           "[agent-harness][pi-5]") {
   auto registry = make_registry();
@@ -698,6 +767,19 @@ TEST_CASE("chat session keeps the legacy loop/run path when enable_turn_loop is 
   REQUIRE(result.success);
   REQUIRE(result.response == "legacy loop response");
   REQUIRE(provider->requests.empty());  // 开关关闭 ⇒ provider 不被调用
+}
+
+TEST_CASE("explicit enable_turn_loop fails fast when no provider is configured (ADR-0095 stage A)",
+          "[agent-harness][chat-session][stage-a]") {
+  ChatSessionFixture fx(/*enable_turn_loop=*/true);
+  // No provider injected: must NOT silently fall back to the legacy loop/run stub.
+  auto result = fx.session->chat("hello");
+
+  REQUIRE_FALSE(result.success);
+  REQUIRE(result.response.empty());
+  REQUIRE(result.response.find("legacy loop response") == std::string::npos);
+  REQUIRE(result.error_message.find("turn provider") != std::string::npos);
+  REQUIRE(result.error_message.find("enable_turn_loop=false") != std::string::npos);
 }
 
 // ────────────────────────────────────────────────────────────────

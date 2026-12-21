@@ -34,6 +34,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <queue>
 #include <thread>
@@ -752,8 +753,17 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     {
         std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
         impl_->current_cancellation_id_ = cancellation_id;
-        if (token.stop_possible()) {
-            impl_->current_token_ = token;
+        // L-C9: harness must receive the registered source's token so request_stop() works.
+        impl_->current_token_ = source->get_token();
+    }
+    // Link the caller-supplied stop_token onto the same cancellation source (external cancel
+    // must keep working on both harness and legacy paths). Kept alive until chat() returns.
+    std::unique_ptr<std::stop_callback<std::function<void()>>> external_stop_bridge;
+    if (token.stop_possible()) {
+        external_stop_bridge = std::make_unique<std::stop_callback<std::function<void()>>>(
+            token, [source]() { source->request_stop(); });
+        if (token.stop_requested()) {
+            source->request_stop();
         }
     }
 
@@ -790,11 +800,32 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     // 3. 获取 LLM 响应
     //    3a. harness turn 体 (ADR-0090 §二.1): enable_turn_loop 开启且 provider 已注入
     //    3b. 既有路径: 统一经 Loop Agent 工具 (loop/run) 执行 —— 一次 chat 一次 DSL 执行
-    //        (loop_agent 内部决定 mock fallback (parent provider 未设置) 或真实 DSL 执行)
+    //        (provider=="mock" 时显式 mock_fallback=true；缺 parent provider 且未显式
+    //         mock_fallback 时 loop/run 返回 ProviderNotConfigured，不再假成功)
     //
-    //    开关默认关闭 ⇒ 3b 路径逐字不变 (零回归)。
-    const bool use_harness = impl_->agent_cfg.enable_turn_loop &&
+    //    开关默认关闭（阶段 B 之前）⇒ 显式 legacy 路径保持兼容。
+    // ADR-0095 D1 阶段 A（2026-12-21）：显式 enable_turn_loop=true 即要求 harness；
+    // 缺 provider / harness 时 fail-fast，**不再静默回退** legacy loop/run。
+    // 默认值翻转（阶段 B）仍按 ADR 的时间窗另做，本条不改默认。
+    const bool harness_requested = impl_->agent_cfg.enable_turn_loop;
+    const bool use_harness = harness_requested &&
                              impl_->turn_provider_ && impl_->harness_;
+    if (harness_requested && !use_harness) {
+        result.success = false;
+        result.error_message =
+            !impl_->turn_provider_
+                ? "turn loop enabled (enable_turn_loop=true) but no turn provider configured; "
+                  "call set_provider()/set_llm_provider(), or set enable_turn_loop=false "
+                  "explicitly for legacy loop/run"
+                : "turn loop enabled (enable_turn_loop=true) but harness is not available";
+        const std::string fail_code =
+            !impl_->turn_provider_ ? "ProviderNotConfigured" : "Unknown";
+        impl_->bus->emit(agenticdsl::EventBuilder("harness.run.error")
+            .args(nlohmann::json{{"error_code", fail_code},
+                                 {"message", result.error_message}})
+            .meta(nlohmann::json{{"session_id", session_id_}})
+            .build());
+    }
     try {
         if (use_harness) {
             // ---- 3a. harness turn 体 ----
@@ -862,6 +893,14 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                 impl_->current_cancellation_id_.clear();
             }
             // 事件由 harness 单点发射 (harness.turn.* / harness.run.*) —— 此处不重复发
+        } else if (harness_requested) {
+            // ADR-0095 阶段 A：显式要求 harness 但装配缺失 ⇒ 已 fail-fast，绝不落到 legacy。
+            if (!cancellation_id.empty()) {
+                impl_->cancellation_registry_->unregister(cancellation_id);
+                std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
+                impl_->current_token_ = std::stop_token{};
+                impl_->current_cancellation_id_.clear();
+            }
         } else {
         // Loop Agent 工具 — 唯一 ReAct 执行路径
         std::unordered_map<std::string, std::string> loop_args;

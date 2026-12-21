@@ -743,3 +743,62 @@ TEST_CASE("U3: soft END inside a dynamic graph fork branch is honored",
   dsl::expect_trace_has(h, "/dynamic/d1/e2");
 }
 
+// ── L-C7: fork 分支内不支持 generate_subgraph（解析阶段确定性拒绝）──────────
+TEST_CASE("L-C7: parser rejects generate_subgraph inside a fork branch",
+          "[meta-loop][e2e][fork-branch][lc7]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/f"]}
+    - {id: f, type: fork, branches: ["/main/task_a", "/main/task_b"], next: ["/main/j"]}
+    - {id: task_a, type: generate_subgraph, prompt_template: "x", output_keys: ["p"], next: ["/main/j"]}
+    - {id: task_b, type: assign, assign: {b_ran: "yes"}, next: ["/main/j"]}
+    - {id: j, type: join, join_strategy: "all"}
+  )");
+  bool threw = false;
+  try {
+    auto engine = DSLEngine::from_markdown(md);
+    (void)engine;
+  } catch (const std::exception& e) {
+    threw = true;
+    const std::string msg = e.what();
+    INFO("error: " << msg);
+    REQUIRE(msg.find("InvalidParams") != std::string::npos);
+    REQUIRE(msg.find("fork: /main/f") != std::string::npos);
+    REQUIRE(msg.find("branch: /main/task_a") != std::string::npos);
+    REQUIRE(msg.find("node: /main/task_a") != std::string::npos);
+  }
+  REQUIRE(threw);
+}
+
+TEST_CASE("L-C7: generate_subgraph after a join is allowed (fork branch boundary)",
+          "[meta-loop][e2e][fork-branch][lc7]") {
+  auto md = graph(R"(
+    - {id: start, type: start, next: ["/main/f"]}
+    - {id: f, type: fork, branches: ["/main/task_a", "/main/task_b"], next: ["/main/j"]}
+    - {id: task_a, type: assign, assign: {a_ran: "yes"}, next: ["/main/j"]}
+    - {id: task_b, type: assign, assign: {b_ran: "yes"}, next: ["/main/j"]}
+    - {id: j, type: join, join_strategy: "all", next: ["/main/gen"]}
+    - {id: gen, type: generate_subgraph, prompt_template: "next", output_keys: ["p"], next: ["/main/end"]}
+    - {id: end, type: end}
+  )");
+  REQUIRE_NOTHROW(DSLEngine::from_markdown(md));
+}
+
+TEST_CASE("L-C7: generated dynamic graph with fork-branch generate_subgraph is rejected",
+          "[meta-loop][e2e][fork-branch][lc7]") {
+  Harness h(main_with_gen(/*gen_has_next=*/false));
+  h.mock().set_fixed_response(dynamic_graph("d1", R"(
+    - {id: start, type: start, next: ["/dynamic/d1/f"]}
+    - {id: f, type: fork, branches: ["/dynamic/d1/task_a"], next: ["/dynamic/d1/j"]}
+    - {id: task_a, type: generate_subgraph, prompt_template: "again", output_keys: ["p"], next: ["/dynamic/d1/j"]}
+    - {id: j, type: join, join_strategy: "all"}
+  )"));
+
+  auto r = h.run();
+
+  INFO("message: " << r.message);
+  REQUIRE_FALSE(r.success);
+  REQUIRE(r.message.find("InvalidParams") != std::string::npos);
+  REQUIRE(r.message.find("fork: /dynamic/d1/f") != std::string::npos);
+  REQUIRE(r.message.find("node: /dynamic/d1/task_a") != std::string::npos);
+}
+

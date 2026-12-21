@@ -13,6 +13,7 @@
 #include "agenticdsl/contract/inmemory_bus.h"
 #include "agenticdsl/contract/i_stream_redactor.h"
 #include "agenticdsl/tools/tool_call_executor.h"
+#include "common/policy/agent_mode_policy.h"
 #include "common/tools/registry.h"
 #include "common/tools/tool_coordinator.h"
 
@@ -174,4 +175,160 @@ TEST_CASE("coordinator path carries session_id in meta only", "[policy][payload]
     REQUIRE(s.meta_has_session);
     REQUIRE(s.meta_session == "sess-coord");
   }
+}
+
+// ── ADR-0023 v1.1: wire error_code 贯穿执行回路 / tool message / 事件 / 审计 ──
+TEST_CASE("executor preserves lossless wire error_code in result, message and end event",
+          "[policy][error_envelope]") {
+  ToolRegistry reg;
+  reg.register_tool_function_contextual("t.fail", meta_for("t.fail"),
+      [](const std::unordered_map<std::string, std::string>&, const ToolCallContext&) {
+        return nlohmann::json{{"ok", false},
+                              {"success", false},
+                              {"error_code", "ProviderNotConfigured"},
+                              {"error", "missing parent provider"}};
+      });
+
+  auto bus = std::make_shared<InMemoryBus>();
+  std::mutex mu;
+  std::vector<nlohmann::json> ends;
+  bus->subscribe("tool.execution.end", [&](const BusEvent& ev) {
+    std::lock_guard<std::mutex> lock(mu);
+    ends.push_back(ev.payload.data);
+  });
+
+  auto batch = execute_tool_calls(reg, {ToolCall{"c1", "t.fail", "{}"}}, "sess-wire", bus.get());
+  bus->wait_for_drain();
+
+  REQUIRE(batch.outcomes.size() == 1);
+  const auto& result = batch.outcomes[0].result;
+  REQUIRE_FALSE(result.ok);
+  REQUIRE(result.meta.value("error_code", std::string{}) == "ProviderNotConfigured");
+  REQUIRE(result.meta.value("error_message", std::string{}) == "missing parent provider");
+  REQUIRE(result.error_code.has_value());
+  REQUIRE(*result.error_code == ErrorCode::Unknown);  // 不新增枚举值
+
+  const auto msg = nlohmann::json::parse(batch.tool_messages[0].content);
+  REQUIRE(msg["meta"]["error_code"] == "ProviderNotConfigured");
+  REQUIRE(msg["meta"]["error_message"] == "missing parent provider");
+
+  std::lock_guard<std::mutex> lock(mu);
+  REQUIRE(ends.size() == 1);
+  REQUIRE(ends[0]["ok"] == false);
+  REQUIRE(ends[0]["error_code"] == "ProviderNotConfigured");
+}
+
+TEST_CASE("coordinator preserves wire error_code in result, end event and audit completed",
+          "[policy][error_envelope]") {
+  ToolRegistry reg;
+  reg.register_tool_function_contextual("t.coord_fail", meta_for("t.coord_fail"),
+      [](const std::unordered_map<std::string, std::string>&, const ToolCallContext&) {
+        return nlohmann::json{{"ok", false},
+                              {"success", false},
+                              {"error_code", "ProviderNotConfigured"},
+                              {"error", "missing parent provider"}};
+      });
+
+  auto bus = std::make_shared<InMemoryBus>();
+  std::mutex mu;
+  nlohmann::json end_data;
+  nlohmann::json completed_data;
+  nlohmann::json completed_meta;
+  bus->subscribe("tool.execution.end", [&](const BusEvent& ev) {
+    std::lock_guard<std::mutex> lock(mu);
+    end_data = ev.payload.data;
+  });
+  bus->subscribe("tool.audit.completed", [&](const BusEvent& ev) {
+    std::lock_guard<std::mutex> lock(mu);
+    completed_data = ev.payload.data;
+    completed_meta = ev.payload.meta;
+  });
+
+  auto policy = std::make_shared<AgentModePolicy>();
+  ToolCoordinator coord(reg, policy,
+                        [](const ApprovalRequest&, int) { return true; }, bus);
+  ToolCallContext ctx;
+  ctx.session_id = "sess-coord-wire";
+  ctx.caller_layer = "workflow";
+  auto result = coord.execute(meta_for("t.coord_fail"), ctx, {});
+  bus->wait_for_drain();
+
+  REQUIRE_FALSE(result.ok);
+  REQUIRE(result.meta.value("error_code", std::string{}) == "ProviderNotConfigured");
+  REQUIRE(result.error_code.has_value());
+  REQUIRE(*result.error_code == ErrorCode::Unknown);
+
+  std::lock_guard<std::mutex> lock(mu);
+  REQUIRE_FALSE(end_data.is_null());
+  REQUIRE(end_data["ok"] == false);
+  REQUIRE(end_data["error_code"] == "ProviderNotConfigured");
+  REQUIRE_FALSE(completed_data.is_null());
+  REQUIRE(completed_data["ok"] == "false");
+  REQUIRE(completed_data["error_code"] == "ProviderNotConfigured");
+  REQUIRE(completed_meta["error_code"] == "ProviderNotConfigured");
+}
+
+TEST_CASE("executor backend failure preserves wire error_code in result and tool message",
+          "[policy][error_envelope]") {
+  struct FailingBackend : IToolExecutionBackend {
+    ToolResult execute(const ToolCall&, const ToolMetadata&) override {
+      ToolResult r;
+      r.ok = false;
+      r.meta = {{"error_code", "BudgetExhausted"}, {"error_message", "backend budget limit"}};
+      return r;
+    }
+  };
+  ToolRegistry reg;
+  reg.register_tool_function_contextual("t.backend_fail", meta_for("t.backend_fail"),
+      [](const std::unordered_map<std::string, std::string>&, const ToolCallContext&) {
+        return nlohmann::json{{"ok", true}};
+      });
+  FailingBackend backend;
+
+  auto batch = execute_tool_calls(
+      reg, {ToolCall{"c1", "t.backend_fail", "{}"}}, "sess-backend", nullptr, {},
+      {}, {}, &backend);
+
+  REQUIRE(batch.outcomes.size() == 1);
+  const auto& result = batch.outcomes[0].result;
+  REQUIRE_FALSE(result.ok);
+  REQUIRE(result.meta.value("error_code", std::string{}) == "BudgetExhausted");
+  REQUIRE(result.error_code.has_value());
+  REQUIRE(*result.error_code == ErrorCode::BudgetExhausted);
+  const auto msg = nlohmann::json::parse(batch.tool_messages[0].content);
+  REQUIRE(msg["meta"]["error_code"] == "BudgetExhausted");
+  REQUIRE(msg["meta"]["error_message"] == "backend budget limit");
+}
+
+TEST_CASE("coordinator validation rejection carries InvalidParams in end event",
+          "[policy][error_envelope]") {
+  ToolRegistry reg;
+  auto meta = meta_for("t.val");
+  meta.input_schema = nlohmann::json{{"type", "object"},
+                                     {"properties", {{"port", {{"type", "integer"}}}}},
+                                     {"required", nlohmann::json::array({"port"})}};
+  meta.validation_mode = ToolMetadata::ValidationMode::Strict;
+  reg.register_tool_function_contextual("t.val", meta,
+      [](const std::unordered_map<std::string, std::string>&, const ToolCallContext&) {
+        return nlohmann::json{{"ok", true}};
+      });
+
+  auto bus = std::make_shared<InMemoryBus>();
+  nlohmann::json end_data;
+  bus->subscribe("tool.execution.end", [&](const BusEvent& ev) { end_data = ev.payload.data; });
+
+  auto policy = std::make_shared<AgentModePolicy>();
+  ToolCoordinator coord(reg, policy,
+                        [](const ApprovalRequest&, int) { return true; }, bus);
+  ToolCallContext ctx;
+  ctx.session_id = "sess-val";
+  ctx.caller_layer = "workflow";
+  auto result = coord.execute(meta, ctx, {{"port", "not-an-int"}});
+  bus->wait_for_drain();
+
+  REQUIRE_FALSE(result.ok);
+  REQUIRE(result.meta.value("error_code", std::string{}) == "InvalidParams");
+  REQUIRE_FALSE(end_data.is_null());
+  REQUIRE(end_data["ok"] == false);
+  REQUIRE(end_data["error_code"] == "InvalidParams");
 }

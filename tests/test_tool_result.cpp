@@ -308,3 +308,156 @@ TEST_CASE("ToolResult from_json bridge ignores non-string error field",
   REQUIRE(r.ok == false);
   REQUIRE(r.meta.value("error_message", std::string{}) == std::string{});
 }
+
+// ── ADR-0023 v1.1 amendment: lossless wire code / 优先级 / 不变量 ────────────
+TEST_CASE("ADR-0023 v1.1: extension wire code round-trips without enum inflation",
+          "[tool_result][error_envelope]") {
+  ToolResult err;
+  err.ok = false;
+  err.meta = {{"error_code", "ProviderNotConfigured"},
+              {"error_message", "parent provider missing"}};
+
+  const auto j = err.to_json();
+  REQUIRE(j["meta"]["error_code"] == "ProviderNotConfigured");
+  REQUIRE(j["meta"]["error_message"] == "parent provider missing");
+  // 扩展码不写误导性的顶层 typed mirror
+  REQUIRE_FALSE(j.contains("error_code"));
+
+  auto rt = ToolResult::from_json(j);
+  REQUIRE_FALSE(rt.ok);
+  REQUIRE(rt.meta["error_code"] == "ProviderNotConfigured");
+  REQUIRE(rt.meta["error_message"] == "parent provider missing");
+  REQUIRE(rt.error_code.has_value());
+  REQUIRE(rt.error_code.value() == ErrorCode::Unknown);
+
+  // 二次往返仍保留 wire 原文（不被 Unknown 视图覆盖）
+  const auto j2 = rt.to_json();
+  REQUIRE(j2["meta"]["error_code"] == "ProviderNotConfigured");
+  REQUIRE_FALSE(j2.contains("error_code"));
+  auto rt2 = ToolResult::from_json(j2);
+  REQUIRE(rt2.meta["error_code"] == "ProviderNotConfigured");
+}
+
+TEST_CASE("ADR-0023 v1.1: error field priority and conflict are deterministic",
+          "[tool_result][error_envelope]") {
+  nlohmann::json env = {
+    {"ok", false},
+    {"meta", {{"error_code", "ProviderNotConfigured"}}},
+    {"error_code", "InvalidParams"},
+    {"error", {{"code", "Cancelled"}, {"message", "nested failure"}}},
+    {"data", {{"error_code", "BudgetExhausted"}}}};
+
+  auto r = ToolResult::from_json(env);
+  REQUIRE_FALSE(r.ok);
+  REQUIRE(r.meta["error_code"] == "ProviderNotConfigured");
+  REQUIRE(r.error_code.value() == ErrorCode::Unknown);
+  REQUIRE(r.meta["error_message"] == "nested failure");
+  REQUIRE(r.meta.contains("error_code_conflict"));
+  REQUIRE(r.meta["error_code_conflict"]["meta.error_code"] == "ProviderNotConfigured");
+  REQUIRE(r.meta["error_code_conflict"]["error_code"] == "InvalidParams");
+  REQUIRE(r.meta["error_code_conflict"]["error.code"] == "Cancelled");
+  REQUIRE(r.meta["error_code_conflict"]["data.error_code"] == "BudgetExhausted");
+}
+
+TEST_CASE("ADR-0023 v1.1: legacy read paths and normalization invariants",
+          "[tool_result][error_envelope]") {
+  SECTION("legacy error.code is read when no canonical/top code exists") {
+    nlohmann::json env = {{"ok", false},
+                          {"error", {{"code", "Cancelled"}, {"message", "stopped"}}}};
+    auto r = ToolResult::from_json(env);
+    REQUIRE(r.meta["error_code"] == "Cancelled");
+    REQUIRE(r.error_code.value() == ErrorCode::Cancelled);
+    REQUIRE(r.meta["error_message"] == "stopped");
+  }
+
+  SECTION("legacy data.error_code wins over message-only string error") {
+    nlohmann::json env = {{"ok", false},
+                          {"error", "plain text message"},
+                          {"data", {{"error_code", "BudgetExhausted"}}}};
+    auto r = ToolResult::from_json(env);
+    REQUIRE(r.meta["error_code"] == "BudgetExhausted");
+    REQUIRE(r.error_code.value() == ErrorCode::BudgetExhausted);
+    REQUIRE(r.meta["error_message"] == "plain text message");
+    REQUIRE_FALSE(r.meta.contains("error_code_conflict"));
+  }
+
+  SECTION("string error never overrides an existing structured code") {
+    nlohmann::json env = {{"ok", false},
+                          {"error_code", "InvalidParams"},
+                          {"error", "string message"}};
+    auto r = ToolResult::from_json(env);
+    REQUIRE(r.meta["error_code"] == "InvalidParams");
+    REQUIRE(r.error_code.value() == ErrorCode::InvalidParams);
+    REQUIRE(r.meta["error_message"] == "string message");
+  }
+
+  SECTION("ok=false without any code normalizes to Unknown and leaves a trace") {
+    nlohmann::json env = {{"ok", false}, {"error", "no code"}};
+    auto r = ToolResult::from_json(env);
+    REQUIRE(r.meta["error_code"] == "Unknown");
+    REQUIRE(r.error_code.value() == ErrorCode::Unknown);
+    REQUIRE(r.meta.value("error_code_normalized", false) == true);
+  }
+
+  SECTION("ok=true strips stray failure codes from the envelope") {
+    nlohmann::json env = {{"ok", true},
+                          {"meta", {{"error_code", "InvalidParams"},
+                                    {"trace_id", "keep-me"}}},
+                          {"error_code", "InvalidParams"}};
+    auto r = ToolResult::from_json(env);
+    REQUIRE(r.ok);
+    REQUIRE_FALSE(r.error_code.has_value());
+    REQUIRE_FALSE(r.meta.contains("error_code"));
+    REQUIRE(r.meta["trace_id"] == "keep-me");
+    const auto j = r.to_json();
+    REQUIRE_FALSE(j.contains("error_code"));
+    REQUIRE_FALSE(j["meta"].contains("error_code"));
+  }
+}
+
+TEST_CASE("ADR-0023 v1.1: envelope invariants are table-driven",
+          "[tool_result][error_envelope]") {
+  struct Row {
+    const char* name;
+    nlohmann::json env;
+    bool ok;
+    const char* wire;  // nullptr => no failure code allowed
+  };
+  const std::vector<Row> rows = {
+      {"success/plain", {{"ok", true}, {"data", {{"x", 1}}}}, true, nullptr},
+      {"success/with_stray_code",
+       {{"ok", true}, {"meta", {{"error_code", "Cancelled"}}}}, true, nullptr},
+      {"failure/canonical",
+       {{"ok", false}, {"meta", {{"error_code", "ProviderNotConfigured"}}}},
+       false, "ProviderNotConfigured"},
+      {"failure/top_level",
+       {{"ok", false}, {"error_code", "ToolNotRegistered"}},
+       false, "ToolNotRegistered"},
+      {"failure/legacy_nested",
+       {{"ok", false}, {"error", {{"code", "PermissionDenied"}, {"message", "no"}}}},
+       false, "PermissionDenied"},
+      {"failure/legacy_data",
+       {{"ok", false}, {"data", {{"error_code", "BudgetExhausted"}}}},
+       false, "BudgetExhausted"},
+      {"failure/string_only",
+       {{"ok", false}, {"error", "something broke"}},
+       false, "Unknown"},
+  };
+  for (const auto& row : rows) {
+    INFO("case: " << row.name);
+    auto r = ToolResult::from_json(row.env);
+    REQUIRE(r.ok == row.ok);
+    const auto j = r.to_json();
+    if (row.ok) {
+      REQUIRE_FALSE(j.contains("error_code"));
+      REQUIRE_FALSE(j["meta"].contains("error_code"));
+      REQUIRE_FALSE(r.error_code.has_value());
+    } else {
+      REQUIRE(j["meta"].contains("error_code"));
+      REQUIRE(j["meta"]["error_code"].is_string());
+      REQUIRE_FALSE(j["meta"]["error_code"].get<std::string>().empty());
+      REQUIRE(j["meta"]["error_code"] == row.wire);
+      REQUIRE(r.meta["error_code"] == row.wire);
+    }
+  }
+}

@@ -99,13 +99,13 @@ inline void emit_tool_event(IInteractionBus* bus, const std::string& topic,
                             const std::string& session_id, const std::string& tool,
                             const std::string& tool_call_id, bool ok,
                             std::uint64_t duration_ms,
-                            const std::optional<ErrorCode>& error_code,
+                            const std::optional<std::string>& error_code,
                             const ToolMetadata* annotations = nullptr,
                             const StreamGateCounters* streams = nullptr) {
   if (bus == nullptr) return;
   nlohmann::json args{{"tool", tool}, {"ok", ok}, {"duration_ms", duration_ms}};
   if (error_code.has_value()) {
-    args["error_code"] = static_cast<int>(error_code.value());
+    args["error_code"] = *error_code;  // ADR-0023 v1.1：事件携带具体 wire code（字符串）
   }
   // 2026-12-10（change 2026-12-10-tool-event-payload-unification，工作项 ①）：
   // `session_id` 的**唯一位置 = meta**（ADR-0068 §决策 4 的字面口径）—— agent 回路此前放在
@@ -235,11 +235,11 @@ class EndEmitGuard {
 
   ~EndEmitGuard() {
     if (!enabled_ || done_) return;
-    emit_(false, std::nullopt, elapsed_ms());
+    emit_(false, std::string("Unknown"), elapsed_ms());
   }
 
   /// 正常收尾：`duration_ms` 取调用方已算好的延迟（保持与 `ToolResult::latency_ms` 一致）。
-  void mark(bool ok, std::optional<ErrorCode> error_code, std::uint64_t duration_ms) {
+  void mark(bool ok, std::optional<std::string> error_code, std::uint64_t duration_ms) {
     if (!enabled_ || done_) return;
     done_ = true;
     emit_(ok, error_code, duration_ms);
@@ -253,9 +253,9 @@ class EndEmitGuard {
             .count());
   }
 
-  void emit_(bool ok, std::optional<ErrorCode> error_code, std::uint64_t duration_ms) {
+  void emit_(bool ok, std::optional<std::string> error_code, std::uint64_t duration_ms) {
     emit_tool_event(bus_, "tool.execution.end", session_id_, tool_, tool_call_id_, ok,
-                    duration_ms, error_code, nullptr, streams_);
+                    duration_ms, ok ? std::nullopt : error_code, nullptr, streams_);
   }
 
   IInteractionBus* bus_;
@@ -275,14 +275,30 @@ inline void apply_protocol_label(ToolResult& result, ToolCallProtocol protocol) 
 }
 
 /// 构造 `role:"tool"` 回填消息（内容 = 结果 JSON，含错误）。
+/// ADR-0023 v1.1 D3：把权威 wire code（meta.error_code）与消息/数据一起投影给模型；
+/// ok=true 不带失败码；失败但 meta 缺码时按 typed mirror / Unknown 补齐。
 inline ChatMessage make_tool_message(const ToolCall& call, const ToolResult& result) {
   ChatMessage msg;
   msg.role = "tool";
   msg.tool_call_id = call.id;
   msg.tool_name = call.name;
+  nlohmann::json meta = result.meta.is_object() ? result.meta : nlohmann::json::object();
+  if (result.ok) {
+    meta.erase("error_code");
+    meta.erase("error_code_conflict");
+    meta.erase("error_code_normalized");
+  } else {
+    std::string wire;
+    if (auto w = json_nonempty_string(meta, "error_code")) wire = *w;
+    if (wire.empty() && result.error_code.has_value()) {
+      wire = error_code_to_string(*result.error_code);
+    }
+    if (wire.empty()) wire = "Unknown";
+    meta["error_code"] = wire;
+  }
   msg.content = nlohmann::json{{"ok", result.ok},
                                {"data", result.data},
-                               {"meta", result.meta}}
+                               {"meta", std::move(meta)}}
                     .dump();
   return msg;
 }
@@ -423,18 +439,17 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
         auto json_result = cx.registry.call_tool_with_context(call.name, args, tool_ctx);
         // ToolRegistry::call_tool 失败时返回 {"error": "..."}（**不抛**）⇒
         // 不能只看 "ok" 键（缺失时 value() 默认 true 会把失败当成功）。
-        const bool has_error_key =
-            json_result.contains("error") && !json_result["error"].is_null();
-        outcome.result.ok = json_result.value("ok", !has_error_key);
-        if (!outcome.result.ok) {
-          outcome.result.error_code = ErrorCode::Unknown;
-          std::string err_text = has_error_key
-                                     ? (json_result["error"].is_string()
-                                            ? json_result["error"].get<std::string>()
-                                            : json_result["error"].dump())
-                                     : std::string("tool returned ok=false");
-          outcome.result.meta = nlohmann::json{{"error_code", "Unknown"},
-                                               {"error_message", err_text}};
+        // ADR-0023 v1.1 D2/D3：按 lossless wire code 优先级读取结构化错误，
+        // 不得把已有的 ProviderNotConfigured / BudgetExhausted 等洗成 Unknown。
+        const bool raw_failed = agenticdsl::detail::raw_json_is_failure(json_result);
+        outcome.result.ok = !raw_failed;
+        if (raw_failed) {
+          const auto extracted = agenticdsl::detail::extract_error_fields(json_result);
+          agenticdsl::detail::apply_extracted_error(outcome.result, extracted);
+          if (outcome.result.meta.value("error_message", std::string{}).empty()) {
+            outcome.result.meta["error_message"] =
+                extracted.message.empty() ? "tool returned error" : extracted.message;
+          }
         }
         // Pi #37：工具可在返回 JSON 里用 `usage` / `details` 键自带用量与结构化附加信息
         // （回填给模型的 `data` 仍整体保留 —— 不改消息形状，provider 的 tool 消息只接受字符串）。
@@ -469,6 +484,10 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
                            .count();
   outcome.result.latency_ms = static_cast<std::uint64_t>(elapsed);
 
+  // ADR-0023 v1.1：所有路径（backend / 本地拒绝 / raw JSON / 异常）在收尾统一归一化
+  // 错误信封（失败必有 meta.error_code；成功清残留失败码）。
+  agenticdsl::detail::ensure_error_envelope(outcome.result);
+
   // ADR-0091 §二.7.3：协议标注在**收尾处统一打标**（backend 返回后、截断前）
   // ⇒ 成功 / 失败 / 本地拒绝（hidden / 审批拒绝 / 未注册）**全覆盖**。
   // ⚠️ 只给成功路径打标 = 违反本条（失败结果同样要能被归因到协议）。
@@ -489,7 +508,13 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
     outcome.result.usage = ToolUsage{chain_usage.tokens_in, chain_usage.tokens_out};
   }
   if (emit_here) {
-    end_guard.mark(outcome.result.ok, outcome.result.error_code,
+    std::optional<std::string> wire_code;
+    if (!outcome.result.ok) {
+      wire_code = agenticdsl::detail::json_nonempty_string(
+          outcome.result.meta, "error_code");
+      if (!wire_code.has_value()) wire_code = std::string("Unknown");
+    }
+    end_guard.mark(outcome.result.ok, wire_code,
                    static_cast<std::uint64_t>(elapsed));
   }
 

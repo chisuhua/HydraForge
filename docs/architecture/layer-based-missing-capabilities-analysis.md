@@ -1,6 +1,8 @@
 # HydraForge/PDK 缺失能力分层分析（v1.2 五层模型）
 
 > ⚠️ **本文档为 2026-07-31 数据基线 v1.2.1 快照**。后续 ship 见 `docs/architecture/capability-application-map-2026-08.md`（当前架构现状权威）。本表为滚动视图，**不**再以"唯一事实源"自我定位；最终权威 = ADR 文件 `## 状态` 字段。
+>
+> ⚠️ **Loop 相关叙述已过期（2026-12-21 注）**：本文中 `loop.turn.*` / `loop.decision` 由 `pdk/loop_agent` 发射、`tls_parent_provider` 作为 provider 权威路径等表述，均已被 ADR-0090（turn loop 归 harness、`loop.*` 事件退役）与后续 ADR 取代；现行基线见 [`loop-architecture-2026-12.md`](loop-architecture-2026-12.md)。
 
 **生成日期**: 2026-07-31
 **最后验证**: 2026-07-31（数据修正版 v1.2.1，验证命令见附录 B；OpenSpec change `analysis-status-snapshot-sync` 仅做落地标注 + 快照横幅 + ADR-0085 引用, 不重做分析）

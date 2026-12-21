@@ -691,6 +691,8 @@ PKGM-Web 浏览器
 
 #### 模式 C：事件驱动协作（最灵活）
 
+> **2026-12-21 事实对齐注**：turn/run 事件 `harness.*` 由 `AgentHarness`（turn loop）单点发射（ADR-0090）；下图保留为模式示意，其中 `LoopAgent` 侧的事件发射应读作 harness turn loop，`loop.*` 主题已在 ADR-0090 整族退役（ADR-0068 注）。
+
 ```
 ChatAgent ──── emit("chat.user.input", {...}) ────→ IInteractionBus
                                                          │
@@ -831,7 +833,7 @@ orchestration:
 
 | 插件 | 形态 | 工具 | 状态 |
 |------|:----:|-----------|------|
-| `pdk/loop_agent/` | DSL | loop/run, loop/plan_execute, loop/fork_join | ✅ |
+| `pdk/loop_agent/` | DSL | `loop/run`、`loop/meta_loop` 等 9 个 loop 工具（以 `pdk/loop_agent/src/pdk_entry.cpp` 注册表为准；`pdk_manifest.json` 对齐见 `L-C8`） | ✅ |
 | `pdk/g1_coding_assistant/` | C++ | coding_assistant/review | ✅ ADR-0051 |
 | `pdk/temporal_agent/` | C++ | temporal/start_workflow, start_async, poll, signal, query | 🟡 PoC 规划中 |
 

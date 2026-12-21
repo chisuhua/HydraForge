@@ -1,7 +1,7 @@
 # ADR-0094: harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离
 
 **日期**: 2026-12-19
-**状态**: 🔍 Proposed（审稿：oracle 1 轮 REJECT（5 项必改全闭）+ 第 2 轮复审 APPROVE；critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER（mergeable: yes）；记录见 `.rddf/reviews/adr-0094.md`。实施：commit `38d0ae04`，V1–V8 已勾）
+**状态**: ✅ Approved（2026-12-21 作者批准（用户裁决）— **as-built 签批**：实现 commit `38d0ae04`，V1–V8 已勾；审稿：oracle 1 轮 REJECT（5 项必改全闭）+ 第 2 轮复审 APPROVE；critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER，记录见 `.rddf/reviews/adr-0094.md`。**限制保留**：D4（per-invocation 预算）/D6（取消、并行 TLS、用量口径）/V7 的已知限制不因本签批解除，待 ADR-0096 实施时按迁移清单同步改写条款与测试断言）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0094.md`）
 **父决策**: [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md)（turn loop 归 harness；§2.9 不变量）、[meta-loop-architecture-2026-12.md](../architecture/meta-loop-architecture-2026-12.md)（M1–M8 / Q1–Q7）、[ADR-0071](adr-0071-llm-native-agenticdsl-architecture.md) §D3（DSL 节点扩展）、[ADR-0091](adr-0091-native-tool-calling-protocol.md)（工具协议）、[ADR-0092](adr-0092-external-tool-security-defaults.md)（审批判据归属）
 **关联 change**: `.rddf/improvements/meta-loop-harness-bridge.md`（2026-12-19 立项，AC-1..AC-8；openspec change 待建）

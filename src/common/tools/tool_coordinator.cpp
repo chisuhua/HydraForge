@@ -396,7 +396,8 @@ namespace {
 /// 且不会漏改。
 ///
 /// 约定：构造即开始计时；正常结束调 `mark_end(ok, error_code)`（守卫置 done，dtor 不再发）；
-/// 任何提前返回 ⇒ dtor 以 `ok=false, error_code="tool.error"` 补发。
+/// 任何提前返回 ⇒ dtor 以 `ok=false, error_code="Unknown"` 补发（ADR-0023 v1.1：
+/// 失败事件不固定 `tool.error`/`nullopt`；具体码由 finish() 在返回前传入）。
 class ExecutionEndGuard {
  public:
   ExecutionEndGuard(std::shared_ptr<IInteractionBus> bus, std::string tool_name,
@@ -414,13 +415,13 @@ class ExecutionEndGuard {
 
   ~ExecutionEndGuard() {
     if (done_) return;
-    emit_(false, "tool.error");
+    emit_(false, std::string("Unknown"));
   }
 
   void mark_end(bool ok, std::optional<std::string> error_code) {
     if (done_) return;
     done_ = true;
-    emit_(ok, ok ? std::nullopt : (error_code ? error_code : std::optional<std::string>("tool.error")));
+    emit_(ok, ok ? std::nullopt : (error_code ? error_code : std::optional<std::string>("Unknown")));
   }
 
  private:
@@ -543,6 +544,19 @@ ToolResult ToolCoordinator::execute(
   ExecutionEndGuard end_guard(bus_, tool_name, ctx.caller_layer, request_id,
                               ctx.session_id, ctx.tool_call_id, ctx.stream_counters.get());
 
+  // ADR-0023 v1.1：失败返回前归一化错误信封，并让 tool.execution.end 携带具体 wire code
+  // （不再固定 nullopt；提前返回 / 校验拒绝 / 审批拒绝 / 工具失败全覆盖）。
+  auto finish = [&](ToolResult result) -> ToolResult {
+    agenticdsl::detail::ensure_error_envelope(result);
+    std::optional<std::string> wire;
+    if (!result.ok) {
+      wire = agenticdsl::detail::json_nonempty_string(result.meta, "error_code");
+      if (!wire.has_value()) wire = std::string("Unknown");
+    }
+    end_guard.mark_end(result.ok, wire);
+    return result;
+  };
+
   // ===== ADR-0073 D3: 4 步 sanitization pipeline =====
   // 插入点: pre-hooks 之后、start 之后（拒绝对也会 start+end，见上）。
   // V2 legacy (input_schema 无值): 跳过 step 1-3, step 4 业务规则仍然生效.
@@ -577,9 +591,9 @@ ToolResult ToolCoordinator::execute(
             m["errors"] = std::move(fatal);
             emit_audit_denied(ValidationStage::SchemaValidate, tool_name,
                               "schema validation failed", ctx);
-            return ToolResult::error(ErrorCode::InvalidParams,
-                                     "schema validation failed for tool: " + tool_name,
-                                     std::move(m));
+            return finish(ToolResult::error(ErrorCode::InvalidParams,
+                                            "schema validation failed for tool: " + tool_name,
+                                            std::move(m)));
           }
         }
       }
@@ -593,9 +607,9 @@ ToolResult ToolCoordinator::execute(
             m["field_path"] = key;
             emit_audit_denied(ValidationStage::Coercion, tool_name,
                               "strict type check failed on field: " + key, ctx);
-            return ToolResult::error(ErrorCode::InvalidParams,
-                                     "type mismatch on field '" + key + "' for tool: " + tool_name,
-                                     std::move(m));
+            return finish(ToolResult::error(ErrorCode::InvalidParams,
+                                            "type mismatch on field '" + key + "' for tool: " + tool_name,
+                                            std::move(m)));
           }
         }
       } else if (meta.validation_mode == ToolMetadata::ValidationMode::Warn) {
@@ -617,9 +631,9 @@ ToolResult ToolCoordinator::execute(
           m["failures"] = std::move(failures_arr);
           emit_audit_denied(ValidationStage::Coercion, tool_name,
                             "coercion_failed", ctx);
-          return ToolResult::error(ErrorCode::InvalidParams,
-                                   "coercion failed for tool: " + tool_name,
-                                   std::move(m));
+          return finish(ToolResult::error(ErrorCode::InvalidParams,
+                                          "coercion failed for tool: " + tool_name,
+                                          std::move(m)));
         }
         if (cr.coerced != args_json) {
           std::fprintf(stderr,
@@ -638,9 +652,9 @@ ToolResult ToolCoordinator::execute(
             m["errors"] = std::move(post_vr.errors);
             emit_audit_denied(ValidationStage::SchemaValidate, tool_name,
                               "schema validation failed after coercion", ctx);
-            return ToolResult::error(ErrorCode::InvalidParams,
-                                     "schema validation failed after coercion for tool: " + tool_name,
-                                     std::move(m));
+            return finish(ToolResult::error(ErrorCode::InvalidParams,
+                                            "schema validation failed after coercion for tool: " + tool_name,
+                                            std::move(m)));
           }
         }
       }
@@ -654,9 +668,9 @@ ToolResult ToolCoordinator::execute(
           m["field_path"] = field;
           emit_audit_denied(ValidationStage::RequiredField, tool_name,
                             "required field missing: " + field, ctx);
-          return ToolResult::error(ErrorCode::InvalidParams,
-                                   "required field '" + field + "' missing for tool: " + tool_name,
-                                   std::move(m));
+          return finish(ToolResult::error(ErrorCode::InvalidParams,
+                                          "required field '" + field + "' missing for tool: " + tool_name,
+                                          std::move(m)));
         }
       }
     }
@@ -677,9 +691,9 @@ ToolResult ToolCoordinator::execute(
           m["args_hash"] = args_fingerprint(args_json);
           emit_audit_denied(ValidationStage::BusinessRules, tool_name,
                             "path policy violation: " + check.reason, ctx);
-          return ToolResult::error(ErrorCode::InvalidParams,
-                                   "path policy violation for tool: " + tool_name,
-                                   std::move(m));
+          return finish(ToolResult::error(ErrorCode::InvalidParams,
+                                          "path policy violation for tool: " + tool_name,
+                                          std::move(m)));
         }
       }
       if (auto dangerous_cmd = policy::DangerousPatterns::find_dangerous_command(args_json)) {
@@ -693,9 +707,9 @@ ToolResult ToolCoordinator::execute(
                           "dangerous pattern detected: " +
                               policy::DangerousPatterns::first_match(*dangerous_cmd),
                           ctx);
-        return ToolResult::error(ErrorCode::InvalidParams,
-                                 "dangerous pattern detected for tool: " + tool_name,
-                                 std::move(m));
+        return finish(ToolResult::error(ErrorCode::InvalidParams,
+                                        "dangerous pattern detected for tool: " + tool_name,
+                                        std::move(m)));
       }
     }
 
@@ -720,13 +734,13 @@ ToolResult ToolCoordinator::execute(
                            cat_str, ctx.caller_layer, ctx.session_id)))
             .build());
       }
-      return ToolResult::error(
+      return finish(ToolResult::error(
           ErrorCode::PermissionDenied,
           "Layer permission denied: '" + ctx.caller_layer +
-              "' cannot call category '" + cat_str + "'");
+              "' cannot call category '" + cat_str + "'"));
     }
   } catch (const std::invalid_argument& e) {
-    return ToolResult::error(ErrorCode::Unknown, e.what());
+    return finish(ToolResult::error(ErrorCode::Unknown, e.what()));
   }
 
   // ===== Step 2: Approval check (委托 ApprovalHandler) =====
@@ -751,8 +765,8 @@ ToolResult ToolCoordinator::execute(
                          cat_str, ctx.caller_layer, ctx.session_id)))
           .build());
     }
-    return ToolResult::error(ErrorCode::PermissionDenied,
-                            "Approval denied by policy for tool: " + meta.name);
+    return finish(ToolResult::error(ErrorCode::PermissionDenied,
+                                    "Approval denied by policy for tool: " + meta.name));
   }
 
   // ===== Step 3: emit tool.audit.invoked =====
@@ -803,21 +817,19 @@ ToolResult ToolCoordinator::execute(
   // 将 json 结果转换为 ToolResult 信封
   // ToolRegistry 约定: error 时返回 {"error": "..."}
   // SecureToolRegistry 约定: error 时返回 {"success": false, ...}
+  // ADR-0023 v1.1 D2/D3：lossless wire code 优先（meta.error_code > error_code >
+  // error.code > data.error_code），不得把结构化码洗成 Unknown。
   ToolResult result;
-  auto err_it = raw_result.find("error");
-  auto success_it = raw_result.find("success");
-  if (err_it != raw_result.end() && err_it->is_string()) {
-    result = ToolResult::error(ErrorCode::Unknown,
-                               err_it->get<std::string>());
-  } else if (success_it != raw_result.end() &&
-             success_it->is_boolean() && !success_it->get<bool>()) {
-    auto msg_it = raw_result.find("error_message");
-    std::string msg = (msg_it != raw_result.end() && msg_it->is_string())
-                          ? msg_it->get<std::string>()
-                          : "Unknown error";
-    result = ToolResult::error(ErrorCode::Unknown, std::move(msg));
+  if (agenticdsl::detail::raw_json_is_failure(raw_result)) {
+    const auto extracted = agenticdsl::detail::extract_error_fields(raw_result);
+    agenticdsl::detail::apply_extracted_error(result, extracted);
+    if (result.meta.value("error_message", std::string{}).empty()) {
+      result.meta["error_message"] =
+          extracted.message.empty() ? "Unknown error" : extracted.message;
+    }
   } else {
     result = ToolResult::success(std::move(raw_result));
+    agenticdsl::detail::ensure_error_envelope(result);
   }
 
   // ===== Step E: post-hooks (ADR-0069) =====
@@ -835,14 +847,19 @@ ToolResult ToolCoordinator::execute(
             : "post-hook fail-closed";
         denied_meta["reason"] = reason;
         if (!hook_warnings.empty()) denied_meta["hook_warnings"] = hook_warnings;
-        bus_->emit(EventBuilder("tool.audit.denied",
-            ToolResult::error(result.error_code.value_or(ErrorCode::Unknown),
-                reason, std::move(denied_meta)))
-            .build());
+        ToolResult denied = ToolResult::error(
+            result.error_code.value_or(ErrorCode::Unknown), reason, std::move(denied_meta));
+        if (auto wire = agenticdsl::detail::json_nonempty_string(result.meta, "error_code")) {
+          denied.meta["error_code"] = *wire;
+          denied.error_code = agenticdsl::detail::string_to_error_code(*wire);
+        }
+        bus_->emit(EventBuilder("tool.audit.denied", std::move(denied)).build());
       }
-      return result;
+      return finish(std::move(result));
     }
   }
+
+  agenticdsl::detail::ensure_error_envelope(result);
 
   // ===== Step 5: emit tool.audit.completed =====
   const auto end = std::chrono::steady_clock::now();
@@ -855,7 +872,12 @@ ToolResult ToolCoordinator::execute(
         cat_str, ctx.caller_layer, ctx.session_id);
     completed_meta["duration_ms"] = std::to_string(duration_ms);
     completed_meta["ok"] = result.ok ? "true" : "false";
-    completed_meta["error_code"] = result.ok ? "" : "tool.error";
+    std::string wire_code;
+    if (!result.ok) {
+      wire_code = agenticdsl::detail::json_nonempty_string(result.meta, "error_code")
+                      .value_or("Unknown");
+    }
+    completed_meta["error_code"] = wire_code;
     if (!hook_warnings.empty()) completed_meta["hook_warnings"] = hook_warnings;
     bus_->emit(agenticdsl::EventBuilder("tool.audit.completed")
         .args(nlohmann::json{
@@ -863,16 +885,14 @@ ToolResult ToolCoordinator::execute(
             {"category", cat_str},
             {"ok", result.ok ? std::string{"true"} : std::string{"false"}},
             {"duration_ms", std::to_string(duration_ms)},
-            {"error_code", result.ok ? std::string{} : std::string{"tool.error"}}
+            {"error_code", wire_code}
         })
         .meta(std::move(completed_meta))
         .build());
   }
 
   // 发射 tool.execution.end（唯一发射点 = end_guard；见守卫注释）
-  end_guard.mark_end(result.ok, std::nullopt);
-
-  return result;
+  return finish(std::move(result));
 }
 
 }  // namespace agenticdsl

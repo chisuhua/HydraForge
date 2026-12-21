@@ -915,18 +915,31 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                     hydraforge::pdk::g_cancellation_registry->resolve_token(cancellation_id);
             }
 
-            // Mock fallback when parent provider not set or mock_fallback mode
+            // L-C2a: no parent provider => explicit failure (no silent fake success).
+            // Mock response is allowed only when caller explicitly opts in (mock_fallback=true,
+            // e.g. ChatSession with provider="mock" in tests) and never reports fabricated usage.
             std::string mock_fallback_str = str_arg(args, "mock_fallback");
             bool mock_fallback_mode = (mock_fallback_str == "true");
+            if (!tls_parent_provider && !mock_fallback_mode) {
+                return {{"ok", false},
+                        {"success", false},
+                        {"error_code", "ProviderNotConfigured"},
+                        {"error", "Parent LLM provider not set. Call loop/set_parent_provider first."},
+                        {"response", ""},
+                        {"steps", 0},
+                        {"tokens_used", 0},
+                        {"cost_usd", 0.0},
+                        {"usage_available", false}};
+            }
             if (!tls_parent_provider || mock_fallback_mode) {
                 nlohmann::json output;
                 output["response"] =
                     "[loop_agent/" + loop_type + "] Processed: \"" + user_prompt + "\"\n\n"
-                    "Mock fallback: parent LLM provider not set. Call loop/set_parent_provider first, "
-                    "or this will return the legacy mock response.";
+                    "Mock fallback: explicit mock_fallback mode.";
                 output["steps"] = 1;
-                output["tokens_used"] = 42;
-                output["cost_usd"] = 0.001;
+                output["tokens_used"] = 0;
+                output["cost_usd"] = 0.0;
+                output["usage_available"] = false;
                 output["success"] = true;
                 output["ok"] = true;
                 output["error_code"] = nullptr;
@@ -945,6 +958,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 cancelled_result["steps"] = 0;
                 cancelled_result["tokens_used"] = 0;
                 cancelled_result["cost_usd"] = 0.0;
+                cancelled_result["usage_available"] = false;
                 return cancelled_result;
             }
 
@@ -1085,6 +1099,9 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 output["steps"]  = static_cast<int>(child->get_last_traces().size());
                 output["tokens_used"] = 0;
                 output["cost_usd"]    = 0.0;
+                // loop/run does not read provider usage / CostTracker yet: expose it as unavailable
+                // instead of pretending 0 is measured usage (ADR-0023 amendment / ADR-0096 D4).
+                output["usage_available"] = false;
                 return output;
             } catch (const std::exception& e) {
                 return {{"ok", false}, {"success", false}, {"error_code", "Unknown"},

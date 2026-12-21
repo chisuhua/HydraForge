@@ -57,7 +57,7 @@
 | 预算耗尽语义 | 由 harness 的 stop 语义决定 | **三态**：`max_subgraph_depth` = 优雅收尾；`max_llm_calls` / `max_nodes` = 硬失败 |
 | 预算归属 | `DSLEngine::budget_controller_`（harness 消费） | `ExecutionSession::budget_controller_`（持 `/__meta__` 预算）—— **两层未打通**（Q6） |
 | 观测 | harness 事件（`harness.*`） | trace + `dsl.*` 事件（**尚未实现**） |
-| 失败 | 工具错误回填给模型 | 解析错误无修复回路；签名违规可跳转（破坏性，见 §七） |
+| 失败 | 工具错误回填给模型 | 解析错误默认 fail；`on_invalid: retry` 可回喂模型 1 次（解析/格式错误范围）；签名违规可跳转（破坏性，见 §七） |
 | 需要人审 | 支持（工具审批面） | **无逐步审批面** |
 | 跨 turn | 支持（会话状态） | **不支持**（只能在单 turn 内） |
 | 适用 | 交互、工具协议、上下文管理、需要人审 | 任务分解、递归分解、并行计划、工作流综合、自我改写 |
@@ -67,7 +67,7 @@
 
 ## 四、组合模型（单向）
 
-1. **turn → meta：已有生产桥（2026-12-19，ADR-0094）**。harness 经 `ToolRegistry` 调单一工具
+1. **turn → meta：桥接实现已落地（2026-12-19），ADR-0094 已于 2026-12-21 as-built 签批**。harness 经 `ToolRegistry` 调单一工具
    `loop/meta_loop` → 子 `DSLEngine` 加载 `lib/loop/meta_loop.agent.md`（含 `generate_subgraph`）
    跑 `ExecutionFlag::Autonomous`（单一工具调用、在单 turn 内；`AgentHarness` 本身仍只经 `ToolRegistry`
    调工具、不执行 DSL 图）。此前的 Reachability Gap 登记点
@@ -107,7 +107,7 @@
 | M5 | **失败可恢复**：跳转 / 整轮失败两态已实现；`on_invalid: retry` 已实现（Phase 3，2026-12-19）—— 解析/格式错误回喂模型 1 次（每次调用计入 `max_llm_calls`）；签名违规 / 重复路径注册失败不重试 | `node_executor.cpp:596-745`、`process_jump`；节点字段 `GenerateSubgraphNode::on_invalid`（`node.h`） |
 | M6 | **可观测**：每次生成、注册、执行有事件（当前缺 `dsl.*` 事件） | `dsl-generator-loop-hardening` 第二阶段 |
 | M7 | **组合单向**：turn 可调 meta，meta 不得开 turn | §四 |
-| M8 | **注入口唯一**：动态图重建只发生在主 `execute` 循环的节点完成后。`FORK` / `JOIN` 在 `run_main_loop` 提前 `continue`，`execute_parallel`（taskflow 路径）无重建逻辑 ⇒ fork 分支内生成的图不会被展开（I7 为文档约束，无代码强制） | `topo_scheduler.cpp:254-268`、`:364-408`、`:503-551` |
+| M8 | **注入口唯一**：动态图重建只发生在主 `execute` 循环的节点完成后。`FORK` / `JOIN` 在 `run_main_loop` 提前 `continue`，`execute_parallel`（taskflow 路径）无重建逻辑 ⇒ fork 分支内生成的图不会被展开；2026-12-21（L-C7）起解析层确定性拒绝 fork 分支内 `generate_subgraph`（`InvalidParams`），不再依赖路径/后续拓扑的偶然行为 | `topo_scheduler.cpp:254-268`、`:364-408`、`:503-551`；`markdown_parser.cpp::validate_no_generate_subgraph_in_fork` |
 
 ---
 
@@ -153,7 +153,7 @@
 | **静态 `next` 指向未注册 `/dynamic/...`** | `build_dag` 抛 `Next node not found` | 不支持；改用图内 `next` 或字符串 `wait_for` |
 | prompt 缺决策信息 | 注入 `available_subgraphs` + `available_tools` / `last_generated` / `remaining_budget`（Phase 2，2026-12-19 已做） | 已闭合（字段来源见 design D5） |
 | 每次重建全量 clone | 增量注册：只 clone 新节点 + 清空待注册队列（Phase 5，2026-12-19 已做）；400-hop 基线 1781.8→585.8ms | 已闭合（design D8） |
-| fork 分支内 / 并行路径生成 | 不重建（M8） | 文档约束 I7；无代码强制 |
+| fork 分支内 / 并行路径生成 | fork 分支内生成：解析层 `InvalidParams` 拒绝（L-C7，2026-12-21）；`execute_parallel` 无重建（入口取证测试锁定） | 代码强制拒绝；未来支持重建另立设计 |
 | 跨 turn 状态污染 | 调度器状态已按 run 隔离；真正待验证的是调用方 Context/Session 与 `append_graphs` 持久化 | §十 Q1 |
 
 ---
@@ -177,7 +177,7 @@
 > **消费者取证口径**：`examples/superpowers/*.agent.md` 共有 **12 处**
 > `type: generate_subgraph`（**7 个文件**），但该目录**无 CMakeLists、不被测试加载** ⇒ 是参考文档，
 > 不是消费者。`lib/loop/meta_loop.agent.md`（2026-12-19，ADR-0094）与 `pdk/loop_agent` 的
-> `loop/meta_loop` 是新的生产入口（`lib/loop/{react,plan_execute,fork_join}.agent.md` 仍不含它）；
+> `loop/meta_loop` 是新的桥接入口（实现已落地；ADR-0094 2026-12-21 as-built 签批；`lib/loop/{react,plan_execute,fork_join}.agent.md` 仍不含它）；
 > `chat()` 的 legacy `loop/run` 路径仍不使用它（动态子图走 `loop/execute_plan`，见 §四.3）。
 > 可构建可跑的示例消费者：`examples/meta_loop/`（2026-12-18 新增；DSLEngine 直连 `generate_subgraph`，
 > mock 演示两 hop 自繁殖 + 预算优雅收尾）与 `examples/turn_loop/`（2026-12-20；harness turn loop →
@@ -200,7 +200,7 @@
 | `docs/research/2026-11-27-generate-subgraph-loop-capability.md` | A–I 运行时证据 |
 | `.rddf/improvements/dsl-generator-loop-hardening.md` | 缺陷与第二阶段协议的登记（PARTIAL） |
 | `openspec/changes/archive/2026-12-19-generate-subgraph-min-support/` | 本文判据的落地批次（Phase 1–5 已归档；生效契约为 `openspec/specs/generate-subgraph-runtime/spec.md`） |
-| [ADR-0094](../adr/adr-0094-meta-loop-harness-bridge.md)（harness 桥接，🔍 Proposed） | harness → meta-loop 的桥接决策：`pdk/loop_agent` 新增工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`；§八「harness 桥接 ❌」的落地依据 |
+| [ADR-0094](../adr/adr-0094-meta-loop-harness-bridge.md)（harness 桥接，✅ Approved 2026-12-21 as-built 签批） | harness → meta-loop 的桥接决策：`pdk/loop_agent` 新增工具 `loop/meta_loop` + `lib/loop/meta_loop.agent.md`；§八「harness 桥接 ❌」的落地依据 |
 
 ---
 
@@ -214,7 +214,7 @@
 | Q4 | 长链（>20 跳）耗时 / 内存 | 已定量（2026-12-19）：增量注册前 400 hops 1781.8ms/11592KB ⇒ 后 585.8ms/11080KB（20/50/100/200/400 两套基线见 design D8 与 tasks 5.1/5.3） |
 | Q5 | 是否需要 `dsl.*` 事件面与 `iteration` 计数 | 观测与协议化的前提 |
 | Q6 | harness 与 ExecutionSession 两套 `BudgetController` 未打通：`/__meta__` 上限是否应约束 harness turn？ | `chat_session.cpp:452-453` 消费的是 `engine.cpp:96` 创建的控制器，而 `/__meta__` 预算进入 `execution_session.cpp:37`。ADR-0094（`loop/meta_loop`）只做 per-invocation 上限（子引擎 `/__meta__`），**未解决**本项 |
-| Q7 | fork 分支内 / `execute_parallel` 路径是否应支持动态重建（I7） | 当前行为见 M8，文档约束无代码强制 |
+| Q7 | fork 分支内 / `execute_parallel` 路径是否应支持动态重建（I7） | 当前行为见 M8；fork 分支内已在解析层拒绝（L-C7）；`execute_parallel` 无重建由 `test_execute_parallel` 取证；是否支持重建仍开放 |
 
 ---
 

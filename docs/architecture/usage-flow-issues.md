@@ -1,5 +1,7 @@
 # HydraForge 混淆点与架构缺失清单
 
+> ⚠️ **文档基线已过期（2026-09-04）**：本文基于 ADR-0090 之前的 `ChatSession → loop/run` 路径与 `loop.*` 事件（已退役）。现行事实基线见 [`loop-architecture-2026-12.md`](loop-architecture-2026-12.md)；默认路径收敛见 ADR-0095 草案。本文仅作历史参考，待重写/归档。
+
 **生成日期**: 2026-09-04
 **最后验证**: 2026-09-04（v0.3 — 同步最新 ship 状态：G3 U4 doc_writer / G9 Phase 7a 不启动 / G6 ADR-0081 ✅；新增 5 个混淆点解决方案）
 **作者**: Architecture Working Group

@@ -15,6 +15,9 @@
 #include <nlohmann/json.hpp>
 #include <yaml-cpp/yaml.h>
 #include <regex> // For parsing signature (if needed for output_schema)
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace {
 
@@ -33,6 +36,54 @@ std::vector<std::string> extract_next_paths(const nlohmann::json& node_json) {
     }
   }
   return next_paths;
+}
+
+// L-C7: fork 分支内 generate_subgraph 当前不受支持（动态图重建只在主 execute 循环的
+// 普通节点完成后触发；fork 分支自身提前 continue，execute_parallel 无重建逻辑）。
+// 在解析/注册前确定性拒绝，避免静默跳过或依赖执行路径/后续拓扑的偶然行为。
+// 分支边界 = JOIN 节点（join 之后回到主流程，不算 fork 分支内部）。
+void validate_no_generate_subgraph_in_fork(
+    const std::vector<agenticdsl::ParsedGraph>& graphs) {
+  using namespace agenticdsl;
+  std::unordered_map<NodePath, const Node*> by_path;
+  for (const auto& graph : graphs) {
+    for (const auto& node : graph.nodes) {
+      if (node) by_path[node->path] = node.get();
+    }
+  }
+  for (const auto& graph : graphs) {
+    for (const auto& node : graph.nodes) {
+      if (!node || node->type != NodeType::FORK) continue;
+      const auto* fork = dynamic_cast<const ForkNode*>(node.get());
+      if (!fork) continue;
+      for (const auto& branch : fork->branches) {
+        std::vector<NodePath> stack{branch};
+        std::unordered_set<std::string> visited;
+        while (!stack.empty()) {
+          NodePath current = stack.back();
+          stack.pop_back();
+          if (!visited.insert(current).second) continue;
+          auto it = by_path.find(current);
+          if (it == by_path.end()) continue;
+          const Node* n = it->second;
+          if (n->type == NodeType::GENERATE_SUBGRAPH) {
+            throw std::runtime_error(
+                "InvalidParams: generate_subgraph is not supported inside a fork branch "
+                "(fork: " + node->path + ", branch: " + branch + ", node: " + n->path + ")");
+          }
+          if (n->type == NodeType::JOIN) continue;  // join = 分支边界
+          if (n->type == NodeType::FORK) {
+            if (const auto* nested = dynamic_cast<const ForkNode*>(n)) {
+              for (const auto& nested_branch : nested->branches) {
+                stack.push_back(nested_branch);
+              }
+            }
+          }
+          for (const auto& next_path : n->next) stack.push_back(next_path);
+        }
+      }
+    }
+  }
 }
 
 // C6: exec: declarative style 展开钩子 — 仅当节点 JSON 含 exec: key 时触发
@@ -220,6 +271,8 @@ std::vector<ParsedGraph> MarkdownParser::parse_from_string(const std::string& ma
     if (global_budget.has_value() && !graphs.empty()) {
         graphs[0].budget = std::move(global_budget);
     }
+
+    validate_no_generate_subgraph_in_fork(graphs);
 
     return graphs;
 }

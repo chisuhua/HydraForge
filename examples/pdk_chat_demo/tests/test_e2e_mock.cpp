@@ -253,12 +253,12 @@ TEST_CASE("ChatSession routes through loop/run even when LLM provider is set", "
     ChatSession session(engine.get(), bus, &engine->get_tool_registry(), agent, sess);
     auto result = session.chat("hello");
 
-    // loop/run mock fallback 的固定字段, 与直接 LLM 响应不同
+    // loop/run 显式 mock_fallback（provider="mock"）路径：不伪造 usage（L-C2a）
     REQUIRE(result.success);
     REQUIRE(result.response.find("Mock fallback") != std::string::npos);
     REQUIRE(result.total_steps == 1);
-    REQUIRE(result.total_tokens == 42);
-    REQUIRE(result.cost_usd == 0.001);
+    REQUIRE(result.total_tokens == 0);
+    REQUIRE(result.cost_usd == 0.0);
 
     // 先释放 engine, 再让 loader dlclose (避免 plugin function pointer 悬空)
     engine.reset();

@@ -43,9 +43,9 @@ static void ensure_plugin_path_env() {
 }
 
 // ============================================================
-// Test 1: mock fallback — fork_join 缺 parent provider → error 契约
+// Test 1: fork_join 缺 parent provider → ProviderNotConfigured（L-C2a）
 // ============================================================
-TEST_CASE("loop/run fork_join: mock fallback when no parent provider",
+TEST_CASE("loop/run fork_join: fails when no parent provider",
           "[loop][fork_join][mock]") {
     ensure_plugin_path_env(); const std::string so_path = find_loop_agent_so();
     REQUIRE(fs::exists(so_path));
@@ -55,7 +55,7 @@ TEST_CASE("loop/run fork_join: mock fallback when no parent provider",
 
     REQUIRE(loader_obj->load_so(so_path, engine->get_tool_registry()));
 
-    // 未设置 parent provider → mock fallback
+    // 未设置 parent provider 且未显式 mock_fallback → 失败（不再假成功）
     auto run_ret = engine->get_tool_registry().call_tool("loop/run",
         std::unordered_map<std::string, std::string>{
             {"loop_type", "fork_join"},
@@ -66,11 +66,10 @@ TEST_CASE("loop/run fork_join: mock fallback when no parent provider",
             {"max_turns", "5"}
         });
 
-    INFO("fork_join mock fallback result: " << run_ret.dump());
-    // C0 ship 契约: mock fallback 返回 success=true + 前缀标记
-    REQUIRE(run_ret.value("success", false) == true);
-    auto resp_str = run_ret.value("response", std::string{});
-    REQUIRE(resp_str.find("[loop_agent/fork_join] Processed:") != std::string::npos);
+    INFO("fork_join no-provider result: " << run_ret.dump());
+    REQUIRE(run_ret.value("success", true) == false);
+    REQUIRE(run_ret.value("ok", true) == false);
+    REQUIRE(run_ret.value("error_code", "") == "ProviderNotConfigured");
 }
 
 // ============================================================

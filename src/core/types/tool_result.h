@@ -31,6 +31,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace agenticdsl {
 
@@ -129,6 +130,97 @@ inline ErrorCode string_to_error_code(const std::string& s) {
   return ErrorCode::Unknown;
 }
 
+// ADR-0023 v1.1 amendment: lossless wire code + legacy 读取优先级工具。
+// 读取优先级（高 → 低）：meta.error_code > 顶层 error_code > error.code >
+// data.error_code > 字符串 error（仅消息）。冲突时以最高优先级为准，并保留来源表。
+struct ExtractedErrorFields {
+  std::optional<std::string> wire_code;
+  std::string message;
+  bool conflict = false;
+  nlohmann::json conflict_sources = nlohmann::json::object();
+};
+
+inline std::optional<std::string> json_nonempty_string(const nlohmann::json& j,
+                                                        const char* key) {
+  if (!j.is_object()) return std::nullopt;
+  const auto it = j.find(key);
+  if (it == j.end() || !it->is_string()) return std::nullopt;
+  const std::string value = it->get<std::string>();
+  if (value.empty()) return std::nullopt;
+  return value;
+}
+
+inline std::optional<std::string> json_path_nonempty_string(const nlohmann::json& j,
+                                                             const char* parent,
+                                                             const char* key) {
+  if (!j.is_object()) return std::nullopt;
+  const auto it = j.find(parent);
+  if (it == j.end() || !it->is_object()) return std::nullopt;
+  return json_nonempty_string(*it, key);
+}
+
+inline ExtractedErrorFields extract_error_fields(const nlohmann::json& j) {
+  ExtractedErrorFields out;
+  if (!j.is_object()) return out;
+
+  std::vector<std::pair<std::string, std::string>> found;
+  auto add = [&](const char* source, const std::optional<std::string>& code) {
+    if (code.has_value()) found.emplace_back(source, *code);
+  };
+  add("meta.error_code", json_path_nonempty_string(j, "meta", "error_code"));
+  add("error_code", json_nonempty_string(j, "error_code"));
+  if (j.contains("error") && j["error"].is_object()) {
+    add("error.code", json_nonempty_string(j["error"], "code"));
+  }
+  add("data.error_code", json_path_nonempty_string(j, "data", "error_code"));
+
+  if (!found.empty()) {
+    out.wire_code = found.front().second;
+    bool distinct = false;
+    for (const auto& [source, code] : found) {
+      out.conflict_sources[source] = code;
+      if (code != *out.wire_code) distinct = true;
+    }
+    if (distinct) {
+      out.conflict = true;
+    } else {
+      out.conflict_sources = nlohmann::json::object();
+    }
+  }
+
+  if (auto m = json_path_nonempty_string(j, "meta", "error_message")) {
+    out.message = *m;
+  } else if (auto m = json_nonempty_string(j, "error_message")) {
+    out.message = *m;
+  } else if (j.contains("error")) {
+    if (j["error"].is_object()) {
+      if (auto m = json_nonempty_string(j["error"], "message")) out.message = *m;
+    } else if (j["error"].is_string()) {
+      out.message = j["error"].get<std::string>();
+    }
+  }
+  return out;
+}
+
+inline bool raw_json_is_failure(const nlohmann::json& j) {
+  if (!j.is_object()) return false;
+  if (j.contains("ok") && j["ok"].is_boolean()) return !j["ok"].get<bool>();
+  if (j.contains("success") && j["success"].is_boolean()) {
+    return !j["success"].get<bool>();
+  }
+  if (j.contains("error") && !j["error"].is_null()) return true;
+  return extract_error_fields(j).wire_code.has_value();
+}
+
+}  // namespace detail
+
+struct ToolResult;
+
+namespace detail {
+// 见文件末尾定义：失败时补齐 canonical wire code（meta.error_code）与 typed mirror；
+// 成功时清除残留失败码（ADR-0023 v1.1 D2）。
+inline void ensure_error_envelope(ToolResult& r);
+inline void apply_extracted_error(ToolResult& r, const ExtractedErrorFields& e);
 }  // namespace detail
 
 // 一条工具调用自身的 token 用量（Pi #37）。
@@ -257,6 +349,35 @@ struct ToolResult {
     if (chain_id.has_value()) {
       j["chain_id"] = *chain_id;
     }
+
+    // ADR-0023 v1.1 D1/D2：信封不变量（canonical meta.error_code；成功不带失败码；
+    // 扩展码不被未知枚举视图覆盖；未知扩展不写误导性的顶层 typed mirror）。
+    if (!ok) {
+      if (!j["meta"].is_object()) j["meta"] = nlohmann::json::object();
+      std::string wire;
+      if (auto w = detail::json_path_nonempty_string(j, "meta", "error_code")) {
+        wire = *w;
+      } else if (auto w = detail::json_nonempty_string(j, "error_code")) {
+        wire = *w;
+      }
+      if (wire.empty()) {
+        wire = "Unknown";
+        j["meta"]["error_code_normalized"] = true;
+      }
+      j["meta"]["error_code"] = wire;
+      if (detail::string_to_error_code(wire) == ErrorCode::Unknown && wire != "Unknown") {
+        j.erase("error_code");
+      } else {
+        j["error_code"] = wire;
+      }
+    } else {
+      j.erase("error_code");
+      if (j["meta"].is_object()) {
+        j["meta"].erase("error_code");
+        j["meta"].erase("error_code_conflict");
+        j["meta"].erase("error_code_normalized");
+      }
+    }
     return j;
   }
 
@@ -279,17 +400,6 @@ struct ToolResult {
       }
       if (j.contains("meta")) {
         r.meta = j["meta"];
-      }
-      // fix-bridge: PDK 工具 (pdk_entry.cpp error_result) 顶层 "error" 字段
-      // 桥接到 meta.error_message (NodeExecutor::handle_tool_errors 读取此字段);
-      // 已有 meta.error_message 优先 (P1 ToolResult::error() path 兼容).
-      if (j.contains("error") && j["error"].is_string() &&
-          !r.meta.contains("error_message")) {
-        r.meta["error_message"] = j["error"].get<std::string>();
-      }
-      // P2: error_code (容错 string → ErrorCode 解析, 未知 → Unknown)
-      if (j.contains("error_code") && j["error_code"].is_string()) {
-        r.error_code = detail::string_to_error_code(j["error_code"].get<std::string>());
       }
       // P3: latency_ms (uint64_t, 验证类型)
       // 接受 number_unsigned 或 number_integer (字面量 250 默认 number_integer)
@@ -332,10 +442,63 @@ struct ToolResult {
       if (j.contains("chain_id") && j["chain_id"].is_string()) {
         r.chain_id = j["chain_id"].get<std::string>();
       }
+
+      // ADR-0023 v1.1 D2：字段优先级读取 + canonical 归一化。
+      const auto extracted = detail::extract_error_fields(j);
+      if (!r.ok) {
+        if (!r.meta.is_object()) r.meta = nlohmann::json::object();
+        if (!extracted.message.empty() && !r.meta.contains("error_message")) {
+          r.meta["error_message"] = extracted.message;
+        }
+        if (extracted.wire_code.has_value()) {
+          r.meta["error_code"] = *extracted.wire_code;
+        }
+        if (extracted.conflict) {
+          r.meta["error_code_conflict"] = extracted.conflict_sources;
+        }
+      }
     }
     // 非对象 JSON: 返回默认 (ok=false)
+    detail::ensure_error_envelope(r);
     return r;
   }
 };
+
+namespace detail {
+
+inline void ensure_error_envelope(ToolResult& r) {
+  if (!r.meta.is_object()) r.meta = nlohmann::json::object();
+  if (r.ok) {
+    r.error_code.reset();
+    r.meta.erase("error_code");
+    r.meta.erase("error_code_conflict");
+    r.meta.erase("error_code_normalized");
+    return;
+  }
+  std::string wire;
+  if (auto w = json_nonempty_string(r.meta, "error_code")) {
+    wire = *w;
+  }
+  if (wire.empty() && r.error_code.has_value()) {
+    wire = error_code_to_string(*r.error_code);
+  }
+  if (wire.empty()) {
+    wire = "Unknown";
+    r.meta["error_code_normalized"] = true;
+  }
+  r.meta["error_code"] = wire;
+  r.error_code = string_to_error_code(wire);
+}
+
+inline void apply_extracted_error(ToolResult& r, const ExtractedErrorFields& e) {
+  r.ok = false;
+  if (!r.meta.is_object()) r.meta = nlohmann::json::object();
+  if (e.wire_code.has_value()) r.meta["error_code"] = *e.wire_code;
+  if (!e.message.empty()) r.meta["error_message"] = e.message;
+  if (e.conflict) r.meta["error_code_conflict"] = e.conflict_sources;
+  ensure_error_envelope(r);
+}
+
+}  // namespace detail
 
 } // namespace agenticdsl

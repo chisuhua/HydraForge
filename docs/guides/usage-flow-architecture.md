@@ -1,5 +1,7 @@
 # HydraForge 多轮对话架构文档
 
+> ⚠️ **文档基线已过期（2026-09-04）**：本文描述的是 ADR-0090 / ChatSession harness 之前的 `ChatSession → call_tool("loop/run")` 3b 单路径与 `loop.*` 事件。现行事实：turn loop 归 `AgentHarness`（`loop.*` 事件族已退役，`harness.*` 单点发射，ADR-0090/0068）；默认路径收敛由 ADR-0095 草案裁决；当前架构事实基线见 [`docs/architecture/loop-architecture-2026-12.md`](../architecture/loop-architecture-2026-12.md)。本文仅作历史参考，待按现行架构重写/归档。
+
 **生成日期**: 2026-09-04
 **最后验证**: 2026-09-04（v0.5 — 第二轮审计修正 3 处：§二.4.1 deque 声明语法 + §二.4.2 is_retryable_error 位置 + §三.3 meta/args 区分）
 **作者**: Architecture Working Group
