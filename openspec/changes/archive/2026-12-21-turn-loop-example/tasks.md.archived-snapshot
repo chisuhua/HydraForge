@@ -1,0 +1,80 @@
+# Tasks — turn-loop-example
+
+> 对应 `proposal.md` AC-1..AC-14 与 `.rddf/plans/turn-loop-example.md` 的 Task 1–8。
+> 实施边界：仅示例 + mock smoke + 文档指针；不改 `src/**`/`include/**`/`pdk/**`/`lib/**`。
+
+- [x] 1.1 根 `CMakeLists.txt` 的 `AGENTICDSL_BUILD_EXAMPLES` 段注册 `examples/turn_loop`；新增
+  `examples/turn_loop/CMakeLists.txt`（`add_dependencies(turn_loop LoopAgent)`、`LOOP_AGENT_SO_PATH` 宏、
+  `-Wl,--export-dynamic`、链接 `pdk_chat_session` + `hydraforge_pdk`）。
+- [x] 1.2 `tests/CMakeLists.txt` 在 `if(TARGET turn_loop)` 守卫内注册 `examples_turn_loop_smoke`
+  （`LABELS "smoke"`、`TIMEOUT 60`、`WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}`、
+  `ENVIRONMENT "HYDRAFORGE_PLUGIN_PATH=${PROJECT_BINARY_DIR}/pdk"`、
+  `PASS_REGULAR_EXPRESSION "\\[SUMMARY\\] turn_loop PASS mock_scenarios=10"`）。
+- [x] 2.1 `turn_loop.cpp` 实现 CLI（默认 mock / `--mock` / `--real-llm` / `--scenario <id>` / `--list`；
+  未知 flag / 未知 scenario / `--mock --real-llm` ⇒ stderr + exit 2）。
+- [x] 2.2 实现 `RecordingProvider`、`BusCapture`（`InMemoryBus::subscribe("*")` + `wait_for_drain()`）、
+  `tool_envelopes_from_history`、`child_generation_prompts`、场景/summary helper。
+- [x] 2.3 实现 `make_runtime`：声明顺序 `PluginLoader` 先于 `DSLEngine`；调用顺序
+  bus → `DSLEngine` + `RecordingProvider` → `loader.load_so`（`LOOP_AGENT_SO_PATH`/`get_search_paths` 定位 +
+  `HYDRAFORGE_PLUGIN_PATH` 推导、不覆盖用户 env）→ `loop/set_parent_provider` + 父引擎 typed `calculate` →
+  `ChatSession`（`enable_turn_loop=true`、`tools={"calculate","loop/meta_loop"}`、`max_turns=6`、
+  `budget_limit_usd=0.5`、`persist_dir=""`、`enable_input_thread=false`、`enable_transcript=false`）+
+  `set_llm_provider` + `set_model_capabilities(native_tool_capability(...))`；不注入 `CoordinatorBackend`。
+- [x] 3.1 mock S1：`calculate(2,3,+)` → 文本；`success`、`total_steps==2`、tool 信封 `data.result==5.0`、
+  `harness.turn.start/decision/end` 各 2、`loop.` 前缀 topic 计数 0。
+- [x] 3.2 mock S2：harness `loop/meta_loop` → 生成 `/dynamic/meta_step`（`calculate`+assign）→ 收尾；
+  `data.ok==true`、`dynamic_paths` 非空、`results.paths` 存在；子引擎 prompt 含 `calculate`/`input_schema`/
+  `subgraph_depth_left`。
+- [x] 3.3 mock S3：`context={"task":"ctx-7"}` + 用户输入哨兵 `SECRET_HISTORY_XYZ`；子引擎 prompt 含 `ctx-7`、
+  不含哨兵；`data.ok==true`。
+- [x] 4.1 mock S4：生成图 `fork` → `x_ran`/`y_ran` 分支 → `join` → `done`（`{{ x_ran }}+{{ y_ran }}`）；
+  `data.ok==true`、`dynamic_paths` 非空；无 fork 分支内生成。
+- [x] 4.2 mock S5：hop1 `/dynamic/meta_step` 内 `generate_subgraph.prompt_template` 显式引用
+  `{{ last_generated }}`；hop2 `/dynamic/meta_step_2` 叶子；call_history 2 个子引擎生成 prompt；
+  hop2 prompt 含 `/dynamic/meta_step`；`data.ok==true`；turns==2。
+- [x] 4.3 mock S6：生成图 `llm_call(output_keys:["answer"])` → `generate_subgraph(prompt_template:"answer={{ answer }}")`；
+  子引擎生成 prompt 含 `answer=hello-answer`；`data.ok==true`；LLM 调用数在 `max_llm_calls:6` 内。
+- [x] 5.1 mock S7：3 条生成响应（`meta_step`/`meta_step_2`/`meta_step_3`）+ harness 收尾；
+  tool 信封 `data.ok==false`、`terminated_by_budget==true`、`error_code=="BudgetExhausted"`；
+  `ChatResult.success==true`；`total_steps==2`。
+- [x] 5.2 mock S8：同 `ChatSession` 两次 `chat()`，各带 `first-ctx`/`second-ctx`；两次 success；历史保留第一轮；
+  第二次子引擎 prompt 不含 `first-ctx`、含 `second-ctx`；其余场景各自独立 runtime。
+- [x] 5.3 mock S9：一次响应含 `m1`+`m2` 两图；`data.results.paths` 与 `data.dynamic_paths` 均 array size 2。
+- [x] 5.4 mock S10：生成图 `tool_call: fs/read`；`data.ok==false`、`data.error_code=="ToolNotRegistered"`；
+  harness 收尾成功。
+- [x] 6.1 默认 mock 按 S1..S10 运行、任一失败 exit 1；成功汇总行精确
+  `[SUMMARY] turn_loop PASS mock_scenarios=10`；`ctest --test-dir build-test -LE must_realllm -R
+  examples_turn_loop_smoke --output-on-failure` PASS；两次运行汇总行一致；运行后工作树无新增文件。
+- [x] 7.1 示例内实现 env provider 解析（对齐 `examples/meta_loop.cpp:265-339` / `real_llm_env.h`，不 include
+  tests helper）；缺 key/未知 provider ⇒ stderr + exit 1。
+- [x] 7.2 real-LLM 场景 S1/S2/S3/S4/S6/S8 结构级断言（`ChatResult.success` + bus 目标工具 `ok==true`）；
+  四态分类 `PASS/WARN/FAIL/BLOCKED` 与退出码（0 仅 PASS、1 有 FAIL、2 有 WARN/BLOCKED）；
+  `--real-llm` 配 mock-only 场景 S5/S7/S9/S10 ⇒ stderr + exit 2。
+- [x] 7.3 真实 LLM 运行记录（至少一家 provider；无 key 记 `BLOCKED` 不宣称 PASS）：命令 + 输出摘要 +
+  分类写入本 `tasks.md` 备注 / commit message `[Reverse Indicator]`。
+- [x] 8.1 新增 `examples/turn_loop/README.md`（含白名单 `calculate`/`llama-default`、per-invocation 预算、
+  mock-only 场景 S5/S7/S9/S10、宿主工具不转发、meta ⇸ turn、无审批链、同轮并行 `ProviderNotConfigured`、
+  真 LLM 失败分类、cwd/`HYDRAFORGE_LOOP_DIR` 说明）。
+- [x] 8.2 同步 `docs/architecture/meta-loop-architecture-2026-12.md` §八/§十一示例消费者与验证命令指针。
+- [x] 8.3 同步 `docs/active-status.md` 的 Total ctest 计数与说明（`ctest --test-dir build-test -N` 实测）。
+- [x] 8.4 最终验证：mock smoke PASS；默认树 `AGENTICDSL_BUILD_EXAMPLES=OFF`（`-DAGENTICDSL_BUILD_TESTS=ON`）
+  configure + `ctest -N` 通过；`git diff --name-only` 仅在允许清单
+  （根 `CMakeLists.txt`、`tests/CMakeLists.txt`、`examples/turn_loop/**`、
+  `docs/architecture/meta-loop-architecture-2026-12.md`、`docs/active-status.md`）；
+  遗留清扫（TODO/注释代码/调试日志/skip/mock 残留）无残留。
+
+
+## 实施备注（2026-12-20）
+
+- mock smoke：`ctest --test-dir build-test -LE must_realllm -R examples_turn_loop_smoke --output-on-failure` PASS；
+  默认 mock 两次运行汇总行一致（`[SUMMARY] turn_loop PASS mock_scenarios=10`）；运行后工作树无新增文件。
+- 默认树（`AGENTICDSL_BUILD_EXAMPLES=OFF`）：`cmake -S . -B /tmp/opencode/turn-loop-off-build -DAGENTICDSL_BUILD_EXAMPLES=OFF -DAGENTICDSL_BUILD_TESTS=ON -DAGENTICDSL_INSTALL_SDK=ON` configure 成功；
+  `ctest -N` = 323 tests 且未注册 `examples_turn_loop_smoke`。
+- 真实 LLM（qwen）：`HYDRAFORGE_REAL_LLM_PROVIDER=qwen ./build-test/examples/turn_loop/turn_loop --real-llm`
+  → `[SUMMARY] turn_loop real_llm PASS pass=6 warn=0 fail=0 blocked=0`（exit 0）。
+- 真实 LLM（deepseek，默认链）：`./build-test/examples/turn_loop/turn_loop --real-llm --scenario S2`
+  → `[S2] BLOCKED ... Insufficient Balance`（exit 2；仅环境阻断，不宣称 PASS）。
+- CLI 负向：`--scenario S99` / `--bogus` / `--mock --real-llm` / `--real-llm --scenario S5` ⇒ exit 2；
+  `env -u DEEPSEEK_API_KEY -u MINIMAX_API_KEY -u DASHSCOPE_API_KEY -u OPENCODE_GO_KEY ./turn_loop --real-llm` ⇒ exit 1；
+  `HYDRAFORGE_REAL_LLM_PROVIDER=bogus` ⇒ exit 1。
+- `--list` 输出 S1..S10；`--scenario S2` 只跑指定场景。

@@ -1,0 +1,13 @@
+## Tasks
+
+- [x] ### Task 1: L1 SPI + 聚合器
+- [x] ### Task 2: 能力位 + provider 宣告
+- [x] ### Task 3: 3 个流包装装饰器条件转发
+- [x] ### Task 4: SSE 解析 / 尾块 / 流内错误
+- [x] ### Task 5: TurnProviderAdapter 请求前判定 + 探测兜底 + 聚合
+- [x] ### Task 6: 协议完整性 + usage 估算
+- [x] ### Task 7: harness 取消终态 + 工具前取消检查
+- [x] ### Task 8: harness 截断判定前移 + transcript 语义
+- [x] ### Task 9: 工具执行一次 + 事件时序（混合轮 / 纯工具轮）
+- [x] ### Task 10: 生产接线（demo opt-in + e2e + 文档）
+- [x] ### Task 11: 契约面守卫 + 全量回归

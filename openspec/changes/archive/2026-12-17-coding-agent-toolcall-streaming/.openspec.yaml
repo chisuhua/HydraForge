@@ -1,0 +1,19 @@
+schema: spec-driven
+created: 2026-12-16
+goal: 让带 tools 的工具轮在 provider 支持时走流式（文本增量），并以能力位 + 降级语义 + 装饰器条件转发保证 tool_calls 不静默丢失
+affected_areas:
+  - src/common/llm
+  - pdk/chat_session
+  - examples/pdk_chat_demo
+  - docs/guides
+  - tests
+x-priority: p1
+x-kind: feature
+x-owner: solo-dev
+x-adr-refs:
+  - docs/adr/adr-0001-illm-provider-streaming-interface.md
+  - docs/adr/adr-0068-event-emission-contract.md
+  - docs/adr/adr-0091-native-tool-calling.md
+x-review:
+  oracle: REJECT -> REJECT (2 rounds, B1/B3/B4/B5 closed, B2 reopened)
+  critic: REJECT -> REJECT -> APPROVE_WITH_CONDITIONS (3 rounds; B1-B5 closed)
