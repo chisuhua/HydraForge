@@ -89,3 +89,11 @@ build-cxx23/
 build-tsan-mcp/
 build-asan-mcp/
 build-live/
+# 跨会话运行期状态（per-machine；不入库）
+.rddf/state/.project-config-cache.json
+.rddf/state/events.jsonl
+.rddf/state/handoff/
+.rddf/state/handoff-marker/
+.rddf/state/handoff-tombstone/
+.rddf/state/verifier/
+.rddf/state/builder/*.lock

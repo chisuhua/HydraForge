@@ -1,0 +1,39 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "coding-agent-toolcall-delta-progress",
+  "current_phase": "phase-3",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=14>2 AND tasks=8>3 AND conflict: active worktree for change 'genome-wiring-harness-rsi-gepa'",
+    "decided_at": "2026-12-17T17:20:51.686476",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/coding-agent-toolcall-delta-progress",
+  "branch": "openspec/coding-agent-toolcall-delta-progress",
+  "execution_status": "completed",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "archived",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-coding-agent-toolcall-delta-progress.json",
+  "updated_at": "2026-12-18T03:51:10.766379+00:00",
+  "improvement_name": "coding-agent-toolcall-delta-progress",
+  "artifact_baseline": {
+    "openspec/changes/coding-agent-toolcall-delta-progress/design.md": "f0834241f4ec13b5a30324e0de0a4dee0aac374134db92e9f4d39acdbc4a1ab2",
+    "openspec/changes/coding-agent-toolcall-delta-progress/proposal.md": "d172dd76d9e3cc78efccc2caa74f232e21db8a360b59d35b1f16d56cb22f4ec6",
+    "openspec/changes/coding-agent-toolcall-delta-progress/specs/coding-agent-toolcall-delta-progress/spec.md": "350eec36fdfc7fff8e0b99a7622933df6d6dfbf2c050e6689b51d66ded8b11a8",
+    "openspec/changes/coding-agent-toolcall-delta-progress/tasks.md": "03e71e7538427e7e47bf8aabc019b9c4ad34fbe28575f7d7d7be17f7b14306ed",
+    ".rddf/plans/coding-agent-toolcall-delta-progress.md": "c6848905cdb2de33b0d96eaeda534e6035f20f335c39d08900ac6d7be21f46a0"
+  }
+}

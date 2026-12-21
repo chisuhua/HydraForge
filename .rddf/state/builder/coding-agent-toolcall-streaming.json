@@ -1,0 +1,40 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "coding-agent-toolcall-streaming",
+  "current_phase": "phase-3",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=17>2 AND tasks=11>3 AND conflict: active worktree for change 'genome-wiring-harness-rsi-gepa'",
+    "decided_at": "2026-12-16T10:31:42.993547",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/coding-agent-toolcall-streaming",
+  "branch": "openspec/coding-agent-toolcall-streaming",
+  "execution_status": "completed",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "archived",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-coding-agent-toolcall-streaming.json",
+  "updated_at": "2026-12-17T04:04:53.565733+00:00",
+  "improvement_name": "coding-agent-toolcall-streaming",
+  "artifact_baseline": {
+    "openspec/changes/coding-agent-toolcall-streaming/.openspec.yaml": "8965b78e30495c52730abc745cb75c4fc56ea465553eaf42a989b534a32cd7b8",
+    "openspec/changes/coding-agent-toolcall-streaming/design.md": "1bc414ed1b8fe8a2bd061d73457dca0b6218b64e49b6473648afc5c1b4803a76",
+    "openspec/changes/coding-agent-toolcall-streaming/proposal.md": "c93031c57dd7e7eff82c67fdd1b653b8802b44446108a29f1872259f5b9ec425",
+    "openspec/changes/coding-agent-toolcall-streaming/specs/coding-agent-toolcall-streaming/spec.md": "da28868243524277f9c81afeb2cf1ff2fb2338055e2121d0e2d56222cb618c71",
+    "openspec/changes/coding-agent-toolcall-streaming/tasks.md": "e13f0c6415ec508e3f373cd57857e50f21d276239c088d02e00bf0be8981739d",
+    ".rddf/plans/coding-agent-toolcall-streaming.md": "a986e3142290bc389055e050bcbebef061e91df9a2067083512d3108afda21be"
+  }
+}

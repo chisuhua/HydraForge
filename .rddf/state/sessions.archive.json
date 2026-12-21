@@ -315,6 +315,70 @@
       "end_reason": "heartbeat-timeout",
       "sub_phase": null,
       "workflow_group": "f77df746-5f8d-4596-a36d-925b8d8c0521"
+    },
+    {
+      "session_id": "rds_7633a3759ad4",
+      "kind": "stage_ship",
+      "parent_session_id": "rds_cfe5126caae3",
+      "goal": {
+        "intent": "guide-ship",
+        "subject": "ship-phase",
+        "expected_outcome": "archive-all"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": null,
+      "started_at": "2026-08-01T16:39:24.758681+00:00",
+      "last_heartbeat": "2026-08-01T16:39:24.758681+00:00",
+      "ended_at": "2026-08-01T16:45:26.099659+00:00",
+      "end_reason": "guide-ship",
+      "execution_session_id": "my-eci-group_2510934",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_20339d73e924",
+      "kind": "stage_design",
+      "parent_session_id": "rds_22a4650fb5fa",
+      "goal": {
+        "intent": "guide-design",
+        "subject": "design-phase",
+        "expected_outcome": "design-done"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/.design-handoff.json",
+      "started_at": "2026-08-01T13:56:51.302755+00:00",
+      "last_heartbeat": "2026-08-01T13:56:51.302755+00:00",
+      "ended_at": "2026-08-01T16:04:11.569744+00:00",
+      "end_reason": "design-done",
+      "execution_session_id": "my-eci-group_2048285",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_22a4650fb5fa",
+      "kind": "stage_arch",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "guide-arch",
+        "subject": "arch-phase",
+        "expected_outcome": "arch-done"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/.arch-handoff.json",
+      "started_at": "2026-08-01T12:51:39.064733+00:00",
+      "last_heartbeat": "2026-08-01T12:51:39.064733+00:00",
+      "ended_at": "2026-08-01T13:18:41.802821+00:00",
+      "end_reason": "arch-done",
+      "execution_session_id": "my-eci-group_2048285",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
     }
-  ]
+  ],
+  "updated_at": "2026-12-17T15:24:17.560061+00:00"
 }

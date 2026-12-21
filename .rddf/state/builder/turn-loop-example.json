@@ -1,0 +1,39 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "turn-loop-example",
+  "current_phase": "phase-3",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=10>2 AND tasks=23>3 AND conflict: active worktree for change 'genome-wiring-harness-rsi-gepa'",
+    "decided_at": "2026-12-20T11:27:16.558777",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/turn-loop-example",
+  "branch": "openspec/turn-loop-example",
+  "execution_status": "completed",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "archived",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-turn-loop-example.json",
+  "updated_at": "2026-12-21T02:34:31.421901+00:00",
+  "improvement_name": "turn-loop-example",
+  "artifact_baseline": {
+    "openspec/changes/turn-loop-example/.openspec.yaml": "95aec41129b27c8a386cea4b11998c9e0c9b92610ce997fa90b5ba92d23ee287",
+    "openspec/changes/turn-loop-example/design.md": "839eb23bd6bc1b66f7690a8823c8a7e0190dd2bd1ad312df2763b2dae26837b8",
+    "openspec/changes/turn-loop-example/proposal.md": "2770c63c0308010f92dd4522b2b930f7a6341bee7eb4eafd640062662100f9ce",
+    "openspec/changes/turn-loop-example/tasks.md": "af28b8eec0a756fe14a2b563003ccbdb2c7ff95d357d386014d256d971de430f",
+    ".rddf/plans/turn-loop-example.md": "b11d2c2d683323eb6eef3678c21c3eec75592c109d217eb69c9e44900d5c242f"
+  }
+}

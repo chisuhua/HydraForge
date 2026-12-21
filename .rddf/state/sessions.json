@@ -2,28 +2,120 @@
   "version": 1,
   "sessions": [
     {
-      "session_id": "rds_7633a3759ad4",
-      "kind": "stage_ship",
-      "owner_opencode_session_id": "my-eci-group_2510934",
-      "parent_session_id": "rds_cfe5126caae3",
+      "session_id": "rds_5b1ba337547e",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d81f85e0bffeb5vbxOYlIBdySd",
+      "parent_session_id": null,
       "goal": {
-        "intent": "guide-ship",
-        "subject": "ship-phase",
-        "expected_outcome": "archive-all"
+        "intent": "rdd-builder",
+        "subject": "builder-phase",
+        "expected_outcome": "phase-3-archive"
+      },
+      "state": "active",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/builder/coding-agent-toolcall-delta-progress.json",
+      "started_at": "2026-12-17T15:24:17.133753+00:00",
+      "last_heartbeat": "2026-12-17T15:24:17.133753+00:00",
+      "ended_at": null,
+      "end_reason": null,
+      "sub_phase": null,
+      "workflow_group": "14e45afb-0c4c-4024-aa08-874867b5b2eb",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_63694f2f166f",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d81f85e0bffeb5vbxOYlIBdySd",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-builder"
       },
       "state": "completed",
       "attached_changes": [],
       "context_pointer": null,
-      "started_at": "2026-08-01T16:39:24.758681+00:00",
-      "last_heartbeat": "2026-08-01T16:39:24.758681+00:00",
-      "ended_at": "2026-08-01T16:45:26.099659+00:00",
-      "end_reason": "guide-ship"
+      "started_at": "2026-12-17T05:26:40.911709+00:00",
+      "last_heartbeat": "2026-12-17T05:26:40.911709+00:00",
+      "ended_at": "2026-12-17T05:26:40.950996+00:00",
+      "end_reason": "phase-3-archive",
+      "sub_phase": null,
+      "workflow_group": null,
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
     },
     {
-      "session_id": "rds_20339d73e924",
+      "session_id": "rds_c4642826da7f",
+      "kind": "stage_verify",
+      "execution_session_id": "ses_d81f85e0bffeb5vbxOYlIBdySd",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-verifier",
+        "subject": "verifier-phase",
+        "expected_outcome": "verifier-done"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/verifier/",
+      "started_at": "2026-12-17T03:40:09.173078+00:00",
+      "last_heartbeat": "2026-12-17T03:40:09.173078+00:00",
+      "ended_at": "2026-12-17T03:54:02.021544+00:00",
+      "end_reason": "verifier-done",
+      "sub_phase": null,
+      "workflow_group": "396d6ea9-4d22-4ec3-8ef7-d361e0afb47a",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_27fbe23a3987",
       "kind": "stage_design",
-      "owner_opencode_session_id": "my-eci-group_2048285",
-      "parent_session_id": "rds_22a4650fb5fa",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "guide-design"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": null,
+      "started_at": "2026-08-19T04:01:45.714696+00:00",
+      "last_heartbeat": "2026-08-19T04:01:45.714696+00:00",
+      "ended_at": "2026-08-19T04:01:45.737502+00:00",
+      "end_reason": "design-done",
+      "sub_phase": null,
+      "workflow_group": null,
+      "execution_session_id": "my-eci-group-poc_1018606",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_4b03b0bd8709",
+      "kind": "stage_plan",
+      "parent_session_id": "rds_13c2e17625d7",
+      "goal": {
+        "intent": "guide-plan",
+        "subject": "plan-phase",
+        "expected_outcome": "plan-done"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/.plan-handoff.json",
+      "started_at": "2026-08-16T03:52:07.629900+00:00",
+      "last_heartbeat": "2026-08-16T03:52:07.629900+00:00",
+      "ended_at": "2026-08-16T04:38:57.736962+00:00",
+      "end_reason": "plan-done",
+      "sub_phase": null,
+      "workflow_group": "c427f2f4-b92f-40eb-9373-418d024c6424",
+      "execution_session_id": "my-eci-group-poc_847055",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_13c2e17625d7",
+      "kind": "stage_design",
+      "parent_session_id": "rds_f21c7e16ace5",
       "goal": {
         "intent": "guide-design",
         "subject": "design-phase",
@@ -32,51 +124,87 @@
       "state": "completed",
       "attached_changes": [],
       "context_pointer": ".rddf/state/.design-handoff.json",
-      "started_at": "2026-08-01T13:56:51.302755+00:00",
-      "last_heartbeat": "2026-08-01T13:56:51.302755+00:00",
-      "ended_at": "2026-08-01T16:04:11.569744+00:00",
-      "end_reason": "design-done"
+      "started_at": "2026-08-15T17:21:15.702210+00:00",
+      "last_heartbeat": "2026-08-15T17:21:15.702210+00:00",
+      "ended_at": "2026-08-16T00:24:54.075230+00:00",
+      "end_reason": "design-done",
+      "sub_phase": null,
+      "workflow_group": "e2021cd8-4f41-4085-89eb-7e82e9592d58",
+      "execution_session_id": "my-eci-group-poc_239193",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
     },
     {
-      "session_id": "rds_22a4650fb5fa",
-      "kind": "stage_arch",
-      "owner_opencode_session_id": "my-eci-group_2048285",
+      "session_id": "rds_e4d10d1dc9bb",
+      "kind": "stage_ship",
       "parent_session_id": null,
       "goal": {
-        "intent": "guide-arch",
-        "subject": "arch-phase",
-        "expected_outcome": "arch-done"
-      },
-      "state": "completed",
-      "attached_changes": [],
-      "context_pointer": ".rddf/state/.arch-handoff.json",
-      "started_at": "2026-08-01T12:51:39.064733+00:00",
-      "last_heartbeat": "2026-08-01T12:51:39.064733+00:00",
-      "ended_at": "2026-08-01T13:18:41.802821+00:00",
-      "end_reason": "arch-done"
-    },
-    {
-      "session_id": "rds_f3c23f5c1207",
-      "kind": "stage_design",
-      "owner_opencode_session_id": "my-eci-group-poc_316147",
-      "parent_session_id": null,
-      "goal": {
-        "intent": "guide-design"
+        "intent": "guide-ship",
+        "subject": "ship-phase",
+        "expected_outcome": "archive-all"
       },
       "state": "completed",
       "attached_changes": [],
       "context_pointer": null,
-      "started_at": "2026-08-06T07:11:56.410528+00:00",
-      "last_heartbeat": "2026-08-06T07:11:56.410528+00:00",
-      "ended_at": "2026-08-06T07:11:56.438985+00:00",
-      "end_reason": "design-done",
+      "started_at": "2026-08-15T13:53:41.763698+00:00",
+      "last_heartbeat": "2026-08-15T13:53:41.763698+00:00",
+      "ended_at": "2026-08-15T14:22:43.236959+00:00",
+      "end_reason": "guide-ship-relaunch",
       "sub_phase": null,
-      "workflow_group": null
+      "workflow_group": "06602ff0-bad7-41f1-ae54-4d88f4a03c55",
+      "execution_session_id": "my-eci-group-poc_193622",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_3668cbd78276",
+      "kind": "stage_ship",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "guide-ship",
+        "subject": "ship-phase",
+        "expected_outcome": "archive-all"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": null,
+      "started_at": "2026-08-12T17:47:37.833318+00:00",
+      "last_heartbeat": "2026-08-12T17:47:37.833318+00:00",
+      "ended_at": "2026-08-13T21:00:00+00:00",
+      "end_reason": "abandon-orphan",
+      "sub_phase": null,
+      "workflow_group": "efc4c3cd-075f-47b5-87ec-a9361b27d810",
+      "execution_session_id": "my-eci-group-poc_4934",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_f21c7e16ace5",
+      "kind": "stage_arch",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "guide-arch"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": null,
+      "started_at": "2026-08-12T12:30:26.074986+00:00",
+      "last_heartbeat": "2026-08-12T12:30:26.074986+00:00",
+      "ended_at": "2026-08-12T12:30:26.102979+00:00",
+      "end_reason": "arch-done",
+      "sub_phase": null,
+      "workflow_group": null,
+      "execution_session_id": "my-eci-group-poc_4934",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
     },
     {
       "session_id": "rds_018c5efb8cc8",
       "kind": "stage_ship",
-      "owner_opencode_session_id": "my-eci-group-poc_924327",
       "parent_session_id": "rds_690ec5f6d020",
       "goal": {
         "intent": "guide-ship",
@@ -94,110 +222,15 @@
       "ended_at": "2026-08-07T18:00:00+00:00",
       "end_reason": "guide-ship-completed-batch-wave-2-b",
       "sub_phase": null,
-      "workflow_group": "768fb844-d5bf-4c2c-ae25-667538baa564"
+      "workflow_group": "768fb844-d5bf-4c2c-ae25-667538baa564",
+      "execution_session_id": "my-eci-group-poc_924327",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
     },
     {
-      "session_id": "rds_f21c7e16ace5",
-      "kind": "stage_arch",
-      "owner_opencode_session_id": "my-eci-group-poc_4934",
-      "parent_session_id": null,
-      "goal": {
-        "intent": "guide-arch"
-      },
-      "state": "completed",
-      "attached_changes": [],
-      "context_pointer": null,
-      "started_at": "2026-08-12T12:30:26.074986+00:00",
-      "last_heartbeat": "2026-08-12T12:30:26.074986+00:00",
-      "ended_at": "2026-08-12T12:30:26.102979+00:00",
-      "end_reason": "arch-done",
-      "sub_phase": null,
-      "workflow_group": null
-    },
-    {
-      "session_id": "rds_3668cbd78276",
-      "kind": "stage_ship",
-      "owner_opencode_session_id": "my-eci-group-poc_4934",
-      "parent_session_id": null,
-      "goal": {
-        "intent": "guide-ship",
-        "subject": "ship-phase",
-        "expected_outcome": "archive-all"
-      },
-      "state": "completed",
-      "attached_changes": [],
-      "context_pointer": null,
-      "started_at": "2026-08-12T17:47:37.833318+00:00",
-      "last_heartbeat": "2026-08-12T17:47:37.833318+00:00",
-      "ended_at": "2026-08-13T21:00:00+00:00",
-      "end_reason": "abandon-orphan",
-      "sub_phase": null,
-      "workflow_group": "efc4c3cd-075f-47b5-87ec-a9361b27d810"
-    },
-    {
-      "session_id": "rds_e4d10d1dc9bb",
-      "kind": "stage_ship",
-      "owner_opencode_session_id": "my-eci-group-poc_193622",
-      "parent_session_id": null,
-      "goal": {
-        "intent": "guide-ship",
-        "subject": "ship-phase",
-        "expected_outcome": "archive-all"
-      },
-      "state": "completed",
-      "attached_changes": [],
-      "context_pointer": null,
-      "started_at": "2026-08-15T13:53:41.763698+00:00",
-      "last_heartbeat": "2026-08-15T13:53:41.763698+00:00",
-      "ended_at": "2026-08-15T14:22:43.236959+00:00",
-      "end_reason": "guide-ship-relaunch",
-      "sub_phase": null,
-      "workflow_group": "06602ff0-bad7-41f1-ae54-4d88f4a03c55"
-    },
-    {
-      "session_id": "rds_13c2e17625d7",
+      "session_id": "rds_f3c23f5c1207",
       "kind": "stage_design",
-      "owner_opencode_session_id": "my-eci-group-poc_239193",
-      "parent_session_id": "rds_f21c7e16ace5",
-      "goal": {
-        "intent": "guide-design",
-        "subject": "design-phase",
-        "expected_outcome": "design-done"
-      },
-      "state": "completed",
-      "attached_changes": [],
-      "context_pointer": ".rddf/state/.design-handoff.json",
-      "started_at": "2026-08-15T17:21:15.702210+00:00",
-      "last_heartbeat": "2026-08-15T17:21:15.702210+00:00",
-      "ended_at": "2026-08-16T00:24:54.075230+00:00",
-      "end_reason": "design-done",
-      "sub_phase": null,
-      "workflow_group": "e2021cd8-4f41-4085-89eb-7e82e9592d58"
-    },
-    {
-      "session_id": "rds_4b03b0bd8709",
-      "kind": "stage_plan",
-      "owner_opencode_session_id": "my-eci-group-poc_847055",
-      "parent_session_id": "rds_13c2e17625d7",
-      "goal": {
-        "intent": "guide-plan",
-        "subject": "plan-phase",
-        "expected_outcome": "plan-done"
-      },
-      "state": "completed",
-      "attached_changes": [],
-      "context_pointer": ".rddf/state/.plan-handoff.json",
-      "started_at": "2026-08-16T03:52:07.629900+00:00",
-      "last_heartbeat": "2026-08-16T03:52:07.629900+00:00",
-      "ended_at": "2026-08-16T04:38:57.736962+00:00",
-      "end_reason": "plan-done",
-      "sub_phase": null,
-      "workflow_group": "c427f2f4-b92f-40eb-9373-418d024c6424"
-    },
-    {
-      "session_id": "rds_27fbe23a3987",
-      "kind": "stage_design",
-      "owner_opencode_session_id": "my-eci-group-poc_1018606",
       "parent_session_id": null,
       "goal": {
         "intent": "guide-design"
@@ -205,13 +238,40 @@
       "state": "completed",
       "attached_changes": [],
       "context_pointer": null,
-      "started_at": "2026-08-19T04:01:45.714696+00:00",
-      "last_heartbeat": "2026-08-19T04:01:45.714696+00:00",
-      "ended_at": "2026-08-19T04:01:45.737502+00:00",
+      "started_at": "2026-08-06T07:11:56.410528+00:00",
+      "last_heartbeat": "2026-08-06T07:11:56.410528+00:00",
+      "ended_at": "2026-08-06T07:11:56.438985+00:00",
       "end_reason": "design-done",
       "sub_phase": null,
-      "workflow_group": null
+      "workflow_group": null,
+      "execution_session_id": "my-eci-group-poc_316147",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_a40382d6bf25",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d81f85e0bffeb5vbxOYlIBdySd",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-builder",
+        "subject": "builder-phase",
+        "expected_outcome": "phase-3-archive"
+      },
+      "state": "orphaned",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/builder/coding-agent-toolcall-streaming.json",
+      "started_at": "2026-12-16T10:15:52.344820+00:00",
+      "last_heartbeat": "2026-12-16T10:15:52.344820+00:00",
+      "ended_at": "2026-12-17T03:40:09.092894+00:00",
+      "end_reason": "heartbeat-timeout",
+      "sub_phase": null,
+      "workflow_group": "c35d037c-7d23-47f3-ae19-9c8fe0e1a704",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-08-19T04:01:45.737502+00:00"
+  "updated_at": "2026-12-17T15:24:17.566112+00:00"
 }

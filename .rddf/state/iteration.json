@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-09-03T09:30:00+00:00",
+  "updated_at": "2026-12-21T02:32:58.573169+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -504,6 +504,78 @@
       "worktree_path": null,
       "archived_at": "2026-09-03T14:10:00+00:00",
       "filled_at": null
+    },
+    {
+      "added_at": "2026-12-16T10:15:53.431526+00:00",
+      "name": "coding-agent-toolcall-streaming",
+      "status": "archived",
+      "tasks_total": 11,
+      "tasks_done": 11,
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "d8004465159daae6c04d3a6079c25cfc07f57c9c",
+        "checked_at": "2026-12-17T03:52:31.688781+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      },
+      "archived_at": "2026-12-17T04:01:35.079404+00:00",
+      "archive_commit_sha": "d8004465159daae6c04d3a6079c25cfc07f57c9c",
+      "implementation_commit_sha": "d8004465159daae6c04d3a6079c25cfc07f57c9c",
+      "plan_path": ".rddf/plans/coding-agent-toolcall-streaming.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-17T15:24:18.585488+00:00",
+      "name": "coding-agent-toolcall-delta-progress",
+      "status": "archived",
+      "tasks_total": 8,
+      "tasks_done": 8,
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "c7e9267ff1baad705e7db08b007447f57cdbfc98",
+        "checked_at": "2026-12-18T03:43:12.518562+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      },
+      "archived_at": "2026-12-18T03:49:18.875169+00:00",
+      "archive_commit_sha": "c7e9267ff1baad705e7db08b007447f57cdbfc98",
+      "implementation_commit_sha": "c7e9267ff1baad705e7db08b007447f57cdbfc98",
+      "plan_path": ".rddf/plans/coding-agent-toolcall-delta-progress.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-20T11:11:21.520978+00:00",
+      "name": "turn-loop-example",
+      "status": "archived",
+      "tasks_total": 23,
+      "tasks_done": 23,
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "261ed63727e85f38bf7cb38d77331be7505f3517",
+        "checked_at": "2026-12-21T01:00:24.682330+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      },
+      "archived_at": "2026-12-21T02:32:57.676238+00:00",
+      "archive_commit_sha": "261ed63727e85f38bf7cb38d77331be7505f3517",
+      "implementation_commit_sha": "261ed63727e85f38bf7cb38d77331be7505f3517",
+      "plan_path": ".rddf/plans/turn-loop-example.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
     }
   ]
 }

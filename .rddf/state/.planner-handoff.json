@@ -4,10 +4,7 @@
   "owner": "rdd-planner",
   "planner_complete_at": "2026-12-19T15:05:11.458041+00:00",
   "current_sprint": "sprint-2026-10-real-llm",
-  "proposals_ready": [
-    "wave-3-finetune-base-model",
-    "meta-loop-harness-bridge"
-  ],
+  "proposals_ready": [],
   "proposals_approved_count": 1,
   "proposals_archived_count": 1,
   "proposals_archived": [
@@ -37,8 +34,8 @@
       "change_name": "wave-3-finetune-base-model",
       "priority": "🔴 P0",
       "theme": "ADR-0078 Model-RSI pilot 立项 Phase 1 — Fine-tune 基模选型 (D1) + 训练数据准备 (D3) + ILLMProvider 注册 (D7 stub)",
-      "status": "rdd-arch DONE (commit 7ac4fe3) → rdd-planner stage entered, awaiting rdd-builder P0 5-option approval gate",
-      "adr_path": "docs/adr/adr-0078-finetune-base-model.md (🔍 Proposed → ✅ Approved 翻牌待 P3 archive)",
+      "status": "✅ SHIPPED（Phase 1 归档 2026-09-23：openspec/changes/archive/wave-3-finetune-base-model-pilot-phase1-2026-09-23；ADR-0078 ✅ Approved）",
+      "adr_path": "docs/adr/adr-0078-finetune-base-model.md (✅ Approved 2026-09-23)",
       "improvement_path": ".rddf/improvements/wave-3-finetune-base-model.md (5-segment format verified)",
       "pre_issues_must_resolve_before_rdd_builder_p0": [
         "ADR-0078 status 翻牌: 🔍 Proposed → ✅ Approved (per proposal AC-1)",
@@ -86,18 +83,25 @@
       "change_name": "meta-loop-harness-bridge",
       "priority": "🟢 P2",
       "theme": "harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md",
-      "status": "rdd-planner DONE (2026-12-19) → awaiting rdd-builder P0 5-option approval gate",
+      "status": "✅ SHIPPED（2026-12-19：实现 commit 38d0ae04；轻量路径，无 openspec change/archive；improvement Status 已 SHIPPED）",
       "adr_path": "docs/adr/adr-0094-meta-loop-harness-bridge.md (🔍 Proposed)",
       "improvement_path": ".rddf/improvements/meta-loop-harness-bridge.md (metis gap 分析 1 轮已完成，结论在文件头部)",
       "mapped": true
+    },
+    {
+      "feature_id": "turn-loop-example",
+      "change_name": "turn-loop-example",
+      "priority": "🟠 P2",
+      "theme": "examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14）",
+      "status": "✅ SHIPPED（2026-12-21：归档 openspec/changes/archive/2026-12-21-turn-loop-example；实现 commit 8cdf530b；verifier 13 pass / 1 partial / 0 fail）",
+      "architecture_path": "docs/architecture/turn-loop-example-2026-12.md (🔍 Proposed；oracle 3 轮 APPROVE)",
+      "improvement_path": ".rddf/improvements/turn-loop-example.md (metis gap 分析 1 轮已完成，结论在文件头部)",
+      "mapped": true
     }
   ],
-  "awaiting_builder": [
-    "wave-3-finetune-base-model",
-    "meta-loop-harness-bridge"
-  ],
+  "awaiting_builder": [],
   "recommended_route": "complex",
-  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) → 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) → 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-维 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + ≥3 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 翻牌 + schema migration + ILLMProvider stub; Wave 3 内部 Phase 1, 不进 Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status ⏸ GATED→🔴 OPEN; awaiting rdd-builder P0). | 2026-12-19 rdd-planner: meta-loop-harness-bridge improvement 立项（metis 1 轮，6 面结论已落文件头部）; ADR-0094 Proposed 已落盘（oracle REJECT→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER）",
+  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) → 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) → 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-维 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + ≥3 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 翻牌 + schema migration + ILLMProvider stub; Wave 3 内部 Phase 1, 不进 Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status ⏸ GATED→🔴 OPEN; awaiting rdd-builder P0). | 2026-12-19 rdd-planner: meta-loop-harness-bridge improvement 立项（metis 1 轮，6 面结论已落文件头部）; ADR-0094 Proposed 已落盘（oracle REJECT→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER） | 2026-12-19 rdd-planner: turn-loop-example improvement 立项（metis 1 轮，6 面结论已落文件头部；AC-1..AC-14 含 metis P0 修订）；架构依据 docs/architecture/turn-loop-example-2026-12.md（🔍 Proposed；oracle 3 轮 APPROVE）；awaiting rdd-builder P0",
   "active_objectives": [
     "Cooling-off 等待中 (2026-10-16T17:50Z 后): r13-4-real-bug-fixes + env-vars-redaction-protocol P2 实施",
     "Wave 3 rdd-planner DONE, awaiting rdd-builder P0 启动 (本次会话状态登记完毕)"
