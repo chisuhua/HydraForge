@@ -116,9 +116,10 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
 ## 10. next_sprint_candidates
 
 - **E1**：`loop-runtime-execution-scope-e1`（improvement `loop-runtime-execution-scope` 已含 E1+E2 切片，
-  建议按 E1 切片立项为独立 change）——范围仅 ADR-0096 V1/V2/V5/V6。
+  建议按 E1 切片立项为独立 change）——范围仅 ADR-0096 V1/V2/V5/V6。**✅ 已 SHIPPED（2026-12-22）**。
 - **E2**：`loop-runtime-execution-scope-e2` ——范围仅 ADR-0096 V3/V4（单 run ledger / 多投影 /
   父子预算真值表 / 原子预留释放 / usage 不双计不伪造）；**Gate 1 通过后**才可立项。
+  **Gate 1 已于 2026-12-22 通过（E1 验收 26/26）⇒ 可立项**。
 - **E3**：`loop-subengine-policy-audit` ——覆盖 ADR-0097 V1–V6；**Gate 2 通过后**才可立项。
 - **阶段 B 筹备**：`loop-default-path-convergence`（ADR-0095 阶段 B + 迁移矩阵 + 默认值翻转）；
   **只筹备不提前实施**，须等 Gate 3 四条件同时满足。
@@ -130,3 +131,5 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
 | Sprint | kind | 内容 | Decision/调整 | 原因 |
 |--------|------|------|---------------|------|
 | sprint-2026-12 | sprint-review | objective 创建：loop runtime hardening（E1→E2→E3 + ADR-0095 阶段 B 分轨） | — | initial |
+| sprint-2026-12 | implementation | **E1 落地并归档**：ADR-0096 V1/V2/V5/V6（run 级执行作用域 = provider 权威 + 取消域贯通）—— improvement `loop-runtime-execution-scope` → SHIPPED；change `loop-runtime-execution-scope-e1` → 归档 `openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/`（tasks 9/9 已勾）；实现 commit `e34a5c9a`（合入 `533bf94f`）；验收 **26 pass / 0 fail**（`.rddf/reviews/loop-runtime-execution-scope-e1-verify.md`，1 轮 / 3，`archive-ready`）；全量回归 390/390 PASS（`ctest -N` = 404）；独立仓 `hydraforge-pdk` 本地构建 + ctest + examples 通过（`PDK_SYNC_NO_GIT=1`，**未** commit/push 独立仓）；⚠ AC-12 的 ASan 全量构建本机未跑（以「移除延后释放逻辑 ⇒ SIGSEGV」的判别力实验替代，ASan 报告由 CI `asan` preset 承担） | **Gate 1 通过 ⇒ 解锁 E2 立项**（`loop-runtime-execution-scope-e2`，范围仅 ADR-0096 V3/V4：单 run ledger / 多投影 / 父子预算真值表 / 原子预留释放 / usage 不双计不伪造）；E2 立项后 E3（Gate 2）方可开 | E1 逐条验收通过（ADR-0096 V1/V2/V5/V6 具备机判证据 + 端到端 + 构建/依赖证据） |
+| sprint-2026-12 | governance | **ADR 指针回填（done-when 5 的 E1 部分）**：ADR-0096「关联 change」由 `backlog: loop-runtime-execution-scope` 改为 `loop-runtime-execution-scope-e1`（SHIPPED 2026-12-22，commit `e34a5c9a`）+ V1–V6 ↔ AC-E1-1..AC-E1-5 映射；ADR-0094 V7 断言按 E1 迁移矩阵同步（scope 命中可取消 / 无 scope 仍 fail-fast）—— **工作树已改，提交由 architect 侧执行**（builder/planner 不得单方面改已签批 ADR 正文；`docs/adr/**` 属 architect 写集） | ADR-0095 / ADR-0097 / ADR-0023 v1.1 的「关联 change」**仍为 `backlog:` 占位** —— 待 E2 / E3 立项后分别回填 | E1 的 AC-E1-7(a) 指定该回填为 architect 侧动作；本轮只登记待办与台账，不代改 ADR 正文 |
