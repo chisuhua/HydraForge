@@ -31,6 +31,8 @@
 #include "agenticdsl/tools/tool_specs.h"
 #include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/free_text_tool_call.h"  // ADR-0091 §二.4: free_text 解析（与 harness 共用）
+#include "common/llm/run_scope_provider.h"   // ADR-0096 D1/D2: run 级 provider 视图
+#include "common/policy/execution_policy.h"  // ADR-0096 D2: ToolCallContext（cancel_token / provider resolver）
 
 // §4.0.4 chat-async-io-consumer-loop: use SHARED CancellationRegistry from hydraforge::pdk
 // (was: file-static g_loop_registry; now: g_cancellation_registry global, same identity as ChatSession)
@@ -576,6 +578,7 @@ inline void apply_meta_loop_tool_whitelist(::agenticdsl::DSLEngine& child) {
 }
 
 inline nlohmann::json run_meta_loop(
+    const ::agenticdsl::ToolCallContext& tool_ctx,
     const std::unordered_map<std::string, std::string>& args) {
     // 校验顺序：参数 → provider → 建子引擎
     auto prompt_it = args.find("prompt");
@@ -594,16 +597,25 @@ inline nlohmann::json run_meta_loop(
             return meta_loop_error("InvalidParams", "context argument must be a JSON object");
         }
     }
-    if (!tls_parent_provider) {
+    // ADR-0096 D2：scope 命中 ⇒ scope 是唯一权威（TLS 不参与裁决）；
+    //              scope 未命中 ⇒ 回落 legacy 直调装配入口（loop/set_parent_provider 的 TLS）。
+    ::agenticdsl::ILLMProvider* provider = nullptr;
+    if (tool_ctx.llm_provider_resolver) provider = tool_ctx.llm_provider_resolver();
+    if (provider == nullptr) provider = tls_parent_provider;  // legacy direct-call fallback
+    if (provider == nullptr) {
         return meta_loop_error("ProviderNotConfigured",
             "parent provider not set. Call loop/set_parent_provider first.");
     }
     try {
         const std::string agent_content = load_agent_file("meta_loop");
-        auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *tls_parent_provider);
+        // ADR-0096 D1：把 run 的取消 token 注入 provider ⇒ 子引擎内的 generate_subgraph
+        // （其自身传空 token）也落在同一取消域内。
+        auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(*provider,
+                                                                       tool_ctx.cancel_token);
+        auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *scoped);
         child->register_llm_tool(
             "llama-default",
-            std::make_unique<ProviderLLMTool>(*tls_parent_provider, std::stop_token{}));
+            std::make_unique<ProviderLLMTool>(*scoped, tool_ctx.cancel_token));
         apply_meta_loop_tool_whitelist(*child);
 
         ::agenticdsl::LayeredContext ctx;
@@ -778,8 +790,11 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
 
     // ============================================================
     // loop/meta_loop — ADR-0094: harness → meta-loop 桥接（单一入口）
+    // ADR-0096 D2：注册为 contextual handler —— 从 ToolCallContext 取 run 级
+    // provider 解析器 / 取消 token（scope 命中 ⇒ 唯一权威；scope 未命中 ⇒ TLS legacy 兜底）。
+    // ⚠ 入参 schema 保持不变（仍只 prompt + context）。
     // ============================================================
-    registry.register_tool_function(
+    registry.register_tool_function_contextual(
         "loop/meta_loop",
         ::agenticdsl::ToolMetadata{
             .name = "loop/meta_loop",
@@ -799,10 +814,14 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 {"properties",
                  {{"prompt", {{"type", "string"}}},
                   {"context", {{"type", "string"}}}}},
-                {"required", nlohmann::json::array({"prompt"})}}
+                {"required", nlohmann::json::array({"prompt"})}},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但**不产流**
+            // （不安装 stream_chunk）⇒ 输出不走增量外发面；显式声明 false。
+            .sensitive_output = false
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
-            return run_meta_loop(args);
+        [](const std::unordered_map<std::string, std::string>& args,
+           const ::agenticdsl::ToolCallContext& ctx) -> nlohmann::json {
+            return run_meta_loop(ctx, args);
         });
 
     // ============================================================

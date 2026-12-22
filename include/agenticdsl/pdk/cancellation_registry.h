@@ -36,6 +36,9 @@ class CancellationRegistry {
   // Remove id from registry (called by ChatSession destructor or after chat() returns).
   void unregister(const std::string& id);
 
+  // ADR-0096 D1：当前活跃（已注册未注销）条目数 —— 「注册项零残留」的可观测判据。
+  std::size_t active_count();
+
  private:
   std::mutex mutex_;
   std::unordered_map<std::string, std::shared_ptr<std::stop_source>> sources_;

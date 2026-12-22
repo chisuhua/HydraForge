@@ -193,10 +193,13 @@ class AgentHarness {
   ///
   /// @param history 先前会话消息（可为空）
   /// @param session_id 事件里的会话标识（可为空）
+  /// @param scope ADR-0096 D1/D2：run 级执行作用域（尾部默认参数 ⇒ 既有调用点零改动）；
+  ///              nullptr ⇒ 旧语义（工具执行路径不带 cancel token / 无 L1 provider 视图）。
   HarnessRunResult run(const std::string& user_input,
                         const std::vector<agenticdsl::ChatMessage>& history,
                         const std::string& session_id = "",
-                        std::stop_token token = {});
+                        std::stop_token token = {},
+                        const agenticdsl::RunScope* scope = nullptr);
 
  private:
   /// 该工具是否被隐藏（1.4a kHidden）：按 registry 元数据判定，与白名单无关。

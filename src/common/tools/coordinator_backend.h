@@ -41,6 +41,12 @@ class CoordinatorBackend : public IToolExecutionBackend {
 
   ToolResult execute(const ToolCall& call, const ToolMetadata& meta) override;
 
+  /// ADR-0096 D2：带 run scope 的执行入口 —— scope 的 cancel token / provider 解析器
+  /// 搬进本后端的 `ToolCallContext`，并作为 stop_token 传给 `ToolCoordinator::execute`
+  /// （取消域贯通到 Coordinator 的提前取消检查 / 下传工具）。
+  ToolResult execute(const ToolCall& call, const ToolMetadata& meta,
+                     const ToolCallContext* scope) override;
+
   /// ADR-0069 §8.1：把宿主拥有的 hook registry 透传给内部自构的 `coordinator_`。
   ///
   /// 为什么必须有这个入口：`coordinator_` 是本类内部构造的，外部不可达（见下）。

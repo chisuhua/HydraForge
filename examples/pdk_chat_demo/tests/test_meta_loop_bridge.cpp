@@ -26,10 +26,18 @@
 #include "common/tools/registry.h"
 #include "core/engine.h"
 
+#include <agenticdsl/contract/illm_turn.h>
+#include <agenticdsl/pdk/cancellation_registry.h>
+#include <agenticdsl/pdk/chat_session.h>
+
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -182,6 +190,139 @@ struct ScopedEnv {
     } else {
       unsetenv(name.c_str());
     }
+  }
+};
+
+// ── ADR-0096 E1 测试替身（run scope 用例）────────────────────────────────
+
+/// L3 脚本化 provider（ChatSession harness 的 ITurnProvider 入口）。
+class ScriptedTurnProvider : public ITurnProvider {
+ public:
+  std::vector<TurnResponse> script;
+  std::vector<TurnRequest> requests;
+
+  TurnResponse generate(const TurnRequest& req, std::stop_token) override {
+    requests.push_back(req);
+    if (script.empty()) {
+      TurnResponse r;
+      r.ok = true;
+      r.text = "fallback";
+      return r;
+    }
+    auto next = script.front();
+    script.erase(script.begin());
+    return next;
+  }
+};
+
+TurnResponse turn_text(const std::string& text) {
+  TurnResponse r;
+  r.ok = true;
+  r.text = text;
+  return r;
+}
+
+TurnResponse turn_tool_call(const std::string& id, const std::string& name,
+                            const std::string& args) {
+  TurnResponse r;
+  r.ok = true;
+  r.tool_calls = {ToolCall{id, name, args}};
+  return r;
+}
+
+/// 线程安全：按 prompt 里的标记返回不同 dynamic graph 的 ILLMProvider（并行批次用）。
+class ScopeEchoGraphProvider final : public ILLMProvider {
+ public:
+  std::atomic<int> calls{0};
+  std::expected<GenerationResult, LLMError> generate(const GenerationRequest& req,
+                                                     std::stop_token) override {
+    calls.fetch_add(1, std::memory_order_relaxed);
+    const std::string id =
+        req.prompt.find("alpha-run") != std::string::npos ? "alpha" : "beta";
+    return text_response(dynamic_graph(
+        id, "    - {id: start, type: start, next: [\"/dynamic/" + id + "/a\"]}\n"
+            "    - {id: a, type: assign, assign: {a_ran: \"yes\"}}"));
+  }
+  std::unique_ptr<IGenerationStream> generate_stream(const GenerationRequest&,
+                                                     std::stop_token) override {
+    return nullptr;
+  }
+  std::vector<ModelInfo> available_models() const override { return {}; }
+};
+
+/// 协作式取消探针：第 block_from_call 次（含）之后的 generate 等待 token 被请求。
+/// 未阻塞的调用从 script 按序取响应（供 harness turn 1 的 tool_call 使用）。
+class CooperativeCancelProvider final : public ILLMProvider {
+ public:
+  std::atomic<bool> started{false};
+  std::atomic<bool> saw_cancel{false};
+  std::atomic<int> calls{0};
+  int block_from_call = 1;
+  std::mutex mu;
+  std::vector<GenerationResult> script;
+
+  std::expected<GenerationResult, LLMError> generate(const GenerationRequest&,
+                                                     std::stop_token tok) override {
+    const int idx = calls.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (idx >= block_from_call) {
+      started.store(true, std::memory_order_release);
+      for (int i = 0; i < 600 && !tok.stop_requested(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+      if (tok.stop_requested()) {
+        saw_cancel.store(true, std::memory_order_release);
+        return std::unexpected(LLMError(LLMError::Code::Cancelled, "cancelled"));
+      }
+    }
+    std::lock_guard<std::mutex> lock(mu);
+    if (!script.empty()) {
+      auto r = script.front();
+      script.erase(script.begin());
+      return r;
+    }
+    return text_response("fallback");
+  }
+  std::unique_ptr<IGenerationStream> generate_stream(const GenerationRequest&,
+                                                     std::stop_token) override {
+    return nullptr;
+  }
+  std::vector<ModelInfo> available_models() const override { return {}; }
+};
+
+/// 收集 harness.run.error 的 error_code（读前调用方必须先 wait_for_drain）。
+struct HarnessErrorLog {
+  std::vector<std::string> codes;
+  void attach(InMemoryBus& bus) {
+    bus.subscribe("harness.run.error", [this](const BusEvent& e) {
+      codes.push_back(e.payload.data.value("error_code", std::string()));
+    });
+  }
+};
+
+/// ADR-0096 E1：ChatSession(harness 路径) + loop_agent 插件 + L1 mock provider fixture。
+struct ScopeChatFixture {
+  hydraforge::PluginLoader loader;
+  ToolRegistry registry;
+  MockLLMProvider mock;
+  std::shared_ptr<InMemoryBus> bus = std::make_shared<InMemoryBus>();
+  std::shared_ptr<hydraforge::pdk::CancellationRegistry> cancel_reg =
+      std::make_shared<hydraforge::pdk::CancellationRegistry>();
+  std::unique_ptr<hydraforge::pdk::ChatSession> session;
+
+  explicit ScopeChatFixture(bool with_llm_provider = true) {
+    ensure_plugin_path_env();
+    ensure_loop_dir_env();
+    REQUIRE(loader.load_so(find_loop_agent_so(), registry));
+    hydraforge::pdk::AgentConfig agent;
+    agent.enable_turn_loop = true;
+    agent.max_turns = 6;
+    agent.tools = {"loop/meta_loop"};
+    hydraforge::pdk::SessionConfig sess;
+    sess.persist_dir = "";
+    session = std::make_unique<hydraforge::pdk::ChatSession>(
+        nullptr, bus, &registry, agent, sess, cancel_reg);
+    session->set_model_capabilities(true);
+    if (with_llm_provider) session->set_llm_provider(mock);
   }
 };
 
@@ -516,7 +657,7 @@ TEST_CASE("loop/meta_loop: bridge failure truth table (V4/V5/V6)",
     REQUIRE(r4.value("error_code", "") == "InvalidParams");
   }
 
-  SECTION("ProviderNotConfigured: TLS provider missing on a worker thread (fail-fast, no mock fallback)") {
+  SECTION("ProviderNotConfigured: legacy direct call (no scope, no TLS) still fails fast") {
     ensure_plugin_path_env();
     ensure_loop_dir_env();
     hydraforge::PluginLoader loader;
@@ -532,6 +673,35 @@ TEST_CASE("loop/meta_loop: bridge failure truth table (V4/V5/V6)",
     REQUIRE(out.value("success", true) == false);
     REQUIRE(out.value("error_code", "") == "ProviderNotConfigured");
     REQUIRE(out.value("terminated_by_budget", true) == false);
+  }
+
+  SECTION("scope hit on a worker thread: loop/meta_loop succeeds from the run scope provider") {
+    ensure_plugin_path_env();
+    ensure_loop_dir_env();
+    hydraforge::PluginLoader loader;
+    auto engine = DSLEngine::from_markdown(kDummyMain);
+    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+
+    MockLLMProvider mock;
+    mock.enqueue_response(text_response(dynamic_graph("w1", R"(
+      - {id: start, type: start, next: ["/dynamic/w1/a"]}
+      - {id: a, type: assign, assign: {a_ran: "yes"}}
+    )")));
+
+    nlohmann::json out;
+    std::thread t([&] {
+      std::stop_source src;
+      LlmProviderResolver resolver = [&mock]() -> ILLMProvider* { return &mock; };
+      auto batch = execute_tool_calls(
+          engine->get_tool_registry(),
+          {ToolCall{"w1", "loop/meta_loop", R"({"prompt":"hi"})"}}, "sess-worker",
+          nullptr, {}, {}, {}, nullptr, ToolCallProtocol::kUnset, /*parallel=*/false,
+          nullptr, src.get_token(), resolver);
+      if (!batch.outcomes.empty()) out = batch.outcomes[0].result.data;
+    });
+    t.join();
+    REQUIRE(out.value("ok", false));
+    REQUIRE(out.value("dynamic_paths", nlohmann::json::array()).size() == 1);
   }
 
   SECTION("ToolNotRegistered: generated graph calls a host tool (fs/read)") {
@@ -591,58 +761,588 @@ TEST_CASE("loop/meta_loop: bridge failure truth table (V4/V5/V6)",
   }
 }
 
-TEST_CASE("loop/meta_loop: parallel tool-call batch has no TLS provider -> ProviderNotConfigured (V7)",
+TEST_CASE("loop/meta_loop: parallel tool-call batch (V7)",
           "[meta-loop][bridge][parallel]") {
   ensure_plugin_path_env();
   ensure_loop_dir_env();
-  hydraforge::PluginLoader loader;
-  auto engine = DSLEngine::from_markdown(kDummyMain);
-  REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
 
-  std::vector<ToolCall> calls{
-      ToolCall{"p1", "loop/meta_loop", R"({"prompt":"a"})"},
-      ToolCall{"p2", "loop/meta_loop", R"({"prompt":"b"})"}};
-  // 2 个调用 → workers=2（parallel_tool_workers），worker 线程上 tls_parent_provider == null。
-  auto batch = execute_tool_calls(engine->get_tool_registry(), calls, "sess-par");
-  REQUIRE(batch.outcomes.size() == 2);
-  for (const auto& outcome : batch.outcomes) {
-    REQUIRE_FALSE(outcome.result.ok);
-    const auto& data = outcome.result.data;
-    REQUIRE(data.is_object());
-    REQUIRE(data.value("ok", true) == false);
-    REQUIRE(data.value("error_code", std::string()) == "ProviderNotConfigured");
+  SECTION("no TLS provider and no run scope -> ProviderNotConfigured (V7)") {
+    hydraforge::PluginLoader loader;
+    auto engine = DSLEngine::from_markdown(kDummyMain);
+    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+
+    std::vector<ToolCall> calls{
+        ToolCall{"p1", "loop/meta_loop", R"({"prompt":"a"})"},
+        ToolCall{"p2", "loop/meta_loop", R"({"prompt":"b"})"}};
+    // 2 个调用 → workers=2（parallel_tool_workers），worker 线程上 tls_parent_provider == null。
+    auto batch = execute_tool_calls(engine->get_tool_registry(), calls, "sess-par");
+    REQUIRE(batch.outcomes.size() == 2);
+    for (const auto& outcome : batch.outcomes) {
+      REQUIRE_FALSE(outcome.result.ok);
+      const auto& data = outcome.result.data;
+      REQUIRE(data.is_object());
+      REQUIRE(data.value("ok", true) == false);
+      REQUIRE(data.value("error_code", std::string()) == "ProviderNotConfigured");
+    }
+  }
+
+  SECTION("run scope resolves in parallel workers (both calls succeed)") {
+    hydraforge::PluginLoader loader;
+    auto engine = DSLEngine::from_markdown(kDummyMain);
+    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+
+    ScopeEchoGraphProvider provider;
+    std::stop_source src;
+    LlmProviderResolver resolver = [&provider]() -> ILLMProvider* { return &provider; };
+    std::vector<ToolCall> calls{
+        ToolCall{"p1", "loop/meta_loop", R"({"prompt":"alpha-run"})"},
+        ToolCall{"p2", "loop/meta_loop", R"({"prompt":"beta-run"})"}};
+    auto batch = execute_tool_calls(engine->get_tool_registry(), calls, "sess-par-scope",
+                                    nullptr, {}, {}, {}, nullptr,
+                                    ToolCallProtocol::kUnset, /*parallel=*/true, nullptr,
+                                    src.get_token(), resolver);
+    REQUIRE(agenticdsl::detail::parallel_tool_workers(2, true) == 2);
+    REQUIRE(batch.outcomes.size() == 2);
+    std::vector<std::string> paths;
+    for (const auto& outcome : batch.outcomes) {
+      REQUIRE(outcome.result.ok);
+      REQUIRE(outcome.result.data.value("ok", false));
+      const auto& dp = outcome.result.data["dynamic_paths"];
+      REQUIRE(dp.is_array());
+      REQUIRE(dp.size() == 1);
+      paths.push_back(dp[0].get<std::string>());
+    }
+    std::sort(paths.begin(), paths.end());
+    REQUIRE(paths == std::vector<std::string>{"/dynamic/alpha", "/dynamic/beta"});
+    REQUIRE(provider.calls.load() == 2);
   }
 }
 
-TEST_CASE("loop/meta_loop: cancellation does not interrupt an in-flight provider call (V7)",
+TEST_CASE("loop/meta_loop: cancellation scope token (V7)",
           "[meta-loop][bridge][cancel]") {
   ensure_plugin_path_env();
   ensure_loop_dir_env();
-  hydraforge::PluginLoader loader;
-  pdk_chat_demo::testing::MockBlockingProvider blocking(std::chrono::milliseconds(80));
-  auto engine = DSLEngine::from_markdown(kDummyMain);
-  REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
-  {
-    auto sp = engine->get_tool_registry().call_tool(
-        "loop/set_parent_provider",
-        std::unordered_map<std::string, std::string>{
-            {"provider_ptr", ptr_to_str(&blocking)}});
-    REQUIRE(sp.value("success", false));
+
+  SECTION("legacy direct call: no scope token -> an in-flight provider call is not interrupted (V7)") {
+    // 保留 ADR-0094 D6 的旧断言（改写而非删除）
+    hydraforge::PluginLoader loader;
+    pdk_chat_demo::testing::MockBlockingProvider blocking(std::chrono::milliseconds(80));
+    auto engine = DSLEngine::from_markdown(kDummyMain);
+    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+    {
+      auto sp = engine->get_tool_registry().call_tool(
+          "loop/set_parent_provider",
+          std::unordered_map<std::string, std::string>{
+              {"provider_ptr", ptr_to_str(&blocking)}});
+      REQUIRE(sp.value("success", false));
+    }
+
+    std::stop_source external_cancel;
+    external_cancel.request_stop();  // 外部取消：不进入 generate_subgraph 的 provider 调用
+
+    const auto t0 = std::chrono::steady_clock::now();
+    auto out = engine->get_tool_registry().call_tool(
+        "loop/meta_loop", std::unordered_map<std::string, std::string>{{"prompt", "hello"}});
+    const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now() - t0)
+                                .count();
+
+    INFO("elapsed_ms=" << elapsed_ms << " out=" << out.dump());
+    // 进行中的 provider 调用不会被打断：MockBlockingProvider 睡满 80ms 后完成
+    REQUIRE(elapsed_ms >= 60);
+    REQUIRE(out.value("ok", false) == true);
+    REQUIRE(out.value("dynamic_paths", nlohmann::json::array()).empty());
   }
 
-  std::stop_source external_cancel;
-  external_cancel.request_stop();  // 外部取消：不进入 generate_subgraph 的 provider 调用
+  SECTION("scope hit: a cooperative provider is cancelled by the run scope token") {
+    hydraforge::PluginLoader loader;
+    auto engine = DSLEngine::from_markdown(kDummyMain);
+    REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
 
-  const auto t0 = std::chrono::steady_clock::now();
-  auto out = engine->get_tool_registry().call_tool(
-      "loop/meta_loop", std::unordered_map<std::string, std::string>{{"prompt", "hello"}});
-  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                              std::chrono::steady_clock::now() - t0)
-                              .count();
+    CooperativeCancelProvider provider;
+    std::stop_source src;
+    LlmProviderResolver resolver = [&provider]() -> ILLMProvider* { return &provider; };
 
-  INFO("elapsed_ms=" << elapsed_ms << " out=" << out.dump());
-  // 进行中的 provider 调用不会被打断：MockBlockingProvider 睡满 80ms 后完成
-  REQUIRE(elapsed_ms >= 60);
-  REQUIRE(out.value("ok", false) == true);
-  REQUIRE(out.value("dynamic_paths", nlohmann::json::array()).empty());
+    bool ok = true;
+    std::thread worker([&] {
+      auto batch = execute_tool_calls(
+          engine->get_tool_registry(),
+          {ToolCall{"c1", "loop/meta_loop", R"({"prompt":"slow"})"}}, "sess-cancel",
+          nullptr, {}, {}, {}, nullptr, ToolCallProtocol::kUnset, /*parallel=*/false,
+          nullptr, src.get_token(), resolver);
+      if (!batch.outcomes.empty()) ok = batch.outcomes[0].result.ok;
+    });
+    for (int i = 0; i < 400 && !provider.started.load(std::memory_order_acquire); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    REQUIRE(provider.started.load(std::memory_order_acquire));
+    src.request_stop();
+    worker.join();
+    REQUIRE(provider.saw_cancel.load(std::memory_order_acquire));
+    REQUIRE_FALSE(ok);
+  }
+}
+
+// ── ADR-0096 E1：run 级执行作用域（loop-runtime-execution-scope-e1）─────────────
+
+namespace {
+std::string assign_graph(const std::string& id) {
+  return "    - {id: start, type: start, next: [\"/dynamic/" + id + "/a\"]}\n"
+         "    - {id: a, type: assign, assign: {a_ran: \"yes\"}}";
+}
+}  // namespace
+
+TEST_CASE("loop/meta_loop: ChatSession harness path resolves the provider from the run scope",
+          "[meta-loop][bridge][run-scope]") {
+  ScopeChatFixture f;
+  {
+    GenerationResult r;
+    r.tool_calls = {ToolCall{
+        "call_1", "loop/meta_loop",
+        R"({"prompt":"Make a tiny graph","context":"{\"task\":\"ctx-e1\"}"})"}};
+    r.finish_reason = "tool_calls";
+    f.mock.enqueue_response(std::move(r));
+  }
+  f.mock.enqueue_response(text_response(dynamic_graph("d1", assign_graph("d1"))));
+  f.mock.enqueue_response(text_response("done"));
+
+  const auto result = f.session->chat("please run the meta loop");
+  INFO("chat error: " << result.error_message);
+  REQUIRE(result.success);
+  REQUIRE(result.response == "done");
+
+  // 子引擎生成请求确实由 scope provider（同一 mock）承接
+  std::string gen_prompt;
+  for (const auto& req : f.mock.call_history()) {
+    if (req.prompt.find("Available tools") != std::string::npos) {
+      gen_prompt = req.prompt;
+      break;
+    }
+  }
+  REQUIRE_FALSE(gen_prompt.empty());
+  REQUIRE(gen_prompt.find("Make a tiny graph") != std::string::npos);
+
+  // tool 回填消息：data.ok == true 且 dynamic_paths 非空，且不得出现 ProviderNotConfigured
+  bool found_tool_msg = false;
+  nlohmann::json data;
+  for (const auto& req : f.mock.call_history()) {
+    for (const auto& m : req.messages) {
+      if (m.role != "tool") continue;
+      auto env = nlohmann::json::parse(m.content, nullptr, false);
+      if (env.is_discarded() || !env.contains("data") || !env["data"].is_object()) continue;
+      if (env["data"].contains("ok")) {
+        data = env["data"];
+        found_tool_msg = true;
+      }
+    }
+  }
+  REQUIRE(found_tool_msg);
+  REQUIRE(data.value("ok", false));
+  REQUIRE(data.value("dynamic_paths", nlohmann::json::array()).size() == 1);
+  REQUIRE(data.dump().find("ProviderNotConfigured") == std::string::npos);
+}
+
+TEST_CASE("loop/meta_loop: two sessions each use their own run-scope provider",
+          "[meta-loop][bridge][run-scope]") {
+  ScopeChatFixture fa;
+  ScopeChatFixture fb;
+
+  auto arm = [](ScopeChatFixture& f, const std::string& tag) {
+    GenerationResult r;
+    r.tool_calls = {ToolCall{"c_" + tag, "loop/meta_loop",
+                             "{\"prompt\":\"go-" + tag + "\"}"}};
+    r.finish_reason = "tool_calls";
+    f.mock.enqueue_response(std::move(r));
+    f.mock.enqueue_response(text_response(dynamic_graph(tag, assign_graph(tag))));
+    f.mock.enqueue_response(text_response("done-" + tag));
+  };
+  arm(fa, "sa");
+  arm(fb, "sb");
+
+  const auto ra = fa.session->chat("run A");
+  const auto rb = fb.session->chat("run B");
+  REQUIRE(ra.success);
+  REQUIRE(rb.success);
+  REQUIRE(ra.response == "done-sa");
+  REQUIRE(rb.response == "done-sb");
+
+  for (const auto& req : fa.mock.call_history()) {
+    if (req.prompt.find("Available tools") != std::string::npos) {
+      REQUIRE(req.prompt.find("go-sa") != std::string::npos);
+      REQUIRE(req.prompt.find("go-sb") == std::string::npos);
+    }
+  }
+  for (const auto& req : fb.mock.call_history()) {
+    if (req.prompt.find("Available tools") != std::string::npos) {
+      REQUIRE(req.prompt.find("go-sb") != std::string::npos);
+      REQUIRE(req.prompt.find("go-sa") == std::string::npos);
+    }
+  }
+}
+
+TEST_CASE("loop/meta_loop: scope provider wins over a TLS provider in the same run",
+          "[meta-loop][bridge][run-scope]") {
+  bool ran = false;
+  std::string child_prompt;
+  std::size_t tls_calls = 0;
+
+  // 新线程 ⇒ TLS 初始为 null；测试自己把 TLS 装配成 provider A
+  std::thread worker([&] {
+    ensure_plugin_path_env();
+    ensure_loop_dir_env();
+    hydraforge::PluginLoader loader;
+    ToolRegistry registry;
+    if (!loader.load_so(find_loop_agent_so(), registry)) return;
+
+    MockLLMProvider tls_provider;    // A：TLS 装配（legacy 直调）
+    MockLLMProvider scope_provider;  // B：run scope 解析（唯一权威）
+    tls_provider.enqueue_response(
+        text_response(dynamic_graph("from_tls", assign_graph("from_tls"))));
+
+    auto setp = registry.call_tool(
+        "loop/set_parent_provider",
+        std::unordered_map<std::string, std::string>{
+            {"provider_ptr", ptr_to_str(&tls_provider)}});
+    if (!setp.value("success", false)) return;
+
+    {
+      GenerationResult r;
+      r.tool_calls = {ToolCall{"c1", "loop/meta_loop", R"({"prompt":"scope wins"})"}};
+      r.finish_reason = "tool_calls";
+      scope_provider.enqueue_response(std::move(r));
+    }
+    scope_provider.enqueue_response(
+        text_response(dynamic_graph("from_scope", assign_graph("from_scope"))));
+    scope_provider.enqueue_response(text_response("done"));
+
+    auto bus = std::make_shared<InMemoryBus>();
+    hydraforge::pdk::AgentConfig agent;
+    agent.enable_turn_loop = true;
+    agent.max_turns = 4;
+    agent.tools = {"loop/meta_loop"};
+    hydraforge::pdk::SessionConfig sess;
+    sess.persist_dir = "";
+    auto session = std::make_unique<hydraforge::pdk::ChatSession>(
+        nullptr, bus, &registry, agent, sess,
+        std::make_shared<hydraforge::pdk::CancellationRegistry>());
+    session->set_model_capabilities(true);
+    session->set_llm_provider(scope_provider);
+
+    const auto r = session->chat("hello");
+    ran = r.success;
+    for (const auto& req : scope_provider.call_history()) {
+      if (req.prompt.find("Available tools") != std::string::npos) child_prompt = req.prompt;
+    }
+    tls_calls = tls_provider.call_history().size();
+  });
+  worker.join();
+
+  REQUIRE(ran);
+  REQUIRE(child_prompt.find("scope wins") != std::string::npos);
+  REQUIRE(tls_calls == 0);
+}
+
+TEST_CASE("loop/meta_loop: L3-only provider keeps ProviderNotConfigured across message and events",
+          "[meta-loop][bridge][run-scope]") {
+  bool harness_ok = false;
+  std::string tool_msg_code;
+  std::string end_code;
+  std::string completed_data_code;
+  std::string completed_meta_code;
+
+  // 新线程 ⇒ TLS tls_parent_provider 为 null（同进程其它用例可能设置过）
+  std::thread worker([&] {
+    ensure_plugin_path_env();
+    ensure_loop_dir_env();
+    hydraforge::PluginLoader loader;
+    ToolRegistry registry;
+    if (!loader.load_so(find_loop_agent_so(), registry)) return;
+
+    auto bus = std::make_shared<InMemoryBus>();
+    std::mutex mu;
+    bus->subscribe("tool.execution.end", [&](const BusEvent& e) {
+      std::lock_guard<std::mutex> lock(mu);
+      end_code = e.payload.data.value("error_code", std::string());
+    });
+    bus->subscribe("tool.audit.completed", [&](const BusEvent& e) {
+      std::lock_guard<std::mutex> lock(mu);
+      completed_data_code = e.payload.data.value("error_code", std::string());
+      completed_meta_code = e.payload.meta.value("error_code", std::string());
+    });
+
+    ToolApprovalGate gate = [](const ToolCall&, const ToolMetadata&) { return true; };
+    ApprovalCallback host_cb = [](const ApprovalRequest&, int) { return true; };
+    CoordinatorBackend backend(registry, std::make_shared<AgentModePolicy>(), gate, bus,
+                               "sess-l3", "workflow", host_cb);
+
+    hydraforge::pdk::AgentConfig agent;
+    agent.enable_turn_loop = true;
+    agent.max_turns = 4;
+    agent.tools = {"loop/meta_loop"};
+    hydraforge::pdk::SessionConfig sess;
+    sess.persist_dir = "";
+    auto session = std::make_unique<hydraforge::pdk::ChatSession>(
+        nullptr, bus, &registry, agent, sess,
+        std::make_shared<hydraforge::pdk::CancellationRegistry>());
+    session->set_model_capabilities(true);
+    session->set_tool_backend(&backend);
+
+    auto provider = std::make_shared<ScriptedTurnProvider>();
+    provider->script = {turn_tool_call("c1", "loop/meta_loop", R"({"prompt":"hi"})"),
+                        turn_text("done")};
+    session->set_provider(provider);  // 仅 L3：llm_provider 仍为空
+
+    const auto r = session->chat("hello");
+    harness_ok = r.success;
+    for (const auto& req : provider->requests) {
+      for (const auto& m : req.messages) {
+        if (m.role != "tool") continue;
+        auto env = nlohmann::json::parse(m.content, nullptr, false);
+        if (env.is_discarded()) continue;
+        if (env.contains("meta") && env["meta"].is_object()) {
+          tool_msg_code = env["meta"].value("error_code", std::string());
+        }
+      }
+    }
+    bus->wait_for_drain();
+  });
+  worker.join();
+
+  REQUIRE(harness_ok);
+  REQUIRE(tool_msg_code == "ProviderNotConfigured");
+  REQUIRE(end_code == "ProviderNotConfigured");
+  REQUIRE(completed_data_code == "ProviderNotConfigured");
+  REQUIRE(completed_meta_code == "ProviderNotConfigured");
+}
+
+TEST_CASE("loop/meta_loop keeps its input schema (prompt + context only)",
+          "[meta-loop][bridge][run-scope]") {
+  ensure_plugin_path_env();
+  ensure_loop_dir_env();
+  hydraforge::PluginLoader loader;
+  ToolRegistry registry;
+  REQUIRE(loader.load_so(find_loop_agent_so(), registry));
+
+  bool found = false;
+  nlohmann::json schema = nlohmann::json::object();
+  for (const auto& [name, meta] : registry.list_metadata()) {
+    if (name != "loop/meta_loop") continue;
+    found = true;
+    if (meta.input_schema.has_value()) schema = *meta.input_schema;
+  }
+  REQUIRE(found);
+  REQUIRE(schema.is_object());
+  const auto props = schema["properties"];
+  REQUIRE(props.is_object());
+  REQUIRE(props.size() == 2);
+  REQUIRE(props.contains("prompt"));
+  REQUIRE(props.contains("context"));
+  REQUIRE(schema["required"] == nlohmann::json::array({"prompt"}));
+}
+
+TEST_CASE("loop/meta_loop: external stop_token cancels an in-flight generate_subgraph",
+          "[meta-loop][bridge][run-scope][cancel]") {
+  ScopeChatFixture f(/*with_llm_provider=*/false);
+  CooperativeCancelProvider provider;
+  provider.block_from_call = 2;  // call 1 = harness turn 1 (tool_call)；call 2 = 子引擎生成
+  {
+    GenerationResult r;
+    r.tool_calls = {ToolCall{"c1", "loop/meta_loop", R"({"prompt":"cancellable"})"}};
+    r.finish_reason = "tool_calls";
+    provider.script.push_back(std::move(r));
+  }
+  f.session->set_llm_provider(provider);
+  HarnessErrorLog errlog;
+  errlog.attach(*f.bus);
+
+  std::stop_source external;
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&] { result = f.session->chat("hello", external.get_token()); });
+  for (int i = 0; i < 400 && !provider.started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider.started.load(std::memory_order_acquire));
+  external.request_stop();
+  worker.join();
+  f.bus->wait_for_drain();
+
+  REQUIRE_FALSE(result.success);
+  REQUIRE(provider.saw_cancel.load(std::memory_order_acquire));
+  REQUIRE(std::find(errlog.codes.begin(), errlog.codes.end(), "Cancelled") !=
+          errlog.codes.end());
+  REQUIRE(f.cancel_reg->active_count() == 0);
+}
+
+TEST_CASE("loop/meta_loop: request_stop cancels an in-flight generate_subgraph",
+          "[meta-loop][bridge][run-scope][cancel]") {
+  ScopeChatFixture f(/*with_llm_provider=*/false);
+  CooperativeCancelProvider provider;
+  provider.block_from_call = 2;
+  {
+    GenerationResult r;
+    r.tool_calls = {ToolCall{"c1", "loop/meta_loop", R"({"prompt":"cancellable"})"}};
+    r.finish_reason = "tool_calls";
+    provider.script.push_back(std::move(r));
+  }
+  f.session->set_llm_provider(provider);
+  HarnessErrorLog errlog;
+  errlog.attach(*f.bus);
+
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&] { result = f.session->chat("hello"); });
+  for (int i = 0; i < 400 && !provider.started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider.started.load(std::memory_order_acquire));
+  f.session->request_stop();
+  worker.join();
+  f.bus->wait_for_drain();
+
+  REQUIRE_FALSE(result.success);
+  REQUIRE(provider.saw_cancel.load(std::memory_order_acquire));
+  REQUIRE(std::find(errlog.codes.begin(), errlog.codes.end(), "Cancelled") !=
+          errlog.codes.end());
+  REQUIRE(f.cancel_reg->active_count() == 0);
+}
+
+TEST_CASE("harness: cancel token reaches tool execution and cancels a blocking tool",
+          "[meta-loop][bridge][run-scope][cancel]") {
+  ToolRegistry registry;
+  std::atomic<bool> tool_started{false};
+  std::atomic<bool> tool_saw_cancel{false};
+  ToolMetadata block_meta;
+  block_meta.name = "demo/block";
+  block_meta.description = "blocks until the run cancel token is requested";
+  block_meta.domain = "demo";
+  block_meta.category = ToolCategory::ReadOnly;
+  block_meta.min_layer = LayerProfile::Workflow;
+  registry.register_tool_function_contextual(
+      "demo/block", block_meta,
+      [&](const std::unordered_map<std::string, std::string>&, const ToolCallContext& ctx) {
+        tool_started.store(true, std::memory_order_release);
+        for (int i = 0; i < 600 && !ctx.cancel_token.stop_requested(); ++i) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (ctx.cancel_token.stop_requested()) {
+          tool_saw_cancel.store(true, std::memory_order_release);
+        }
+        return nlohmann::json{{"ok", true}};
+      });
+
+  auto bus = std::make_shared<InMemoryBus>();
+  auto cancel_reg = std::make_shared<hydraforge::pdk::CancellationRegistry>();
+  hydraforge::pdk::AgentConfig agent;
+  agent.enable_turn_loop = true;
+  agent.max_turns = 4;
+  agent.tools = {"demo/block"};
+  hydraforge::pdk::SessionConfig sess;
+  sess.persist_dir = "";
+  hydraforge::pdk::ChatSession session(nullptr, bus, &registry, agent, sess, cancel_reg);
+  session.set_model_capabilities(true);
+
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  provider->script = {turn_tool_call("c1", "demo/block", "{}"), turn_text("done")};
+  session.set_provider(provider);
+
+  HarnessErrorLog errlog;
+  errlog.attach(*bus);
+
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&] { result = session.chat("hello"); });
+  for (int i = 0; i < 400 && !tool_started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(tool_started.load(std::memory_order_acquire));
+  session.request_stop();
+  worker.join();
+  bus->wait_for_drain();
+
+  REQUIRE_FALSE(result.success);
+  REQUIRE(tool_saw_cancel.load(std::memory_order_acquire));
+  REQUIRE(std::find(errlog.codes.begin(), errlog.codes.end(), "Cancelled") !=
+          errlog.codes.end());
+  REQUIRE(cancel_reg->active_count() == 0);
+}
+
+TEST_CASE("harness: request_stop during an in-flight provider call yields Cancelled",
+          "[meta-loop][bridge][run-scope][cancel]") {
+  ScopeChatFixture f(/*with_llm_provider=*/false);
+  CooperativeCancelProvider provider;
+  provider.block_from_call = 1;
+  f.session->set_llm_provider(provider);
+  HarnessErrorLog errlog;
+  errlog.attach(*f.bus);
+
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&] { result = f.session->chat("hello"); });
+  for (int i = 0; i < 400 && !provider.started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider.started.load(std::memory_order_acquire));
+  f.session->request_stop();
+  worker.join();
+  f.bus->wait_for_drain();
+
+  REQUIRE_FALSE(result.success);
+  REQUIRE(provider.saw_cancel.load(std::memory_order_acquire));
+  REQUIRE(std::find(errlog.codes.begin(), errlog.codes.end(), "Cancelled") !=
+          errlog.codes.end());
+  REQUIRE(f.cancel_reg->active_count() == 0);
+}
+
+TEST_CASE("loop/meta_loop: parallel batch in-flight provider calls receive the run cancel token",
+          "[meta-loop][bridge][run-scope][cancel][parallel]") {
+  ensure_plugin_path_env();
+  ensure_loop_dir_env();
+  hydraforge::PluginLoader loader;
+  auto engine = DSLEngine::from_markdown(kDummyMain);
+  REQUIRE(loader.load_so(find_loop_agent_so(), engine->get_tool_registry()));
+
+  CooperativeCancelProvider provider;  // block_from_call=1 ⇒ 两个并行 generate 都等 token
+  std::stop_source src;
+  LlmProviderResolver resolver = [&provider]() -> ILLMProvider* { return &provider; };
+
+  std::thread worker([&] {
+    (void)execute_tool_calls(
+        engine->get_tool_registry(),
+        {ToolCall{"p1", "loop/meta_loop", R"({"prompt":"one"})"},
+         ToolCall{"p2", "loop/meta_loop", R"({"prompt":"two"})"}},
+        "sess-par-cancel", nullptr, {}, {}, {}, nullptr, ToolCallProtocol::kUnset,
+        /*parallel=*/true, nullptr, src.get_token(), resolver);
+  });
+  for (int i = 0; i < 600 && provider.calls.load() < 2; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider.calls.load() >= 2);
+  src.request_stop();
+  worker.join();
+  REQUIRE(provider.saw_cancel.load(std::memory_order_acquire));
+  REQUIRE(provider.calls.load() == 2);
+}
+
+TEST_CASE("harness: external stop_token during an in-flight provider call yields Cancelled",
+          "[meta-loop][bridge][run-scope][cancel]") {
+  ScopeChatFixture f(/*with_llm_provider=*/false);
+  CooperativeCancelProvider provider;
+  provider.block_from_call = 1;
+  f.session->set_llm_provider(provider);
+  HarnessErrorLog errlog;
+  errlog.attach(*f.bus);
+
+  std::stop_source external;
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&] { result = f.session->chat("hello", external.get_token()); });
+  for (int i = 0; i < 400 && !provider.started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider.started.load(std::memory_order_acquire));
+  external.request_stop();
+  worker.join();
+  f.bus->wait_for_drain();
+
+  REQUIRE_FALSE(result.success);
+  REQUIRE(provider.saw_cancel.load(std::memory_order_acquire));
+  REQUIRE(std::find(errlog.codes.begin(), errlog.codes.end(), "Cancelled") !=
+          errlog.codes.end());
+  REQUIRE(f.cancel_reg->active_count() == 0);
 }

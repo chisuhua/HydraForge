@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <stop_token>
 #include <string>
 #include <vector>
 #include <optional>
@@ -211,6 +212,20 @@ inline ToolSensitivity classify_tool_sensitivity(const ToolMetadata& meta) {
 // 新的 contract 头（`i_stream_redactor.h` 会反过来 include 本头）。指针成员只需前向声明。
 class IStreamRedactor;
 
+// ===== ADR-0096 D1/D2 additive: run 级执行作用域 =============================
+// 前向声明（发布面不依赖 internal src 头）。
+class ILLMProvider;
+
+/// ADR-0096 D2：L1 provider 解析器（**非拥有**；返回 nullptr ⇒ 无 L1 视图）。
+using LlmProviderResolver = std::function<ILLMProvider*()>;
+
+/// ADR-0096 D1/D2：run 级执行作用域（provider 解析 + 取消域）。
+/// 传递方式：按值拷贝 resolver（无悬垂风险）+ 拷贝 token。
+struct RunScope {
+  LlmProviderResolver llm_provider;   ///< 空 ⇒ 无 L1 视图
+  std::stop_token cancel_token{};     ///< 空 token ⇒ 旧语义（不可取消）
+};
+
 /**
  * @brief 一次工具调用的流式闸口计数（change 2026-12-10-stream-redaction-gate，design D4）
  *
@@ -265,6 +280,15 @@ struct ToolCallContext {
  // **不是**「零计数」、**不是**「可回放」。（2026-12-12 订正：原文「为空时闸口按不可回放处理」
  // 在代码中**无对应实现** —— P2 回放门控读的是 `NodeExecutor` 的局部 counters。）
  std::shared_ptr<StreamGateCounters> stream_counters;
+
+ // ===== ADR-0096 D1/D2 additive: run 级执行作用域 =============================
+ /// 本次 run 的取消域（协作取消）。空 token ⇒ 旧语义（该次调用不可取消）。
+ std::stop_token cancel_token{};
+ /// 本次 run 的 L1 provider 解析器（**非拥有**；返回 nullptr ⇒ 无 L1 视图 ⇒ 子引擎
+ /// 返回 ProviderNotConfigured）。
+ /// ⚠ 刻意用**函数对象**而非裸 `ILLMProvider*` 字段：生命周期与解析规则由宿主/执行
+ ///   作用域持有（ADR-0096 D2），本结构**不得**改回裸指针。
+ LlmProviderResolver llm_provider_resolver;
 };
 
 } // namespace agenticdsl

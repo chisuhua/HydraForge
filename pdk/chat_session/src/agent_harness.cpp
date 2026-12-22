@@ -273,7 +273,8 @@ bool AgentHarness::is_hidden_tool(const std::string& name) const {
 HarnessRunResult AgentHarness::run(const std::string& user_input,
                                     const std::vector<ChatMessage>& history,
                                     const std::string& session_id,
-                                    std::stop_token token) {
+                                    std::stop_token token,
+                                    const agenticdsl::RunScope* scope) {
   HarnessRunResult out;
 
   // #5 / #6：宿主注入的两个接缝。未注入 ⇒ 行为与之前逐字一致（零回归）。
@@ -760,7 +761,12 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
         config_.approval_gate, config_.tool_output_limit, config_.tool_backend,
         // ADR-0091 §二.7.3：协议标注（成功 / 失败 / 本地拒绝全覆盖，由执行回路收尾处打标）。
         native_mode ? agenticdsl::ToolCallProtocol::kNativeToolCall
-                    : agenticdsl::ToolCallProtocol::kFreeText);
+                    : agenticdsl::ToolCallProtocol::kFreeText,
+        /*parallel=*/true,
+        /*stream_redactor=*/nullptr,
+        // ADR-0096 D1/D2：run 级作用域透传（缺省 = 旧语义）
+        scope != nullptr ? scope->cancel_token : std::stop_token{},
+        scope != nullptr ? scope->llm_provider : agenticdsl::LlmProviderResolver{});
 
     // 把被拒的调用按**原始调用顺序**合回结果序列（回填顺序恒等于调用顺序）。
     if (!denied_reasons.empty()) {

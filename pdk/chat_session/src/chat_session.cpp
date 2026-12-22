@@ -110,6 +110,28 @@ bool ensure_dir_0700(const std::filesystem::path& dir) {
 constexpr int kSessionSchemaVersion = 1;
 constexpr size_t kDefaultQueueCapacity = 32;
 
+/// ADR-0096 D1：取消注册的 RAII 守卫 —— 正常返回 / 异常 / 取消三条路径都释放注册项。
+/// 旧实现在异常路径下不 unregister ⇒ CancellationRegistry 残留活跃条目。
+struct CancellationRegistrationGuard {
+    hydraforge::pdk::CancellationRegistry* registry = nullptr;
+    std::mutex* mutex = nullptr;
+    std::stop_token* current_token = nullptr;
+    std::string* current_id = nullptr;
+    std::string id;
+
+    void release() {
+        if (id.empty()) return;
+        if (registry != nullptr) registry->unregister(id);
+        if (mutex != nullptr) {
+            std::lock_guard<std::mutex> lock(*mutex);
+            if (current_token != nullptr) *current_token = std::stop_token{};
+            if (current_id != nullptr) current_id->clear();
+        }
+        id.clear();
+    }
+    ~CancellationRegistrationGuard() { release(); }
+};
+
 }  // namespace
 
 // --- ChatConfig ---
@@ -244,6 +266,8 @@ public:
     std::string provider_mode;
     // harness turn 体 (ADR-0090): provider 经 ITurnProvider 契约持有
     std::shared_ptr<agenticdsl::ITurnProvider> turn_provider_;
+    // ADR-0096 D2: L1 provider 句柄（非拥有；`set_llm_provider()` 设置 ⇒ run scope 的解析来源）。
+    agenticdsl::ILLMProvider* llm_provider = nullptr;
     std::unique_ptr<AgentHarness> harness_;
     // ADR-0091 §二.7.4：装配期能力位（能力表 available_models() 的投影）。
     // nullopt = 未填 ⇒ harness run 启动即 fail-fast（错误信息点名 available_models()）。
@@ -305,6 +329,16 @@ public:
     std::atomic<bool> stop_input_thread_{false};
     /// Pi #70：`dispose()` 之后的会话不再接受 `chat()`（幂等标记）。
     std::atomic<bool> disposed_{false};
+
+    // === ADR-0096 E1 · AC-E1-2(d)：dispose() = 「请求取消 + 不等待在途 run」 ===
+    //
+    // `dispose()` 立即返回（不 join 在途 run），但**不得**在 run 仍在执行时销毁
+    // `harness_`（run 内部还在用 `this` ⇒ UAF）。故：
+    //   · `active_runs_`：当前在途 run 计数（进入 harness 分支 +1 / 离开 -1）；
+    //   · `harness_reset_pending_`：dispose() 撞上在途 run 时置位 ⇒ 由最后一个
+    //     离开的 run 执行实际释放（见 `leave_run()`）。
+    std::atomic<int> active_runs_{0};
+    std::atomic<bool> harness_reset_pending_{false};
 
     // === Sprint 30 timer (D9 lazy) ===
     agenticdsl::ITimerService* timer_ = nullptr;
@@ -531,6 +565,12 @@ public:
     /// harness 路径的历史（system 段 + 已落库消息，**排除**末尾的本次用户输入）。
     /// 末尾排除是因为 `AgentHarness::assemble_messages()` 会自行追加本次输入。
     std::vector<agenticdsl::ChatMessage> build_harness_history() const;
+
+    // === ADR-0096 E1 · AC-E1-2(d)：在途 run 登记（dispose() 延后释放 harness） ===
+    /// 进入 harness 分支（在途 run +1）。
+    void enter_run();
+    /// 离开 harness 分支（在途 run -1）；最后一个离开者执行被延后的 harness 释放。
+    void leave_run();
     /// Pi #57 残余：解析当前**技能作用域**（技能 `allowed-tools`）。
     ///
     /// 本仓的技能调用路径 = **模型读入技能的 SKILL.md**（`<available_skills>` 段只给
@@ -603,6 +643,8 @@ ChatSession::ChatSession(
 ChatSession::~ChatSession() = default;
 
 void ChatSession::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provider) {
+    // ADR-0096 D2：与 set_llm_provider() 互斥（后调用者覆盖先调用者）⇒ 仅注入 L3 时清除 L1 句柄
+    impl_->llm_provider = nullptr;
     impl_->turn_provider_ = std::move(provider);
     if (impl_->harness_) {
         impl_->harness_->set_provider(impl_->turn_provider_);
@@ -611,6 +653,13 @@ void ChatSession::set_provider(std::shared_ptr<agenticdsl::ITurnProvider> provid
 
 void ChatSession::set_llm_provider(agenticdsl::ILLMProvider& provider, bool enable_streaming) {
     set_provider(std::make_shared<agenticdsl::TurnProviderAdapter>(provider, enable_streaming));
+    // ADR-0096 D2：保留 L1 句柄（非拥有）⇒ 本次 run 的根 scope 能解析到同一 L1 provider。
+    // ⚠ 生命周期由**宿主**保证（既有契约：调用方传已装饰的 provider）。
+    impl_->llm_provider = &provider;
+}
+
+agenticdsl::ILLMProvider* ChatSession::llm_provider_view() const {
+    return impl_->llm_provider;
 }
 
 void ChatSession::set_model_capabilities(std::optional<bool> supports_native_tool_calls) {
@@ -671,8 +720,17 @@ void ChatSession::dispose() {
 
   // ③ 释放运行时引用：宿主随后可以卸载插件 .so（harness / provider 可能持有
   //    plugin 内的 function pointer，先于 dlclose 释放才不会悬垂）。
-  impl_->harness_.reset();
+  //
+  //    ADR-0096 E1 · AC-E1-2(d)：dispose() = 「请求取消 + **不等待**在途 run」。
+  //    ⇒ 在途 run 仍在 `harness_->run()` 内执行时**不得**析构 harness（UAF）。
+  //    故：撞上在途 run ⇒ 置位延后释放，由最后一个离开的 run 执行（`leave_run()`）。
+  if (impl_->active_runs_.load(std::memory_order_acquire) > 0) {
+    impl_->harness_reset_pending_.store(true, std::memory_order_release);
+  } else {
+    impl_->harness_.reset();
+  }
   impl_->turn_provider_.reset();
+  impl_->llm_provider = nullptr;
 
   impl_->emit_topic("session.disposed",
                     nlohmann::json{{"session_id", session_id_}},
@@ -756,6 +814,22 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         // L-C9: harness must receive the registered source's token so request_stop() works.
         impl_->current_token_ = source->get_token();
     }
+    // ADR-0096 D1：正常返回 / 取消 / 异常三条路径都必须释放注册项（异常路径旧实现漏 unregister）。
+    CancellationRegistrationGuard cancellation_guard;
+    cancellation_guard.registry = impl_->cancellation_registry_.get();
+    cancellation_guard.mutex = &impl_->cancellation_mutex_;
+    cancellation_guard.current_token = &impl_->current_token_;
+    cancellation_guard.current_id = &impl_->current_cancellation_id_;
+    cancellation_guard.id = cancellation_id;
+
+    // ADR-0096 D1/D2：run 级执行作用域（provider 解析器 + 取消域）。
+    // 作用域生命周期 = 本次 chat() 调用 ⇒ 子调用全部 join 后才释放。
+    agenticdsl::RunScope run_scope;
+    run_scope.cancel_token = source->get_token();
+    if (impl_->llm_provider != nullptr) {
+        agenticdsl::ILLMProvider* l1 = impl_->llm_provider;
+        run_scope.llm_provider = [l1] { return l1; };
+    }
     // Link the caller-supplied stop_token onto the same cancellation source (external cancel
     // must keep working on both harness and legacy paths). Kept alive until chat() returns.
     std::unique_ptr<std::stop_callback<std::function<void()>>> external_stop_bridge;
@@ -835,8 +909,16 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                 std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
                 turn_token = impl_->current_token_;
             }
+            // ADR-0096 E1 · AC-E1-2(d)：登记「在途 run」⇒ dispose() 撞上在途 run 时
+            // 延后释放 harness（不等待在途 run，也不在其脚下析构 ⇒ 无 UAF）。
+            // RAII：异常路径也一定 leave_run()。
+            struct ActiveRunGuard {
+                ChatSession::Impl* impl;
+                ~ActiveRunGuard() { impl->leave_run(); }
+            } active_run_guard{impl_.get()};
+            impl_->enter_run();
             auto hres = impl_->harness_->run(effective_input, impl_->build_harness_history(),
-                                             session_id_, turn_token);
+                                             session_id_, turn_token, &run_scope);
             // Pi #27（ADR-0079 v1.3）：输出被截断是**可恢复**的 —— 丢掉本轮未完成的
             // assistant 消息，压缩一次，再跑一次；第二次仍截断则不再重试。
             if (hres.ok && hres.stop_reason == "length") {
@@ -845,7 +927,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                 }
                 if (impl_->maybe_compact("overflow") > 0) {
                     hres = impl_->harness_->run(effective_input, impl_->build_harness_history(),
-                                                session_id_, turn_token);
+                                                session_id_, turn_token, &run_scope);
                 }
             }
 
@@ -886,21 +968,11 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                 }
             }
             // 取消状态清理 (与 3b 同款)
-            if (!cancellation_id.empty()) {
-                impl_->cancellation_registry_->unregister(cancellation_id);
-                std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
-                impl_->current_token_ = std::stop_token{};
-                impl_->current_cancellation_id_.clear();
-            }
+            cancellation_guard.release();
             // 事件由 harness 单点发射 (harness.turn.* / harness.run.*) —— 此处不重复发
         } else if (harness_requested) {
             // ADR-0095 阶段 A：显式要求 harness 但装配缺失 ⇒ 已 fail-fast，绝不落到 legacy。
-            if (!cancellation_id.empty()) {
-                impl_->cancellation_registry_->unregister(cancellation_id);
-                std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
-                impl_->current_token_ = std::stop_token{};
-                impl_->current_cancellation_id_.clear();
-            }
+            cancellation_guard.release();
         } else {
         // Loop Agent 工具 — 唯一 ReAct 执行路径
         std::unordered_map<std::string, std::string> loop_args;
@@ -920,12 +992,7 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
         nlohmann::json loop_result = impl_->registry->call_tool("loop/run", loop_args);
 
         // Cleanup cancellation state
-        if (!cancellation_id.empty()) {
-            impl_->cancellation_registry_->unregister(cancellation_id);
-            std::lock_guard<std::mutex> lock(impl_->cancellation_mutex_);
-            impl_->current_token_ = std::stop_token{};
-            impl_->current_cancellation_id_.clear();
-        }
+        cancellation_guard.release();
 
         // C3 三层 fallback (per openspec/changes/2026-09-16-fix-loop-run-return-contract):
         //   1. 新契约: 优先读 "ok" 字段
@@ -1821,6 +1888,23 @@ std::optional<std::vector<std::string>> ChatSession::Impl::resolve_skill_scope(
     }
   }
   return skill_scope_;
+}
+
+// === ADR-0096 E1 · AC-E1-2(d)：在途 run 登记与延后释放 =========================
+//
+// `enter_run()` / `leave_run()` 成对使用；`leave_run()` 由 RAII 守卫保证
+// 异常路径也一定调用（否则 `active_runs_` 泄漏 ⇒ `dispose()` 永远延后释放）。
+void ChatSession::Impl::enter_run() {
+  active_runs_.fetch_add(1, std::memory_order_acq_rel);
+}
+
+void ChatSession::Impl::leave_run() {
+  if (active_runs_.fetch_sub(1, std::memory_order_acq_rel) != 1) return;
+  // 最后一个离开的 run：若 dispose() 撞上了在途 run ⇒ 在此刻真正释放 harness
+  // （此刻已无 run 在用 `harness_` ⇒ 无 UAF）。
+  if (harness_reset_pending_.exchange(false, std::memory_order_acq_rel)) {
+    harness_.reset();
+  }
 }
 
 std::vector<agenticdsl::ChatMessage> ChatSession::Impl::build_harness_history() const {

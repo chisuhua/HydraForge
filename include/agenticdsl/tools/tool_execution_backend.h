@@ -29,6 +29,15 @@ class IToolExecutionBackend {
   virtual ~IToolExecutionBackend() = default;
 
   virtual ToolResult execute(const ToolCall& call, const ToolMetadata& meta) = 0;
+
+  /// ADR-0096 D2：带 run scope 的执行入口。
+  /// 默认实现委托旧的 execute(call, meta) ⇒ **既有实现零改动**（additive）。
+  /// scope 为 nullptr ⇒ 与旧路径逐字节等价。
+  virtual ToolResult execute(const ToolCall& call, const ToolMetadata& meta,
+                             const ToolCallContext* scope) {
+    (void)scope;
+    return execute(call, meta);
+  }
 };
 
 }  // namespace agenticdsl

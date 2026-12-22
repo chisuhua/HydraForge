@@ -361,7 +361,15 @@ public:
     /// 的每次 `chat()`（与 `set_provider` 的装饰器链前置条件相同）。宿主仍应调用
     /// `set_model_capabilities(...)` 装配能力位（ADR-0091 §二.7.4 fail-fast）。
     /// 与 `set_provider()` 互斥：后调用者覆盖先调用者。
+    ///
+    /// ADR-0096 D2：本方法**同时保留 L1 句柄（非拥有）** ⇒ 本次 `chat()` 的根 run scope
+    /// 能解析到同一 L1 provider（`loop/meta_loop` 等 scope 消费者以它为准）。
     void set_llm_provider(agenticdsl::ILLMProvider& provider, bool enable_streaming = false);
+
+    /// ADR-0096 D2：run 级执行作用域的 L1 provider 视图（非拥有）。
+    /// 仅在 `set_llm_provider()` 后非空；只 `set_provider(ITurnProvider)` 时为 nullptr
+    /// （⇒ 子引擎/scope 消费者返回 `ProviderNotConfigured`，不反向适配 L3→L1）。
+    agenticdsl::ILLMProvider* llm_provider_view() const;
 
     /// ADR-0091 §二.7.4：**装配期能力位**入口（能力表 `available_models()` 的投影）。
     ///

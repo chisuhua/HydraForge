@@ -38,6 +38,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <stop_token>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -212,6 +213,9 @@ struct BatchContext {
   ///
   /// 语义与 Coordinator 路径一致（`CoordinatorBackend::approval_mutex_`）：审批被**串行**给出。
   std::recursive_mutex* approval_mu;
+  /// ADR-0096 D1/D2：run 级执行作用域（尾部默认参数 ⇒ 既有调用点零改动）。
+  std::stop_token cancel_token;
+  LlmProviderResolver llm_provider_resolver;
 };
 
 /// `tool.execution.end` 的 RAII 兜底（执行回路自己的发射点）。
@@ -383,7 +387,13 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
   } else if (cx.backend != nullptr) {
     // 注入后端：校验 / 审批 / 审计 / 事件全部由它负责（ADR-0091 §二.2.3/§二.2.4）
     try {
-      outcome.result = cx.backend->execute(call, *tool_meta);
+      // ADR-0096 D1/D2：run 级作用域经带 ctx 重载透传给后端（缺省实现委托旧 2 参 execute）
+      ToolCallContext tool_ctx;
+      tool_ctx.session_id = cx.session_id;
+      tool_ctx.tool_call_id = call.id;
+      tool_ctx.cancel_token = cx.cancel_token;
+      tool_ctx.llm_provider_resolver = cx.llm_provider_resolver;
+      outcome.result = cx.backend->execute(call, *tool_meta, &tool_ctx);
     } catch (const std::exception& e) {
       outcome.result.ok = false;
       outcome.result.error_code = ErrorCode::Unknown;
@@ -410,6 +420,9 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
         ToolCallContext tool_ctx;
         tool_ctx.session_id = cx.session_id;
         tool_ctx.tool_call_id = call.id;
+        // ADR-0096 D1/D2：run 级作用域（取消域 + L1 provider 解析器）
+        tool_ctx.cancel_token = cx.cancel_token;
+        tool_ctx.llm_provider_resolver = cx.llm_provider_resolver;
         // 2026-12-10（stream-redaction-gate）：闸口 + per-call 计数
         tool_ctx.stream_redactor = cx.stream_redactor;
         tool_ctx.stream_counters = early_counters;
@@ -603,7 +616,10 @@ inline ToolExecutionBatch execute_tool_calls(
     IToolExecutionBackend* backend = nullptr,
     ToolCallProtocol protocol = ToolCallProtocol::kUnset,
     bool parallel = true,
-    IStreamRedactor* stream_redactor = nullptr) {
+    IStreamRedactor* stream_redactor = nullptr,
+    // ADR-0096 D1/D2：run 级执行作用域（尾部默认参数 ⇒ 既有调用点零改动）
+    std::stop_token cancel_token = {},
+    LlmProviderResolver llm_provider_resolver = nullptr) {
   ToolExecutionBatch batch;
   // 先按调用数开槽：**槽位下标 = 调用下标** ⇒ 回填顺序恒等于调用顺序（并行下亦然）。
   batch.outcomes.resize(calls.size());
@@ -621,7 +637,8 @@ inline ToolExecutionBatch execute_tool_calls(
   std::recursive_mutex approval_mu;
   const detail::BatchContext cx{registry, meta_by_name, session_id,   bus,
                                 &is_model_hidden, &approval_gate, output_limit,
-                                backend, protocol, stream_redactor, &approval_mu};
+                                backend, protocol, stream_redactor, &approval_mu,
+                                cancel_token, llm_provider_resolver};
 
   const int workers = detail::parallel_tool_workers(calls.size(), parallel);
   if (workers <= 1) {

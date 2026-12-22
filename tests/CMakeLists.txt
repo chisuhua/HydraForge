@@ -271,6 +271,14 @@ function(add_catch_test TEST_NAME)
         target_include_directories(${TEST_NAME} PRIVATE
             ${PROJECT_SOURCE_DIR}/pdk/chat_session/src)
     endif()
+
+    # ADR-0096 D1/D2（loop-runtime-execution-scope-e1）：ChatSession run-scope 用例
+    # 需要 pdk_chat_session 链接 + agent_harness.h 头路径（同 test_pdk_chat_session 条件）。
+    if(TEST_NAME STREQUAL "test_chat_session_llm_scope")
+        target_link_libraries(${TEST_NAME} PRIVATE pdk_chat_session)
+        target_include_directories(${TEST_NAME} PRIVATE
+            ${PROJECT_SOURCE_DIR}/pdk/chat_session/src)
+    endif()
 endfunction()
 
 # ================================

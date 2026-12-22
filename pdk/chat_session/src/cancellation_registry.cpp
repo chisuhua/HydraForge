@@ -49,4 +49,9 @@ void CancellationRegistry::unregister(const std::string& id) {
   sources_.erase(id);
 }
 
+std::size_t CancellationRegistry::active_count() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return sources_.size();
+}
+
 }  // namespace hydraforge::pdk

@@ -86,6 +86,11 @@ void CoordinatorBackend::set_hook_registry(IToolHookRegistry* registry) {
 }
 
 ToolResult CoordinatorBackend::execute(const ToolCall& call, const ToolMetadata& meta) {
+  return execute(call, meta, nullptr);
+}
+
+ToolResult CoordinatorBackend::execute(const ToolCall& call, const ToolMetadata& meta,
+                                      const ToolCallContext* scope) {
   // 1) 参数展平（协议 JSON 对象 → 扁平 string map）；非法 JSON ⇒ InvalidParams 回模型
   std::unordered_map<std::string, std::string> args;
   std::string arg_error;
@@ -101,11 +106,18 @@ ToolResult CoordinatorBackend::execute(const ToolCall& call, const ToolMetadata&
   ctx.caller_layer = caller_layer_;
   // ADR-0091 §二.7.1：事件配对键 = provider 给的 ToolCall.id（**不是** Coordinator 的 request_id）
   ctx.tool_call_id = call.id;
+  // ADR-0096 D1/D2：run 级作用域（取消域 + L1 provider 解析器）搬进 ctx
+  std::stop_token token;
+  if (scope != nullptr) {
+    ctx.cancel_token = scope->cancel_token;
+    ctx.llm_provider_resolver = scope->llm_provider_resolver;
+    token = scope->cancel_token;
+  }
 
   // ADR-0091 §二.7.2：本次调用放进**本线程**的 tls（并行批次里多个 worker 同时执行）；
   // 离开作用域恢复旧值 ⇒ 嵌套返回后外层仍看得到自己的调用。
   CurrentCallScope current_call(call);
-  return coordinator_.execute(meta, ctx, args);
+  return coordinator_.execute(meta, ctx, args, token);
 }
 
 }  // namespace agenticdsl

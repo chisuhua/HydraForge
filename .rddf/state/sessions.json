@@ -11,13 +11,13 @@
         "subject": "builder-phase",
         "expected_outcome": "phase-3-archive"
       },
-      "state": "active",
+      "state": "orphaned",
       "attached_changes": [],
       "context_pointer": ".rddf/state/builder/coding-agent-toolcall-delta-progress.json",
       "started_at": "2026-12-17T15:24:17.133753+00:00",
       "last_heartbeat": "2026-12-17T15:24:17.133753+00:00",
-      "ended_at": null,
-      "end_reason": null,
+      "ended_at": "2026-12-22T02:53:19.606256+00:00",
+      "end_reason": "heartbeat-timeout",
       "sub_phase": null,
       "workflow_group": "14e45afb-0c4c-4024-aa08-874867b5b2eb",
       "front_session_id": null,
@@ -271,7 +271,30 @@
       "front_session_id": null,
       "owner_source": "env",
       "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_942182b4682e",
+      "kind": "stage_verify",
+      "execution_session_id": "ses_d64e4ea08ffeYnc5hUNcrIN3Sw",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-verifier",
+        "subject": "verifier-phase",
+        "expected_outcome": "verifier-done"
+      },
+      "state": "active",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/verifier/",
+      "started_at": "2026-12-22T02:53:19.859304+00:00",
+      "last_heartbeat": "2026-12-22T02:53:19.859304+00:00",
+      "ended_at": null,
+      "end_reason": null,
+      "sub_phase": null,
+      "workflow_group": "f4251065-6f1d-4832-ba86-fc78a46267d2",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-12-17T15:24:17.566112+00:00"
+  "updated_at": "2026-12-22T02:53:19.859304+00:00"
 }
