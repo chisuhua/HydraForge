@@ -101,6 +101,11 @@ theme: loop runtime hardening：run 级执行作用域（provider/取消/预算/
 前置（**否则循环依赖**：V6 的「迁移清单逐条闭合」含 D4/usage 两行，而那两行按 E1 `design.md` §6 明写归 E2
 ⇒ E2 开工前 V6 不可能闭合）。故 Gate 1 于 2026-12-22 为**条件性通过**：E2 可立项，但须承接
 ADR-0096 头部「残留子项归属」行登记的 8 个未覆盖子项（V1/V2/V5/V6 的补测与补证）。
+**2026-12-22 切片裁决**：按 ADR-0096 v1.1 amendment D3.1 的具名转出路径拆两段 ——
+`loop-runtime-execution-scope-e1-5` 承接 amendment D3.2 原子矩阵中 V1/V2/V5 的 9 行
+（V1-a/c/d/e/f、V2-c/d/e、V5-b；含 2 处实现修复），`loop-runtime-execution-scope-e2`
+承接 V3/V4 + V5-c/V6-c/V6-d；两段 improvement 已起草（待 rdd-builder P0 决策与 amendment 批准）。
+判据口径以 [ADR-0096 v1.1 amendment](../../docs/adr/adr-0096-v1-1-amendment-verification-testability.md) 为准（🔍 Proposed）。
 
 **Gate 2（E2 → E3）**：E2（单 run ledger + 多投影 + 父子预算真值表 + 原子预留/释放 + usage 不双计/不伪造）
 验收通过（ADR-0096 V3/V4）⇒ 才开 E3。E3 依赖 E1 建立的 provider/取消上下文（子引擎策略测试需要
@@ -124,13 +129,18 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
 
 - **E1**：`loop-runtime-execution-scope-e1`（improvement `loop-runtime-execution-scope` 已含 E1+E2 切片，
   建议按 E1 切片立项为独立 change）——范围仅 ADR-0096 V1/V2/V5/V6。**✅ 已 SHIPPED（2026-12-22）**。
-- **E2**：`loop-runtime-execution-scope-e2` ——范围仅 ADR-0096 V3/V4（单 run ledger / 多投影 /
-  父子预算真值表 / 原子预留释放 / usage 不双计不伪造）；**Gate 1 条件性通过后**可立项。
-  ⚠ **立项时须扩范围或另开 E1.5**：ADR-0096 的 V1/V2/V5/V6 尚有 8 个未覆盖子项（见该 ADR 头部
-  「残留子项归属」行），当前无 change 覆盖 —— 若不承接，done-when #1「V1–V6 全部有可机判证据 +
-  两条不变量有负向断言」不可达。其中「嵌套 provider 隔离」「DSL fork 分支取消」两子项在当前语义下
-  **不可测**（E1 已判定嵌套子引擎实际不可达；L-C7 解析层拒绝 fork 内 `generate_subgraph`）⇒
-  需 ADR-0096 判据 amendment（作者批准）而非补测。
+- **E1.5**：`loop-runtime-execution-scope-e1-5` ——承接 ADR-0096 v1.1 amendment D3.2 原子矩阵中
+  V1/V2/V5 的 9 行（V1-a/c/d/e/f、V2-c/d/e、V5-b），含 2 处实现修复（fork 内 `loop/process_task`
+  的 TLS provider + 空 token；嵌套子引擎 `loop/run → loop/execute_plan` 的 provider 传播）。
+  **improvement 已起草**（2026-12-22，`.rddf/improvements/loop-runtime-execution-scope-e1-5.md`）；
+  change 待 rdd-builder P0 决策；判据口径以 amendment 为准（🔍 Proposed，待作者批准 + 24h cooling-off）。
+- **E2**：`loop-runtime-execution-scope-e2` —— ADR-0096 V3/V4（单 run ledger / 多投影 /
+  父子预算真值表 / 原子预留释放 / usage 不双计不伪造）+ V5-c（不双写负向断言）/ V6-c（独立 ABI 判定）/
+  V6-d（D4·usage 两行）；**Gate 1 条件性通过后**可立项。**improvement 已起草**（2026-12-22，
+  `.rddf/improvements/loop-runtime-execution-scope-e2.md`）；前置 = E1.5 先完成
+  （provider 权威 + 取消域闭合）且 amendment 获作者批准。⚠ 残留子项事实已纠正：**嵌套 / fork 两子项
+  可达且需实现修复**（`loop/run → loop/execute_plan` 嵌套存在；L-C7 只拒 fork 内 `generate_subgraph`，
+  不拒 `tool_call`），归 E1.5；真正不可达的是 FT-1/FT-2 两个窄组合（见 amendment future tracker）。
 - **E3**：`loop-subengine-policy-audit` ——覆盖 ADR-0097 V1–V6；**Gate 2 通过后**才可立项。
 - **阶段 B 筹备**：`loop-default-path-convergence`（ADR-0095 阶段 B + 迁移矩阵 + 默认值翻转）；
   **只筹备不提前实施**，须等 Gate 3 四条件同时满足。
@@ -147,3 +157,4 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
 | sprint-2026-12 | governance | **ADR 指针回填（done-when 5 的 E1 部分）**：ADR-0096「关联 change」由 `backlog: loop-runtime-execution-scope` 改为 `loop-runtime-execution-scope-e1`（SHIPPED 2026-12-22，commit `e34a5c9a`）+ V1–V6 ↔ AC-E1-1..AC-E1-5 映射；ADR-0094 V7 断言按 E1 迁移矩阵同步（scope 命中可取消 / 无 scope 仍 fail-fast）—— **工作树已改，提交由 architect 侧执行**（builder/planner 不得单方面改已签批 ADR 正文；`docs/adr/**` 属 architect 写集） | ADR-0095 / ADR-0097 / ADR-0023 v1.1 的「关联 change」**仍为 `backlog:` 占位** —— 待 E2 / E3 立项后分别回填 | E1 的 AC-E1-7(a) 指定该回填为 architect 侧动作；本轮只登记待办与台账，不代改 ADR 正文 |
 | sprint-2026-12 | governance | **ADR 回填落地（architect 侧完成）**：ADR-0096 头部「关联 change」/「AC 映射」回填 + Verification V1/V2/V5/V6 **保持未勾**并括注「已覆盖 / 未覆盖」子项 + 新增「Gate 1 口径」行 + 新增「残留子项归属」行；ADR-0094 V7 改写为「E1 前 as-built → E1 后现行行为」双态（含旧/新断言锚点 `:769`/`:826` vs `:789`/`:857`）+ D6 / §六后续 4-5 / Status 同步。提交 `3f7dc37c`，已 push（`23686c55..3f7dc37c`）。审查链：**oracle 1 轮 REJECT**（E1 的 AC 通过 ≠ ADR 原文整条 V 通过；V1/V2/V5/V6 标 `[x]` 属过度声称）+ **critic 1 轮 REJECT**（Gate 1 口径在文档内自相矛盾；8 个残留子项无 change 归属）→ 两轮 finding 全部闭合 | ADR-0096 的 V1/V2/V5/V6 **保持未勾**（不因 E1 ship 而勾选）；`adr_lint` 的 ADR-TRACKING-01 warning 对 ADR-0096 已消除（3→2，ADR-0095/0097 仍告警） | 记账性回填必须如实区分「change 的 AC 通过」与「ADR 判据整条闭合」；勾选状态是判据闸门，误勾会污染后续 Gate 与发布审计 |
 | sprint-2026-12 | decision | **Gate 1 判据口径修正 + 8 个残留子项登记**：§9.2 Gate 1 判据由「ADR-0096 V1/V2/V5/V6 验收通过」改为「**E1 change AC 逐条通过 + run scope / provider resolver 载体就位**」（「ADR 原文整条闭合」是 done-when #1 的终态要求，不作开 E2 前置 —— 否则 V6 含 D4/usage 两行（归 E2）⇒ 循环依赖）。Gate 1 状态 = **条件性通过**（修正上一行「Gate 1 通过」的表述）。8 个残留子项当前**无 change 覆盖**：V1 同 turn `loop/meta_loop`+`calculate` / 嵌套 provider 隔离 / 无悬垂实证；V2 外部 token→工具 / DSL fork 分支；V5 实际回滚切换演练 / 「不双写权威账本」负向断言；V6 独立 ABI 判定 | ① **E2 立项时须扩范围**或另开 **E1.5 补测/补证切片**（Gate 5：独立 improvement + change + commit）；② 「嵌套 provider 隔离」「DSL fork 分支取消」两子项在当前语义下**不可测**（E1 已判定嵌套子引擎实际不可达；L-C7 解析层拒绝 fork 内 `generate_subgraph`）⇒ 需 **ADR-0096 判据 amendment**（作者批准 + 24h cooling-off）而非补测；③ 「不双写权威账本」负向断言是 E2 单账本等式的**反向指标基线**，缺它则 E2 的「不双计」不可比对 ⇒ 建议优先补 | ① oracle/critic 两轮实测出的 4 类覆盖缺口（V1/V2 子项未覆盖、V5 回滚未演练 + 无负向断言、V6 ABI 未判定）；② objective 原文 Gate 1 措辞与 ADR-0096 V6 的 E2 归属互为循环依赖 |
+| sprint-2026-12 | decision | **E1.5 / E2 切片裁决 + 残留子项事实纠正**：用户裁决按 E1.5 + E2 两段拆分（metis P0-1 推荐）；两段 improvement 已起草（`loop-runtime-execution-scope-e1-5` 承接 amendment D3.2 的 V1-a/c/d/e/f、V2-c/d/e、V5-b 共 9 行 + 2 处实现修复；`loop-runtime-execution-scope-e2` 承接 V3/V4 + V5-c/V6-c/V6-d）。**纠正上一行的「嵌套 / fork 两子项在当前语义下不可测」**：该结论不成立 —— `loop/run → loop/execute_plan` 嵌套**存在**（`pdk/loop_agent/src/pdk_entry.cpp:212/262-277/280-295/409-431`）；L-C7 只拒 fork 内 `generate_subgraph`（`src/modules/parser/markdown_parser.cpp:41-86`），`lib/loop/fork_join.agent.md:19-42` 的 `task_a/b/c` 即 fork 内 `loop/process_task`（现用 TLS provider + 空 token ⇒ 需实现修复）；真正不可达的是两个窄组合（FT-1 `meta_loop` 内递归创建子引擎 / FT-2 fork 内 `generate_subgraph`） | 判据口径以 [ADR-0096 v1.1 amendment](../../docs/adr/adr-0096-v1-1-amendment-verification-testability.md)（🔍 Proposed，commit `64cf6ae1`）为准 —— 待作者批准 + 24h cooling-off 后落地 D2 替换文本；本行**不修改**上一行原文（append-only 口径，以本行纠正）；§10 候选范围已同步为 E1.5 + E2 | oracle 1 轮 REJECT 4 BLOCKER 实测 + critic 2 轮 APPROVE_WITH_CONDITIONS |
