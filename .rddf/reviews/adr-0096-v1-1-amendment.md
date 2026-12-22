@@ -41,6 +41,14 @@
 | SF-R2-c：D3.3 关联键符号混用（声明无 response id，公式仍写 `response_id`） | 3 处 `response_id` → `call_id`（`project(p, call_id, d)`、「根账本对该 `call_id` 的扣费提交次数」等） | `grep -c response_id` 现为 1（仅「前置条件」段的叙述性提及） |
 | NIT：V5 条目文本应对 objective 原文做逐字引用 | V5 文本改为逐字引用 + 指明两处位置（§10 候选范围行 / §10 备注 + §11 台账 decision 行） | — |
 
+## V5 断言口径修正（用户裁决 A，2026-12-22）
+
+- **冲突**：原 V5 第二条负向检查 `! grep -q '两子项在当前语义下' .rddf/roadmap/objectives/objective-loop-runtime-hardening.md` 扫全文，命中 §11 append-only 历史台账第 159 行（该行原文合法保留被推翻的表述，§11 已由第 160 行 append-only 纠正）；不改历史行则该项永远 FAIL，改历史行即破坏 append-only。
+- **裁决**：用户选 **A** —— 保留 §10 现状（「——范围仅 ADR-0096 V3/V4」已提前消除，commit `2d490742`）+ §11 第 160 行 append-only 纠正行；修正 V5 机判断言。
+- **修正**：① anchor 1 记为**已提前满足的回归断言**（§10 不得回退旧范围句）；② anchor 2 改为**不扫 §11 历史台账**、只扫 §10 当前正文两条负向检查 + 检查 §11 纠正行在场（exit 0 断言）。
+- **判别力实测**：修正后脚本 PASS（§10 无旧范围/不可测句 + §11 纠正行在场）。
+- **范围**：仅 Verification V5 的机判断言形态；D1–D3 决策正文、选项对比、后果章不变 ⇒ 不构成决策变更，不另开 oracle/critic 轮次（预算已用尽）。
+
 ## 外部材料（非判定）
 
 - **metis（E2 立项 gap 分析）** 提出的 `provider_response_id` 不存在（as-built 契约层无 response id / `run_id`）经复核属实（`TurnUsage`、`ChatResult`、`include/` 全域均无）⇒ 并入 D3.3「关联键的前置条件」段：`run_id` / `call_id` 由账本在 E2 落地时签发，本文只固定断言口径。metis 输出为**材料**，不构成判定。
@@ -48,5 +56,5 @@
 ## 本次未做 / 移交
 
 - **ADR-0096 正文未改**：D2 的替换文本（V1 / V2 / V6 + 头部「残留子项归属」行 + future tracker 段）须待**作者批准 + 24h cooling-off** 后，由 architect 在同一批准动作内落地；本文 Verification V1–V5 即该动作的退出码判据。
-- **objective 侧修订**（§10 候选范围、§11 台账两处过时表述）属 planner 写集，随本文批准后同步（Verification V5 负向检查为判据）。
+- **objective 侧修订**（§10 候选范围、§11 台账两处过时表述）属 planner 写集：§10 已于 2026-12-22 提前同步（commit `2d490742`）；§11 以第 160 行 append-only 纠正行推翻旧表述；Verification V5 的机判断言已按用户裁决 A 修正（见上节）。
 - **ADR-0095 / 0097 / ADR-0023 v1.1 的指针回填**不在本文范围，仍待 architect 窗口处理。

@@ -225,14 +225,22 @@ python3 tools/check_adr_status_parity.py
 - [ ] **V4 归属矩阵被 E2 逐项承接**：E2 improvement（`.rddf/improvements/loop-runtime-execution-scope-e2.md`）的 `What Changes` 中，D3.2 矩阵的每个「归属 = E2」原子行都有对应条目；`Out of Scope` 中若排除某原子行，必须引用一个**具名** E1.5 change。
   判定：人工对拍 + 归档时由 verifier 逐行核对（E2 验收报告内留证据）。
 
-- [ ] **V5 objective 侧同步（同一批准动作内完成）**：objective 两处**逐字**表述须在本文批准的**同一动作**内改掉 ——
-  ① §10 的 E2 候选范围行（现逐字含「——范围仅 ADR-0096 V3/V4」）；
-  ② §10 的 E2 候选范围备注与 §11 台账 decision 行（现逐字含「两子项在当前语义下**不可测**」，该表述已被本文推翻 —— 嵌套 / fork 子项**可达且需实现修复**，归属见 D3.2 原子矩阵）。
-  判定（两条负向检查：现状下应 FAIL ⇒ 有判别力；修订后应 PASS）：
+- [ ] **V5 objective 侧同步（同一批准动作内完成）**：objective 侧两处修订须在本文批准的**同一动作**内完成 ——
+  ① §10 的 E2 候选范围行（原逐字含「——范围仅 ADR-0096 V3/V4」）⇒ 该句已于 2026-12-22 **提前消除**（planner 切片裁决 + §10 同步，commit `2d490742`）；本项保留为**回归断言**（§10 不得回退为旧句）；
+  ② §10 的 E2 候选范围备注与 §11 台账 decision 行（原逐字含「两子项在当前语义下**不可测**」）⇒ 以 §11 **append-only 纠正行**（第 160 行，`**纠正上一行的「嵌套 / fork 两子项在当前语义下不可测」**：该结论不成立`）推翻，**不得改写 §11 历史台账行**（第 159 行原文保留 —— append-only 口径）。
+  判定：只扫 **§10 当前正文**（两条负向检查）+ 检查 **§11 纠正行在场**；**不扫 §11 历史台账旧行**（历史行合法保留被推翻的表述）。
 
 ```bash
-! grep -q '——范围仅 ADR-0096 V3/V4' .rddf/roadmap/objectives/objective-loop-runtime-hardening.md || exit 1
-! grep -q '两子项在当前语义下' .rddf/roadmap/objectives/objective-loop-runtime-hardening.md || exit 1
+python3 - <<'PY'
+import pathlib
+s = pathlib.Path(".rddf/roadmap/objectives/objective-loop-runtime-hardening.md").read_text()
+sec10 = s.split("## 10. next_sprint_candidates", 1)[1].split("## 11.", 1)[0]
+assert "——范围仅 ADR-0096 V3/V4" not in sec10, "§10 仍含旧范围句"
+assert "两子项在当前语义下" not in sec10, "§10 仍含「两子项在当前语义下」旧表述"
+key = "**纠正上一行的「嵌套 / fork 两子项在当前语义下不可测」**：该结论不成立"
+assert key in s, "§11 缺 append-only 纠正行"
+print("OK: §10 无旧范围/不可测句，§11 纠正行在场")
+PY
 ```
 
 ## 与主 ADR 的关系
