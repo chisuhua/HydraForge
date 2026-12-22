@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-21T22:18:21.186194+00:00",
+  "updated_at": "2026-12-22T03:12:07.924815+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -580,8 +580,26 @@
     {
       "added_at": "2026-12-21T22:01:22.467044+00:00",
       "name": "loop-runtime-execution-scope-e1",
-      "status": "proposed",
-      "tasks_total": 9
+      "status": "archived",
+      "tasks_total": 9,
+      "tasks_done": 9,
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "e34a5c9acc6602ed48aaff82898010d411b4b8ec",
+        "checked_at": "2026-12-22T03:11:27.950568+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      },
+      "archived_at": "2026-12-22T03:12:07.224510+00:00",
+      "archive_commit_sha": "e34a5c9acc6602ed48aaff82898010d411b4b8ec",
+      "implementation_commit_sha": "e34a5c9acc6602ed48aaff82898010d411b4b8ec",
+      "plan_path": ".rddf/plans/loop-runtime-execution-scope-e1.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
     }
   ]
 }

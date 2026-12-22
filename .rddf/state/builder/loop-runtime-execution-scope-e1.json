@@ -3,7 +3,7 @@
   "version": 1,
   "owner": "rdd-builder",
   "change_name": "loop-runtime-execution-scope-e1",
-  "current_phase": "phase-1.5",
+  "current_phase": "phase-3",
   "approval_status": "approved",
   "plan_quality_status": "valid",
   "execution_mode_decision": {
@@ -17,16 +17,23 @@
     "manual_deps": [],
     "cross_repo_pending": []
   },
-  "worktree_path": "",
-  "branch": "",
-  "execution_status": "pending",
-  "review_status": "pending",
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/loop-runtime-execution-scope-e1",
+  "branch": "openspec/loop-runtime-execution-scope-e1",
+  "execution_status": "completed",
+  "review_status": "merge",
   "retry_count": 0,
   "max_retries": 3,
   "retry_history": [],
   "phase_pause_history": [],
-  "archive_status": "pending",
+  "archive_status": "archived",
   "verifier_report_path": ".rddf/state/verifier/.ac-verdict-loop-runtime-execution-scope-e1.json",
-  "updated_at": "2026-12-21T22:21:35.133358+00:00",
-  "improvement_name": "loop-runtime-execution-scope"
+  "updated_at": "2026-12-22T03:13:56.353880+00:00",
+  "improvement_name": "loop-runtime-execution-scope",
+  "artifact_baseline": {
+    "openspec/changes/loop-runtime-execution-scope-e1/design.md": "c8dd4d1a5629b59b4798dea56db77696dde048748f8dacd61fd40b9bbf8a4cd9",
+    "openspec/changes/loop-runtime-execution-scope-e1/proposal.md": "7ef71e00506003cc8359cae779aa66c56b5a0bfdafc920893bb14831ce5c88e1",
+    "openspec/changes/loop-runtime-execution-scope-e1/specs/loop-runtime-execution-scope/spec.md": "b4972acff7413e82ce22f9b05cc910ddc4765f4116d0082e359ffd92c86ce742",
+    "openspec/changes/loop-runtime-execution-scope-e1/tasks.md": "34e827d7a596731e0ee5ab3c1392552e69aa9e5d07933b985aadae6c467a5a10",
+    ".rddf/plans/loop-runtime-execution-scope-e1.md": "390b9e0ba21b6aae48b6acdffb2bfa1d1f387be86b92959dbc65eb1ef3a8689c"
+  }
 }

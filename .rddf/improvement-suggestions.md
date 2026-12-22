@@ -44,7 +44,7 @@
 | [coding-agent-toolcall-delta-progress](improvements/coding-agent-toolcall-delta-progress.md) | post-4 | 🟠 P2 | ✅ SHIPPED | 工具轮参数生成期无可见进度：`harness.tool_call.delta` 总线主题（字段级需求已到位，2026-12-17） |
 | [meta-loop-harness-bridge](improvements/meta-loop-harness-bridge.md) | post-4 | 🟢 P2 | ✅ SHIPPED | harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md |
 | [turn-loop-example](improvements/turn-loop-example.md) | post-4 | 🟠 P2 | ✅ SHIPPED | examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14） |
-| [loop-runtime-execution-scope](improvements/loop-runtime-execution-scope.md) | post-4 | 🟠 P1 | 🔴 OPEN | loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通（不含 E2 预算账本） |
+| [loop-runtime-execution-scope](improvements/loop-runtime-execution-scope.md) | post-4 | 🟠 P1 | ✅ SHIPPED | loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通（不含 E2 预算账本） |
 | [tool-error-envelope-wire-code](improvements/tool-error-envelope-wire-code.md) | post-4 | 🟠 P2 | ✅ SHIPPED | ADR-0023 v1.1 错误信封 lossless wire code 的 as-built 追溯记录（实现 commit 19313ef9；轻量路径，无 openspec change） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
@@ -118,6 +118,7 @@
 | [harness-rsi-remove-governance](improvements/harness-rsi-remove-governance.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
 | [improvement-creation-ledger-wiring](improvements/improvement-creation-ledger-wiring.md) | ✅ SHIPPED（2026-12-13：守卫 `tools/check_improvement_ledger.py`（ctest | 🟠 P2（工具链：新建提案后的台账接线无定义 ⇒ 漏一步就让两个 housekeeping 门禁变红） | governance | 新建提案后「补 `## Status:` + 跑索引生成 + 更新手写表」缺单一入口 |
 | [l2-evolution-real-llm-provider](improvements/l2-evolution-real-llm-provider.md) | ✅ SHIPPED (2026-10-14 audit verification) | ✅ shipped (commit 7fc6d46, 2026-10-07) |  |  |
+| [loop-runtime-execution-scope](improvements/loop-runtime-execution-scope.md) | ✅ SHIPPED（2026-12-22：AC-E1-1..AC-E1-7 全部通过（verdict 26/26 pass，cache codebase_commit e34a5c9a）；实现 commit e34a5c9a；归档 openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/；守卫 ctest -LE must_realllm 390/390 PASS） | 🟠 P1 | post-4 | loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通（不含 E2 预算账本） |
 | [mcp-transport-hardening-gaps](improvements/mcp-transport-hardening-gaps.md) | ✅ SHIPPED（2026-12-06：三条缺口全部落地；AC-1..AC-8 全绿） | 🟠 P1（含一条违反已签批硬约束的安全面） | pi-alignment P4 后续（Phase 4.1 收口后发现） | MCP 两个 transport 的上限/帧终止符/扫描复杂度三处缺口 |
 | [meta-loop-harness-bridge](improvements/meta-loop-harness-bridge.md) | ✅ SHIPPED（2026-12-19：AC-1..AC-8 全兑现 —— 实现 commit 38d0ae04（ADR-0094 实施）；守卫 examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp + tests/test_execution_result_error_taxonomy.cpp；轻量路径，无 openspec change/archive） | 🟢 P2 | post-4 | harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md |
 | [parser-string-template-args](improvements/parser-string-template-args.md) | ✅ SHIPPED (2026-10-15 audit verification, per 早 session 2026-10-14 审计) |  |  |  |
@@ -150,7 +151,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [loop-runtime-execution-scope](improvements/loop-runtime-execution-scope.md) | 🔴 OPEN | 🟠 P1 | post-4 | loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通（不含 E2 预算账本） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -179,7 +179,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 123 份** — SHIPPED 89 · PARTIAL 6 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 123 份** — SHIPPED 90 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

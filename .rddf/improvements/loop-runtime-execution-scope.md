@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-22：AC-E1-1..AC-E1-7 全部通过（verdict 26/26 pass，cache codebase_commit e34a5c9a）；实现 commit e34a5c9a；归档 openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/；守卫 ctest -LE must_realllm 390/390 PASS）
 
 ## metis 结论（2026-12-22 · 立项 gap 分析，预算 1 轮）
 
