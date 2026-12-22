@@ -1,13 +1,14 @@
 # ADR-0096 v1.1 amendment：Verification 判据的分层、归属与账本断言口径
 
 **日期**: 2026-12-22
-**状态**: 🔍 Proposed（2026-12-22 起草；oracle + critic 审稿记录见 `.rddf/reviews/adr-0096-v1-1-amendment.md`；**待作者批准 + 24h cooling-off** 后方可转 Accepted 并据此修改 ADR-0096 正文）
+**状态**: ✅ Approved（2026-12-22 作者批准 + 显式覆盖 24h cooling-off；oracle 1 轮 + critic 2 轮审稿记录见 `.rddf/reviews/adr-0096-v1-1-amendment.md`；D2 替换文本已落地 ADR-0096 正文）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0096](adr-0096-loop-execution-scope-authority.md)（loop run 级执行作用域：provider / 取消域 / 预算 / 用量）
 **关联文档**: [ADR-0094](adr-0094-meta-loop-harness-bridge.md)（D5 子引擎工具面 = 显式白名单）、[ADR-0097](adr-0097-subengine-capability-approval-audit.md)（工具面 / 审批 / 审计安全面，**不含 provider 传播**）、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C4`/`L-C5`/`L-C7`/`L-C9`、[loop-architecture-2026-12.md](../architecture/loop-architecture-2026-12.md)
-**关联 change**: `backlog: loop-runtime-execution-scope-e2`（待 planner 立项；本文 D3 的归属矩阵由 E2 承接并在其 improvement 批准动作中裁决；D3.1 允许把子项转出到**具名** E1.5 change）
+**关联 change**: `backlog: loop-runtime-execution-scope-e1-5`（V1/V2/V5 的 9 个可测子项 + 2 处实现修复）、`backlog: loop-runtime-execution-scope-e2`（V3/V4 + V5-c/V6-c/V6-d）（两 improvement 已起草，待 rdd-builder P0 决策与立项；本文 D3 的归属矩阵由 E2 的批准动作裁决；D3.1 允许把子项转出到**具名** E1.5 change）
 **AC 映射**: 本文 Verification V1–V3 = **批准落地时的一次性退出码断言**（逐字替换 / 条目形状 / 指针与 lint），**不对应任何实施 change AC**；实施侧的 AC 映射由 E2 improvement 与 ADR-0096 自身的「AC 映射」行承载
 **审稿记录**: [.rddf/reviews/adr-0096-v1-1-amendment.md](../../.rddf/reviews/adr-0096-v1-1-amendment.md)
+**批准依据**: 作者于 2026-12-22 显式批准本 amendment，并**显式覆盖 24h cooling-off**（用户指令原话：「A. 显式覆盖 24h cooling-off」）⇒ 同日落地 D2 替换文本（⚠ 覆盖风险由作者承担）
 
 ---
 
@@ -133,7 +134,7 @@ ADR-0096 的 Verification 章存在四类问题，使判据闸门失效：
 
 对每个用量维度 `d`（`input_tokens` / `output_tokens` / `cost_usd`，**分别比较，不得跨维度相加**）：
 
-- 若 provider 返回精确值 `U_d`，则**根账本**读数为 `U_d`，且每个**适用于该路径**的投影 `p`（`HarnessRunResult`/`ChatResult`、`CostTracker`、`ToolUsage` 聚合、事件聚合）分别满足 `project(p, call_id, d) == U_d`；
+- 若 provider 返回精确值 `U(d)`，则**根账本**读数为 `U(d)`，且每个**适用于该路径**的投影 `p`（`HarnessRunResult`/`ChatResult`、`CostTracker`、`ToolUsage` 聚合、事件聚合）分别满足 `project(p, call_id, d) == U(d)`；
 - **任何消费者不得把多个投影相加作为总用量**（禁止 `harness + CostTracker + ToolUsage + 事件` 求和）；
 - 根账本对该 `call_id` 的**扣费提交次数必须 == 1**；将同一 usage 经工具链再次投递后，根账本读数与扣费提交次数**均不得变化**；
 - provider 未返回 usage 时必须标 `unavailable`，**禁止以 0 参与等式**；估算值必须标 `estimated`，**不得与精确值混算**；

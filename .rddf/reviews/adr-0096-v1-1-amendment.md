@@ -49,12 +49,18 @@
 - **判别力实测**：修正后脚本 PASS（§10 无旧范围/不可测句 + §11 纠正行在场）。
 - **范围**：仅 Verification V5 的机判断言形态；D1–D3 决策正文、选项对比、后果章不变 ⇒ 不构成决策变更，不另开 oracle/critic 轮次（预算已用尽）。
 
+## 作者批准与 D2 落地（2026-12-22）
+
+- **批准**：作者显式批准本 amendment，并**显式覆盖 24h cooling-off**（用户指令原话：「A. 显式覆盖 24h cooling-off」）⇒ 同日转 ✅ Approved 并落地 D2（⚠ 覆盖风险由作者承担）。
+- **落地内容**（ADR-0096 正文）：V1/V2/V6 条目文本逐字替换；头部「残留子项归属」行逐字替换；§Verification 后新增 future tracker（FT-1/FT-2）；头部补「修订记录」指针 + 关联 change / AC 映射回填（E1.5/E2 backlog 指针）。
+- **验证**：amendment Verification V1–V5 断言实测全 PASS（V1 逐字相等 + 条目形状、V2 ids==1..6、V3 指针/归属负向检查 + adr_lint exit 0 + status parity exit 0、V5 objective §10/§11 断言 OK）；V4 归属矩阵由 E2 归档时 verifier 逐行核对。
+
 ## 外部材料（非判定）
 
 - **metis（E2 立项 gap 分析）** 提出的 `provider_response_id` 不存在（as-built 契约层无 response id / `run_id`）经复核属实（`TurnUsage`、`ChatResult`、`include/` 全域均无）⇒ 并入 D3.3「关联键的前置条件」段：`run_id` / `call_id` 由账本在 E2 落地时签发，本文只固定断言口径。metis 输出为**材料**，不构成判定。
 
 ## 本次未做 / 移交
 
-- **ADR-0096 正文未改**：D2 的替换文本（V1 / V2 / V6 + 头部「残留子项归属」行 + future tracker 段）须待**作者批准 + 24h cooling-off** 后，由 architect 在同一批准动作内落地；本文 Verification V1–V5 即该动作的退出码判据。
+- **ADR-0096 正文已落地**：D2 的替换文本（V1 / V2 / V6 + 头部「残留子项归属」行 + future tracker 段）+ 指针/关联 change/AC 映射回填已于 2026-12-22 在批准同一动作内完成（作者显式覆盖 24h cooling-off）；amendment Verification V1–V5 断言实测 PASS。
 - **objective 侧修订**（§10 候选范围、§11 台账两处过时表述）属 planner 写集：§10 已于 2026-12-22 提前同步（commit `2d490742`）；§11 以第 160 行 append-only 纠正行推翻旧表述；Verification V5 的机判断言已按用户裁决 A 修正（见上节）。
 - **ADR-0095 / 0097 / ADR-0023 v1.1 的指针回填**不在本文范围，仍待 architect 窗口处理。
