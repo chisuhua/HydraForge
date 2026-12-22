@@ -6,8 +6,10 @@
 **父决策**: [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md)（turn loop 归 harness）、[ADR-0091](adr-0091-native-tool-calling-protocol.md)（能力位/协议）、[ADR-0094](adr-0094-meta-loop-harness-bridge.md)（meta 桥接；2026-12-21 as-built 签批）
 **与 ADR-0094 的关系**: 本文与 ADR-0094 均已于 2026-12-21 签批，ADR-0094 D4（per-invocation 预算上限）/D6（并行 TLS、取消）/V7 的已知限制断言由本文 D1/D3/D4/D5 取代；实施 change 须同步改写 ADR-0094 对应条款与旧测试断言（不直接删除回归覆盖）
 **关联文档**: [loop-architecture-2026-12.md](../architecture/loop-architecture-2026-12.md)、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C4`/`L-C5`/`L-C9`、[loop-contracts-observability-2026-12.md](../architecture/loop-contracts-observability-2026-12.md) `L-I1`
-**关联 change**: `backlog: loop-runtime-execution-scope`（待 planner 立项；按 E1/E2 垂直切片实施）
-**AC 映射**: 本文 Verification V1–V6 ↔ 实施 change AC（立项后回填）
+**关联 change**: ⏳ tracking: pending（E1 已归档；V1/V2/V5/V6 尚有未覆盖子项，E2 未立项）｜`loop-runtime-execution-scope-e1`（E1 change ✅ 已归档 2026-12-22，commit `e34a5c9a` / 主线 `533bf94f`；归档 `openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/`；对 V1/V2/V5/V6 为**部分覆盖** —— 该「已归档」是 change 的归档状态，**非本文 tracking 状态**）｜E2（V3/V4）待立项（`backlog: loop-runtime-execution-scope-e2`，Gate 1 后）
+**AC 映射**: V1 ↔ AC-E1-1（部分：未含同 turn meta+calculate、嵌套及无悬垂专项实证）｜V2 ↔ AC-E1-2（部分：未含外部 token→工具、DSL fork；ASan 证据未随附）｜V3 ↔ E2（预算真值表，待立项）｜V4 ↔ E2（单账本，待立项）｜V5 ↔ AC-E1-3（部分：回滚仅有步骤与 legacy 对照，未做切换演练；未见不双写负向断言）｜V6 ↔ AC-E1-4 + AC-E1-5（部分：D4/usage 迁移 pending E2；未提供独立 ABI 判定）｜AC-E1-6（否定式判据，(h) 不删旧断言）↔ V6「保留回归覆盖」子句（证据 = 验收报告 AC-25）｜AC-E1-7(a)（ADR 指针回填）↔ 本次回填（architect 侧，2026-12-22）
+**Gate 1 口径（2026-12-22 回填）**：objective §9.2 Gate 1 的判据 = 「E1 change AC 逐条通过」（26/26，`.rddf/reviews/loop-runtime-execution-scope-e1-verify.md`），**不等于**「ADR-0096 V1/V2/V5/V6 原文整条闭合」——本 ADR V1/V2/V5/V6 仍有未覆盖子项（见 Verification 章各条括注），故 Gate 1 为**条件性通过**（E1 已就位 run scope / provider resolver 载体），E2 可立项，但须同时承接下方「残留子项归属」行。
+**残留子项归属（E1 已归档，当前无 change 覆盖）**：V1 同 turn `loop/meta_loop`+`calculate` / 嵌套 provider 隔离 / 无悬垂专项实证；V2 外部 token→工具 / DSL fork 分支（L-C7 解析层拒绝，见 `src/modules/parser/markdown_parser.cpp:41-59`）；V5 实际回滚切换演练 / 「不双写权威账本」负向断言；V6 独立 ABI 判定（D4·usage 两行已归 E2）⇒ 归 `loop-runtime-execution-scope-e2`（立项时须扩范围）或新开 E1.5；objective §10 现有「E2 范围仅 V3/V4」不覆盖这些子项，需同步修订。
 **审稿记录**: [.rddf/reviews/loop-decision-package-2026-12-21.md](../../.rddf/reviews/loop-decision-package-2026-12-21.md)
 
 ---
@@ -95,12 +97,12 @@
 
 ## Verification（可勾选验收判据）
 
-- [ ] **V1 provider 矩阵**：`set_llm_provider()` 同时满足 L3/L1；仅 `set_provider(ITurnProvider)` 时 harness 可用、meta-loop 返回 `ProviderNotConfigured`；同 turn 并行 `loop/meta_loop` + `calculate` 均成功；嵌套/不同 run 不串 provider、无 TLS、无悬垂。
-- [ ] **V2 取消（含 `L-C9`）**：外部 token 与 `request_stop()` 分别覆盖 provider 中、工具中、`generate_subgraph` 生成中、fork 分支中；`dispose()` 生效；不配合 provider 的边界有测试与文档；取消后无残留注册项。
-- [ ] **V3 预算真值表**：父子限额共存、扣减顺序/取 min/预留、`constraint_scope`/`constraint_kind`、局部优雅收尾 vs 全局失败、**同时触顶归因父 run**、`constraint_also`、`max_turns` 非错误；零/负/超大、恰好等于/超 1、重试、取消后释放、并发分支竞争均有表驱动测试；深度耗尽优雅收尾、llm/node 耗尽局部失败保持。
-- [ ] **V4 单账本**：`sum(provider_usage) == run_ledger == HarnessRunResult/ChatResult`（同一账本投影）；工具再次携带 usage 不双计；缺 usage/估算有 `estimated`/不可用标记。
-- [ ] **V5 兼容/回滚**：旧签名与 per-invocation 预算模式可用；TLS 不再作为权威路径；回滚步骤演练通过；不双写权威账本。
-- [ ] **V6 构建与依赖**：PDK 头依赖/ABI/source 兼容检查；`hydraforge-pdk` 独立仓构建验证；ADR-0094 D4/D6/V7 旧测试迁移清单逐条闭合（保留回归覆盖）。
+- [ ] **V1 provider 矩阵**（E1 部分已证 ⇒ `.rddf/reviews/loop-runtime-execution-scope-e1-verify.md` 的 AC-1..AC-7，对应 AC-E1-1：L1/L3、L3-only、两个 meta-loop 并行、TLS 对抗、双 session 已覆盖；**未覆盖**：同 turn `loop/meta_loop` + `calculate`、嵌套 provider 隔离、无悬垂专项实证，故不勾）：`set_llm_provider()` 同时满足 L3/L1；仅 `set_provider(ITurnProvider)` 时 harness 可用、meta-loop 返回 `ProviderNotConfigured`；同 turn 并行 `loop/meta_loop` + `calculate` 均成功；嵌套/不同 run 不串 provider、无 TLS、无悬垂。
+- [ ] **V2 取消（含 `L-C9`）**（E1 部分已证 ⇒ 同报告 AC-8..AC-13，对应 AC-E1-2：两种取消机制对 provider/generate_subgraph、`request_stop()` 对工具、并行 worker token、dispose 与注册清理已覆盖；**未覆盖**：外部 token→工具、DSL fork 分支（且 fork 分支内 `generate_subgraph` 当前被解析层拒绝，见 L-C7）；AC-12 的 ASan 报告未随附执行证据，故不勾）：外部 token 与 `request_stop()` 分别覆盖 provider 中、工具中、`generate_subgraph` 生成中、fork 分支中；`dispose()` 生效；不配合 provider 的边界有测试与文档；取消后无残留注册项。
+- [ ] **V3 预算真值表**（E2 范围内，未立项 —— 归待立项 `loop-runtime-execution-scope-e2`（当前仅 backlog 占位）；Gate 1 **条件性通过**，口径见头部「Gate 1 口径」行）：父子限额共存、扣减顺序/取 min/预留、`constraint_scope`/`constraint_kind`、局部优雅收尾 vs 全局失败、**同时触顶归因父 run**、`constraint_also`、`max_turns` 非错误；零/负/超大、恰好等于/超 1、重试、取消后释放、并发分支竞争均有表驱动测试；深度耗尽优雅收尾、llm/node 耗尽局部失败保持。
+- [ ] **V4 单账本**（E2 范围内，未立项 —— 归待立项 `loop-runtime-execution-scope-e2`（当前仅 backlog 占位）；Gate 1 **条件性通过**，口径见头部「Gate 1 口径」行）：`sum(provider_usage) == run_ledger == HarnessRunResult/ChatResult`（同一账本投影）；工具再次携带 usage 不双计；缺 usage/估算有 `estimated`/不可用标记。
+- [ ] **V5 兼容/回滚**（E1 部分已证 ⇒ 同报告 AC-14..AC-18，对应 AC-E1-3：旧签名/schema、per-invocation 回归、scope/TLS 优先级及回滚步骤文档已覆盖；**未覆盖**：实际回滚切换演练及「不双写权威账本」负向断言，故不勾）：旧签名与 per-invocation 预算模式可用；TLS 不再作为权威路径；回滚步骤演练通过；不双写权威账本。
+- [ ] **V6 构建与依赖**（E1 部分已证 ⇒ 同报告 AC-19..AC-24，对应 AC-E1-4 + AC-E1-5：发布头清单、standalone 本地构建/测试/示例、全量回归和迁移矩阵已留证；**未闭合**：迁移矩阵 D4/usage 两行仍 pending E2，且 standalone 重构建不等于独立 ABI 判定，故不勾）：PDK 头依赖/ABI/source 兼容检查；`hydraforge-pdk` 独立仓构建验证；ADR-0094 D4/D6/V7 旧测试迁移清单逐条闭合（保留回归覆盖）。
 
 ## 后续（不在本 ADR 内）
 

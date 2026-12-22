@@ -1,7 +1,7 @@
 # ADR-0094: harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离
 
 **日期**: 2026-12-19
-**状态**: ✅ Approved（2026-12-21 作者批准（用户裁决）— **as-built 签批**：实现 commit `38d0ae04`，V1–V8 已勾；审稿：oracle 1 轮 REJECT（5 项必改全闭）+ 第 2 轮复审 APPROVE；critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER，记录见 `.rddf/reviews/adr-0094.md`。**限制保留**：D4（per-invocation 预算）/D6（取消、并行 TLS、用量口径）/V7 的已知限制不因本签批解除，待 ADR-0096 实施时按迁移清单同步改写条款与测试断言）
+**状态**: ✅ Approved（2026-12-21 作者批准（用户裁决）— **as-built 签批**：实现 commit `38d0ae04`，V1–V8 已勾；审稿：oracle 1 轮 REJECT（5 项必改全闭）+ 第 2 轮复审 APPROVE；critic 1 轮 APPROVE_WITH_CONDITIONS / 0 BLOCKER，记录见 `.rddf/reviews/adr-0094.md`。**限制保留**：D4（per-invocation 预算）/D6（取消、并行 TLS、用量口径）/V7 的已知限制不因本签批解除 —— 其中 **V7 已于 2026-12-22 按 E1 迁移矩阵改写为双态**（实现 commit `e34a5c9a`，主线 `533bf94f`，见 §五 V7）；D4（per-invocation 预算）与 D6（usage 口径）仍 pending E2）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0094.md`）
 **父决策**: [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md)（turn loop 归 harness；§2.9 不变量）、[meta-loop-architecture-2026-12.md](../architecture/meta-loop-architecture-2026-12.md)（M1–M8 / Q1–Q7）、[ADR-0071](adr-0071-llm-native-agenticdsl-architecture.md) §D3（DSL 节点扩展）、[ADR-0091](adr-0091-native-tool-calling-protocol.md)（工具协议）、[ADR-0092](adr-0092-external-tool-security-defaults.md)（审批判据归属）
 **关联 change**: `.rddf/improvements/meta-loop-harness-bridge.md`（2026-12-19 立项，AC-1..AC-8；openspec change 待建）
@@ -71,7 +71,7 @@
 ### D6 已知限制（本期明确不做，可测断言锁死）
 
 - **取消/超时**：`ToolFunc` 无 `stop_token`，`generate_subgraph` 直连 provider 用空 token（`node_executor.cpp:639`）；`max_duration_sec` 仅在 `finalize_execution`（`topo_scheduler.cpp:745`）与 YIELD 路径检查 ⇒ 不打断进行中的节点/调用。
-- **并行 tool-call 批次**：`tls_parent_provider` 为 `thread_local`（宿主装配期调 `loop/set_parent_provider`，运行期不得替换裸指针）；并行 worker 线程上不可用 ⇒ 该路径 fail-fast 返回 `ProviderNotConfigured`（不得 mock 成功）。这是**已知可达性缺口**，列入 §六 后续项，非目标能力。
+- **并行 tool-call 批次**：`tls_parent_provider` 为 `thread_local`（宿主装配期调 `loop/set_parent_provider`，运行期不得替换裸指针）；并行 worker 线程上不可用 ⇒ 该路径 fail-fast 返回 `ProviderNotConfigured`（不得 mock 成功）。这是**已知可达性缺口**，列入 §六 后续项，非目标能力。**（E1 后：scope 命中时并行 worker 经 scope provider 成功；本条仅描述 legacy TLS 路径，取代关系见 ADR-0096 D2/D5）**
 - **观测**：子引擎不注入 bus ⇒ 内层无 `tool.execution.*` / `dsl.*` 事件，仅返回 JSON 摘要（外层 `loop/meta_loop` 调用照常发 harness 工具事件）；`dsl.*` 事件面仍是 Q5 未决。
 - **usage 口径**：两字段口径分裂 —— `HarnessRunResult` 的累加字段 `tokens_used` / `cost_usd` 不含 meta-loop token（harness 只累加自身 provider 响应，`agent_harness.cpp:543-544`），而父预算账本（CostTracker，§2.5 口径）含；这不是对 ADR-0090 §2.5 的偏离，但须写入文档并有断言。
 
@@ -114,7 +114,7 @@
 - [x] V4（失败可判，按 D3 真值表）：`BudgetExhausted`（深度耗尽 `ok=false, terminated_by_budget=true`；llm/node 耗尽 `ok=false`）/ `ToolNotRegistered` / `InvalidParams` / `ProviderNotConfigured` / `Unknown` 可区分；**无** mock fallback 假成功。
 - [x] V5（预算生效）：模板 `/__meta__` 的 `max_llm_calls` / `max_nodes` / `max_subgraph_depth` 在桥接路径实际生效；守卫测试断言模板必含 `/__meta__` `execution_budget` 且子引擎注册 `llama-default`。
 - [x] V6（无宿主工具转发 / 白名单）：生成 prompt 的 `available_tools` 不含 mock 工具（`web_search` / `get_weather`）、`session.*`、宿主工具；子引擎调宿主工具（如 `fs/read`）得 `ToolNotRegistered`。
-- [x] V7（取消/超时/并行限制有断言锁死）：取消不打断进行中的 provider 调用；`max_duration_sec` 仅在收尾/YIELD 检查；并行 worker 线程 provider 缺失走 `ProviderNotConfigured` fail-fast。
+- [x] V7（取消/超时/并行限制有断言锁死；E1 前 as-built → E1 后现行行为，迁移依据 E1 `loop-runtime-execution-scope-e1` 的 `openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/design.md` §6）：legacy 直调（无 scope）不打断进行中的 provider 调用；scope 命中且 provider 配合 `stop_token` 时可取消；`max_duration_sec` 仅在收尾/YIELD 检查（不变）；无 scope **且无 TLS provider** 时并行 worker 线程 provider 缺失仍 `ProviderNotConfigured` fail-fast，scope 命中时并行 worker 经 scope provider 成功。**断言锚点**（`examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`）：旧断言原样保留于 `:769` SECTION『no TLS provider and no run scope -> ProviderNotConfigured (V7)』与 `:826` SECTION『legacy direct call: no scope token -> an in-flight provider call is not interrupted (V7)』；新断言为 `:789`（scope 命中并行成功）与 `:857`（scope 命中可取消）。
 - [x] V8（文档同步）：`meta-loop-architecture-2026-12.md` §四.1 / §八 / Q6；`test_generate_subgraph_pdk_chat.cpp:255-259` 注释；`pdk/loop_agent/pdk_manifest.json` + README；`examples/pdk_chat_demo/config.json`（工具暴露/激活）；`docs/active-status.md`。
 
 ## 六、关联、前置与后续
@@ -124,7 +124,7 @@
   1. `Q6` harness ↔ ExecutionSession 预算打通（跨层上限 / per-turn 汇总）；
   2. `Q5` `dsl.*` 事件面（ADR-0068 登记流程）；
   3. 宿主工具转发 + 审批/审计盲区 + 防递归（另立 ADR）；
-  4. 取消/超时贯通（`ToolCallContext` / `stop_token` 进 `generate_subgraph`）；
-  5. provider 传播贯通：并行 worker 线程（`ToolCallContext` / 装配期 provider 回退）—— 本期 fail-fast；
+  4. 取消/超时贯通（`ToolCallContext` / `stop_token` 进 `generate_subgraph`）—— ✅ E1 已部分落地（见 §五 V7）；
+  5. provider 传播贯通：并行 worker 线程（`ToolCallContext` / 装配期 provider 回退）—— 本期 fail-fast；✅ E1 已部分落地（见 §五 V7；scope 命中路径已通，legacy TLS 路径仍 fail-fast）；
   6. ~~`meta-loop-harness-bridge` improvement 立项~~ ✅ 已立项（2026-12-19，`.rddf/improvements/meta-loop-harness-bridge.md`，AC-1..AC-8；openspec change 未建）；
   7. `ToolCoordinator` 对工具 raw 结果的信封化会丢弃结构化 `error_code`（`tool_coordinator.cpp:807-815`：见字符串 `error` 或 `success=false` 即归 `Unknown`）⇒ 经 harness/`CoordinatorBackend` 消费时桥接的 `ToolNotRegistered` / `BudgetExhausted` 只剩 message 文本。属跨模块既有模式（`loop/run` 同款），登记为债务、另案裁决。
