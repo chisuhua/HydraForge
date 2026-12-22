@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-22T03:12:07.924815+00:00",
+  "updated_at": "2026-12-22T11:30:23.844466+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -600,6 +600,12 @@
       "plan_path": ".rddf/plans/loop-runtime-execution-scope-e1.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-22T11:22:41.622012+00:00",
+      "name": "loop-runtime-execution-scope-e1-5",
+      "status": "proposed",
+      "tasks_total": 9
     }
   ]
 }
