@@ -191,15 +191,39 @@ inline nlohmann::json error_result(const std::string& ec, const std::string& err
 // 需要 forward decl 才能在 lambda 内部引用 (C++ 编译顺序约束)
 nlohmann::json parse_react_decision(const std::string& response);
 
+// ============================================================
+// ADR-0096 v1.1 amendment / E1.5: run scope 绑定（resolver + 取消 token）
+//   - 不新增第二套 provider 上下文载体：ToolCallContext 字段不变；
+//     child engine 的工具闭包捕获的是**同一个** resolver 函数对象（非裸指针权威）。
+//   - scope_hit（= 有 llm_provider_resolver）⇒ 只调 resolver()，不读 TLS；
+//     未命中（legacy 直调）⇒ 回落 tls_parent_provider。
+// ============================================================
+struct LoopScopeBinding {
+    ::agenticdsl::LlmProviderResolver resolver{};
+    std::stop_token token{};
+    bool scope_hit = false;
+};
+
+inline LoopScopeBinding binding_from_tool_context(
+    const ::agenticdsl::ToolCallContext& ctx) {
+    LoopScopeBinding b;
+    b.resolver = ctx.llm_provider_resolver;
+    b.token = ctx.cancel_token;
+    b.scope_hit = static_cast<bool>(ctx.llm_provider_resolver);
+    return b;
+}
+
 // Forward declaration: run_process_task 真实定义在 tls_parent_provider 之后
 // (ADR-0089 v1.4 GAP-2/3 fix: 供 child engine 注册 loop/process_task 使用)
 inline nlohmann::json run_process_task(
-    const std::unordered_map<std::string, std::string>& args);
+    const std::unordered_map<std::string, std::string>& args,
+    const LoopScopeBinding& binding);
 
 // Forward declaration: run_execute_plan 真实定义在 tls_parent_provider 之后
 // (ADR-0089 v1.4 GAP-5 fix: 供 child engine 注册 loop/execute_plan 使用)
 inline nlohmann::json run_execute_plan(
-    const std::unordered_map<std::string, std::string>& args);
+    const std::unordered_map<std::string, std::string>& args,
+    const LoopScopeBinding& binding);
 
 // ============================================================
 // Wave 2 P0: register_react_support_tools_for_child
@@ -209,7 +233,8 @@ inline nlohmann::json run_execute_plan(
 //   We must register these to the child's registry so the DAG executes
 //   past decide → act → observe → end without halting on missing tools.
 // ============================================================
-inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& child) {
+inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& child,
+                                                   const LoopScopeBinding& binding) {
     // 1. loop/decide_react — 复用 file-static parse_react_decision (line 94)
     child.register_tool(
         "loop/decide_react",
@@ -262,7 +287,9 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
     // 3. loop/process_task — fork_join.agent.md 的 task_a/b/c 节点依赖
     //    (ADR-0089 v1.4 GAP-2/3 fix: child engine 必须注册此工具,
     //    否则 DSL fork_join 路径执行必失败 "Tool not registered")
-    child.register_tool(
+    //    ADR-0096 v1.1 amendment / E1.5：闭包捕获父 run 的同一 scope binding
+    //    （resolver + cancel token）⇒ fork 分支内具 provider 权威与取消域。
+    child.get_tool_registry().register_tool_function_contextual(
         "loop/process_task",
         ::agenticdsl::ToolMetadata{
             .name = "loop/process_task",
@@ -271,16 +298,19 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
             .category = ::agenticdsl::ToolCategory::Execute,
             .min_layer = ::agenticdsl::LayerProfile::Workflow,
             .approval = ::agenticdsl::ApprovalPolicy{false, true, false, false},
-            .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但不产流（不安装 stream_chunk）⇒ false。
+            .sensitive_output = false
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
-            return run_process_task(args);
+        [binding](const std::unordered_map<std::string, std::string>& args,
+                  const ::agenticdsl::ToolCallContext&) -> nlohmann::json {
+            return run_process_task(args, binding);
         });
 
     // 4. loop/execute_plan — plan_execute.agent.md 的 execute 节点依赖
     //    (ADR-0089 v1.4 GAP-5 fix: child engine 必须注册此工具,
     //    否则 DSL plan_execute 路径执行必失败 "Tool not registered")
-    child.register_tool(
+    child.get_tool_registry().register_tool_function_contextual(
         "loop/execute_plan",
         ::agenticdsl::ToolMetadata{
             .name = "loop/execute_plan",
@@ -289,10 +319,13 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
             .category = ::agenticdsl::ToolCategory::Execute,
             .min_layer = ::agenticdsl::LayerProfile::Workflow,
             .approval = ::agenticdsl::ApprovalPolicy{false, true, false, false},
-            .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但不产流（不安装 stream_chunk）⇒ false。
+            .sensitive_output = false
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
-            return run_execute_plan(args);
+        [binding](const std::unordered_map<std::string, std::string>& args,
+                  const ::agenticdsl::ToolCallContext&) -> nlohmann::json {
+            return run_execute_plan(args, binding);
         });
 }
 
@@ -345,6 +378,14 @@ std::string extract_agenticdsl_block(const std::string& plan) {
 // nullptr = not set, mock fallback path.
 static thread_local ::agenticdsl::ILLMProvider* tls_parent_provider = nullptr;
 
+// ADR-0096 v1.1 amendment / E1.5: scope 命中 ⇒ resolver 是唯一权威（不回落 TLS）。
+inline ::agenticdsl::ILLMProvider* resolve_loop_provider(const LoopScopeBinding& binding) {
+    if (binding.scope_hit && binding.resolver) {
+        return binding.resolver();
+    }
+    return tls_parent_provider;  // legacy 直调兜底
+}
+
 
 // C1: thread_local capture mode (0=None, 1=Training)
 static thread_local std::atomic<int> tls_capture_mode{0};
@@ -370,7 +411,8 @@ inline std::string str_arg(const std::unordered_map<std::string, std::string>& a
 // child engine 注册复用. fork_join.agent.md 的 task_a/b/c 节点依赖此工具, child
 // engine 必须注册它, 否则 DSL fork_join 路径执行必失败 (Tool not registered).
 inline nlohmann::json run_process_task(
-    const std::unordered_map<std::string, std::string>& args) {
+    const std::unordered_map<std::string, std::string>& args,
+    const LoopScopeBinding& binding) {
     std::string task_id = str_arg(args, "task_id");
     if (task_id.empty()) {
         return error_result("InvalidParams", "Missing 'task_id' argument");
@@ -379,23 +421,31 @@ inline nlohmann::json run_process_task(
     if (input.empty()) {
         return error_result("InvalidParams", "Missing 'input' argument");
     }
-    if (!tls_parent_provider) {
+    ::agenticdsl::ILLMProvider* provider = resolve_loop_provider(binding);
+    if (!provider) {
+        if (binding.scope_hit) {
+            return error_result("ProviderNotConfigured",
+                "parent provider not configured in run scope");
+        }
         return error_result("Unknown",
             "parent provider not set. Call loop/set_parent_provider first.");
     }
     try {
         std::string prompt = "Task " + task_id + ": " + input;
         ::agenticdsl::GenerationRequest req(prompt);
-        auto avail = tls_parent_provider->available_models();
+        auto avail = provider->available_models();
         if (!avail.empty()) {
             req.params.model = avail.front().name;
         }
-        auto res = tls_parent_provider->generate(req, std::stop_token{});
+        auto res = provider->generate(req, binding.token);
         if (res.has_value()) {
             nlohmann::json out = ok_result(true);
             out["branch_id"] = task_id;
             out["result"] = std::move(res).value().text;
             return out;
+        }
+        if (res.error().code == ::agenticdsl::LLMError::Code::Cancelled) {
+            return error_result("Cancelled", "Cancelled: " + res.error().message);
         }
         return error_result("Unknown", res.error().message);
     } catch (const std::exception& e) {
@@ -407,12 +457,18 @@ inline nlohmann::json run_process_task(
 // child engine 注册复用. plan_execute.agent.md 的 execute 节点依赖此工具, child
 // engine 必须注册它, 否则 DSL plan_execute 路径执行必失败 (Tool not registered).
 inline nlohmann::json run_execute_plan(
-    const std::unordered_map<std::string, std::string>& args) {
+    const std::unordered_map<std::string, std::string>& args,
+    const LoopScopeBinding& binding) {
     std::string plan = str_arg(args, "plan");
     if (plan.empty()) {
         return error_result("InvalidParams", "Missing 'plan' argument");
     }
-    if (!tls_parent_provider) {
+    ::agenticdsl::ILLMProvider* provider = resolve_loop_provider(binding);
+    if (!provider) {
+        if (binding.scope_hit) {
+            return error_result("ProviderNotConfigured",
+                "parent provider not configured in run scope");
+        }
         return error_result("Unknown",
             "parent provider not set. Call loop/set_parent_provider first.");
     }
@@ -422,13 +478,17 @@ inline nlohmann::json run_execute_plan(
             "plan is not AgenticDSL markdown: no ```yaml AgenticDSL block found");
     }
     try {
+        // ADR-0096 v1.1 amendment / E1.5：child engine 经父 run 的 RunScopeProvider
+        // 取 provider + 继承取消 token（不新建 child scope）。
+        auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(*provider,
+                                                                       binding.token);
         auto child = ::agenticdsl::DSLEngine::from_markdown(
-            agenticdsl_md, *tls_parent_provider);
+            agenticdsl_md, *scoped);
         child->register_llm_tool(
             "llama-default",
             std::make_unique<ProviderLLMTool>(
-                *tls_parent_provider, std::stop_token{}));
-        register_react_support_tools_for_child(*child);
+                *scoped, binding.token));
+        register_react_support_tools_for_child(*child, binding);
         ::agenticdsl::LayeredContext ctx;
         std::string context_str = str_arg(args, "context");
         if (!context_str.empty()) {
@@ -599,9 +659,8 @@ inline nlohmann::json run_meta_loop(
     }
     // ADR-0096 D2：scope 命中 ⇒ scope 是唯一权威（TLS 不参与裁决）；
     //              scope 未命中 ⇒ 回落 legacy 直调装配入口（loop/set_parent_provider 的 TLS）。
-    ::agenticdsl::ILLMProvider* provider = nullptr;
-    if (tool_ctx.llm_provider_resolver) provider = tool_ctx.llm_provider_resolver();
-    if (provider == nullptr) provider = tls_parent_provider;  // legacy direct-call fallback
+    const LoopScopeBinding binding = binding_from_tool_context(tool_ctx);
+    ::agenticdsl::ILLMProvider* provider = resolve_loop_provider(binding);
     if (provider == nullptr) {
         return meta_loop_error("ProviderNotConfigured",
             "parent provider not set. Call loop/set_parent_provider first.");
@@ -611,11 +670,11 @@ inline nlohmann::json run_meta_loop(
         // ADR-0096 D1：把 run 的取消 token 注入 provider ⇒ 子引擎内的 generate_subgraph
         // （其自身传空 token）也落在同一取消域内。
         auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(*provider,
-                                                                       tool_ctx.cancel_token);
+                                                                       binding.token);
         auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *scoped);
         child->register_llm_tool(
             "llama-default",
-            std::make_unique<ProviderLLMTool>(*scoped, tool_ctx.cancel_token));
+            std::make_unique<ProviderLLMTool>(*scoped, binding.token));
         apply_meta_loop_tool_whitelist(*child);
 
         ::agenticdsl::LayeredContext ctx;
@@ -767,7 +826,8 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
 
     // loop/execute_plan — 子图执行器 (C1, design D2)
     // ADR-0089 v1.4 GAP-5 fix: lambda 委托 run_execute_plan (单源, 与 child engine 注册复用)
-    registry.register_tool_function(
+    // ADR-0096 v1.1 amendment / E1.5：contextual 注册 ⇒ 从 ToolCallContext 取 scope binding。
+    registry.register_tool_function_contextual(
         "loop/execute_plan",
         ::agenticdsl::ToolMetadata{
             .name = "loop/execute_plan",
@@ -781,10 +841,13 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 .requires_approval_in_yolo = false,
                 .force_approval_always = false
             },
-            .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但不产流（不安装 stream_chunk）⇒ false。
+            .sensitive_output = false
         },
-         [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
-             return run_execute_plan(args);
+         [](const std::unordered_map<std::string, std::string>& args,
+             const ::agenticdsl::ToolCallContext& ctx) -> nlohmann::json {
+             return run_execute_plan(args, binding_from_tool_context(ctx));
          }
      );
 
@@ -828,7 +891,8 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
     // loop/process_task — 单分支执行器 (C1, design D3)
     // ADR-0089 v1.4 GAP-2/3 fix: lambda 委托 run_process_task (单源, 与 child engine 注册复用)
     // ============================================================
-    registry.register_tool_function(
+    // ADR-0096 v1.1 amendment / E1.5：contextual 注册 ⇒ 从 ToolCallContext 取 scope binding。
+    registry.register_tool_function_contextual(
         "loop/process_task",
         ::agenticdsl::ToolMetadata{
             .name = "loop/process_task",
@@ -842,10 +906,13 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 .requires_approval_in_yolo = false,
                 .force_approval_always = false
             },
-            .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但不产流（不安装 stream_chunk）⇒ false。
+            .sensitive_output = false
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
-            return run_process_task(args);
+        [](const std::unordered_map<std::string, std::string>& args,
+            const ::agenticdsl::ToolCallContext& ctx) -> nlohmann::json {
+            return run_process_task(args, binding_from_tool_context(ctx));
         }
     );
 
@@ -886,7 +953,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
     // ============================================================
     // loop/run — 注册 loop/run 工具 (C0 ship, C1 重构 ProviderLLMTool)
     // ============================================================
-    registry.register_tool_function(
+    registry.register_tool_function_contextual(
         "loop/run",
         ::agenticdsl::ToolMetadata{
             .name = "loop/run",
@@ -900,9 +967,12 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 .requires_approval_in_yolo = false,
                 .force_approval_always = false
             },
-            .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但不产流（不安装 stream_chunk）⇒ false。
+            .sensitive_output = false
         },
-        [&registry](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+        [&registry](const std::unordered_map<std::string, std::string>& args,
+                    const ::agenticdsl::ToolCallContext& ctx) -> nlohmann::json {
             std::string loop_type = str_arg(args, "loop_type", "react");
             std::string user_prompt = str_arg(args, "prompt");
 
@@ -934,12 +1004,20 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                     hydraforge::pdk::g_cancellation_registry->resolve_token(cancellation_id);
             }
 
+            // ADR-0096 v1.1 amendment / E1.5：scope 命中 ⇒ resolver 唯一权威 + scope token；
+            // legacy 直调（无 scope）保留 {TLS provider, cancellation_id token} 兜底。
+            LoopScopeBinding binding = binding_from_tool_context(ctx);
+            if (!binding.token.stop_possible() && cancellation_token.stop_possible()) {
+                binding.token = cancellation_token;
+            }
+            ::agenticdsl::ILLMProvider* provider = resolve_loop_provider(binding);
+
             // L-C2a: no parent provider => explicit failure (no silent fake success).
             // Mock response is allowed only when caller explicitly opts in (mock_fallback=true,
             // e.g. ChatSession with provider="mock" in tests) and never reports fabricated usage.
             std::string mock_fallback_str = str_arg(args, "mock_fallback");
             bool mock_fallback_mode = (mock_fallback_str == "true");
-            if (!tls_parent_provider && !mock_fallback_mode) {
+            if (!provider && !mock_fallback_mode) {
                 return {{"ok", false},
                         {"success", false},
                         {"error_code", "ProviderNotConfigured"},
@@ -950,7 +1028,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                         {"cost_usd", 0.0},
                         {"usage_available", false}};
             }
-            if (!tls_parent_provider || mock_fallback_mode) {
+            if (!provider || mock_fallback_mode) {
                 nlohmann::json output;
                 output["response"] =
                     "[loop_agent/" + loop_type + "] Processed: \"" + user_prompt + "\"\n\n"
@@ -967,7 +1045,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             }
 
             // 收到取消请求时提前返回
-            if (cancellation_token.stop_requested()) {
+            if (binding.token.stop_requested()) {
                 nlohmann::json cancelled_result;
                 cancelled_result["success"] = false;
                 cancelled_result["ok"] = false;
@@ -985,8 +1063,12 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             try {
                 auto agent_content = load_agent_file(loop_type);
 
+                // ADR-0096 v1.1 amendment / E1.5：child engine 经父 run 的 RunScopeProvider
+                // 取 provider + 继承取消 token（不新建 child scope / 不经 TLS 权威）。
+                auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(
+                    *provider, binding.token);
                 auto child = ::agenticdsl::DSLEngine::from_markdown(
-                    agent_content, *tls_parent_provider);
+                    agent_content, *scoped);
 
                 // ADR-0091 §二.6：把 registry 里的工具元数据组装成下发模型的声明集。
                 // `tools` 参数是 JSON 数组（工具名）；空 = 全部已注册工具。
@@ -1064,13 +1146,13 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 // 使用文件级 ProviderLLMTool (C1 重构) —— 带上声明集与消息
                 child->register_llm_tool(
                     "llama-default",
-                    std::make_unique<ProviderLLMTool>(*tls_parent_provider,
-                                                      cancellation_token,
+                    std::make_unique<ProviderLLMTool>(*scoped,
+                                                      binding.token,
                                                       tool_specs, messages));
 
                 // Wave 2 P0 D4: 注册 react.agent.md 依赖的工具到 child engine
                 // (loop/decide_react for decide node + finish for act terminal)
-                register_react_support_tools_for_child(*child);
+                register_react_support_tools_for_child(*child, binding);
 
                 ::agenticdsl::LayeredContext ctx;
                 ctx.working["user_input"] = user_prompt;
