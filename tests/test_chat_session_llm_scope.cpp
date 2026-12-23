@@ -385,6 +385,55 @@ TEST_CASE("AC-E2-4/V4 real projections: HarnessRunResult + RunLedger (no local P
   REQUIRE(bc.projected_tokens_consumed() == 0);
 }
 
+TEST_CASE("request_stop() cancels parallel in-flight tool workers (V2 residual)",
+          "[run-scope][cancel][parallel]") {
+  ChatSessionFixture f;
+  std::atomic<bool> t1_started{false};
+  std::atomic<bool> t2_started{false};
+  std::atomic<bool> t1_saw_cancel{false};
+  std::atomic<bool> t2_saw_cancel{false};
+
+  auto reg_block = [&](const std::string& name, std::atomic<bool>& started, std::atomic<bool>& saw) {
+    ToolMetadata m;
+    m.name = name; m.description = "block"; m.domain = "demo";
+    m.category = ToolCategory::ReadOnly; m.min_layer = LayerProfile::Workflow;
+    f.registry.register_tool_function_contextual(
+        name, m,
+        [&](const std::unordered_map<std::string, std::string>&, const ToolCallContext& ctx) {
+          started.store(true, std::memory_order_release);
+          for (int i = 0; i < 600 && !ctx.cancel_token.stop_requested(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+          }
+          if (ctx.cancel_token.stop_requested()) saw.store(true, std::memory_order_release);
+          return nlohmann::json{{"ok", true}};
+        });
+  };
+  reg_block("demo/b1", t1_started, t1_saw_cancel);
+  reg_block("demo/b2", t2_started, t2_saw_cancel);
+
+  auto provider = std::make_shared<ScriptedTurnProvider>();
+  TurnResponse r;
+  r.ok = true;
+  r.finish_reason = "tool_calls";
+  r.tool_calls = {ToolCall{"c1","demo/b1","{}"}, ToolCall{"c2","demo/b2","{}"}};
+  provider->script = {r};
+  f.session->set_provider(provider);
+
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&] { result = f.session->chat("hello"); });
+  for (int i = 0; i < 400 && !(t1_started.load() && t2_started.load()); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(t1_started.load());
+  REQUIRE(t2_started.load());
+  f.session->request_stop();
+  worker.join();
+
+  REQUIRE(t1_saw_cancel.load());
+  REQUIRE(t2_saw_cancel.load());
+  REQUIRE(f.cancel_reg->active_count() == 0);
+}
+
 TEST_CASE("dispose() cancels but does not wait for the in-flight run",
           "[run-scope][dispose]") {
   ToolRegistry registry;

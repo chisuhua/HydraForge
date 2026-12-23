@@ -63,6 +63,8 @@
 - 父 `BudgetController` **只记账不拦截**（`record_llm_call` 只累加 CostTracker，不增 `llm_calls_used`、无前置拦截）；token 经父已装饰 provider 记入（`cost_tracking_decorator.cpp:42`）；USD 是按模型名的启发式估算（`generate_subgraph` 清空 `req.params.model` ⇒ 落默认价）；**父 `max_llm_calls` 不约束 meta-loop 内部调用**。
 - **Q6（harness ↔ ExecutionSession 预算打通）不在本 ADR 解决** —— 本 ADR 不宣称 M2「不可逃逸」在跨层口径成立。
 
+> **E2 迁移注记（2026-12-23，ADR-0096 D3/D4；不改本条决策语义）**：`loop-runtime-execution-scope-e2` 已落地 run 级单账本（`RunLedger`）+ 父子预算真值表 + 原子准入/结算（V3/V4 闭合）。因此“父 BudgetController 只记账不拦截 / 总成本无界”描述的是 **E2 前 as-built**；E2 后在 run scope 路径上由 RunLedger 统一准入/结算与投影，父子限额按 ADR-0096 D3 真值表裁决。本条 per-invocation 上限语义仍保留为子引擎局部约束（`/` 子限额），但不再是唯一权威。
+
 ### D5 工具可见性（本期不转发宿主工具）
 
 - 子引擎工具面 = **显式白名单**：仅 `calculate`（带 `input_schema` 注册）+ `llama-default`（LLM 工具）；**剔除**默认 mock 工具 `web_search` / `get_weather`、`session.*` 与 ReAct 辅助工具（`loop/decide_react` / `finish`）⇒ `available_tools` 注入只含白名单。
@@ -74,6 +76,7 @@
 - **并行 tool-call 批次**：`tls_parent_provider` 为 `thread_local`（宿主装配期调 `loop/set_parent_provider`，运行期不得替换裸指针）；并行 worker 线程上不可用 ⇒ 该路径 fail-fast 返回 `ProviderNotConfigured`（不得 mock 成功）。这是**已知可达性缺口**，列入 §六 后续项，非目标能力。**（E1 后：scope 命中时并行 worker 经 scope provider 成功；本条仅描述 legacy TLS 路径，取代关系见 ADR-0096 D2/D5）**
 - **观测**：子引擎不注入 bus ⇒ 内层无 `tool.execution.*` / `dsl.*` 事件，仅返回 JSON 摘要（外层 `loop/meta_loop` 调用照常发 harness 工具事件）；`dsl.*` 事件面仍是 Q5 未决。
 - **usage 口径**：两字段口径分裂 —— `HarnessRunResult` 的累加字段 `tokens_used` / `cost_usd` 不含 meta-loop token（harness 只累加自身 provider 响应，`agent_harness.cpp:543-544`），而父预算账本（CostTracker，§2.5 口径）含；这不是对 ADR-0090 §2.5 的偏离，但须写入文档并有断言。
+  > **E2 迁移注记（2026-12-23，ADR-0096 D4；不改本条 as-built 记录）**：E2 引入单 run ledger + 多投影后，HarnessRunResult/ChatResult/CostTracker 投影从同一 RunLedger 读取（V4 已闭合，真实投影证据见 ADR-0096/`tests/test_chat_session_llm_scope.cpp`）；`test_meta_loop_bridge.cpp` 中 D4/usage 断言已按 E2 迁移（AC-E2-8，改写不删）。本段保留 E2 前口径分裂的历史描述，现行口径以 ADR-0096 D4 为准。
 
 ### D7 与 ADR-0090 §2.9 / M1–M8 的关系（逐条，不写「无冲突」）
 
