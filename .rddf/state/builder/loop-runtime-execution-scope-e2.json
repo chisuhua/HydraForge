@@ -1,0 +1,32 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "loop-runtime-execution-scope-e2",
+  "current_phase": "phase-1.5",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=unknown AND tasks=9>3 | files=unknown (plan has no `**Files:**` block)",
+    "decided_at": "2026-12-23T00:54:57.272893",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "",
+  "branch": "",
+  "execution_status": "pending",
+  "review_status": "pending",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "pending",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-loop-runtime-execution-scope-e2.json",
+  "updated_at": "2026-12-23T00:54:57.276259+00:00",
+  "improvement_name": "loop-runtime-execution-scope-e2"
+}
