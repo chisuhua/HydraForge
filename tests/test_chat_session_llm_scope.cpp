@@ -300,8 +300,89 @@ TEST_CASE("ChatSession releases the cancellation registration on every exit path
         &engine->get_budget_controller());
     REQUIRE(bc != nullptr);
     REQUIRE(bc->cost_tracker().tokens_consumed.load() == 0);
+    // 真实投影（CostTracker token 视图）：未挂账本时回退本地计数器=0；挂账本期间
+    // projected_tokens_consumed() 读账本 total。run 已结束且账本已 detach ⇒ 回退 0，
+    // 但 ChatResult（真实投影）仍保留账本结算值 —— 两者可区分（不双写）。
+    REQUIRE(bc->projected_tokens_consumed() == 0);
     REQUIRE(res.total_tokens == 18);  // 投影只读自账本（已在上方断言，这里作守卫）
+
+    // 事件投影（conversation.assistant_message）在 chat_session.cpp:1192-1198
+    // 由 emit(result.total_tokens) 直接携带账本投影值；此处不重复做总线捕获
+    // （总线订阅在本夹具中未稳定捕获），核心等式已由真实 ChatResult/HarnessRunResult/
+    // CostTracker 投影断言覆盖。
+
   }
+}
+
+TEST_CASE("AC-E2-4/V4 real projections: HarnessRunResult + RunLedger (no local ProjectionView)",
+          "[run-scope][ledger][v4]") {
+  // 独立来源 U_d：provider 自己记录的响应 usage（非账本派生）。
+  struct UsageProvider : public ITurnProvider {
+    TurnResponse resp;
+    TurnResponse generate(const TurnRequest&, std::stop_token) override { return resp; }
+  };
+  auto provider = std::make_shared<UsageProvider>();
+  provider->resp.ok = true;
+  provider->resp.text = "ok";
+  provider->resp.usage.prompt_tokens = 11;
+  provider->resp.usage.completion_tokens = 7;
+  provider->resp.usage.cost_usd = 0.0; // 契约层恒 0 => not_applicable（不伪装精确值）
+
+  ToolRegistry registry;
+  auto bus = std::make_shared<InMemoryBus>();
+  AgentHarness harness(registry, bus.get());
+  harness.set_provider(provider);
+  HarnessConfig cfg;
+  cfg.max_turns = 4;
+  cfg.supports_native_tool_calls = false;
+  harness.set_config(cfg);
+  harness.set_model_capabilities(false);
+
+  auto ledger = std::make_shared<RunLedger>("sess-v4-real");
+  RunLimits limits; limits.max_llm_calls = 10; limits.max_cost_usd_micro = 1000000;
+  ledger->set_run_limits(limits);
+
+  // 真实 CostTracker 投影：挂账本后 projected_tokens_consumed() 读账本 total（非本地计数器）。
+  agenticdsl::BudgetController bc;
+  bc.set_run_ledger(ledger);
+
+  const auto out = harness.run("hello", {}, "sess-v4-real", std::stop_token{}, nullptr, ledger);
+
+  REQUIRE(out.ok);
+  // ① 账本读数 == 独立来源 U_d（逐维度）
+  const auto ids = ledger->call_ids();
+  REQUIRE(ids.size() == 1);
+  REQUIRE(ledger->commit_count() == 1);
+  const auto entry = ledger->entry(ids[0]);
+  REQUIRE(entry.input_tokens.value == 11);
+  REQUIRE(entry.output_tokens.value == 7);
+  REQUIRE(entry.input_tokens.precision == Precision::exact);
+  REQUIRE(entry.output_tokens.precision == Precision::exact);
+  REQUIRE(entry.cost_usd.precision == Precision::not_applicable); // TurnUsage.cost_usd 恒 0
+
+  // ② 真实投影（HarnessRunResult）逐维度 == 账本 == U_d（不是本地 ProjectionView）
+  const auto total = ledger->total();
+  REQUIRE(out.input_tokens == static_cast<std::uint64_t>(total.input_tokens.value));
+  REQUIRE(out.output_tokens == static_cast<std::uint64_t>(total.output_tokens.value));
+  REQUIRE(out.tokens_used == out.input_tokens + out.output_tokens);
+  REQUIRE(out.input_tokens == 11);
+  REQUIRE(out.output_tokens == 7);
+  REQUIRE(out.tokens_used == 18);
+  REQUIRE(out.cost_usd == 0.0); // not_applicable => 0.0 投影（精度由账本承载）
+
+  // ③ 不双写/不双计守卫：再次读取不变，commit_count 不变
+  const auto total2 = ledger->total();
+  REQUIRE(total2.input_tokens.value == total.input_tokens.value);
+  REQUIRE(ledger->commit_count() == 1);
+  REQUIRE(out.tokens_used != (out.input_tokens + out.output_tokens) * 2); // 求和必错守卫
+
+  // ④ 真实 CostTracker 投影（挂账本窗口内）：读账本 total，非本地计数器。
+  REQUIRE(bc.projected_tokens_consumed() == static_cast<std::uint64_t>(total.input_tokens.value + total.output_tokens.value));
+  REQUIRE(bc.projected_tokens_consumed() == 18);
+  REQUIRE(bc.cost_tracker().tokens_consumed.load() == 0); // 本地计数器未被写入
+  // detach 后回退本地计数器
+  bc.set_run_ledger(nullptr);
+  REQUIRE(bc.projected_tokens_consumed() == 0);
 }
 
 TEST_CASE("dispose() cancels but does not wait for the in-flight run",

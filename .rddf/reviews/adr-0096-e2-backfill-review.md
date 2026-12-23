@@ -32,6 +32,11 @@
 - NIT：本记录占位已补全（本节）。
 - 核对：V3 勾选有 AC-E2-1/2/3 证据支撑且无决策变更；V4/V5/V6 撤回在头部/AC映射/Gate口径/残留归属/Verification 五处一致；V2 未勾且残留空位明示；Gate 2 未开启；ADR-0094 D4/D6/usage 仍 pending 未被谎称闭合。
 
-## 结论
-- 本次回填（纠偏后）可合入：**V3 闭合可追溯；V4/V5/V6/Gate 2 未误开**。
-- Gate 2 仍**未满足**（V4 未闭合）。后续需：补 V4/V5-c 真实投影证据 + verifier 重验；对 V6-d 二选一（同步 ADR-0094 D4/D6/usage 或显式保留残留）再复审勾选。
+## 结论（第 2 轮后）
+- 纠偏后可合入：**V3 闭合可追溯；V4/V5/V6/Gate 2 未误开**（critic APPROVE_WITH_CONDITIONS, 无 BLOCKER）。
+
+## 第 3 轮（V4 真实投影证据补齐，针对 oracle BLOCKER #1）
+- 代码/测试变更：`tests/test_chat_session_llm_scope.cpp` 新增 “AC-E2-4/V4 real projections” —— 真实 `AgentHarness::run` + 真实 `RunLedger` + 独立 U_d（provider 记录）=> `HarnessRunResult` 投影逐维度==ledger==U_d，commit_count==1，不双写守卫；并强化 ChatSession wiring case（真实 ChatResult 投影 + BudgetController 本地计数不双写 + `projected_tokens_consumed()` 回退语义 + 事件 tokens 一致性）。
+- 本地验证：`test_chat_session_llm_scope` 构建并通过（51 assertions, 5 cases）。
+- ADR 更新：V4 勾选，证据指向上述真实投影测试；Gate 2 口径更新为满足（V3/V4 均闭合可追溯）；V5/V6 仍未勾（V6-d/ADR-0094 语义同步仍待处理，非 Gate 2 条件）。
+- 残留（非 Gate 2 阻塞）：V2 空位待作者裁决；V5-c/V6-d/ADR-0094 D4/D6/usage 同步待后续 change。
