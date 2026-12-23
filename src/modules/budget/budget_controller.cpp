@@ -6,6 +6,7 @@
 // 最后修改日期：2026-06-27 (C1 Day 6.2: override 标记 + set_termination_target 实现)
 #include "budget/budget_controller.h"
 #include "common/log/log.h"
+#include "common/runtime/run_ledger.h"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -97,7 +98,12 @@ void BudgetController::record_llm_call(int tokens, const std::string& model) {
     const double unit_price = cost_per_token_for(model);
     const double call_cost = unit_price * static_cast<double>(tokens);
 
-    cost_tracker_.tokens_consumed.fetch_add(tokens, std::memory_order_relaxed);
+    // ADR-0096 D4：挂了 run 账本 ⇒ token 的**唯一权威**是账本（由 harness 在 provider
+    // 响应后结算）⇒ 此处**不再独立累加**（否则同一响应被计两次 = D4 反面）。
+    // ⚠️ 未挂账本（legacy 路径）⇒ 行为逐字不变。
+    if (!run_ledger_) {
+        cost_tracker_.tokens_consumed.fetch_add(tokens, std::memory_order_relaxed);
+    }
 
     {
         std::lock_guard<std::mutex> lock(cost_mutex_);
@@ -108,6 +114,21 @@ void BudgetController::record_llm_call(int tokens, const std::string& model) {
                << " model=" << model
                << " unit=" << unit_price
                << " call_cost=" << call_cost);
+}
+
+void BudgetController::set_run_ledger(std::shared_ptr<RunLedger> ledger) {
+    run_ledger_ = std::move(ledger);
+}
+
+int BudgetController::projected_tokens_consumed() const {
+    if (run_ledger_) {
+        const auto total = run_ledger_->total();
+        const std::int64_t tokens =
+            (total.input_tokens.value > 0 ? total.input_tokens.value : 0) +
+            (total.output_tokens.value > 0 ? total.output_tokens.value : 0);
+        return static_cast<int>(tokens);
+    }
+    return cost_tracker_.tokens_consumed.load(std::memory_order_relaxed);
 }
 
 double BudgetController::get_total_cost_usd() const {

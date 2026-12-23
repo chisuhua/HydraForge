@@ -7,9 +7,11 @@
 #include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/tool_call_executor.h"
 #include "agenticdsl/tools/free_text_tool_call.h"
+#include "common/runtime/run_ledger.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <map>
 #include <utility>
 
@@ -214,6 +216,34 @@ bool is_deferred(const agenticdsl::ToolDeclarationResult& decl, const std::strin
   return false;
 }
 
+/// ADR-0096 D4：把一次 provider 响应的用量翻译成账本条目（**逐维度**标注精度）。
+///
+/// - token 维：provider 给了数 ⇒ `exact`；适配器估算（`TurnUsage::estimated`）⇒ `estimated`；
+///   完全没给 ⇒ `unavailable`（**不以 0 伪装不可用** —— design §D4）；
+/// - cost 维：本仓契约层 `TurnUsage::cost_usd` 恒 0（金额记在 CostTrackingDecorator）
+///   ⇒ `not_applicable`；provider 真给了金额（>0）才记 `exact`（微 USD 口径）。
+agenticdsl::LedgerUsage to_ledger_usage(const agenticdsl::TurnUsage& usage) {
+  using agenticdsl::LedgerDim;
+  using agenticdsl::Precision;
+  agenticdsl::LedgerUsage out;
+  const bool has_tokens = usage.prompt_tokens > 0 || usage.completion_tokens > 0;
+  const Precision token_precision =
+      usage.estimated ? Precision::estimated
+                       : (has_tokens ? Precision::exact : Precision::unavailable);
+  out.input_tokens =
+      LedgerDim{static_cast<std::int64_t>(usage.prompt_tokens), token_precision};
+  out.output_tokens =
+      LedgerDim{static_cast<std::int64_t>(usage.completion_tokens), token_precision};
+  if (usage.cost_usd > 0.0) {
+    out.cost_usd =
+        LedgerDim{static_cast<std::int64_t>(std::llround(usage.cost_usd * 1e6)),
+                  Precision::exact};
+  } else {
+    out.cost_usd = LedgerDim{0, Precision::not_applicable};
+  }
+  return out;
+}
+
 }  // namespace
 
 AgentHarness::AgentHarness(agenticdsl::IToolRegistry& registry,
@@ -274,7 +304,8 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
                                     const std::vector<ChatMessage>& history,
                                     const std::string& session_id,
                                     std::stop_token token,
-                                    const agenticdsl::RunScope* scope) {
+                                    const agenticdsl::RunScope* scope,
+                                    std::shared_ptr<agenticdsl::RunLedger> ledger) {
   HarnessRunResult out;
 
   // #5 / #6：宿主注入的两个接缝。未注入 ⇒ 行为与之前逐字一致（零回归）。
@@ -357,6 +388,10 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       // §二.10：max_turns 用尽**不是失败** —— 返回可区分的 stop_reason + 已完成的部分结果
       out.ok = true;
       out.stop_reason = "max_turns";
+      // ADR-0096 D4 / design §4 T9：turn 维度用尽 ⇒ 约束三元组 = (turn, max_turns)，
+      // 且**不是错误**（无 error_code）。
+      out.constraint_scope = "turn";
+      out.constraint_kind = "max_turns";
       snapshot_pending();  // 队列里还没轮到消费的消息回吐给宿主（#6）
       break;
     }
@@ -387,7 +422,11 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     }
 
     // §二.5：harness 直连 provider 的调用必须计入调用数上限（否则预算只覆盖 DSL 内部调用）。
-    if (llm_call_consumer_ && !llm_call_consumer_()) {
+    //
+    // ADR-0096 D4：挂了 run 级账本时，**账本是唯一权威**（下面的 admit 会原子预留）；
+    // 此处的 legacy consumer（BudgetController::try_consume_llm_call）不得再额外扣减，
+    // 否则同一次调用被计两次（双写/双扣）。
+    if (!ledger && llm_call_consumer_ && !llm_call_consumer_()) {
       out.ok = false;
       out.stop_reason = "error";
       out.error_message = "budget exhausted (max_llm_calls)";
@@ -395,6 +434,39 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       emit(bus_, "harness.run.error",
            {{"error_code", "BudgetExhausted"}, {"message", out.error_message}}, session_id);
       return out;
+    }
+
+    // ADR-0096 D3/D4（design §4 T1–T16）：run 级单账本的两阶段「准入」。
+    //
+    // - 准入在 provider 调用**之前**（原子预留 ⇒ 并发分支不会重复占额度）；
+    // - 被拒 ⇒ 全局失败（scope=run）或子引擎局部失败（scope=subengine），
+    //   约束三元组由账本给出（design §D5 的主耗尽项优先序）；
+    // - call_id 由**账本签发**（D2：禁止用 provider 返回值 / 时间戳充当关联键）。
+    //
+    // ⚠️ 未挂账本（ledger == nullptr）⇒ 整段跳过 ⇒ 既有行为逐字不变。
+    std::string ledger_call_id;
+    if (ledger) {
+      const auto constraint = ledger->admit("llm_call");
+      if (constraint.hit) {
+        out.ok = false;
+        out.stop_reason = "error";
+        out.error_code = "BudgetExhausted";
+        out.constraint_scope = constraint.scope;
+        out.constraint_kind = constraint.kind;
+        out.constraint_also = constraint.also;
+        out.error_message = "budget exhausted (" + constraint.scope + ":" +
+                            constraint.kind + ")";
+        snapshot_pending();
+        emit(bus_, "harness.run.error",
+             {{"error_code", "BudgetExhausted"},
+              {"constraint_scope", constraint.scope},
+              {"constraint_kind", constraint.kind},
+              {"constraint_also", constraint.also},
+              {"message", out.error_message}},
+             session_id);
+        return out;
+      }
+      ledger_call_id = ledger->issue_call_id();
     }
 
     // 每轮**重算**声明集（1.4b1）：上一轮按名激活的 deferred 工具 ⇒ 本轮进完整 schema。
@@ -541,8 +613,28 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     }
     out.routing = resp.routing;  // Phase 4.2 / #48：最后一次 turn 的路由结果
     out.turns = turn;  // §2.1：turn 数 = provider 响应次数
-    out.tokens_used += resp.usage.prompt_tokens + resp.usage.completion_tokens;
-    out.cost_usd += resp.usage.cost_usd;
+    if (ledger) {
+      // ADR-0096 D3/D4：两阶段的「结算」——响应后写入账本（call_id 幂等 ⇒
+      // 重复投递不二次计费）。随后本 run 的用量字段**从账本读**（只读投影），
+      // **不再就地累加**（避免「投影当总量」的双写）。
+      ledger->submit(ledger_call_id, to_ledger_usage(resp.usage));
+      const auto total = ledger->total();
+      out.input_tokens = static_cast<std::uint64_t>(
+          total.input_tokens.value > 0 ? total.input_tokens.value : 0);
+      out.output_tokens = static_cast<std::uint64_t>(
+          total.output_tokens.value > 0 ? total.output_tokens.value : 0);
+      out.tokens_used = out.input_tokens + out.output_tokens;
+      out.cost_usd = (total.cost_usd.precision == agenticdsl::Precision::exact ||
+                      total.cost_usd.precision == agenticdsl::Precision::estimated)
+                         ? static_cast<double>(total.cost_usd.value) / 1e6
+                         : 0.0;
+    } else {
+      // 未挂账本 ⇒ 旧语义（就地累加；此时本 run 没有权威账本，行为逐字不变）。
+      out.input_tokens += resp.usage.prompt_tokens;
+      out.output_tokens += resp.usage.completion_tokens;
+      out.tokens_used = out.input_tokens + out.output_tokens;
+      out.cost_usd += resp.usage.cost_usd;
+    }
 
     // Pi #53：模型响应通知类扩展事件。
     if (config_.extension_registry != nullptr) {
@@ -766,7 +858,9 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
         /*stream_redactor=*/nullptr,
         // ADR-0096 D1/D2：run 级作用域透传（缺省 = 旧语义）
         scope != nullptr ? scope->cancel_token : std::stop_token{},
-        scope != nullptr ? scope->llm_provider : agenticdsl::LlmProviderResolver{});
+        scope != nullptr ? scope->llm_provider : agenticdsl::LlmProviderResolver{},
+        // ADR-0096 D4：run 级单账本透传给工具（工具只读其投影，不得改写账本）
+        ledger);
 
     // 把被拒的调用按**原始调用顺序**合回结果序列（回填顺序恒等于调用顺序）。
     if (!denied_reasons.empty()) {

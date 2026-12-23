@@ -415,6 +415,10 @@ TEST_CASE("loop/meta_loop: harness turn reaches meta-loop through the bridge (V1
   REQUIRE(result.tokens_used == 14);
   // V2: 父账本（CostTrackingDecorator）含 meta-loop 的 token ⇒ cost 单次增长
   REQUIRE(f.engine->get_session_cost() > cost_before);
+  // ADR-0096 D4 / AC-E2-8（单账本等式投影）：同一 run 的 token 总量 = input+output 投影，
+  // 且等于 provider 自报的两 turn 合计（7+7=14）—— 不得与别的投影相加。
+  REQUIRE(result.input_tokens + result.output_tokens == result.tokens_used);
+  REQUIRE(result.tokens_used == 14);
 
   // V2: 事件面 —— 只有 harness 自己的 turn 事件（2 turn），子引擎响应不产生额外 turn；
   // 已退役的 loop.* 事件族零命中；外层工具事件属于 loop/meta_loop，内层 calculate 无事件。
@@ -1672,7 +1676,8 @@ TEST_CASE("E1.5: no TLS authority on scope path — hit lines are whitelisted (V
           "[e15][run-scope][tls-witness]") {
   // 判据 = 命中行集合 ⊆ 白名单（不是计数为 0：legacy 分支合法保留 TLS 兜底）。
   // 白名单与 design.md §D4 同源；新增/移动命中行 ⇒ 必须显式裁决归属后更新本表。
-  const std::vector<int> whitelist{379, 386, 783, 785, 787, 1242, 1250, 1289, 1299};
+  // 行号因 E2 Task 6（tokens_used 四态标注）插入行而整体后移；命中集合未变。
+  const std::vector<int> whitelist{379, 386, 783, 785, 787, 1254, 1262, 1301, 1311};
   std::ifstream f("pdk/loop_agent/src/pdk_entry.cpp");
   REQUIRE(f.is_open());
   std::string line;

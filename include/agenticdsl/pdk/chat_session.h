@@ -314,6 +314,12 @@ struct ChatResult {
     std::string constraint_also;
     /// harness stop_reason 透传（settled | max_turns | cancelled | error）；空 = 未设置。
     std::string stop_reason;
+    /// ADR-0096 D4：run 级单账本的**只读投影**（逐维度；**禁止跨维度相加**）。
+    /// total_tokens = input_tokens + output_tokens（token 维内部相加）；cost 维独立。
+    int input_tokens = 0;
+    int output_tokens = 0;
+    /// 机器可读错误码（如 "BudgetExhausted" / "ProviderError"）；空 = 无。
+    std::string error_code;
 };
 
 // QueueKind 标识 steering vs follow-up 队列

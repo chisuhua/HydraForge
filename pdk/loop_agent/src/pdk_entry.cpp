@@ -1025,7 +1025,9 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                         {"response", ""},
                         {"steps", 0},
                         {"tokens_used", 0},
+                        {"tokens_used_precision", "unavailable"},
                         {"cost_usd", 0.0},
+                        {"cost_precision", "unavailable"},
                         {"usage_available", false}};
             }
             if (!provider || mock_fallback_mode) {
@@ -1034,8 +1036,11 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                     "[loop_agent/" + loop_type + "] Processed: \"" + user_prompt + "\"\n\n"
                     "Mock fallback: explicit mock_fallback mode.";
                 output["steps"] = 1;
+                // ADR-0096 D4 / AC-E2-7：无 provider usage ⇒ 四态 unavailable（**不得**用 0 伪装）。
                 output["tokens_used"] = 0;
+                output["tokens_used_precision"] = "unavailable";
                 output["cost_usd"] = 0.0;
+                output["cost_precision"] = "unavailable";
                 output["usage_available"] = false;
                 output["success"] = true;
                 output["ok"] = true;
@@ -1054,7 +1059,9 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 cancelled_result["response"] = "";
                 cancelled_result["steps"] = 0;
                 cancelled_result["tokens_used"] = 0;
+                cancelled_result["tokens_used_precision"] = "unavailable";
                 cancelled_result["cost_usd"] = 0.0;
+                cancelled_result["cost_precision"] = "unavailable";
                 cancelled_result["usage_available"] = false;
                 return cancelled_result;
             }
@@ -1198,16 +1205,21 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 output["response"] = response_text;
                 // Wave 2 P0 Oracle C1: 真实步数 (替代硬编码 1)
                 output["steps"]  = static_cast<int>(child->get_last_traces().size());
+                // ADR-0096 D4 / AC-E2-7：loop/run 尚不读 provider usage / CostTracker ⇒
+                // 四态 unavailable（**不得**用 0 伪装已测用量）。
                 output["tokens_used"] = 0;
+                output["tokens_used_precision"] = "unavailable";
                 output["cost_usd"]    = 0.0;
-                // loop/run does not read provider usage / CostTracker yet: expose it as unavailable
-                // instead of pretending 0 is measured usage (ADR-0023 amendment / ADR-0096 D4).
+                output["cost_precision"] = "unavailable";
                 output["usage_available"] = false;
                 return output;
             } catch (const std::exception& e) {
                 return {{"ok", false}, {"success", false}, {"error_code", "Unknown"},
                         {"error", e.what()},
-                        {"response", ""}, {"steps", 0}, {"tokens_used", 0}, {"cost_usd", 0.0}};
+                        {"response", ""}, {"steps", 0}, {"tokens_used", 0},
+                        {"tokens_used_precision", "unavailable"},
+                        {"cost_usd", 0.0}, {"cost_precision", "unavailable"},
+                        {"usage_available", false}};
             }
         }
     );

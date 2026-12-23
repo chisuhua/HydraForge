@@ -172,6 +172,11 @@ DSLEngine::DSLEngine(std::vector<ParsedGraph> initial_graphs)
 }
 
 // 阶段 4 任务 4.3: 返回 session 累计成本
+//
+// ADR-0096 D4（语义对齐）：本读数是**引擎级**累计（跨 run，来自 CostTracker ——
+// 金额只有它知道，因为单价表在那儿）。**run 级**用量的唯一权威是 run 级单账本
+// （`RunLedger`，run 结束即关闭）。两者**层级不同，禁止相加**当作「本次 run 的总用量」
+// —— 这正是 ADR-0096 D4 要消灭的「四处可相加」。
 double DSLEngine::get_session_cost() const {
     return budget_controller_->get_total_cost_usd();
 }

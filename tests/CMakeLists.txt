@@ -692,3 +692,8 @@ target_include_directories(mcp_fake_server PRIVATE
     ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include)
 set_target_properties(mcp_fake_server PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+# ADR-0096 D4 / AC-E2-7：禁止 pdk_entry.cpp 硬编码 tokens_used=0 伪装不可用（四态表达守卫）
+add_test(NAME housekeeping_no_tokens_used_zero_fill
+         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check-no-tokens-used-zero-fill.sh
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

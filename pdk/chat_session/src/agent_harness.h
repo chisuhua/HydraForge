@@ -38,6 +38,12 @@
 #include <string>
 #include <vector>
 
+namespace agenticdsl {
+// ADR-0096 D4：run 级单账本（定义在 src/common/runtime/run_ledger.h —— 内部头，
+// 不进 PDK 发布面；此处只需前向声明即可持有 shared_ptr）。
+class RunLedger;
+}  // namespace agenticdsl
+
 namespace hydraforge::pdk {
 
 /// Pi #57 残余：**技能作用域**解析器（harness 侧 per-turn 工具暴露度）。
@@ -110,8 +116,20 @@ struct HarnessRunResult {
   int tool_calls = 0;                      ///< 实际执行的工具调用次数
   std::string stop_reason;                 ///< "settled" | "max_turns" | "cancelled" | "error"
   std::string error_message;
+  /// 机器可读错误码（如 "BudgetExhausted" / "ProviderError"）；空 = 无。
+  std::string error_code;
   std::uint64_t tokens_used = 0;           ///< 各 turn usage 累加
   double cost_usd = 0.0;
+  // ===== ADR-0096 D4：run 级单账本的**只读投影**（逐维度；禁止跨维度相加）=====
+  /// input token 维读数（provider 响应口径；挂账本时 = 账本 input 维投影）。
+  std::uint64_t input_tokens = 0;
+  /// output token 维读数（同上）。
+  std::uint64_t output_tokens = 0;
+  /// 约束三元组（design §D5）：scope ∈ run|subengine|turn|none；kind ∈ max_*|none。
+  /// 未触顶 ⇒ scope="none"、kind="none"、also=""。
+  std::string constraint_scope = "none";
+  std::string constraint_kind = "none";
+  std::string constraint_also;
   /// 未 settled 终止（cancelled / error / max_turns）时宿主输入队列的**只读快照**（#6 回吐）。
   /// 快照**不消费**队列 —— 消息仍留在队列里可被宿主再读一次（ADR-0090 V5「不丢」）。
   std::vector<std::string> pending_messages;
@@ -195,11 +213,15 @@ class AgentHarness {
   /// @param session_id 事件里的会话标识（可为空）
   /// @param scope ADR-0096 D1/D2：run 级执行作用域（尾部默认参数 ⇒ 既有调用点零改动）；
   ///              nullptr ⇒ 旧语义（工具执行路径不带 cancel token / 无 L1 provider 视图）。
+  /// @param ledger ADR-0096 D3/D4：run 级**唯一权威用量账本**（尾部默认参数 ⇒ 既有调用点零改动）。
+  ///              非空 ⇒ 每 turn「准入 → provider 调用 → 结算」，且本结构的用量字段是
+  ///              账本的**只读投影**（不再就地累加）；nullptr ⇒ 旧语义（就地累加）。
   HarnessRunResult run(const std::string& user_input,
                         const std::vector<agenticdsl::ChatMessage>& history,
                         const std::string& session_id = "",
                         std::stop_token token = {},
-                        const agenticdsl::RunScope* scope = nullptr);
+                        const agenticdsl::RunScope* scope = nullptr,
+                        std::shared_ptr<agenticdsl::RunLedger> ledger = nullptr);
 
  private:
   /// 该工具是否被隐藏（1.4a kHidden）：按 registry 元数据判定，与白名单无关。

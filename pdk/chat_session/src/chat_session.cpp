@@ -31,6 +31,7 @@
 #include "request_assembly.h"                // Phase 2.1：#7/#8/#9/#10 请求组装（system 分段 + AGENTS.md）
 #include "common/llm/llm_types.h"            // ILLMProvider（set_llm_provider 的 L1 入口）
 #include "common/llm/turn_provider_adapter.h" // L1 → L3 适配器
+#include "common/runtime/run_ledger.h"        // ADR-0096 D3/D4：run 级单账本
 
 #include <atomic>
 #include <condition_variable>
@@ -42,6 +43,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
@@ -917,8 +919,29 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                 ~ActiveRunGuard() { impl->leave_run(); }
             } active_run_guard{impl_.get()};
             impl_->enter_run();
+            // ADR-0096 D1/D3：每 run 一个**唯一权威用量账本**（run 级单账本）。
+            // - 生命周期 = 本次 chat() 调用（结束即 close）；
+            // - 限额来自 AgentConfig（≤0 = 不限 ⇒ 默认关闭，零行为变化）；
+            // - 挂到引擎的 BudgetController ⇒ CostTracker 不再独立累加 token
+            //   （否则同一响应被计两次 = 双写）。
+            auto run_ledger = std::make_shared<agenticdsl::RunLedger>(session_id_);
+            {
+                agenticdsl::RunLimits limits;
+                limits.max_llm_calls = impl_->agent_cfg.max_llm_calls;
+                limits.max_nodes = impl_->agent_cfg.max_nodes;
+                limits.max_duration_sec = impl_->agent_cfg.max_duration_sec;
+                limits.max_cost_usd_micro =
+                    impl_->agent_cfg.max_cost_usd > 0.0
+                        ? static_cast<std::int64_t>(
+                              std::llround(impl_->agent_cfg.max_cost_usd * 1e6))
+                        : -1;
+                run_ledger->set_run_limits(limits);
+            }
+            if (impl_->engine) {
+                impl_->engine->get_budget_controller().set_run_ledger(run_ledger);
+            }
             auto hres = impl_->harness_->run(effective_input, impl_->build_harness_history(),
-                                             session_id_, turn_token, &run_scope);
+                                             session_id_, turn_token, &run_scope, run_ledger);
             // Pi #27（ADR-0079 v1.3）：输出被截断是**可恢复**的 —— 丢掉本轮未完成的
             // assistant 消息，压缩一次，再跑一次；第二次仍截断则不再重试。
             if (hres.ok && hres.stop_reason == "length") {
@@ -927,8 +950,26 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
                 }
                 if (impl_->maybe_compact("overflow") > 0) {
                     hres = impl_->harness_->run(effective_input, impl_->build_harness_history(),
-                                                session_id_, turn_token, &run_scope);
+                                                session_id_, turn_token, &run_scope, run_ledger);
                 }
+            }
+            // ADR-0096 D4：ChatResult 是账本的**只读投影**（逐维度；不跨维度相加）。
+            {
+                const auto total = run_ledger->total();
+                result.input_tokens = static_cast<int>(
+                    total.input_tokens.value > 0 ? total.input_tokens.value : 0);
+                result.output_tokens = static_cast<int>(
+                    total.output_tokens.value > 0 ? total.output_tokens.value : 0);
+            }
+            result.constraint_scope = hres.constraint_scope;
+            result.constraint_kind = hres.constraint_kind;
+            result.constraint_also = hres.constraint_also;
+            result.stop_reason = hres.stop_reason;
+            if (!hres.error_code.empty()) result.error_code = hres.error_code;
+            // run 结束 ⇒ 账本关闭（此后提交/修订一律被拒）。
+            run_ledger->close();
+            if (impl_->engine) {
+                impl_->engine->get_budget_controller().set_run_ledger(nullptr);
             }
 
             result.success = hres.ok;

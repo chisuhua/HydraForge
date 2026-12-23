@@ -15,6 +15,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace agenticdsl {
 
@@ -102,6 +103,10 @@ class RunLedger {
   bool has_entry(const std::string& call_id) const;
   LedgerUsage entry(const std::string& call_id) const;
   LedgerUsage total() const;
+
+  /// 已提交条目的 call_id 列表（**只读快照**；按 call_id 字典序）。
+  /// 用途：投影/测试按 call_id 定位条目（ADR-0096 D4 的只读投影契约）。
+  std::vector<std::string> call_ids() const;
 
   std::int64_t llm_calls_used() const;
   std::int64_t turns_used() const;

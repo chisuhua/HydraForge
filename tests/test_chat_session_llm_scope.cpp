@@ -13,7 +13,10 @@
 #include "agenticdsl/pdk/chat_session.h"
 #include "common/llm/mock_provider.h"
 #include "common/policy/execution_policy.h"
+#include "common/runtime/run_ledger.h"
 #include "common/tools/registry.h"
+#include "core/engine.h"
+#include "modules/budget/budget_controller.h"
 
 #include <atomic>
 #include <chrono>
@@ -31,7 +34,7 @@ using hydraforge::pdk::AgentHarness;
 using hydraforge::pdk::CancellationRegistry;
 using hydraforge::pdk::ChatSession;
 using hydraforge::pdk::HarnessConfig;
-using hydraforge::pdk::SessionConfig;
+
 
 namespace {
 
@@ -134,7 +137,7 @@ struct ChatSessionFixture {
     AgentConfig agent;
     agent.enable_turn_loop = enable_turn_loop;
     agent.max_turns = 4;
-    SessionConfig sess;
+    hydraforge::pdk::SessionConfig sess;
     sess.persist_dir = "";
     session = std::make_unique<ChatSession>(nullptr, bus, &registry, agent, sess, cancel_reg);
     session->set_model_capabilities(true);
@@ -262,6 +265,43 @@ TEST_CASE("ChatSession releases the cancellation registration on every exit path
     // 判别力：旧实现在 catch 块不 unregister ⇒ 活跃条目残留
     REQUIRE(f.cancel_reg->active_count() == 0);
   }
+  // AC-E2-4/5/6 接线判据（ADR-0096 D4）：同一 provider 响应 → 账本只提交一次，
+  // 且「已挂账本的 BudgetController」不再独立累加 token（否则 = 双写）。
+  SECTION("run ledger: single submit and no double-write into CostTracker") {
+    auto provider = std::make_shared<ScriptedTurnProvider>();
+    TurnResponse r = text_response("one");
+    r.usage.prompt_tokens = 11;
+    r.usage.completion_tokens = 7;
+    provider->script = {r};
+
+    agenticdsl::ToolRegistry registry;
+    auto bus = std::make_shared<InMemoryBus>();
+    auto cancel_reg = std::make_shared<CancellationRegistry>();
+    auto engine = std::make_shared<agenticdsl::DSLEngine>();
+    AgentConfig agent;
+    agent.enable_turn_loop = true;
+    agent.max_turns = 4;
+    hydraforge::pdk::SessionConfig sess;
+    sess.persist_dir = "";
+    ChatSession session(engine.get(), bus, &registry, agent, sess, cancel_reg);
+    session.set_model_capabilities(true);
+    session.set_provider(provider);
+
+    const auto res = session.chat("hello");
+    REQUIRE(res.success);
+    // 账本投影（逐维度）：tokens 只在单一权威来源累计一次
+    REQUIRE(res.total_tokens == 18);
+    REQUIRE(res.input_tokens == 11);
+    REQUIRE(res.output_tokens == 7);
+    // D4 不双写负向断言：BudgetController.tokens_consumed 是**本地累计器**，
+    // 挂账本运行后它**不得**再被记一次（否则一次响应 = 账本 + 本地两份 = 双写）。
+    // run 结束后账本已 detach：本地计数器仍应为 0（从未 +=），而投影来自账本。
+    auto* bc = dynamic_cast<agenticdsl::BudgetController*>(
+        &engine->get_budget_controller());
+    REQUIRE(bc != nullptr);
+    REQUIRE(bc->cost_tracker().tokens_consumed.load() == 0);
+    REQUIRE(res.total_tokens == 18);  // 投影只读自账本（已在上方断言，这里作守卫）
+  }
 }
 
 TEST_CASE("dispose() cancels but does not wait for the in-flight run",
@@ -273,7 +313,7 @@ TEST_CASE("dispose() cancels but does not wait for the in-flight run",
   AgentConfig agent;
   agent.enable_turn_loop = true;
   agent.max_turns = 4;
-  SessionConfig sess;
+  hydraforge::pdk::SessionConfig sess;
   sess.persist_dir = "";
   sess.enable_input_thread = false;  // 本用例只验 dispose 契约，不起读线程
 

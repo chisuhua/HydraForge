@@ -887,6 +887,10 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
 
   // Pi #37：用量向父链累加 —— 模型/子调用把 token 用量写进当前作用域（tool_chain::add_usage），
   // 这里把它读回结果（父级的 ToolResult.usage 因此包含嵌套调用）。
+  //
+  // ADR-0096 D4：这是**工具链**聚合（tool 自报的 tokens_in/out），**不是** provider 响应
+  // 的用量 ⇒ 它**不进** run 级单账本（账本只收 provider 响应），也**不得**与账本读数相加
+  // 当作 run 总用量（design §D4「投影只读、禁止互相相加」）。
   const auto chain_usage = chain_scope.accumulated();
   if (!chain_usage.empty()) {
     if (tool_result.usage) {

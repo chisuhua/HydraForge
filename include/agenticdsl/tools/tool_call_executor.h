@@ -216,6 +216,9 @@ struct BatchContext {
   /// ADR-0096 D1/D2：run 级执行作用域（尾部默认参数 ⇒ 既有调用点零改动）。
   std::stop_token cancel_token;
   LlmProviderResolver llm_provider_resolver;
+  /// ADR-0096 D4：本次 run 的**唯一权威用量账本**（只读投影面；共享控制块 ⇒ 生命周期
+  /// ≥ 所有已 join 的子调用）。空 = 未挂账本（旧语义）。
+  std::shared_ptr<RunLedger> run_ledger;
 };
 
 /// `tool.execution.end` 的 RAII 兜底（执行回路自己的发射点）。
@@ -393,6 +396,7 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
       tool_ctx.tool_call_id = call.id;
       tool_ctx.cancel_token = cx.cancel_token;
       tool_ctx.llm_provider_resolver = cx.llm_provider_resolver;
+      tool_ctx.run_ledger = cx.run_ledger;
       outcome.result = cx.backend->execute(call, *tool_meta, &tool_ctx);
     } catch (const std::exception& e) {
       outcome.result.ok = false;
@@ -423,6 +427,8 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
         // ADR-0096 D1/D2：run 级作用域（取消域 + L1 provider 解析器）
         tool_ctx.cancel_token = cx.cancel_token;
         tool_ctx.llm_provider_resolver = cx.llm_provider_resolver;
+        // ADR-0096 D4：run 级单账本（工具可读其只读投影；不得改写账本）
+        tool_ctx.run_ledger = cx.run_ledger;
         // 2026-12-10（stream-redaction-gate）：闸口 + per-call 计数
         tool_ctx.stream_redactor = cx.stream_redactor;
         tool_ctx.stream_counters = early_counters;
@@ -619,7 +625,9 @@ inline ToolExecutionBatch execute_tool_calls(
     IStreamRedactor* stream_redactor = nullptr,
     // ADR-0096 D1/D2：run 级执行作用域（尾部默认参数 ⇒ 既有调用点零改动）
     std::stop_token cancel_token = {},
-    LlmProviderResolver llm_provider_resolver = nullptr) {
+    LlmProviderResolver llm_provider_resolver = nullptr,
+    // ADR-0096 D4：run 级唯一权威用量账本（尾部默认参数 ⇒ 既有调用点零改动）
+    std::shared_ptr<RunLedger> run_ledger = nullptr) {
   ToolExecutionBatch batch;
   // 先按调用数开槽：**槽位下标 = 调用下标** ⇒ 回填顺序恒等于调用顺序（并行下亦然）。
   batch.outcomes.resize(calls.size());
@@ -638,7 +646,7 @@ inline ToolExecutionBatch execute_tool_calls(
   const detail::BatchContext cx{registry, meta_by_name, session_id,   bus,
                                 &is_model_hidden, &approval_gate, output_limit,
                                 backend, protocol, stream_redactor, &approval_mu,
-                                cancel_token, llm_provider_resolver};
+                                cancel_token, llm_provider_resolver, run_ledger};
 
   const int workers = detail::parallel_tool_workers(calls.size(), parallel);
   if (workers <= 1) {

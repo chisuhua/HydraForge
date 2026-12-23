@@ -265,6 +265,14 @@ LedgerUsage RunLedger::total() const {
   return out;
 }
 
+std::vector<std::string> RunLedger::call_ids() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  std::vector<std::string> ids;
+  ids.reserve(entries_.size());
+  for (const auto& kv : entries_) ids.push_back(kv.first);
+  return ids;
+}
+
 std::int64_t RunLedger::llm_calls_used() const {
   std::lock_guard<std::mutex> lock(mu_);
   return llm_calls_used_;
