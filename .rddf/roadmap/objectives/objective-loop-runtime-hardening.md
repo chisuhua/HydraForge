@@ -2,7 +2,7 @@
 id: objective-loop-runtime-hardening
 status: active
 created: 2026-12-22
-last_revised: 2026-12-22
+last_revised: 2026-12-24
 review_by: 2027-03-22
 owner: rdd-planner
 priority: P1
@@ -141,7 +141,10 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
   （`.rddf/reviews/loop-runtime-execution-scope-e2-verify.md`，verdict cache
   `.rddf/state/verifier/.ac-verdict-loop-runtime-execution-scope-e2.json`）；ABI 判定
   `.rddf/reviews/loop-runtime-execution-scope-e2-abi.md`（breaking/source-compatible）。
-- **E3**：`loop-subengine-policy-audit` ——覆盖 ADR-0097 V1–V6；**Gate 2 通过后**才可立项。
+- **E3**：`loop-subengine-policy-audit` ——覆盖 ADR-0097 V1–V6；**✅ 已立项（2026-12-24）**：improvement 草稿落盘
+  （`.rddf/improvements/loop-subengine-policy-audit.md`，metis 1 轮 gap 分析结论落文件头部，AC-E3-1..10），
+  范围 = **收口 + 显式注入 seam**（全局 `DSLEngine` 默认 auto-approve 不动，仅子引擎路径改）；
+  待 rdd-builder P0 创建 openspec change 四件套。
 - **阶段 B 筹备**：`loop-default-path-convergence`（ADR-0095 阶段 B + 迁移矩阵 + 默认值翻转）；
   **只筹备不提前实施**，须等 Gate 3 四条件同时满足。
 - **ADR 指针回填**：ADR-0095/0096/0097/ADR-0023 v1.1 的「关联 change」+ AC 映射回填（architect 侧动作，
@@ -161,3 +164,4 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
 | sprint-2026-12 | decision | **E1.5 / E2 切片裁决 + 残留子项事实纠正**：用户裁决按 E1.5 + E2 两段拆分（metis P0-1 推荐）；两段 improvement 已起草（`loop-runtime-execution-scope-e1-5` 承接 amendment D3.2 的 V1-a/c/d/e/f、V2-c/d/e、V5-b 共 9 行 + 2 处实现修复；`loop-runtime-execution-scope-e2` 承接 V3/V4 + V5-c/V6-c/V6-d）。**纠正上一行的「嵌套 / fork 两子项在当前语义下不可测」**：该结论不成立 —— `loop/run → loop/execute_plan` 嵌套**存在**（`pdk/loop_agent/src/pdk_entry.cpp:212/262-277/280-295/409-431`）；L-C7 只拒 fork 内 `generate_subgraph`（`src/modules/parser/markdown_parser.cpp:41-86`），`lib/loop/fork_join.agent.md:19-42` 的 `task_a/b/c` 即 fork 内 `loop/process_task`（现用 TLS provider + 空 token ⇒ 需实现修复）；真正不可达的是两个窄组合（FT-1 `meta_loop` 内递归创建子引擎 / FT-2 fork 内 `generate_subgraph`） | 判据口径以 [ADR-0096 v1.1 amendment](../../docs/adr/adr-0096-v1-1-amendment-verification-testability.md)（🔍 Proposed，commit `64cf6ae1`）为准 —— 待作者批准 + 24h cooling-off 后落地 D2 替换文本；本行**不修改**上一行原文（append-only 口径，以本行纠正）；§10 候选范围已同步为 E1.5 + E2 | oracle 1 轮 REJECT 4 BLOCKER 实测 + critic 2 轮 APPROVE_WITH_CONDITIONS |
 | sprint-2026-12 | implementation | **E1.5 落地并归档**：ADR-0096 V1 残留子项 + V2 部分（外部 token→工具 / DSL fork 分支 `tool_call` 取消 / 并行批次在途 provider）+ V5-b 回滚切换演练闭合；change `loop-runtime-execution-scope-e1-5` → 归档 `openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/`；验收 8/8 pass（`.rddf/reviews/loop-runtime-execution-scope-e1-5-verify.md`）；实现 commit `3a72e3ad` / 主线 `00f55fcd` + 收口 `a454701b` | V2 仍留空位：`ChatSession::request_stop()` → DSL fork 分支（`tool_call`/`dsl_call`）与并行 tool worker 批次、`dsl_call` 明确证据（待作者裁决/另立补证） | 承接 v1.1 amendment D3.2（E1.5 行）；Gate 1 条件性通过后 E2 可立项 |
 | sprint-2026-12 | implementation | **E2 落地并归档**：ADR-0096 V3/V4 + V5-c + V6-c/V6-d 对应代码/测试 AC 通过（run 级单账本/多投影、父子预算真值表、两阶段准入结算、不双写负向断言、四态精度、D4/usage 迁移、独立 ABI 判定）；change `loop-runtime-execution-scope-e2` → 归档 `openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/`；验收 **11/11 pass**（`.rddf/reviews/loop-runtime-execution-scope-e2-verify.md`，verdict `.rddf/state/verifier/.ac-verdict-loop-runtime-execution-scope-e2.json`，`ran_at=2026-12-23T06:27:49Z`）；ABI 判定 `.rddf/reviews/loop-runtime-execution-scope-e2-abi.md`（基线 `2851bed2`，ABI breaking / source-compatible）；全量回归 394/394 PASS（`ctest -LE must_realllm`，1 次负载型 flake 重跑通过，见验收报告） | **Gate 2 满足**（V3 已闭合；V4 补真实投影证据后闭合：`tests/test_chat_session_llm_scope.cpp` 真实 HarnessRunResult/ChatResult/CostTracker/事件 tokens 一致性 + ledger commit_count==1；oracle/critic 复审见 `.rddf/reviews/adr-0096-e2-backfill-review.md`）⇒ **E3（`loop-subengine-policy-audit`，ADR-0097 V1–V6）可立项**（V2 残留空位/V5-c/V6-d 仍为显式残留，不阻塞 Gate 2） | E2 AC-E2-1..10 代码/契约/构建通过；V4 真实投影证据已补齐 |
+| sprint-2026-12 | decision | **E3 立项**：ADR-0097 V1–V6 切片 —— improvement `loop-subengine-policy-audit` 草稿落盘（metis 1 轮 gap 分析，结论落文件头部；AC-E3-1..10；≥20 行表驱动真值表 + 4 类子引擎创建点迁移清单）；作者裁决范围 = **收口 + 显式注入 seam**（新增「子引擎配置注入」入口；`pdk/loop_agent/src/pdk_entry.cpp:674/1077/485` 三处 `from_markdown` 装配点显式注入 fail-closed 审批 + 工具面 + 审计 sink；**全局 `DSLEngine` 默认 auto-approve 不动**，仅子引擎路径改） | ① **Gate 2 满足**（E1/E1.5/E2 全 SHIPPED，ADR-0096 V1–V6 全闭合，末次 commit `d29ab724` 补 V2 残留）⇒ E3 可立项 ② 错误码按**有效注册表存在性**裁决：现状 isolated 子引擎 `fs/*` 未注册 ⇒ 保持 `ToolNotRegistered`（兼容 `test_meta_loop_bridge.cpp:711-724`）；`PermissionDenied` 由受控测试 registry 构造「注册但不允许」，**不得**靠给子引擎注册宿主工具来造（那等于偷开转发，违反 ADR-0097 D4）③ 工具面/审批面**两轴不合并**、不加第三轴；`restricted`/`inherit` 存在但一律确定性拒绝 ④ ADR-0097「关联 change」指针回填属 architect 侧动作，本轮只登记待办 | ① ADR-0095 阶段 B 与 objective Gate 4（默认暴露 `loop/meta_loop`）均以子引擎安全闭环为**技术**前置（Gate 3 时间窗条件另计，最早约 2027-01）② ADR-0097 D4 要求开放宿主工具转发前先定审批/审计/权限边界 ③ metis 1 轮证据：子引擎默认 auto-approve（`engine.cpp:109-113`）、无审计面（`SchedulerConfig` 无 bus 字段）、暴露策略不继承、错误码判定分散、默认 builtin 泄漏 |

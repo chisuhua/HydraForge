@@ -48,6 +48,7 @@
 | [tool-error-envelope-wire-code](improvements/tool-error-envelope-wire-code.md) | post-4 | 🟠 P2 | ✅ SHIPPED | ADR-0023 v1.1 错误信封 lossless wire code 的 as-built 追溯记录（实现 commit 19313ef9；轻量路径，无 openspec change） |
 | [loop-runtime-execution-scope-e1-5](improvements/loop-runtime-execution-scope-e1-5.md) | post-4 | 🟠 P1 | ✅ SHIPPED | loop run scope 残留子项闭合：provider/取消/生命周期补测 + fork 与嵌套路径的 provider 权威修复（ADR-0096 V1/V2） |
 | [loop-runtime-execution-scope-e2](improvements/loop-runtime-execution-scope-e2.md) | post-4 | 🟠 P1 | ✅ SHIPPED | loop run 级预算与单账本：父子预算真值表 + 单 run ledger 多投影 + 不双写负向断言（ADR-0096 V3/V4） |
+| [loop-subengine-policy-audit](improvements/loop-subengine-policy-audit.md) | post-4 | 🟠 P1 | 🔴 OPEN | 子引擎工具面与审批面两轴隔离 + 审批传播与审计契约（ADR-0097 V1–V6） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -155,6 +156,7 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [loop-subengine-policy-audit](improvements/loop-subengine-policy-audit.md) | 🔴 OPEN（2026-12-24 立项草稿完成：metis 1 轮 gap 分析已落本文件头部；范围裁决 = 作者选定「收口 + 显式注入 seam」（全局 `DSLEngine` 默认 auto-approve 不动，仅子引擎路径改）；待 rdd-builder P0 创建 openspec change 四件套） | 🟠 P1 | post-4 | 子引擎工具面与审批面两轴隔离 + 审批传播与审计契约（ADR-0097 V1–V6） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -183,7 +185,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 125 份** — SHIPPED 92 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 126 份** — SHIPPED 92 · PARTIAL 6 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
