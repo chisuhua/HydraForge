@@ -245,6 +245,9 @@ struct StreamGateCounters {
   std::atomic<bool> suppressed{false};      // 敏感 + 无 redactor ⇒ 整体抑制
 };
 
+// ===== ADR-0096 D4 / E2: run 级单账本（前向声明；定义在 common/runtime/run_ledger.h）=====
+class RunLedger;
+
 struct ToolCallContext {
  std::string session_id; //所属 Session标识
  std::string caller_layer; // 调用方层级，例如 "cognitive"
@@ -289,6 +292,10 @@ struct ToolCallContext {
  /// ⚠ 刻意用**函数对象**而非裸 `ILLMProvider*` 字段：生命周期与解析规则由宿主/执行
  ///   作用域持有（ADR-0096 D2），本结构**不得**改回裸指针。
  LlmProviderResolver llm_provider_resolver;
+
+ // ===== ADR-0096 D4 / E2 additive: run 级单账本（只读投影视图；所有权在宿主 run scope）=====
+ /// 非拥有语义但共享控制块 ⇒ 生命周期 ≥ 所有已 join 子调用（ADR-0096 D4）。
+ std::shared_ptr<RunLedger> run_ledger;
 };
 
 } // namespace agenticdsl

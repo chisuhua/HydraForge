@@ -74,6 +74,9 @@ run 级单账本 + 父子预算真值表 + 不双写负向断言 + 四态精度 
 - `constraint_kind` ∈ `max_cost_usd` | `max_llm_calls` | `max_nodes` | `max_duration_sec` |
   `max_subgraph_depth` | `max_turns` | `none`
 - `constraint_also` = `""` 或 `"<scope>:<kind>"`（附记被同时触顶/并行触顶的次项）
+- **主耗尽项优先序**（同时多个 ⇒ 取最前为主，次项进 `constraint_also`）：`max_cost_usd` > `max_llm_calls` >
+  `max_nodes` > `max_duration_sec` > `max_subgraph_depth`
+- 阈值口径：`≤0` / 未设 = 不限；准入条件 = `used < limit`（`used == limit` 时下一次准入被拒）。
 - 可观测载体：run 级 = `ChatResult`（additive 字段 `constraint_scope`/`constraint_kind`/`constraint_also` +
   harness `stop_reason` + error_code）；子引擎 = `loop/meta_loop` 返回 JSON
   （`ok` / `error_code` / `terminated_by_budget` / 三元组）。

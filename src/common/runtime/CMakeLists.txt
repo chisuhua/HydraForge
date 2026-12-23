@@ -6,6 +6,7 @@
 
 add_library(agenticdsl_runtime STATIC
     stream_handle.cpp
+    run_ledger.cpp
 )
 
 target_link_libraries(agenticdsl_runtime PUBLIC

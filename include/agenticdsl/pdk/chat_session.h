@@ -222,6 +222,14 @@ struct AgentConfig {
     std::int64_t compaction_reserve_tokens = 16384;
     /// 保留区目标（Pi 默认 20000）：切点从链尾累计到此值。
     std::size_t compaction_keep_recent_tokens = 20000;
+
+    // === ADR-0096 D3 / E2：run 级限额字段（默认关闭；<=0 = 不限）===
+    // ⚠ 不把 budget_limit_usd（默认 1.0，仅告警）升级为硬上限；
+    //    timeout_ms 不映射 max_duration_sec。
+    double max_cost_usd = -1.0;   ///< run 级成本硬上限（≤0 = 不限）
+    int max_llm_calls = -1;       ///< run 级 LLM 调用数上限（≤0 = 不限）
+    int max_nodes = -1;           ///< run 级节点数上限（≤0 = 不限）
+    int max_duration_sec = -1;    ///< run 级时长上限（≤0 = 不限）
 };
 
 struct SessionConfig {
@@ -299,6 +307,13 @@ struct ChatResult {
     /// Phase 4.2 / #48：本轮**实际派发的物理模型**等路由结果。
     /// ⚠️ 未装配路由 ⇒ 全空（宿主据此不写 model 字段 ⇒ 逐字等价）。
     agenticdsl::RoutingOutcome routing;
+    // === ADR-0096 D3/D4 / E2（additive）===
+    /// 约束三元组（真值表列；默认 none）；见 design.md §D5。
+    std::string constraint_scope = "none";
+    std::string constraint_kind = "none";
+    std::string constraint_also;
+    /// harness stop_reason 透传（settled | max_turns | cancelled | error）；空 = 未设置。
+    std::string stop_reason;
 };
 
 // QueueKind 标识 steering vs follow-up 队列
