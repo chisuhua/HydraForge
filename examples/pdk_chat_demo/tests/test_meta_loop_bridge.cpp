@@ -1294,6 +1294,47 @@ TEST_CASE("harness: request_stop during an in-flight provider call yields Cancel
   REQUIRE(f.cancel_reg->active_count() == 0);
 }
 
+TEST_CASE("ChatSession::request_stop() cancels fork_join branch tool_call (V2 residual)",
+          "[meta-loop][bridge][run-scope][cancel][fork]") {
+  ensure_plugin_path_env();
+  ensure_loop_dir_env();
+  hydraforge::PluginLoader loader;
+  agenticdsl::ToolRegistry registry;
+  REQUIRE(loader.load_so(find_loop_agent_so(), registry));
+
+  auto bus = std::make_shared<InMemoryBus>();
+  auto cancel_reg = std::make_shared<hydraforge::pdk::CancellationRegistry>();
+  hydraforge::pdk::AgentConfig agent;
+  agent.enable_turn_loop = true;
+  agent.max_turns = 6;
+  agent.tools = {"loop/run"};
+  hydraforge::pdk::SessionConfig sess; sess.persist_dir = "";
+  hydraforge::pdk::ChatSession session(nullptr, bus, &registry, agent, sess, cancel_reg);
+  session.set_model_capabilities(true);
+
+  CooperativeCancelProvider provider;
+  provider.block_from_call = 2; // call 1 = harness tool_call; call 2 = fork branch process_task LLM
+  {
+    GenerationResult r;
+    r.tool_calls = {ToolCall{"c1", "loop/run", R"({"loop_type":"fork_join","prompt":"parallel tasks"})"}};
+    r.finish_reason = "tool_calls";
+    provider.script.push_back(std::move(r));
+  }
+  session.set_llm_provider(provider);
+
+  hydraforge::pdk::ChatResult result;
+  std::thread worker([&] { result = session.chat("hello"); });
+  for (int i = 0; i < 600 && !provider.started.load(std::memory_order_acquire); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(provider.started.load(std::memory_order_acquire));
+  session.request_stop();
+  worker.join();
+
+  REQUIRE(provider.saw_cancel.load(std::memory_order_acquire));
+  REQUIRE(cancel_reg->active_count() == 0);
+}
+
 TEST_CASE("loop/meta_loop: parallel batch in-flight provider calls receive the run cancel token",
           "[meta-loop][bridge][run-scope][cancel][parallel]") {
   ensure_plugin_path_env();
