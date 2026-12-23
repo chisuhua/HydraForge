@@ -13,12 +13,12 @@
     {
       "change_name": "harness-mutation-commit-real-llm",
       "ship_commits": [
-        "d42ef0d chore(builder-handoff): harness-mutation-commit-real-llm P3 archive 状态更新 (v2→v3)",
-        "d375ad9 docs(openspec): Day-5 archive 2026-10-15-harness-mutation-commit-real-llm (6-file integrity) + AGENTS.md §Recent Changes 登记",
-        "0477ead test(harness-mutation): P2.5 SHIP-with-fixes 修正 (M1 路径 A + M2-M4 + Minor 1-6)",
-        "7af59b7 test(harness-mutation): P2 TDD 5-step 实施 (4 cases redesign)",
-        "04c653a feat(openspec): harness-mutation-commit-real-llm OpenSpec change 创建 (rdd-builder P0 case 1 approve)",
-        "fc5749f chore(improvement): harness-mutation-commit-real-llm 5-segment 格式重写 (rdd-builder P0 case 4 revise)"
+        "d42ef0d chore(builder-handoff): harness-mutation-commit-real-llm P3 archive \u72b6\u6001\u66f4\u65b0 (v2\u2192v3)",
+        "d375ad9 docs(openspec): Day-5 archive 2026-10-15-harness-mutation-commit-real-llm (6-file integrity) + AGENTS.md \u00a7Recent Changes \u767b\u8bb0",
+        "0477ead test(harness-mutation): P2.5 SHIP-with-fixes \u4fee\u6b63 (M1 \u8def\u5f84 A + M2-M4 + Minor 1-6)",
+        "7af59b7 test(harness-mutation): P2 TDD 5-step \u5b9e\u65bd (4 cases redesign)",
+        "04c653a feat(openspec): harness-mutation-commit-real-llm OpenSpec change \u521b\u5efa (rdd-builder P0 case 1 approve)",
+        "fc5749f chore(improvement): harness-mutation-commit-real-llm 5-segment \u683c\u5f0f\u91cd\u5199 (rdd-builder P0 case 4 revise)"
       ],
       "archive_path": "openspec/changes/archive/2026-10-15-harness-mutation-commit-real-llm/",
       "shipped_at": "2026-10-15T22:00:00+00:00",
@@ -27,147 +27,145 @@
         "ses_ec5f38a92ffeLuZb4aIXmev0j3 (Oracle)",
         "ses_ec5f36ffaffeT3KEsoFqAUPq43 (Metis)"
       ],
-      "ship_status": "✅ P3 ARCHIVED (6-file integrity per Day-5 lesson)"
+      "ship_status": "\u2705 P3 ARCHIVED (6-file integrity per Day-5 lesson)"
     }
   ],
   "features_active": [
     {
       "feature_id": "wave-3-finetune-base-model-pilot-phase1",
       "change_name": "wave-3-finetune-base-model",
-      "priority": "🔴 P0",
-      "theme": "ADR-0078 Model-RSI pilot 立项 Phase 1 — Fine-tune 基模选型 (D1) + 训练数据准备 (D3) + ILLMProvider 注册 (D7 stub)",
-      "status": "✅ SHIPPED（Phase 1 归档 2026-09-23：openspec/changes/archive/wave-3-finetune-base-model-pilot-phase1-2026-09-23；ADR-0078 ✅ Approved）",
-      "adr_path": "docs/adr/adr-0078-finetune-base-model.md (✅ Approved 2026-09-23)",
+      "priority": "\ud83d\udd34 P0",
+      "theme": "ADR-0078 Model-RSI pilot \u7acb\u9879 Phase 1 \u2014 Fine-tune \u57fa\u6a21\u9009\u578b (D1) + \u8bad\u7ec3\u6570\u636e\u51c6\u5907 (D3) + ILLMProvider \u6ce8\u518c (D7 stub)",
+      "status": "\u2705 SHIPPED\uff08Phase 1 \u5f52\u6863 2026-09-23\uff1aopenspec/changes/archive/wave-3-finetune-base-model-pilot-phase1-2026-09-23\uff1bADR-0078 \u2705 Approved\uff09",
+      "adr_path": "docs/adr/adr-0078-finetune-base-model.md (\u2705 Approved 2026-09-23)",
       "improvement_path": ".rddf/improvements/wave-3-finetune-base-model.md (5-segment format verified)",
       "pre_issues_must_resolve_before_rdd_builder_p0": [
-        "ADR-0078 status 翻牌: 🔍 Proposed → ✅ Approved (per proposal AC-1)",
-        "OpenSpec change 4 件套创建: .openspec.yaml + proposal.md + design.md + tasks.md + specs/wave-3-finetune-base-model/spec.md",
+        "ADR-0078 status \u7ffb\u724c: \ud83d\udd0d Proposed \u2192 \u2705 Approved (per proposal AC-1)",
+        "OpenSpec change 4 \u4ef6\u5957\u521b\u5efa: .openspec.yaml + proposal.md + design.md + tasks.md + specs/wave-3-finetune-base-model/spec.md",
         "openspec validate --strict PASS (per Day-5 lesson)",
-        "24h cooling-off 自 rdd-builder P0 创建 change 算起 (per AGENTS.md Single-Dev Mode)"
+        "24h cooling-off \u81ea rdd-builder P0 \u521b\u5efa change \u7b97\u8d77 (per AGENTS.md Single-Dev Mode)"
       ],
       "key_constraints": [
-        "Wave 3 cooling-off ✅ EXPIRED 2026-09-24T05:35Z (per proposal 5-维判定维度 5)",
-        "Pre-Wave3 4-Gate 序列全部 SHIPPED (G1+G2+G3+G4 per commits 714764d/a641d34/1fcb00e/dc12a17)",
-        "ADR-0078 D1-D7 设计就绪 (per 提案 line 5)",
-        "ADR-0074 D6 实际 schema vs ADR-0078 假设字段不匹配 — 实施时需选 A/B/C 路径 (提案 line 56-59)",
-        "LLMProviderFactory::register_provider (per src/common/llm/llm_provider_factory.h:33) — D7 stub 注册 API 真实名称",
-        "D4-D7 训练方法 + 评估 + 回流 + serving-Phase 2 全部延后 Wave 3 Phase 2+ (per proposal Non-Goals)",
-        "不依赖 fork-join DSL / r13-4 redaction / env-vars redaction 三大并行 OpenSpec change"
+        "Wave 3 cooling-off \u2705 EXPIRED 2026-09-24T05:35Z (per proposal 5-\u7ef4\u5224\u5b9a\u7ef4\u5ea6 5)",
+        "Pre-Wave3 4-Gate \u5e8f\u5217\u5168\u90e8 SHIPPED (G1+G2+G3+G4 per commits 714764d/a641d34/1fcb00e/dc12a17)",
+        "ADR-0078 D1-D7 \u8bbe\u8ba1\u5c31\u7eea (per \u63d0\u6848 line 5)",
+        "ADR-0074 D6 \u5b9e\u9645 schema vs ADR-0078 \u5047\u8bbe\u5b57\u6bb5\u4e0d\u5339\u914d \u2014 \u5b9e\u65bd\u65f6\u9700\u9009 A/B/C \u8def\u5f84 (\u63d0\u6848 line 56-59)",
+        "LLMProviderFactory::register_provider (per src/common/llm/llm_provider_factory.h:33) \u2014 D7 stub \u6ce8\u518c API \u771f\u5b9e\u540d\u79f0",
+        "D4-D7 \u8bad\u7ec3\u65b9\u6cd5 + \u8bc4\u4f30 + \u56de\u6d41 + serving-Phase 2 \u5168\u90e8\u5ef6\u540e Wave 3 Phase 2+ (per proposal Non-Goals)",
+        "\u4e0d\u4f9d\u8d56 fork-join DSL / r13-4 redaction / env-vars redaction \u4e09\u5927\u5e76\u884c OpenSpec change"
       ],
       "mapped": true,
       "trigger_conditions_for_arch_handoff_satisfied": [
-        "✅ user-explicit request (per 2026-10-15 ses_ec179a1b8ffe4Ul1wGfS1XcKFL task spec)",
-        "✅ 自进化 v1.5 §R3 元指标实证",
-        "✅ Wave 3 cooling-off 已过 (Wave 3 merge f0a5c4b 2026-09-23T05:35Z → EXPIRED 2026-09-24)"
+        "\u2705 user-explicit request (per 2026-10-15 ses_ec179a1b8ffe4Ul1wGfS1XcKFL task spec)",
+        "\u2705 \u81ea\u8fdb\u5316 v1.5 \u00a7R3 \u5143\u6307\u6807\u5b9e\u8bc1",
+        "\u2705 Wave 3 cooling-off \u5df2\u8fc7 (Wave 3 merge f0a5c4b 2026-09-23T05:35Z \u2192 EXPIRED 2026-09-24)"
       ],
       "pre_impl_dual_agent_review": {
-        "method": "rdd-planner inline 静态 ship 判定 (per AGENTS.md Pattern #10 5-维方法学, wave-3 是 docs-only 立项准备, 不派独立 subagent 减少 token 消耗)",
+        "method": "rdd-planner inline \u9759\u6001 ship \u5224\u5b9a (per AGENTS.md Pattern #10 5-\u7ef4\u65b9\u6cd5\u5b66, wave-3 \u662f docs-only \u7acb\u9879\u51c6\u5907, \u4e0d\u6d3e\u72ec\u7acb subagent \u51cf\u5c11 token \u6d88\u8017)",
         "proposal_5_dim_status": {
-          "dim_1_self_declared": "OPEN (无 SUPERSEDED, 无 status 段, 提案声称待 rdd-arch 立项)",
-          "dim_2_archive": "❌ (未 ship OpenSpec change)",
-          "dim_3_commit": "✅ commit 65ff2dd 2026-10-15 DECISION C (docs only, 非真 ship)",
-          "dim_4_adr": "ADR-0078 Model-RSI pilot (🔍 Proposed, Wave 5+ descoped docs-only, 实施时翻牌 ✅ Approved)",
-          "dim_5_fallback": "Wave 3 cooling-off ✅ EXPIRED 2026-09-24T05:35Z (24h 自 merge f0a5c4b 2026-09-23T05:35Z 起算)"
+          "dim_1_self_declared": "OPEN (\u65e0 SUPERSEDED, \u65e0 status \u6bb5, \u63d0\u6848\u58f0\u79f0\u5f85 rdd-arch \u7acb\u9879)",
+          "dim_2_archive": "\u274c (\u672a ship OpenSpec change)",
+          "dim_3_commit": "\u2705 commit 65ff2dd 2026-10-15 DECISION C (docs only, \u975e\u771f ship)",
+          "dim_4_adr": "ADR-0078 Model-RSI pilot (\ud83d\udd0d Proposed, Wave 5+ descoped docs-only, \u5b9e\u65bd\u65f6\u7ffb\u724c \u2705 Approved)",
+          "dim_5_fallback": "Wave 3 cooling-off \u2705 EXPIRED 2026-09-24T05:35Z (24h \u81ea merge f0a5c4b 2026-09-23T05:35Z \u8d77\u7b97)"
         },
         "ai_failure_modes_identified": [
-          "AI 失败 #1 (范围蔓延): 提案 D3 三选项 (A/B/C) 决策点 P2 实施前必须明确 (per proposal line 56-59), 否则实施时反复改 schema migration 脚本",
-          "AI 失败 #2 (隐性依赖): LLMProviderFactory::register_provider 是真实 API (per src/common/llm/llm_provider_factory.h:33), 不是 register_dynamic + DynamicFactoryFn — 实施时勿按假设反着写",
-          "AI 失败 #3 (验证物理性): AC-6 D7 stub LLMProvider 实际跑通需 DEEPSEEK_API_KEY (mock mode 仅验证注册 + config 解析), 实施时不可误标 must_realllm"
+          "AI \u5931\u8d25 #1 (\u8303\u56f4\u8513\u5ef6): \u63d0\u6848 D3 \u4e09\u9009\u9879 (A/B/C) \u51b3\u7b56\u70b9 P2 \u5b9e\u65bd\u524d\u5fc5\u987b\u660e\u786e (per proposal line 56-59), \u5426\u5219\u5b9e\u65bd\u65f6\u53cd\u590d\u6539 schema migration \u811a\u672c",
+          "AI \u5931\u8d25 #2 (\u9690\u6027\u4f9d\u8d56): LLMProviderFactory::register_provider \u662f\u771f\u5b9e API (per src/common/llm/llm_provider_factory.h:33), \u4e0d\u662f register_dynamic + DynamicFactoryFn \u2014 \u5b9e\u65bd\u65f6\u52ff\u6309\u5047\u8bbe\u53cd\u7740\u5199",
+          "AI \u5931\u8d25 #3 (\u9a8c\u8bc1\u7269\u7406\u6027): AC-6 D7 stub LLMProvider \u5b9e\u9645\u8dd1\u901a\u9700 DEEPSEEK_API_KEY (mock mode \u4ec5\u9a8c\u8bc1\u6ce8\u518c + config \u89e3\u6790), \u5b9e\u65bd\u65f6\u4e0d\u53ef\u8bef\u6807 must_realllm"
         ],
         "physical_risks_identified": [
-          "物理风险 #1: ADR-0074 D6 schema mismatch 是实施必踩点 (per proposal line 55 explicit ack)",
-          "物理风险 #2: ADR-0078 翻牌需同步多个 ADR cross-reference (harness-architecture-2026-09.md §十 + rsi-architecture-2026-09.md §十 + self-evolution-architecture-2026-08.md §十)"
+          "\u7269\u7406\u98ce\u9669 #1: ADR-0074 D6 schema mismatch \u662f\u5b9e\u65bd\u5fc5\u8e29\u70b9 (per proposal line 55 explicit ack)",
+          "\u7269\u7406\u98ce\u9669 #2: ADR-0078 \u7ffb\u724c\u9700\u540c\u6b65\u591a\u4e2a ADR cross-reference (harness-architecture-2026-09.md \u00a7\u5341 + rsi-architecture-2026-09.md \u00a7\u5341 + self-evolution-architecture-2026-08.md \u00a7\u5341)"
         ]
       }
     },
     {
       "feature_id": "meta-loop-harness-bridge",
       "change_name": "meta-loop-harness-bridge",
-      "priority": "🟢 P2",
-      "theme": "harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md",
-      "status": "✅ SHIPPED（2026-12-19：实现 commit 38d0ae04；轻量路径，无 openspec change/archive；improvement Status 已 SHIPPED）",
-      "adr_path": "docs/adr/adr-0094-meta-loop-harness-bridge.md (🔍 Proposed)",
-      "improvement_path": ".rddf/improvements/meta-loop-harness-bridge.md (metis gap 分析 1 轮已完成，结论在文件头部)",
+      "priority": "\ud83d\udfe2 P2",
+      "theme": "harness \u2192 meta-loop \u6865\u63a5\uff1aloop/meta_loop \u5de5\u5177 + lib/loop/meta_loop.agent.md",
+      "status": "\u2705 SHIPPED\uff082026-12-19\uff1a\u5b9e\u73b0 commit 38d0ae04\uff1b\u8f7b\u91cf\u8def\u5f84\uff0c\u65e0 openspec change/archive\uff1bimprovement Status \u5df2 SHIPPED\uff09",
+      "adr_path": "docs/adr/adr-0094-meta-loop-harness-bridge.md (\ud83d\udd0d Proposed)",
+      "improvement_path": ".rddf/improvements/meta-loop-harness-bridge.md (metis gap \u5206\u6790 1 \u8f6e\u5df2\u5b8c\u6210\uff0c\u7ed3\u8bba\u5728\u6587\u4ef6\u5934\u90e8)",
       "mapped": true
     },
     {
       "feature_id": "turn-loop-example",
       "change_name": "turn-loop-example",
-      "priority": "🟠 P2",
-      "theme": "examples/turn_loop：可跑真实 LLM 的 turn-loop + harness→meta-loop 示例（S1–S10 / AC-1..AC-14）",
-      "status": "✅ SHIPPED（2026-12-21：归档 openspec/changes/archive/2026-12-21-turn-loop-example；实现 commit 8cdf530b；verifier 13 pass / 1 partial / 0 fail）",
-      "architecture_path": "docs/architecture/turn-loop-example-2026-12.md (🔍 Proposed；oracle 3 轮 APPROVE)",
-      "improvement_path": ".rddf/improvements/turn-loop-example.md (metis gap 分析 1 轮已完成，结论在文件头部)",
+      "priority": "\ud83d\udfe0 P2",
+      "theme": "examples/turn_loop\uff1a\u53ef\u8dd1\u771f\u5b9e LLM \u7684 turn-loop + harness\u2192meta-loop \u793a\u4f8b\uff08S1\u2013S10 / AC-1..AC-14\uff09",
+      "status": "\u2705 SHIPPED\uff082026-12-21\uff1a\u5f52\u6863 openspec/changes/archive/2026-12-21-turn-loop-example\uff1b\u5b9e\u73b0 commit 8cdf530b\uff1bverifier 13 pass / 1 partial / 0 fail\uff09",
+      "architecture_path": "docs/architecture/turn-loop-example-2026-12.md (\ud83d\udd0d Proposed\uff1boracle 3 \u8f6e APPROVE)",
+      "improvement_path": ".rddf/improvements/turn-loop-example.md (metis gap \u5206\u6790 1 \u8f6e\u5df2\u5b8c\u6210\uff0c\u7ed3\u8bba\u5728\u6587\u4ef6\u5934\u90e8)",
       "mapped": true
     },
     {
       "feature_id": "loop-runtime-execution-scope",
       "change_name": "loop-runtime-execution-scope-e1",
-      "priority": "🟠 P1",
-      "theme": "loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通",
-      "status": "✅ SHIPPED（2026-12-22：openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/）",
-      "adr_path": "docs/adr/adr-0096-loop-execution-scope-authority.md (✅ Approved 2026-12-21)",
-      "improvement_path": ".rddf/improvements/loop-runtime-execution-scope.md (metis gap 分析 1 轮已完成，结论在文件头部)",
-      "objective_path": ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md (Gate 1–5)",
+      "priority": "\ud83d\udfe0 P1",
+      "theme": "loop run \u7ea7\u6267\u884c\u4f5c\u7528\u57df\uff08E1\uff09\uff1aprovider resolver/bundle + \u53d6\u6d88\u57df\u8d2f\u901a",
+      "status": "\u2705 SHIPPED\uff082026-12-22\uff1aopenspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/\uff09",
+      "adr_path": "docs/adr/adr-0096-loop-execution-scope-authority.md (\u2705 Approved 2026-12-21)",
+      "improvement_path": ".rddf/improvements/loop-runtime-execution-scope.md (metis gap \u5206\u6790 1 \u8f6e\u5df2\u5b8c\u6210\uff0c\u7ed3\u8bba\u5728\u6587\u4ef6\u5934\u90e8)",
+      "objective_path": ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md (Gate 1\u20135)",
       "mapped": true
     },
     {
       "feature_id": "tool-error-envelope-wire-code",
       "change_name": "tool-error-envelope-wire-code",
-      "priority": "🟠 P2",
-      "theme": "ADR-0023 v1.1 错误信封 lossless wire code 的 as-built 追溯记录",
-      "status": "✅ SHIPPED（2026-12-22：追溯记录落盘；实现 commit 19313ef957b87c2be97dee4dd5fe440616ae5a9d；轻量路径，无 openspec change；ADR 指针回填待 architect）",
-      "adr_path": "docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md (✅ Approved 2026-12-21)",
-      "improvement_path": ".rddf/improvements/tool-error-envelope-wire-code.md (metis gap 分析 1 轮已完成，结论在文件头部)",
+      "priority": "\ud83d\udfe0 P2",
+      "theme": "ADR-0023 v1.1 \u9519\u8bef\u4fe1\u5c01 lossless wire code \u7684 as-built \u8ffd\u6eaf\u8bb0\u5f55",
+      "status": "\u2705 SHIPPED\uff082026-12-22\uff1a\u8ffd\u6eaf\u8bb0\u5f55\u843d\u76d8\uff1b\u5b9e\u73b0 commit 19313ef957b87c2be97dee4dd5fe440616ae5a9d\uff1b\u8f7b\u91cf\u8def\u5f84\uff0c\u65e0 openspec change\uff1bADR \u6307\u9488\u56de\u586b\u5f85 architect\uff09",
+      "adr_path": "docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md (\u2705 Approved 2026-12-21)",
+      "improvement_path": ".rddf/improvements/tool-error-envelope-wire-code.md (metis gap \u5206\u6790 1 \u8f6e\u5df2\u5b8c\u6210\uff0c\u7ed3\u8bba\u5728\u6587\u4ef6\u5934\u90e8)",
       "mapped": true
     },
     {
       "feature_id": "loop-runtime-execution-scope-e1-5",
       "change_name": "loop-runtime-execution-scope-e1-5",
-      "priority": "🟠 P1",
-      "theme": "loop run scope 残留子项闭合：provider/取消/生命周期补测 + fork 与嵌套路径的 provider 权威修复（ADR-0096 V1/V2）",
-      "status": "✅ SHIPPED（2026-12-23：openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/）",
-      "adr_path": "docs/adr/adr-0096-loop-execution-scope-authority.md (✅ Approved; v1.1 amendment ✅ Approved 2026-12-22)",
-      "improvement_path": ".rddf/improvements/loop-runtime-execution-scope-e1-5.md (metis 结论在文件头部)",
-      "objective_path": ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md (Gate 1–5；§10 E1.5)",
+      "priority": "\ud83d\udfe0 P1",
+      "theme": "loop run scope \u6b8b\u7559\u5b50\u9879\u95ed\u5408\uff1aprovider/\u53d6\u6d88/\u751f\u547d\u5468\u671f\u8865\u6d4b + fork \u4e0e\u5d4c\u5957\u8def\u5f84\u7684 provider \u6743\u5a01\u4fee\u590d\uff08ADR-0096 V1/V2\uff09",
+      "status": "\u2705 SHIPPED\uff082026-12-23\uff1aopenspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/\uff09",
+      "adr_path": "docs/adr/adr-0096-loop-execution-scope-authority.md (\u2705 Approved; v1.1 amendment \u2705 Approved 2026-12-22)",
+      "improvement_path": ".rddf/improvements/loop-runtime-execution-scope-e1-5.md (metis \u7ed3\u8bba\u5728\u6587\u4ef6\u5934\u90e8)",
+      "objective_path": ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md (Gate 1\u20135\uff1b\u00a710 E1.5)",
       "mapped": true
     },
     {
       "feature_id": "loop-runtime-execution-scope-e2",
       "change_name": "loop-runtime-execution-scope-e2",
-      "priority": "🟠 P1",
-      "theme": "loop run 级预算与单账本：父子预算真值表 + 单 run ledger 多投影 + 不双写负向断言（ADR-0096 V3/V4）",
-      "status": "🟡 PLANNED（2026-12-23：E1.5 已归档；前置已满足；awaiting rdd-builder P0）",
-      "adr_path": "docs/adr/adr-0096-loop-execution-scope-authority.md (✅ Approved; v1.1 amendment ✅ Approved 2026-12-22)",
-      "improvement_path": ".rddf/improvements/loop-runtime-execution-scope-e2.md (metis 结论在文件头部)",
-      "objective_path": ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md (Gate 1–5；§10 E2)",
+      "priority": "\ud83d\udfe0 P1",
+      "theme": "loop run \u7ea7\u9884\u7b97\u4e0e\u5355\u8d26\u672c\uff1a\u7236\u5b50\u9884\u7b97\u771f\u503c\u8868 + \u5355 run ledger \u591a\u6295\u5f71 + \u4e0d\u53cc\u5199\u8d1f\u5411\u65ad\u8a00\uff08ADR-0096 V3/V4\uff09",
+      "status": "\u2705 SHIPPED\uff082026-12-23\uff1aopenspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/\uff09",
+      "adr_path": "docs/adr/adr-0096-loop-execution-scope-authority.md (\u2705 Approved; v1.1 amendment \u2705 Approved 2026-12-22)",
+      "improvement_path": ".rddf/improvements/loop-runtime-execution-scope-e2.md (metis \u7ed3\u8bba\u5728\u6587\u4ef6\u5934\u90e8)",
+      "objective_path": ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md (Gate 1\u20135\uff1b\u00a710 E2)",
       "mapped": true
     }
   ],
-  "awaiting_builder": [
-    "loop-runtime-execution-scope-e2"
-  ],
+  "awaiting_builder": [],
   "recommended_route": "complex",
-  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) → 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) → 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-维 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + ≥3 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 翻牌 + schema migration + ILLMProvider stub; Wave 3 内部 Phase 1, 不进 Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status ⏸ GATED→🔴 OPEN; awaiting rdd-builder P0). | 2026-12-19 rdd-planner: meta-loop-harness-bridge improvement 立项（metis 1 轮，6 面结论已落文件头部）; ADR-0094 Proposed 已落盘（oracle REJECT→复审 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER） | 2026-12-19 rdd-planner: turn-loop-example improvement 立项（metis 1 轮，6 面结论已落文件头部；AC-1..AC-14 含 metis P0 修订）；架构依据 docs/architecture/turn-loop-example-2026-12.md（🔍 Proposed；oracle 3 轮 APPROVE）；awaiting rdd-builder P0 | 2026-12-22 rdd-planner: loop-runtime-execution-scope improvement 立项（metis 1 轮，6 面结论已落文件头部；13 个 P0 缺口已吸收 —— L-C9 已修的事实改正、主线程同样 ProviderNotConfigured 的根因、resolver 接口 4 条硬约束、取消穿透清单、ADR-0094 迁移矩阵、AC 全改写为「载体+断言+正负向」）；范围按 metis 结论收窄为 **E1 切片**（E2 另立 loop-runtime-execution-scope-e2，Gate 1 后），与 objective objective-loop-runtime-hardening Gate 1–5 一致；objective 已建（.rddf/roadmap/objectives/objective-loop-runtime-hardening.md，schema 校验 0 错误）；awaiting rdd-builder P0（change 名 loop-runtime-execution-scope-e1，P0 用 --from-improvement=loop-runtime-execution-scope）| 2026-12-22 planner 交接（handoff-resume 接手自 ses_d69547a4dffebIcc0W8P3N9mTK）：本路径未启用 rdd-planner/rdd-builder skill 脚本（planner_stage_exit.sh 结构性不适用 —— 本仓无 .rddf/roadmap.md 且要求 change 目录已存在 = builder 产物），planner 侧走内置流程（tools/new-improvement.py + 手写 handoff）| 2026-12-22 planner: 补 C3 追溯记录 —— .rddf/improvements/tool-error-envelope-wire-code.md（✅ SHIPPED 追溯记录；metis 1 轮；C3 文件集按实测重列：tool_result.h / tool_call_executor.h / tool_coordinator.cpp / test_tool_result.cpp / test_tool_event_payload_shape.cpp；docs_drift_audit.py 为跨切面豁免；test_agent_harness.cpp 不属 C3）；残余 3 项（PDK 工具端 canonical / 真 LLM E2E / standalone 构建）不属该提案；ADR-0023 v1.1 的「关联 change」+「AC 映射」回填需 architect 角色 | 2026-12-22 planner: 起草 loop-runtime-execution-scope-e1-5 与 loop-runtime-execution-scope-e2 两份 improvement（承接 ADR-0096 v1.1 amendment D3.2 原子归属矩阵；metis 结论已落文件头部）；ADR-0096 v1.1 amendment 已获作者批准（显式覆盖 24h cooling-off）并落地 D2；objective §10/§11 已同步；awaiting rdd-builder P0 === loop-runtime-execution-scope-e1-5 | 2026-12-23 planner: E1.5 已 SHIPPED（归档 2026-12-23-loop-runtime-execution-scope-e1-5）；E2 入 awaiting_builder（awaiting rdd-builder P0 = loop-runtime-execution-scope-e2）",
+  "governance_notes": "2026-10-14 rdd-arch stage DONE (105 ADRs, arch-handoff.json updated, 6 pre-issues recorded, trigger_change=wave-3-finetune-base-model) \u2192 2026-10-15 rdd-planner stage DONE for harness-mutation-commit-real-llm (proposal 4 ship P3 archive) \u2192 2026-10-16 rdd-planner stage DONE for wave-3 (current session, proposal 5-\u7ef4 inline review, pre-issues for rdd-builder P0 recorded). | rdd-builder P0 complex route (multi-file: 1 ADR status flip + 1 OpenSpec change + \u22653 ctest binaries + 1 training data pipeline; 1-2 day estimated; ADR-0078 \u7ffb\u724c + schema migration + ILLMProvider stub; Wave 3 \u5185\u90e8 Phase 1, \u4e0d\u8fdb Phase 2+ D4-D7). | 24h cooling-off applies to OpenSpec change (per AGENTS.md Single-Dev Mode), starts after rdd-builder P0 creates change artifacts. | rdd-builder P0 MUST resolve 4 pre_issues BEFORE OpenSpec change creation (per arch-handoff.json trigger_pre_issues). | Phase 0 roadmap-bootstrap SKIPPED: project uses .rddf/roadmap/2026-10-07-post-l2-real-llm-roadmap.md as roadmap workspace (single-dev mode simplification, no .rddf/roadmap.md required). | 2026-12-17 rdd-planner stage DONE for coding-agent-toolcall-delta-progress (trigger satisfied: AgentForge issue #3 field-level requirement; Status \u23f8 GATED\u2192\ud83d\udd34 OPEN; awaiting rdd-builder P0). | 2026-12-19 rdd-planner: meta-loop-harness-bridge improvement \u7acb\u9879\uff08metis 1 \u8f6e\uff0c6 \u9762\u7ed3\u8bba\u5df2\u843d\u6587\u4ef6\u5934\u90e8\uff09; ADR-0094 Proposed \u5df2\u843d\u76d8\uff08oracle REJECT\u2192\u590d\u5ba1 APPROVE + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER\uff09 | 2026-12-19 rdd-planner: turn-loop-example improvement \u7acb\u9879\uff08metis 1 \u8f6e\uff0c6 \u9762\u7ed3\u8bba\u5df2\u843d\u6587\u4ef6\u5934\u90e8\uff1bAC-1..AC-14 \u542b metis P0 \u4fee\u8ba2\uff09\uff1b\u67b6\u6784\u4f9d\u636e docs/architecture/turn-loop-example-2026-12.md\uff08\ud83d\udd0d Proposed\uff1boracle 3 \u8f6e APPROVE\uff09\uff1bawaiting rdd-builder P0 | 2026-12-22 rdd-planner: loop-runtime-execution-scope improvement \u7acb\u9879\uff08metis 1 \u8f6e\uff0c6 \u9762\u7ed3\u8bba\u5df2\u843d\u6587\u4ef6\u5934\u90e8\uff1b13 \u4e2a P0 \u7f3a\u53e3\u5df2\u5438\u6536 \u2014\u2014 L-C9 \u5df2\u4fee\u7684\u4e8b\u5b9e\u6539\u6b63\u3001\u4e3b\u7ebf\u7a0b\u540c\u6837 ProviderNotConfigured \u7684\u6839\u56e0\u3001resolver \u63a5\u53e3 4 \u6761\u786c\u7ea6\u675f\u3001\u53d6\u6d88\u7a7f\u900f\u6e05\u5355\u3001ADR-0094 \u8fc1\u79fb\u77e9\u9635\u3001AC \u5168\u6539\u5199\u4e3a\u300c\u8f7d\u4f53+\u65ad\u8a00+\u6b63\u8d1f\u5411\u300d\uff09\uff1b\u8303\u56f4\u6309 metis \u7ed3\u8bba\u6536\u7a84\u4e3a **E1 \u5207\u7247**\uff08E2 \u53e6\u7acb loop-runtime-execution-scope-e2\uff0cGate 1 \u540e\uff09\uff0c\u4e0e objective objective-loop-runtime-hardening Gate 1\u20135 \u4e00\u81f4\uff1bobjective \u5df2\u5efa\uff08.rddf/roadmap/objectives/objective-loop-runtime-hardening.md\uff0cschema \u6821\u9a8c 0 \u9519\u8bef\uff09\uff1bawaiting rdd-builder P0\uff08change \u540d loop-runtime-execution-scope-e1\uff0cP0 \u7528 --from-improvement=loop-runtime-execution-scope\uff09| 2026-12-22 planner \u4ea4\u63a5\uff08handoff-resume \u63a5\u624b\u81ea ses_d69547a4dffebIcc0W8P3N9mTK\uff09\uff1a\u672c\u8def\u5f84\u672a\u542f\u7528 rdd-planner/rdd-builder skill \u811a\u672c\uff08planner_stage_exit.sh \u7ed3\u6784\u6027\u4e0d\u9002\u7528 \u2014\u2014 \u672c\u4ed3\u65e0 .rddf/roadmap.md \u4e14\u8981\u6c42 change \u76ee\u5f55\u5df2\u5b58\u5728 = builder \u4ea7\u7269\uff09\uff0cplanner \u4fa7\u8d70\u5185\u7f6e\u6d41\u7a0b\uff08tools/new-improvement.py + \u624b\u5199 handoff\uff09| 2026-12-22 planner: \u8865 C3 \u8ffd\u6eaf\u8bb0\u5f55 \u2014\u2014 .rddf/improvements/tool-error-envelope-wire-code.md\uff08\u2705 SHIPPED \u8ffd\u6eaf\u8bb0\u5f55\uff1bmetis 1 \u8f6e\uff1bC3 \u6587\u4ef6\u96c6\u6309\u5b9e\u6d4b\u91cd\u5217\uff1atool_result.h / tool_call_executor.h / tool_coordinator.cpp / test_tool_result.cpp / test_tool_event_payload_shape.cpp\uff1bdocs_drift_audit.py \u4e3a\u8de8\u5207\u9762\u8c41\u514d\uff1btest_agent_harness.cpp \u4e0d\u5c5e C3\uff09\uff1b\u6b8b\u4f59 3 \u9879\uff08PDK \u5de5\u5177\u7aef canonical / \u771f LLM E2E / standalone \u6784\u5efa\uff09\u4e0d\u5c5e\u8be5\u63d0\u6848\uff1bADR-0023 v1.1 \u7684\u300c\u5173\u8054 change\u300d+\u300cAC \u6620\u5c04\u300d\u56de\u586b\u9700 architect \u89d2\u8272 | 2026-12-22 planner: \u8d77\u8349 loop-runtime-execution-scope-e1-5 \u4e0e loop-runtime-execution-scope-e2 \u4e24\u4efd improvement\uff08\u627f\u63a5 ADR-0096 v1.1 amendment D3.2 \u539f\u5b50\u5f52\u5c5e\u77e9\u9635\uff1bmetis \u7ed3\u8bba\u5df2\u843d\u6587\u4ef6\u5934\u90e8\uff09\uff1bADR-0096 v1.1 amendment \u5df2\u83b7\u4f5c\u8005\u6279\u51c6\uff08\u663e\u5f0f\u8986\u76d6 24h cooling-off\uff09\u5e76\u843d\u5730 D2\uff1bobjective \u00a710/\u00a711 \u5df2\u540c\u6b65\uff1bawaiting rdd-builder P0 === loop-runtime-execution-scope-e1-5 | 2026-12-23 planner: E1.5 \u5df2 SHIPPED\uff08\u5f52\u6863 2026-12-23-loop-runtime-execution-scope-e1-5\uff09\uff1bE2 \u5165 awaiting_builder\uff08awaiting rdd-builder P0 = loop-runtime-execution-scope-e2\uff09 | 2026-12-23 builder: E2 \u5df2 SHIPPED\uff08\u5f52\u6863 2026-12-23-loop-runtime-execution-scope-e2/\uff09\uff1bawaiting_builder \u6e05\u7a7a\uff1bE3 \uff08loop-subengine-policy-audit, ADR-0097\uff09\u5f85 Gate 2 \uff08E2 验收通过 + ADR-0096 V3/V4 回填\uff09\u540e立项",
   "active_objectives": [
     {
       "id": "objective-loop-runtime-hardening",
       "priority": "P1",
       "status": "active",
       "review_by": "2027-03-22",
-      "theme": "loop runtime hardening：run 级执行作用域（provider/取消/预算/用量）+ 子引擎安全契约（ADR-0095/0096/0097 + ADR-0023 v1.1）",
+      "theme": "loop runtime hardening\uff1arun \u7ea7\u6267\u884c\u4f5c\u7528\u57df\uff08provider/\u53d6\u6d88/\u9884\u7b97/\u7528\u91cf\uff09+ \u5b50\u5f15\u64ce\u5b89\u5168\u5951\u7ea6\uff08ADR-0095/0096/0097 + ADR-0023 v1.1\uff09",
       "next_sprint_candidates": [
-        "E1：loop-runtime-execution-scope-e1（✅ SHIPPED 2026-12-22；归档 openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/）",
-        "E1.5：loop-runtime-execution-scope-e1-5（✅ SHIPPED 2026-12-23；归档 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/）",
-        "E2：loop-runtime-execution-scope-e2（improvement 已起草；承接 V3/V4 + V5-c/V6-c/V6-d；前置已满足（E1.5 已归档 + amendment 已批准）；awaiting rdd-builder P0）",
-        "E3：loop-subengine-policy-audit（Gate 2 通过后立项；ADR-0097 V1–V6）",
-        "阶段 B 筹备：loop-default-path-convergence（ADR-0095 阶段 B + 迁移矩阵；Gate 3 四条件齐备后才翻转）",
-        "ADR 指针回填：ADR-0095/0097/ADR-0023 v1.1 的「关联 change」+ AC 映射（architect 侧动作）；ADR-0096/0094 已完成"
+        "E1\uff1aloop-runtime-execution-scope-e1\uff08\u2705 SHIPPED 2026-12-22\uff1b\u5f52\u6863 openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/\uff09",
+        "E1.5\uff1aloop-runtime-execution-scope-e1-5\uff08\u2705 SHIPPED 2026-12-23\uff1b\u5f52\u6863 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/\uff09",
+        "E2\uff1aloop-runtime-execution-scope-e2\uff08\u2705 SHIPPED 2026-12-23\uff1b\u5f52\u6863 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/\uff09",
+        "E3\uff1aloop-subengine-policy-audit\uff08Gate 2 \u901a\u8fc7\u540e\u7acb\u9879\uff1bADR-0097 V1\u2013V6\uff09",
+        "\u9636\u6bb5 B \u7b79\u5907\uff1aloop-default-path-convergence\uff08ADR-0095 \u9636\u6bb5 B + \u8fc1\u79fb\u77e9\u9635\uff1bGate 3 \u56db\u6761\u4ef6\u9f50\u5907\u540e\u624d\u7ffb\u8f6c\uff09",
+        "ADR \u6307\u9488\u56de\u586b\uff1aADR-0095/0097/ADR-0023 v1.1 \u7684\u300c\u5173\u8054 change\u300d+ AC \u6620\u5c04\uff08architect \u4fa7\u52a8\u4f5c\uff09\uff1bADR-0096/0094 \u5df2\u5b8c\u6210"
       ]
     }
   ],
   "skip_rationale": {
     "phase_0_roadmap_bootstrap": "Project maintains roadmap in .rddf/roadmap/*.md (2 files: 2026-09-21-pre-wave3 + 2026-10-07-post-l2) rather than single .rddf/roadmap.md. Single-Dev mode simplification per AGENTS.md Single-Dev section.",
-    "wave_3_dual_agent_review_subagent": "Wave 3 是 docs-only 立项准备 (非高风险生产代码变更), rdd-planner inline 5-维静态 ship 判定足够 (per AGENTS.md Pattern #10). 后续 rdd-builder P0 case 1 approve 后跑 P2 pre-impl dual-agent 视实施范围风险评估"
+    "wave_3_dual_agent_review_subagent": "Wave 3 \u662f docs-only \u7acb\u9879\u51c6\u5907 (\u975e\u9ad8\u98ce\u9669\u751f\u4ea7\u4ee3\u7801\u53d8\u66f4), rdd-planner inline 5-\u7ef4\u9759\u6001 ship \u5224\u5b9a\u8db3\u591f (per AGENTS.md Pattern #10). \u540e\u7eed rdd-builder P0 case 1 approve \u540e\u8dd1 P2 pre-impl dual-agent \u89c6\u5b9e\u65bd\u8303\u56f4\u98ce\u9669\u8bc4\u4f30"
   }
 }

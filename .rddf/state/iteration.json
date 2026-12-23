@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-23T00:54:14.924352+00:00",
+  "updated_at": "2026-12-23T06:28:22.777399+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -628,8 +628,15 @@
     {
       "added_at": "2026-12-23T00:38:04.884523+00:00",
       "name": "loop-runtime-execution-scope-e2",
-      "status": "proposed",
-      "tasks_total": 9
+      "status": "archived",
+      "tasks_total": 9,
+      "tasks_done": 9,
+      "archived_at": "2026-12-23T06:28:22.327431+00:00",
+      "archive_commit_sha": "ce43ba2bb625c4e90e8d193d26c4076a9ad3f28e",
+      "implementation_commit_sha": "ce43ba2bb625c4e90e8d193d26c4076a9ad3f28e",
+      "plan_path": ".rddf/plans/loop-runtime-execution-scope-e2.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
     }
   ]
 }

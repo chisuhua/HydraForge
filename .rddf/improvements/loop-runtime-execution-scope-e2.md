@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-23：E2 P2 完成（Task 1-9 全绿）→ rdd-verifier 11/11 AC pass（cache codebase_commit=ce43ba2b）→ P3 archived；main 合入 3efb8703+862c9860；归档 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/；ctest -LE must_realllm EXIT 0（408/394，housekeeping_pdk_closure 环境 SKIP）；sync-pdk contract 4/4 + PDK_SYNC_NO_GIT=1 通过；ABI 判定 .rddf/reviews/loop-runtime-execution-scope-e2-abi.md=breaking/source-compatible）
 
 ## metis 结论（2026-12-22 · 立项 gap 分析，预算 1 轮）
 

@@ -136,17 +136,18 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
   change 待 rdd-builder P0 决策；判据口径以 amendment 为准（🔍 Proposed，待作者批准 + 24h cooling-off）。
 - **E2**：`loop-runtime-execution-scope-e2` —— ADR-0096 V3/V4（单 run ledger / 多投影 /
   父子预算真值表 / 原子预留释放 / usage 不双计不伪造）+ V5-c（不双写负向断言）/ V6-c（独立 ABI 判定）/
-  V6-d（D4·usage 两行）；**Gate 1 条件性通过后**可立项。**improvement 已起草**（2026-12-22，
-  `.rddf/improvements/loop-runtime-execution-scope-e2.md`）；前置 = E1.5 先完成
-  （provider 权威 + 取消域闭合）且 amendment 获作者批准。⚠ 残留子项事实已纠正：**嵌套 / fork 两子项
-  可达且需实现修复**（`loop/run → loop/execute_plan` 嵌套存在；L-C7 只拒 fork 内 `generate_subgraph`，
-  不拒 `tool_call`），归 E1.5；真正不可达的是 FT-1/FT-2 两个窄组合（见 amendment future tracker）。
+  V6-d（D4·usage 两行）。**✅ 已 SHIPPED（2026-12-23）**；归档
+  `openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/`；验收 11/11 pass
+  （`.rddf/reviews/loop-runtime-execution-scope-e2-verify.md`，verdict cache
+  `.rddf/state/verifier/.ac-verdict-loop-runtime-execution-scope-e2.json`）；ABI 判定
+  `.rddf/reviews/loop-runtime-execution-scope-e2-abi.md`（breaking/source-compatible）。
 - **E3**：`loop-subengine-policy-audit` ——覆盖 ADR-0097 V1–V6；**Gate 2 通过后**才可立项。
 - **阶段 B 筹备**：`loop-default-path-convergence`（ADR-0095 阶段 B + 迁移矩阵 + 默认值翻转）；
   **只筹备不提前实施**，须等 Gate 3 四条件同时满足。
 - **ADR 指针回填**：ADR-0095/0096/0097/ADR-0023 v1.1 的「关联 change」+ AC 映射回填（architect 侧动作，
-  需切 architect 角色）—— ✅ **ADR-0096 / ADR-0094 已完成**（commit `3f7dc37c`，2026-12-22，含
-  Gate 1 口径行 + 残留子项归属行）；ADR-0095 / ADR-0097 / ADR-0023 v1.1 仍待回填。
+  需切 architect 角色）—— ✅ **ADR-0096 / ADR-0094 已完成**（E1 回填 commit `3f7dc37c` 2026-12-22；
+  E2 回填 2026-12-23：V3 闭合勾选 + AC-E2 映射；oracle 回填审查 REJECT 后撤回 V4/V5/V6 过度勾选（真实投影覆盖缺口 / ADR-0094 D4/D6/usage 未同步）→ Gate 2 未开，见
+  `.rddf/reviews/adr-0096-e2-backfill-review.md`）；ADR-0095 / ADR-0097 / ADR-0023 v1.1 仍待回填。
 
 ## 11. 跟踪台账（append-only）
 
@@ -158,3 +159,5 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
 | sprint-2026-12 | governance | **ADR 回填落地（architect 侧完成）**：ADR-0096 头部「关联 change」/「AC 映射」回填 + Verification V1/V2/V5/V6 **保持未勾**并括注「已覆盖 / 未覆盖」子项 + 新增「Gate 1 口径」行 + 新增「残留子项归属」行；ADR-0094 V7 改写为「E1 前 as-built → E1 后现行行为」双态（含旧/新断言锚点 `:769`/`:826` vs `:789`/`:857`）+ D6 / §六后续 4-5 / Status 同步。提交 `3f7dc37c`，已 push（`23686c55..3f7dc37c`）。审查链：**oracle 1 轮 REJECT**（E1 的 AC 通过 ≠ ADR 原文整条 V 通过；V1/V2/V5/V6 标 `[x]` 属过度声称）+ **critic 1 轮 REJECT**（Gate 1 口径在文档内自相矛盾；8 个残留子项无 change 归属）→ 两轮 finding 全部闭合 | ADR-0096 的 V1/V2/V5/V6 **保持未勾**（不因 E1 ship 而勾选）；`adr_lint` 的 ADR-TRACKING-01 warning 对 ADR-0096 已消除（3→2，ADR-0095/0097 仍告警） | 记账性回填必须如实区分「change 的 AC 通过」与「ADR 判据整条闭合」；勾选状态是判据闸门，误勾会污染后续 Gate 与发布审计 |
 | sprint-2026-12 | decision | **Gate 1 判据口径修正 + 8 个残留子项登记**：§9.2 Gate 1 判据由「ADR-0096 V1/V2/V5/V6 验收通过」改为「**E1 change AC 逐条通过 + run scope / provider resolver 载体就位**」（「ADR 原文整条闭合」是 done-when #1 的终态要求，不作开 E2 前置 —— 否则 V6 含 D4/usage 两行（归 E2）⇒ 循环依赖）。Gate 1 状态 = **条件性通过**（修正上一行「Gate 1 通过」的表述）。8 个残留子项当前**无 change 覆盖**：V1 同 turn `loop/meta_loop`+`calculate` / 嵌套 provider 隔离 / 无悬垂实证；V2 外部 token→工具 / DSL fork 分支；V5 实际回滚切换演练 / 「不双写权威账本」负向断言；V6 独立 ABI 判定 | ① **E2 立项时须扩范围**或另开 **E1.5 补测/补证切片**（Gate 5：独立 improvement + change + commit）；② 「嵌套 provider 隔离」「DSL fork 分支取消」两子项在当前语义下**不可测**（E1 已判定嵌套子引擎实际不可达；L-C7 解析层拒绝 fork 内 `generate_subgraph`）⇒ 需 **ADR-0096 判据 amendment**（作者批准 + 24h cooling-off）而非补测；③ 「不双写权威账本」负向断言是 E2 单账本等式的**反向指标基线**，缺它则 E2 的「不双计」不可比对 ⇒ 建议优先补 | ① oracle/critic 两轮实测出的 4 类覆盖缺口（V1/V2 子项未覆盖、V5 回滚未演练 + 无负向断言、V6 ABI 未判定）；② objective 原文 Gate 1 措辞与 ADR-0096 V6 的 E2 归属互为循环依赖 |
 | sprint-2026-12 | decision | **E1.5 / E2 切片裁决 + 残留子项事实纠正**：用户裁决按 E1.5 + E2 两段拆分（metis P0-1 推荐）；两段 improvement 已起草（`loop-runtime-execution-scope-e1-5` 承接 amendment D3.2 的 V1-a/c/d/e/f、V2-c/d/e、V5-b 共 9 行 + 2 处实现修复；`loop-runtime-execution-scope-e2` 承接 V3/V4 + V5-c/V6-c/V6-d）。**纠正上一行的「嵌套 / fork 两子项在当前语义下不可测」**：该结论不成立 —— `loop/run → loop/execute_plan` 嵌套**存在**（`pdk/loop_agent/src/pdk_entry.cpp:212/262-277/280-295/409-431`）；L-C7 只拒 fork 内 `generate_subgraph`（`src/modules/parser/markdown_parser.cpp:41-86`），`lib/loop/fork_join.agent.md:19-42` 的 `task_a/b/c` 即 fork 内 `loop/process_task`（现用 TLS provider + 空 token ⇒ 需实现修复）；真正不可达的是两个窄组合（FT-1 `meta_loop` 内递归创建子引擎 / FT-2 fork 内 `generate_subgraph`） | 判据口径以 [ADR-0096 v1.1 amendment](../../docs/adr/adr-0096-v1-1-amendment-verification-testability.md)（🔍 Proposed，commit `64cf6ae1`）为准 —— 待作者批准 + 24h cooling-off 后落地 D2 替换文本；本行**不修改**上一行原文（append-only 口径，以本行纠正）；§10 候选范围已同步为 E1.5 + E2 | oracle 1 轮 REJECT 4 BLOCKER 实测 + critic 2 轮 APPROVE_WITH_CONDITIONS |
+| sprint-2026-12 | implementation | **E1.5 落地并归档**：ADR-0096 V1 残留子项 + V2 部分（外部 token→工具 / DSL fork 分支 `tool_call` 取消 / 并行批次在途 provider）+ V5-b 回滚切换演练闭合；change `loop-runtime-execution-scope-e1-5` → 归档 `openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/`；验收 8/8 pass（`.rddf/reviews/loop-runtime-execution-scope-e1-5-verify.md`）；实现 commit `3a72e3ad` / 主线 `00f55fcd` + 收口 `a454701b` | V2 仍留空位：`ChatSession::request_stop()` → DSL fork 分支（`tool_call`/`dsl_call`）与并行 tool worker 批次、`dsl_call` 明确证据（待作者裁决/另立补证） | 承接 v1.1 amendment D3.2（E1.5 行）；Gate 1 条件性通过后 E2 可立项 |
+| sprint-2026-12 | implementation | **E2 落地并归档**：ADR-0096 V3/V4 + V5-c + V6-c/V6-d 对应代码/测试 AC 通过（run 级单账本/多投影、父子预算真值表、两阶段准入结算、不双写负向断言、四态精度、D4/usage 迁移、独立 ABI 判定）；change `loop-runtime-execution-scope-e2` → 归档 `openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/`；验收 **11/11 pass**（`.rddf/reviews/loop-runtime-execution-scope-e2-verify.md`，verdict `.rddf/state/verifier/.ac-verdict-loop-runtime-execution-scope-e2.json`，`ran_at=2026-12-23T06:27:49Z`）；ABI 判定 `.rddf/reviews/loop-runtime-execution-scope-e2-abi.md`（基线 `2851bed2`，ABI breaking / source-compatible）；全量回归 394/394 PASS（`ctest -LE must_realllm`，1 次负载型 flake 重跑通过，见验收报告） | **Gate 2 未满足**（oracle 回填审查 REJECT：V4/V5-c 真实投影覆盖缺口、V6-d 仅迁移测试断言而 ADR-0094 D4/D6/usage 语义未同步）⇒ **E3（`loop-subengine-policy-audit`，ADR-0097 V1–V6）暂不立项**；V3 已闭合，V4/V5/V6 待补证/同步后复审再勾；V2 残留空位仍待作者裁决 | E2 AC-E2-1..10 代码/契约/构建通过；但 ADR 判据闭合≠change AC 通过（见 `.rddf/reviews/adr-0096-e2-backfill-review.md`） |
