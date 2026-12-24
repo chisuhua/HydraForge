@@ -2,24 +2,47 @@
   "version": 1,
   "sessions": [
     {
-      "session_id": "rds_5b1ba337547e",
+      "session_id": "rds_467245da6d73",
       "kind": "stage_builder",
-      "execution_session_id": "ses_d81f85e0bffeb5vbxOYlIBdySd",
+      "execution_session_id": "ses_d5c714659ffeB2f77g6Y6HfYcs",
       "parent_session_id": null,
       "goal": {
         "intent": "rdd-builder",
         "subject": "builder-phase",
         "expected_outcome": "phase-3-archive"
       },
-      "state": "orphaned",
+      "state": "active",
       "attached_changes": [],
-      "context_pointer": ".rddf/state/builder/coding-agent-toolcall-delta-progress.json",
-      "started_at": "2026-12-17T15:24:17.133753+00:00",
-      "last_heartbeat": "2026-12-17T15:24:17.133753+00:00",
-      "ended_at": "2026-12-22T02:53:19.606256+00:00",
-      "end_reason": "heartbeat-timeout",
+      "context_pointer": ".rddf/state/builder/loop-subengine-policy-audit.json",
+      "started_at": "2026-12-24T00:43:28.659507+00:00",
+      "last_heartbeat": "2026-12-24T00:43:28.659507+00:00",
+      "ended_at": null,
+      "end_reason": null,
       "sub_phase": null,
-      "workflow_group": "14e45afb-0c4c-4024-aa08-874867b5b2eb",
+      "workflow_group": "6bcb98ae-3962-49f7-a29c-b7f74f5adf08",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_7fc53bd87c63",
+      "kind": "stage_design",
+      "execution_session_id": "ses_d5c714659ffeB2f77g6Y6HfYcs",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-planner",
+        "subject": "planner-phase",
+        "expected_outcome": "design-done"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/.planner-handoff.json",
+      "started_at": "2026-12-23T16:32:07.869527+00:00",
+      "last_heartbeat": "2026-12-23T16:32:07.869527+00:00",
+      "ended_at": "2026-12-23T23:24:23.868673+00:00",
+      "end_reason": "design-done",
+      "sub_phase": null,
+      "workflow_group": "e840eba2-6000-431e-98ae-b1a222028112",
       "front_session_id": null,
       "owner_source": "env",
       "execution_scope": "local"
@@ -229,24 +252,26 @@
       "execution_scope": "local"
     },
     {
-      "session_id": "rds_f3c23f5c1207",
-      "kind": "stage_design",
+      "session_id": "rds_5b1ba337547e",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d81f85e0bffeb5vbxOYlIBdySd",
       "parent_session_id": null,
       "goal": {
-        "intent": "guide-design"
+        "intent": "rdd-builder",
+        "subject": "builder-phase",
+        "expected_outcome": "phase-3-archive"
       },
-      "state": "completed",
+      "state": "orphaned",
       "attached_changes": [],
-      "context_pointer": null,
-      "started_at": "2026-08-06T07:11:56.410528+00:00",
-      "last_heartbeat": "2026-08-06T07:11:56.410528+00:00",
-      "ended_at": "2026-08-06T07:11:56.438985+00:00",
-      "end_reason": "design-done",
+      "context_pointer": ".rddf/state/builder/coding-agent-toolcall-delta-progress.json",
+      "started_at": "2026-12-17T15:24:17.133753+00:00",
+      "last_heartbeat": "2026-12-17T15:24:17.133753+00:00",
+      "ended_at": "2026-12-22T02:53:19.606256+00:00",
+      "end_reason": "heartbeat-timeout",
       "sub_phase": null,
-      "workflow_group": null,
-      "execution_session_id": "my-eci-group-poc_316147",
+      "workflow_group": "14e45afb-0c4c-4024-aa08-874867b5b2eb",
       "front_session_id": null,
-      "owner_source": null,
+      "owner_source": "env",
       "execution_scope": "local"
     },
     {
@@ -282,13 +307,13 @@
         "subject": "verifier-phase",
         "expected_outcome": "verifier-done"
       },
-      "state": "active",
+      "state": "orphaned",
       "attached_changes": [],
       "context_pointer": ".rddf/state/verifier/",
       "started_at": "2026-12-22T02:53:19.859304+00:00",
       "last_heartbeat": "2026-12-22T02:53:19.859304+00:00",
-      "ended_at": null,
-      "end_reason": null,
+      "ended_at": "2026-12-23T16:32:07.698843+00:00",
+      "end_reason": "heartbeat-timeout",
       "sub_phase": null,
       "workflow_group": "f4251065-6f1d-4832-ba86-fc78a46267d2",
       "front_session_id": null,
@@ -296,5 +321,5 @@
       "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-12-22T02:53:19.859304+00:00"
+  "updated_at": "2026-12-24T00:43:29.038201+00:00"
 }

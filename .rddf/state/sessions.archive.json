@@ -378,7 +378,28 @@
       "front_session_id": null,
       "owner_source": null,
       "execution_scope": "local"
+    },
+    {
+      "session_id": "rds_f3c23f5c1207",
+      "kind": "stage_design",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "guide-design"
+      },
+      "state": "completed",
+      "attached_changes": [],
+      "context_pointer": null,
+      "started_at": "2026-08-06T07:11:56.410528+00:00",
+      "last_heartbeat": "2026-08-06T07:11:56.410528+00:00",
+      "ended_at": "2026-08-06T07:11:56.438985+00:00",
+      "end_reason": "design-done",
+      "sub_phase": null,
+      "workflow_group": null,
+      "execution_session_id": "my-eci-group-poc_316147",
+      "front_session_id": null,
+      "owner_source": null,
+      "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-12-17T15:24:17.560061+00:00"
+  "updated_at": "2026-12-24T00:43:29.032021+00:00"
 }

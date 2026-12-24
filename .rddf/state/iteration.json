@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-23T06:28:22.777399+00:00",
+  "updated_at": "2026-12-24T00:53:47.605966+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -637,6 +637,12 @@
       "plan_path": ".rddf/plans/loop-runtime-execution-scope-e2.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-24T00:44:17.533808+00:00",
+      "name": "loop-subengine-policy-audit",
+      "status": "proposed",
+      "tasks_total": 11
     }
   ]
 }
