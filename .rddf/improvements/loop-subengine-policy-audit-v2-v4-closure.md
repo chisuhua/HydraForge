@@ -9,7 +9,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-24 债务登记：E3 change `loop-subengine-policy-audit` 已归档且 AC-E3-1..10 pass，但 oracle 回填审查确认 ADR-0097 V2/V3/V4 未整条闭合；本提案承接其补证/实现）
+## Status: 🔴 OPEN（2026-12-24 立项草稿完成：metis 1 轮 gap 分析已落本文件头部；范围裁决 = metis P0「(a) 测试构造真实父子引擎嵌套链」+「生产 `loop/*` 不新增父策略通道（b）另立 ADR/change」；AC-1..AC-5 可机判；代码锚点复核通过（`pdk_entry.cpp:245` 临时 `InMemoryAuditSink` / `:552-554` 与 `:1240-1244` 错误码折叠 `Unknown` / `:243` `policy`+`transport=nullptr` / 三处子引擎创建点 `:526` `:721` `:1130`）；待 rdd-builder P0 创建 openspec change 四件套）
 
 ## metis 结论（2026-12-24 · 立项 gap 分析，预算 1 轮）
 
