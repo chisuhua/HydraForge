@@ -2,6 +2,29 @@
   "version": 1,
   "sessions": [
     {
+      "session_id": "rds_a4b3624022d0",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d57481f5affe6QuZlyMisFwtSp",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-builder",
+        "subject": "builder-phase",
+        "expected_outcome": "phase-3-archive"
+      },
+      "state": "active",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/builder/loop-subengine-policy-audit-v2-v4-closure.json",
+      "started_at": "2026-12-24T16:09:38.692146+00:00",
+      "last_heartbeat": "2026-12-24T16:09:38.692146+00:00",
+      "ended_at": null,
+      "end_reason": null,
+      "sub_phase": null,
+      "workflow_group": "1e91c45c-eaee-4043-9862-463deda5d537",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
+    },
+    {
       "session_id": "rds_fcc6ffded9af",
       "kind": "stage_verify",
       "execution_session_id": "ses_d5a33e364ffeUFKcaN5S1nuMNy",
@@ -318,5 +341,5 @@
       "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-12-24T07:55:42.416046+00:00"
+  "updated_at": "2026-12-24T16:09:39.110367+00:00"
 }

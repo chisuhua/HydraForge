@@ -1,0 +1,61 @@
+# loop-subengine-policy-audit-v2-v4-closure
+
+**ac_sharing**: full
+**source_improvement**: loop-subengine-policy-audit-v2-v4-closure
+**siblings**: []
+
+## Why
+
+E3（`loop-subengine-policy-audit`）已验收通过并归档，但 ADR-0097 回填审查（`.rddf/reviews/adr-0097-e3-backfill-review.md`）指出三条未闭合缺口与一项未执行验证：
+
+1. **V2 错误码语义**：`loop/execute_plan`（`pdk/loop_agent/src/pdk_entry.cpp:552-554`）与 `loop/run`（`:1240-1244`）子引擎失败仍硬编码折叠为 `Unknown`；矩阵测试自行调用 `map_denial_to_error_code()` 生成观测码，缺 `PermissionDenied`/`ToolNotRegistered` 经 harness tool message / `tool.execution.end` / `tool.audit.completed` 的三端点 E2E。
+2. **V3 审批传播**：matrix T16/T19 仅单 `NodeExecutor` 设 origin 标签（非真实父子嵌套调用链）；T18 为 4 个独立 executor + `join()`（无确定性 barrier/超时）；三条 loop 创建路径统一 `policy=nullptr, transport=nullptr`，缺真实父策略传播 E2E。
+3. **V4 默认安全/审计**：实际 loop 路径的 `InMemoryAuditSink` 由 `pdk_entry.cpp:245` 临时创建，父侧无可读引用/事件导出 ⇒「无 bus 仍审计且可断言」仅有手工注入 seam 单测；全局 `DSLEngine` 默认 auto-approve 仍在（E3 范围外）。
+4. **D8 判别力实验**：移除 seam / 折叠错误码 / 审计失败放行 三项对照未执行（E3 ship commit `ablation` 字段标注待办）。
+
+## What Changes
+
+**In Scope**:
+
+- 修复 `loop/run` / `loop/execute_plan` 两路径子引擎失败的错误码透传：优先读 `result.error_code`（`error_code_to_string`），不再折叠为 `Unknown`；结果 JSON 同步 `ok/success=false` + top-level `error_code`，harness `ToolResult.meta.error_code` canonical 落值（`Unknown` 仅在 `error_code==nullopt` 时合法保留）。
+- 在 `pdk_entry.cpp` 上述两路径外（含 `loop/meta_loop`）的 `Unknown` 折叠本轮不改，保持既有断言。
+- 补两目标错误码（`PermissionDenied`、`ToolNotRegistered`）的 harness 三层 E2E：tool message、`tool.execution.end`（args.error_code）、`tool.audit.completed`（args/meta.error_code）断言。
+- 测试构造真实父子引擎嵌套链（`inherit_parent_policy` + shared policy/transport，不依赖生产 loop_agent 传父策略）验证父拒绝⇒子拒绝、逐层 caller_source 可辨；并行审批使用确定性 barrier + 显式短超时 + 审批/审计计数断言（不用 `sleep`）。
+- `apply_loop_subengine_contract` 创建的 `shared_ptr<InMemoryAuditSink>` 存入 `LoopScopeBinding`/run-scope 可读取处（共享所有权、按 invocation 隔离），父侧可读审计记录；不把审计明细写入模型可见 JSON。
+- 执行并记录 D8 三项判别力实验（临时突变 → 对应 AC 必红 → 恢复实现），命令与输出记入验收报告；补既有 `error_code == "Unknown"` 断言迁移清单。
+- 完成后经 oracle→critic 复审勾选 ADR-0097 V2/V3/V4 并更新 AC 映射（architect）。
+**不做什么**：不改 ADR-0097 D1–D5 决策语义；不开放宿主工具转发；不恢复 auto-approve/inherit/uncensored；不改全局 `DSLEngine` 默认 auto-approve（`engine.cpp:471-476`）；不为生产 loop/* 新增宿主→工具策略透传通道（若需要另立 ADR/change）；不新增 mutation 自动化框架 / 新事件 topic / 全局注册表；不改 `node_executor.*`（除非 AC-1 测试证明另行需要）。
+
+**Out of Scope**:
+
+- **不新增生产 `loop/*` 的宿主→工具父策略透传通道**（范围裁决 (a)：测试构造真实父子引擎嵌套链；若需生产传播另立 ADR/change）。
+- 不改 ADR-0097 D1–D5 决策语义；不开放宿主工具转发；不恢复 `auto-approve` / `inherit` / `uncensored` 逃生口。
+- 不改全局 `DSLEngine` 默认 auto-approve（`src/core/engine.cpp:468-474`）；不批量重写依赖该默认的既有测试。
+- 不新增 mutation 自动化框架 / 新事件 topic / 全局注册表。
+- 不改 `loop/meta_loop` 的错误码透传（`:751-757` 已透传）；`pdk_entry.cpp` 其余 `Unknown` 折叠本轮不动。
+- 不改已签批 ADR 正文（ADR-0097 V2/V3/V4 勾选与 AC 映射回填 = architect 侧动作，AC-5 只登记待办）。
+- 不自动对独立仓 `hydraforge-pdk` 做 commit/push（需用户确认）。
+
+## Capabilities
+
+- 子引擎错误语义在 harness 事件/审计层端到端可断言（不再只在子引擎内部成立）。
+- 审批传播的嵌套/并发边界有真实场景守卫。
+- 实际 loop 路径的审计记录对父侧可见、可追溯。
+- ADR-0097 V1–V6 可由机判证据整条闭合。
+
+## Impact
+
+- **改动面**：`pdk/loop_agent/src/pdk_entry.cpp`（两路径错误码透传、sink 持有/暴露）、`tests/` 新用例、`examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp`（视既有断言迁移）；文档：ADR-0097 Verification 勾选（architect）。`node_executor.*` 预计无需改（`execution_session.cpp:358` → `topo_scheduler.cpp:287` → `engine.cpp:441` 已透传 `error_code`）。
+- **既有断言迁移清单（开工前 grep `tests/` / `examples/` 中 loop `error_code == "Unknown"` 断言）**：`tests/` 与 `examples/pdk_chat_demo/tests/` 中含 loop/子引擎 `Unknown` 期望者需评估；只增不减，旧断言若需改须保留原文；开工第一步落清单。
+- **风险**：错误码改精确码可能影响既有断言；sink 生命周期需避免悬垂；并行 barrier 在慢机需余量/串行标记；不改安全默认方向（只收紧/补证）。
+- **估时**：1–2 天（补证 + 小修 + 判别力实验；不含生产父策略通道 (b)）。
+- **依赖**：E3 已归档（commit `c0f525e6`）；ADR-0097 已签批；相关 change 尚未立项（待 planner/author 批准）。
+
+## Acceptance
+
+- [ ] **AC-1 V2 错误码端到端**：`loop/run` / `loop/execute_plan` 子引擎失败（`result.error_code` 非空）不再返回 `Unknown`；`PermissionDenied` 与 `ToolNotRegistered` 经 child `ExecutionResult.error_code` → loop 工具 JSON `error_code` → harness `ToolResult.meta.error_code` / tool message → `tool.execution.end` args.error_code → `tool.audit.completed` args/meta.error_code **全链断言**（测试落点：`examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp` 或新增 `tests/test_subengine_error_code_e2e.cpp`）；`nullopt` 保留 `Unknown` 负向用例；既有 `Unknown` 断言迁移清单在 Impact 并验证全绿。
+- [ ] **AC-2 V3 真实嵌套与确定性并发**：真实父子引擎嵌套链（父拒绝⇒子拒绝、逐层 `caller_source` 可辨）；并行审批用双路 barrier + 显式短 timeout（≤200ms）+ 总耗时上限（<5s）断言，无死锁；审批询问次数=1、审计次数=1；fail-closed 覆盖无策略/无元数据/无 transport（测试落点：`tests/test_subengine_policy_matrix.cpp` 或新用例，禁止 `sleep` 轮询）。
+- [ ] **AC-3 V4 实际 loop 路径审计可断言**：三条/相关实际 loop 创建路径（至少 `loop/run` 与 `loop/execute_plan`）的 `InMemoryAuditSink` 由父侧 shared_ptr 持有/可读（按 invocation 隔离）；父侧断言审计记录 5 字段齐备、无 bus 仍审计；用 seam 注入 FailingSink 验证 sink 写失败 fail-closed（生产 `InMemoryAuditSink::record` 恒 true，不伪造失败）；审计明细不进模型可见 JSON。
+- [ ] **AC-4 D8 判别力实验**：三突变 ↔ 用例名映射：① 移除 seam 注入 ⇒ AC-3/默认安全用例 FAIL；② 折叠 `PermissionDenied` 回 `ToolNotRegistered`（或压回 `Unknown`）⇒ AC-1 FAIL；③ 审计 sink 写失败放行 ⇒ AC-3 FAIL。三次均记录命令+输出（恢复后 `git diff` 干净），`ctest -LE must_realllm` 全绿（基线 410/396 不减少），`bash tests/test_sync_pdk_contract.sh` 通过，验收报告 `.rddf/reviews/<change>-verify.md` 落盘；ship commit 带 `[Reverse Indicator]` 五字段（`failure_traces`/`ablation` 实测，`old_down drop_ratio ≤5%`）。
+- [ ] **AC-5 ADR-0097 回填**：architect 按 oracle→critic 复审后勾选 V2/V3/V4 + 更新 AC 映射/证据指针；`.rddf/reviews/` 存在新复审记录（critic APPROVE）且回填 commit 落盘（push 待用户确认，不作为本 AC 阻塞）。
+

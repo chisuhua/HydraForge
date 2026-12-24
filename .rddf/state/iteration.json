@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-24T09:48:01.890036+00:00",
+  "updated_at": "2026-12-24T17:02:18.419194+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -662,6 +662,12 @@
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv",
       "archive_path": "openspec/changes/archive/2026-12-24-loop-subengine-policy-audit"
+    },
+    {
+      "added_at": "2026-12-24T16:12:46.887117+00:00",
+      "name": "loop-subengine-policy-audit-v2-v4-closure",
+      "status": "proposed",
+      "tasks_total": 9
     }
   ]
 }
