@@ -120,6 +120,13 @@ void ExecutionSession::set_stream_sink(IStreamHandle* sink) {
     }
 }
 
+// ADR-0097 D1/D3（E3）：子引擎契约上下文 → NodeExecutor（工具面 / 审批面 / 审计 sink）
+void ExecutionSession::set_subengine_context(std::shared_ptr<SubEngineRuntimeContext> ctx) {
+    if (node_executor_) {
+        node_executor_->set_subengine_context(std::move(ctx));
+    }
+}
+
 nlohmann::json ExecutionSession::build_available_subgraphs_context() const {
     nlohmann::json libs = nlohmann::json::array();
 
@@ -345,8 +352,10 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
         result.success = false;
         result.message = std::string("Node execution failed: ") + e.what();
         // ADR-0094 D3：typed 异常分类（不嗅探 message）；其余失败保持 nullopt。
-        if (dynamic_cast<const ToolNotRegisteredError*>(&e) != nullptr) {
-            result.error_code = ErrorCode::ToolNotRegistered;
+        // ADR-0097 D3：拒绝原因 → 错误码走**单点映射**（ToolNotRegisteredError 亦派生自
+        // ToolCallDeniedError ⇒ 既有语义不变）。
+        if (const auto* denied = dynamic_cast<const ToolCallDeniedError*>(&e)) {
+            result.error_code = map_denial_to_error_code(denied->reason());
         }
         // DSL_CALL nodes that fail (e.g., LLM unavailable) should pause so caller can supply content
         // Wave 2 P0 (Oracle M1): 同样 guard catch 块 — Autonomous 模式跳过暂停

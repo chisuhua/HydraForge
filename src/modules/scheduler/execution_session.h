@@ -147,6 +147,10 @@ public:
     // 2026-12-10：流式脱敏闸口（与 sink 并列；默认 nullptr ⇒ 行为不变，除 fail-closed 格）
     void set_stream_redactor(IStreamRedactor* redactor);
 
+    // ADR-0097 D1/D3（E3）：子引擎契约上下文（**共享所有权**；透传到 NodeExecutor）
+    // 未注入（nullptr）⇒ 执行层完全走宿主路径（行为不变）。
+    void set_subengine_context(std::shared_ptr<struct SubEngineRuntimeContext> ctx);
+
 private:
     ResourceManager& resource_manager_; // ← 成员引用 (PIMPL-lite 后保持)
     IToolRegistry& tool_registry_; // Phase 2 prompt 注入: available_tools 来源（既有注册表，不拥有）

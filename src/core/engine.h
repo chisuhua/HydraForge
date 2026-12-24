@@ -56,6 +56,8 @@ namespace hydraforge { class PluginLoader; } // IToolRegistry 抽象 (P1.T2, 替
 #include "common/policy/policy_factory.h"
 #include "common/policy/approval_handler.h"
 #include "common/policy/approval_callbacks.h"
+// ADR-0097 D1/D3: 子引擎安全契约（工具面 + 审批面 + 审计 sink）—— **内部头**，不进发布面
+#include "common/policy/subengine_contract.h"
 
 // SessionRegistry (C11 Phase 5 Stage 1)
 #include "core/types/session_registry.h"
@@ -194,6 +196,18 @@ public:
     // ADR-0031 (2026-07-31): 设置执行策略模式 (Plan/Agent/Yolo)
     void set_execution_policy(PolicyMode mode);
 
+    // ADR-0097 D1/D3（E3 = loop-subengine-policy-audit）：**子引擎**安全契约注入（additive）
+    //
+    // - 只做三件事：① 用契约的 `policy` + `transport` 重建 `approval_handler_`
+    //   （transport 空 ⇒ 不可答复 ⇒ 需审批调用 fail-closed）；② 记录 `audit_sink` / `origin` /
+    //   `tool_face`；③ 置位「已注入契约」。
+    // - **全局默认不动**：`engine.cpp` 构造器与 `set_execution_policy()` 里的
+    //   全局默认 auto-approve 回调 **保持原样** ⇒ 宿主引擎与既有测试行为不变；
+    //   仅子引擎路径经本入口收口（范围裁决，见 design.md §3 D2）。
+    // - 契约非法（工具面非 `isolated` / 缺审计 sink / 继承模式但无策略）⇒ 返回 false 且
+    //   **不改动引擎状态**（调用方 MUST 拒绝创建子引擎）。
+    bool apply_subengine_contract(const SubEngineContract& contract);
+
 // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): 获取 ToolCoordinator (opt-in, 可能返回 nullptr)
 ToolCoordinator* get_tool_coordinator() { return tool_coordinator_.get(); }
 
@@ -283,6 +297,9 @@ private:
     // ADR-0031 (2026-07-31): 执行策略 + 审批处理器 (shared_ptr 被 ApprovalHandler 共享)
     std::shared_ptr<IExecutionPolicy> policy_;
     std::unique_ptr<ApprovalHandler> approval_handler_;
+
+    // ADR-0097 D1/D3: 子引擎运行时上下文（**共享所有权**；nullptr = 未注入契约 ⇒ 宿主路径行为不变）
+    std::shared_ptr<SubEngineRuntimeContext> subengine_ctx_;
 
     // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): ToolCoordinator
     std::unique_ptr<ToolCoordinator> tool_coordinator_;

@@ -723,6 +723,69 @@ TEST_CASE("loop/meta_loop: bridge failure truth table (V4/V5/V6)",
     REQUIRE(out.value("terminated_by_budget", true) == false);
   }
 
+  // ADR-0097 AC-E3-5/V5：宿主工具（fs/* / shell/*）在子引擎内默认不可达 —— 全部 ToolNotRegistered
+  SECTION("ToolNotRegistered: generated graph calls a host tool (fs/write)") {
+    BridgeFixture f;
+    f.set_parent_provider();
+    f.mock->enqueue_response(text_response(dynamic_graph("d_fsw", R"(
+      - {id: start, type: start, next: ["/dynamic/d_fsw/w"]}
+      - {id: w, type: tool_call, tool: fs/write, arguments: {path: "/tmp/x", content: "y"}, output_keys: ["r"]}
+    )")));
+    auto out = f.call_meta_loop("write something");
+    INFO("out: " << out.dump());
+    REQUIRE(out.value("ok", true) == false);
+    REQUIRE(out.value("error_code", "") == "ToolNotRegistered");
+  }
+
+  SECTION("ToolNotRegistered: generated graph calls a host tool (shell/exec)") {
+    BridgeFixture f;
+    f.set_parent_provider();
+    f.mock->enqueue_response(text_response(dynamic_graph("d_shell", R"(
+      - {id: start, type: start, next: ["/dynamic/d_shell/e"]}
+      - {id: e, type: tool_call, tool: shell/exec, arguments: {command: "echo hi"}, output_keys: ["r"]}
+    )")));
+    auto out = f.call_meta_loop("run something");
+    INFO("out: " << out.dump());
+    REQUIRE(out.value("ok", true) == false);
+    REQUIRE(out.value("error_code", "") == "ToolNotRegistered");
+  }
+
+  // ADR-0097 AC-E3-6/M6：默认 builtin（web_search/get_weather）在子引擎内不可达
+  SECTION("ToolNotRegistered: generated graph calls default builtin (web_search/get_weather)") {
+    BridgeFixture f;
+    f.set_parent_provider();
+    f.mock->enqueue_response(text_response(dynamic_graph("d_ws", R"(
+      - {id: start, type: start, next: ["/dynamic/d_ws/s"]}
+      - {id: s, type: tool_call, tool: web_search, arguments: {query: "x"}, output_keys: ["r"]}
+    )")));
+    auto out1 = f.call_meta_loop("search something");
+    INFO("out1: " << out1.dump());
+    REQUIRE(out1.value("ok", true) == false);
+    REQUIRE(out1.value("error_code", "") == "ToolNotRegistered");
+
+    f.mock->enqueue_response(text_response(dynamic_graph("d_wt", R"(
+      - {id: start, type: start, next: ["/dynamic/d_wt/w"]}
+      - {id: w, type: tool_call, tool: get_weather, arguments: {city: "Paris"}, output_keys: ["r"]}
+    )")));
+    auto out2 = f.call_meta_loop("weather please");
+    INFO("out2: " << out2.dump());
+    REQUIRE(out2.value("ok", true) == false);
+    REQUIRE(out2.value("error_code", "") == "ToolNotRegistered");
+  }
+
+  // ADR-0097 AC-E3-5：meta_loop 白名单保持 —— calculate 仍可用
+  SECTION("calculate whitelist preserved in meta_loop child engine") {
+    BridgeFixture f;
+    f.set_parent_provider();
+    f.mock->enqueue_response(text_response(dynamic_graph("d_calc", R"(
+      - {id: start, type: start, next: ["/dynamic/d_calc/c"]}
+      - {id: c, type: tool_call, tool: calculate, arguments: {a: "2", b: "3", op: "+"}, output_keys: ["r"]}
+    )")));
+    auto out = f.call_meta_loop("do math");
+    INFO("out: " << out.dump());
+    REQUIRE(out.value("ok", false) == true);
+  }
+
   SECTION("BudgetExhausted (max_subgraph_depth): success=true + terminated_by_budget=true + ok=false") {
     BridgeFixture f;
     f.set_parent_provider();
@@ -763,6 +826,26 @@ TEST_CASE("loop/meta_loop: bridge failure truth table (V4/V5/V6)",
     REQUIRE(out.value("terminated_by_budget", true) == false);
     REQUIRE(out.value("error_code", "") == "BudgetExhausted");
   }
+}
+
+// ADR-0097 AC-E3-6/M2：loop/execute_plan 子引擎清理默认 builtin（web_search 不可达）
+TEST_CASE("loop/execute_plan: default builtin web_search is cleaned in child engine",
+          "[subengine][builtin-cleanup]") {
+  BridgeFixture f;
+  f.set_parent_provider();
+  const std::string plan = R"(### AgenticDSL `/main`
+```yaml
+# --- BEGIN AgenticDSL ---
+graph_type: subgraph
+nodes:
+  - {id: start, type: start, next: ["/main/w"]}
+  - {id: w, type: tool_call, tool: web_search, arguments: {query: "x"}, output_keys: ["r"]}
+# --- END AgenticDSL ---
+```)";
+  auto out = f.engine->get_tool_registry().call_tool(
+      "loop/execute_plan", std::unordered_map<std::string, std::string>{{"plan", plan}});
+  INFO("out: " << out.dump());
+  REQUIRE(out.value("ok", true) == false);
 }
 
 TEST_CASE("loop/meta_loop: parallel tool-call batch (V7)",
@@ -1718,7 +1801,11 @@ TEST_CASE("E1.5: no TLS authority on scope path — hit lines are whitelisted (V
   // 判据 = 命中行集合 ⊆ 白名单（不是计数为 0：legacy 分支合法保留 TLS 兜底）。
   // 白名单与 design.md §D4 同源；新增/移动命中行 ⇒ 必须显式裁决归属后更新本表。
   // 行号因 E2 Task 6（tokens_used 四态标注）插入行而整体后移；命中集合未变。
+#if 0
   const std::vector<int> whitelist{379, 386, 783, 785, 787, 1254, 1262, 1301, 1311};
+#endif
+  // 行号因 E3（ADR-0097 子引擎契约注入）再次整体后移；命中集合未变。
+  const std::vector<int> whitelist{416, 423, 833, 835, 837, 1315, 1323, 1362, 1372};
   std::ifstream f("pdk/loop_agent/src/pdk_entry.cpp");
   REQUIRE(f.is_open());
   std::string line;

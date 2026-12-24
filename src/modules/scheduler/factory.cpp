@@ -32,6 +32,8 @@ std::unique_ptr<IScheduler> create(
     // 2026-12-18：脱敏闸口必须与 stream_sink 并列搬运 —— 漏搬 ⇒ TopoScheduler 恒 nullptr
     // ⇒ 敏感工具 + 无 redactor 的 fail-closed 在真实 run() 里完全失效（fail-open 泄漏）。
     ts_config.stream_redactor = config.stream_redactor;
+    // ADR-0097 D1/D3: 子引擎契约上下文（漏搬 ⇒ 子引擎收口失效，宿主退化为 auto-approve）
+    ts_config.subengine_ctx = std::move(config.subengine_ctx);
     return std::make_unique<TopoScheduler>(
         std::move(ts_config),
         tools,

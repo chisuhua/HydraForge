@@ -221,3 +221,34 @@
 - **回滚**：只能退到更严格的 `isolated` / fail-closed；**不**恢复 auto-approve / inherit / `uncensored`；
   回滚路径 = 显式 legacy 例外（登记期限）+ 契约默认 `isolated` + deny 审批。
 - **不删旧断言**：`test_meta_loop_bridge.cpp` 改写时原文逐字保留；`git diff --numstat` 只增不减。
+
+## 6. 附录 — 既有测试迁移批次清单（M7 / AC-E3-6）
+
+> 判据：`grep -rn "make_test_auto_callback(true)" src/ pdk/ include/ examples/ tests/`。
+> 生产路径基线 = 仅 `src/core/engine.cpp` 2 处（M5：本轮**不动**）；其余命中全部为 **test-only 夹具**。
+> **登记期限**：ADR-0095 阶段 B（`enable_turn_loop` 默认翻转）启动前复核（预计 2027-01）；
+> 到期处理：改为显式 `SubEngineContract` 注入 / 测试专用 `ApprovalHandler` fixture，或保留并重新登记期限。
+
+| 批次 | 文件 | 用途 | 处理 |
+|---|---|---|---|
+| B1 | `tests/test_budget_agent_hooks.cpp` | ToolCoordinator 夹具审批回调 | test-only 保留；到期改显式 fixture |
+| B1 | `tests/test_command_registry.cpp` | command 执行测试夹具 | 同上 |
+| B1 | `tests/test_env_validation_hook.cpp` | hook 夹具 | 同上 |
+| B1 | `tests/test_execution_policy.cpp` | 策略单测（真/假回调对照） | 保留（真回调即被测对象） |
+| B1 | `tests/test_hook_source_revocation.cpp` | hook 夹具 | 同上 |
+| B1 | `tests/test_hook_wiring_e2e.cpp` | hook 接线夹具 | 同上 |
+| B1 | `tests/test_tool_cancel_semantics.cpp` | ToolCoordinator 取消夹具 | 同上 |
+| B1 | `tests/test_tool_coordinator.cpp` | ToolCoordinator 单测夹具 | 同上 |
+| B1 | `tests/test_tool_coordinator_hooks.cpp` | ToolCoordinator hook 夹具 | 同上 |
+| B1 | `tests/test_tool_execution_events.cpp` | 事件测试夹具 | 同上 |
+| B1 | `examples/pdk_chat_demo/tests/test_command_help.cpp` | registry 夹具 | 同上 |
+| B1 | `examples/pdk_chat_demo/tests/test_loop_agent_cancellation.cpp` | loop_agent 取消夹具 | 同上 |
+| B1 | `examples/pdk_chat_demo/tests/test_pdk_chat_unknown_command.cpp` | demo 夹具 | 同上 |
+| B1 | `examples/pdk_chat_demo/tests/test_session_tree_commands.cpp` | session 树夹具 | 同上 |
+| B2 | `examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp` | 依赖旧默认 auto-approve 的子引擎 E2E | 本轮已注入契约；旧断言保留（只增不减） |
+| B2 | `examples/pdk_chat_demo/tests/test_loop_agent_*`（autonomous/fork_join/plan_execute） | loop_agent 子引擎 E2E | 本轮子引擎契约 + 内部编排工具 ReadOnly 迁移；回归通过 |
+
+静态守卫基线（由 `tests/test_subengine_security_defaults.cpp` 钉住）：
+- `grep -rn "uncensored" src/ pdk/ include/` ⇒ **0**；
+- `grep -rn "make_test_auto_callback(true)" src/ pdk/ include/` ⇒ **2**（均在 `src/core/engine.cpp` 全局默认，M5 不动）；
+- 上述 `src/ pdk/ include/` 命中不得新增。

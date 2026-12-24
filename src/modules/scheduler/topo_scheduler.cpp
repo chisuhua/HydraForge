@@ -49,6 +49,10 @@ TopoScheduler::TopoScheduler(Config config, IToolRegistry& tool_registry, ILLMPr
     if (config.stream_sink) {
         session_.set_stream_sink(config.stream_sink);
     }
+    // ADR-0097 D1/D3: 子引擎契约上下文（共享所有权；未注入 ⇒ 不调用 ⇒ 宿主路径不变）
+    if (config.subengine_ctx) {
+        session_.set_subengine_context(std::move(config.subengine_ctx));
+    }
     // tf-integration-coverage: 缓存 num_workers,execute_parallel() 读这个成员
     config_num_workers_ = config.num_workers;
 }

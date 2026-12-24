@@ -379,10 +379,14 @@ inline void execute_one_call(const BatchContext& cx, const ToolCall& call, std::
 
   if (local_reject) {
     outcome.result.ok = false;
-    outcome.result.error_code =
-        approval_denied ? ErrorCode::PermissionDenied : ErrorCode::ToolNotRegistered;
+    // ADR-0097 D3：拒绝原因 → 错误码走**单点映射**（`core/types/tool_denial.h`）——
+    // 与 DSL/生成图路径同一判定 ⇒ 同场景同码（不再两处各自折叠）。
+    const DenialReason denial_reason = approval_denied ? DenialReason::denied_by_approval
+                                                        : DenialReason::not_registered;
+    const ErrorCode denial_code = map_denial_to_error_code(denial_reason);
+    outcome.result.error_code = denial_code;
     outcome.result.meta = nlohmann::json{
-        {"error_code", approval_denied ? "PermissionDenied" : "ToolNotRegistered"},
+        {"error_code", error_code_to_string(denial_code)},
         {"error_message", approval_denied
                               ? "Tool '" + call.name + "' requires approval and was denied"
                               : "Tool '" + call.name + "' is not registered"}};

@@ -6,6 +6,7 @@
 #include "common/llm/rate_limit_decorator.h"              // Phase 5: REQ-IPD-004 opt-in
 #include "common/llm/tracing_decorator.h"                 // Phase 6a: ADR-0068 §决策 3 llm.request/llm.response 发射
 #include "common/log/log.h"  // agenticdsl::log facade
+#include "common/policy/fail_closed_readonly_policy.h"  // ADR-0097 D2: 无父策略时的默认策略（ADR-0092 D6）
 // P2.C (2026-06-24): LLM/budget 头文件均移除
 // engine.h 已通过 common/llm/llm_types.h 提供 LLMConfig 完整类型
 // BudgetController 完整类型由 topo_scheduler.h 间接提供 (execution_session.h → budget_controller.h)
@@ -415,6 +416,8 @@ ExecutionResult DSLEngine::run(const LayeredContext& ctx, ExecutionFlag flag) {
     scheduler_cfg.execution_flags = static_cast<int>(flag); // Wave 2 P0: 透传 run flag 到 scheduler
     scheduler_cfg.stream_sink = stream_sink_; // ADR-0072 D1 生产接线（默认 nullptr ⇒ 不变）
   scheduler_cfg.stream_redactor = stream_redactor_; // 2026-12-10 脱敏闸口（默认 nullptr）
+    // ADR-0097 D1/D3: 子引擎契约上下文（nullptr = 宿主路径 ⇒ 行为不变）
+    scheduler_cfg.subengine_ctx = subengine_ctx_;
     auto scheduler_unique = agenticdsl::scheduler::create(
         std::move(scheduler_cfg), *tool_registry_, get_llm_provider(), &full_graphs_);
     IScheduler& scheduler = *scheduler_unique;
@@ -471,6 +474,44 @@ void DSLEngine::set_execution_policy(PolicyMode mode) {
     policy_,
     make_test_auto_callback(true),
     300000);
+}
+
+// ADR-0097 D1/D3（E3）：子引擎安全契约注入。
+// ⚠️ 范围裁决：**不改**上面的全局默认（构造器 / set_execution_policy 的 auto-approve 保持原样），
+//    仅子引擎路径经本入口收口。
+bool DSLEngine::apply_subengine_contract(const SubEngineContract& contract) {
+  std::string reason;
+  if (!validate_subengine_contract(contract, &reason)) {
+    LOG_WARN("ADR-0097: subengine contract rejected (" << reason << ")");
+    return false;
+  }
+
+  // 审批面：用契约里的 policy + transport 重建审批处理器。
+  // - 无父策略 ⇒ FailClosedReadonlyPolicy（ADR-0092 D6 默认策略：ReadOnly 可执行，其余拒绝）
+  // - transport 空 ⇒ ApprovalHandler 第四步「无 callback 拒绝」⇒ 需审批调用 fail-closed
+  std::shared_ptr<IExecutionPolicy> effective_policy = contract.policy;
+  if (!effective_policy) {
+    effective_policy = std::make_shared<FailClosedReadonlyPolicy>();
+  }
+  approval_handler_ = std::make_unique<ApprovalHandler>(
+      effective_policy, contract.transport, contract.approval_timeout_ms);
+
+  // 审计面 + 来源标识（共享所有权 ⇒ 父侧与引擎各持一份，生命周期安全）
+  auto ctx = std::make_shared<SubEngineRuntimeContext>();
+  ctx->tool_face = contract.tool_face;
+  ctx->approval_mode = contract.approval_mode;
+  ctx->origin = contract.origin;
+  ctx->audit_sink = contract.audit_sink;
+  ctx->has_policy = static_cast<bool>(contract.policy);
+  ctx->has_transport = static_cast<bool>(contract.transport);
+  ctx->allowed_tools = contract.allowed_tools;
+  subengine_ctx_ = std::move(ctx);
+
+  LOG_INFO("ADR-0097: subengine contract applied (parent_tool="
+           << contract.origin.parent_tool << ", has_policy="
+           << (contract.policy ? 1 : 0) << ", has_transport="
+           << (contract.transport ? 1 : 0) << ")");
+  return true;
 }
 
 // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): 显式激活 ToolCoordinator (opt-in)

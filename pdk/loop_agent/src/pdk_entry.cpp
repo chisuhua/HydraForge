@@ -28,6 +28,8 @@
 #include <agenticdsl/types/layered_context.h>
 #include <core/engine.h>
 #include "core/types/tool_result.h"  // ADR-0094 D3: ErrorCode / error_code_to_string
+#include "core/types/tool_denial.h"          // ADR-0097 D3：错误码单点映射
+#include "common/policy/subengine_contract.h"// ADR-0097 D1/D3：子引擎契约（内部头）
 #include "agenticdsl/tools/tool_specs.h"
 #include "agenticdsl/tools/tool_declarations.h"
 #include "agenticdsl/tools/free_text_tool_call.h"  // ADR-0091 §二.4: free_text 解析（与 harness 共用）
@@ -225,6 +227,38 @@ inline nlohmann::json run_execute_plan(
     const std::unordered_map<std::string, std::string>& args,
     const LoopScopeBinding& binding);
 
+// ADR-0097 D1/D3（E3）：子引擎契约注入（3 条创建路径共用）。
+// - tool_face = isolated（唯一可用）；
+// - approval_mode = deny_without_parent_policy（loop_agent 拿不到父 IExecutionPolicy ⇒ 缺策略即 fail-closed）；
+// - transport 空（无可答复交互通道 ⇒ 需审批调用 fail-closed）；
+// - audit_sink = 进程内记录器（无 bus 不等于免审计；写失败 ⇒ 调用方 fail-closed）。
+// 返回 false ⇒ 契约被拒（子引擎不得带病运行）。
+static bool apply_loop_subengine_contract(::agenticdsl::DSLEngine& child,
+                                          const std::string& parent_tool,
+                                          const std::string& subengine_kind) {
+    ::agenticdsl::SubEngineContract contract;
+    contract.tool_face = ::agenticdsl::ToolFaceMode::isolated;
+    contract.approval_mode =
+        ::agenticdsl::SubEngineApprovalMode::deny_without_parent_policy;
+    contract.policy = nullptr;   // 无父策略 ⇒ FailClosedReadonlyPolicy 兜底（fail-closed）
+    contract.transport = nullptr; // 无 transport ⇒ 需审批调用 fail-closed
+    contract.audit_sink = std::make_shared<::agenticdsl::InMemoryAuditSink>();
+    contract.origin.parent_tool = parent_tool;
+    contract.origin.subengine_kind = subengine_kind;
+    return child.apply_subengine_contract(contract);
+}
+
+// ADR-0097 D4：子引擎默认 isolated —— 清理 ToolRegistry 构造时注册的 builtin
+// （web_search / get_weather / calculate），只保留子引擎**显式**注册的工具。
+// ⚠️ 不清理会导致「默认注册工具」在无审计/无父策略场景下仍可被子引擎调用。
+static void clear_default_builtin_tools(::agenticdsl::IToolRegistry& reg) {
+    for (const char* name : {"web_search", "get_weather", "calculate"}) {
+        if (reg.has_tool(name)) {
+            reg.unregister_tool_function(name);
+        }
+    }
+}
+
 // ============================================================
 // Wave 2 P0: register_react_support_tools_for_child
 //   Child DSLEngine created by from_markdown has empty ToolRegistry.
@@ -242,7 +276,8 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
             .name = "loop/decide_react",
             .description = "Parse LLM response into ReAct decision (3-level fallback)",
             .domain = "loop",
-            .category = ::agenticdsl::ToolCategory::Execute,
+            // ADR-0097：子引擎内部编排原语（显式注册的本地工具）⇒ 不得因无父审批而被 fail-closed 拦截。
+            .category = ::agenticdsl::ToolCategory::ReadOnly,
             .min_layer = ::agenticdsl::LayerProfile::Workflow,
             .approval = ::agenticdsl::ApprovalPolicy{false, true, false, false},
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
@@ -295,7 +330,8 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
             .name = "loop/process_task",
             .description = "Execute a single task via one bridged LLM call (child engine)",
             .domain = "loop",
-            .category = ::agenticdsl::ToolCategory::Execute,
+            // ADR-0097：子引擎内部编排原语（显式注册的本地工具）⇒ 不得因无父审批而被 fail-closed 拦截。
+            .category = ::agenticdsl::ToolCategory::ReadOnly,
             .min_layer = ::agenticdsl::LayerProfile::Workflow,
             .approval = ::agenticdsl::ApprovalPolicy{false, true, false, false},
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
@@ -316,7 +352,8 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
             .name = "loop/execute_plan",
             .description = "Execute an AgenticDSL plan as a child engine synchronously (child engine)",
             .domain = "loop",
-            .category = ::agenticdsl::ToolCategory::Execute,
+            // ADR-0097：子引擎内部编排原语（显式注册的本地工具）⇒ 不得因无父审批而被 fail-closed 拦截。
+            .category = ::agenticdsl::ToolCategory::ReadOnly,
             .min_layer = ::agenticdsl::LayerProfile::Workflow,
             .approval = ::agenticdsl::ApprovalPolicy{false, true, false, false},
             .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
@@ -484,6 +521,14 @@ inline nlohmann::json run_execute_plan(
                                                                        binding.token);
         auto child = ::agenticdsl::DSLEngine::from_markdown(
             agenticdsl_md, *scoped);
+        // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
+        // 缺策略/无 transport ⇒ 需审批调用 fail-closed；无 sink ⇒ 禁止带病创建。
+        if (!apply_loop_subengine_contract(*child, "loop/execute_plan", "execute_plan")) {
+            return error_result("InvalidParams",
+                "subengine contract injection failed (audit/policy contract invalid)");
+        }
+        // ADR-0097 D4：清理默认 builtin（web_search/get_weather/calculate），避免未审计暴露。
+        clear_default_builtin_tools(child->get_tool_registry());
         child->register_llm_tool(
             "llama-default",
             std::make_unique<ProviderLLMTool>(
@@ -672,6 +717,11 @@ inline nlohmann::json run_meta_loop(
         auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(*provider,
                                                                        binding.token);
         auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *scoped);
+        // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
+        if (!apply_loop_subengine_contract(*child, "loop/meta_loop", "meta_loop")) {
+            return meta_loop_error("InvalidParams",
+                "subengine contract injection failed (audit/policy contract invalid)");
+        }
         child->register_llm_tool(
             "llama-default",
             std::make_unique<ProviderLLMTool>(*scoped, binding.token));
@@ -1076,6 +1126,17 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                     *provider, binding.token);
                 auto child = ::agenticdsl::DSLEngine::from_markdown(
                     agent_content, *scoped);
+                // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
+                if (!apply_loop_subengine_contract(*child, "loop/run", "run")) {
+                    nlohmann::json denied = error_result(
+                        "InvalidParams",
+                        "subengine contract injection failed (audit/policy contract invalid)");
+                    denied["tokens_used"] = 0;
+                    denied["tokens_used_precision"] = "unavailable";
+                    return denied;
+                }
+                // ADR-0097 D4：清理默认 builtin（web_search/get_weather/calculate）。
+                clear_default_builtin_tools(child->get_tool_registry());
 
                 // ADR-0091 §二.6：把 registry 里的工具元数据组装成下发模型的声明集。
                 // `tools` 参数是 JSON 数组（工具名）；空 = 全部已注册工具。

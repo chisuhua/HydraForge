@@ -117,7 +117,17 @@ void NodeExecutor::check_permissions(const std::vector<std::string>& perms, cons
         if (perm.substr(0, 5) == "tool:") {
             std::string tool_name = perm.substr(6); // Extract name after "tool: "
             if (!tool_registry_.has_tool(tool_name)) {
-                throw std::runtime_error("Permission denied: Tool '" + tool_name + "' not available for node: " + node_path);
+                // ADR-0097 D2/D5：生成图自签的 `permissions` **不构成授权** ——
+                // 声明指向未注册的工具 ⇒ 拒绝（授权只读注册表元数据 + 父策略）。
+                // - 子引擎路径：typed 拒绝 + 审计（错误码单点映射 ⇒ ToolNotRegistered）。
+                // - 宿主路径：保持既有行为（裸 std::runtime_error；error_code=nullopt）。
+                if (subengine_ctx_) {
+                    // 自签声明指向未注册工具 ⇒ 不构成授权（T14：denied_by_tool_face / PermissionDenied）
+                    deny_tool_call(tool_name, node_path, DenialReason::denied_by_tool_face,
+                                   "Permission denied: Tool '" + tool_name + "' not available for node: " + node_path);
+                } else {
+                    throw std::runtime_error("Permission denied: Tool '" + tool_name + "' not available for node: " + node_path);
+                }
             }
         }
         // Add more permission checks as needed (network, file, etc.)
@@ -442,8 +452,16 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
             rendered_args[key] = InjaTemplateRenderer::render(tmpl, ctx);
         }
         std::string rendered_tool_name = InjaTemplateRenderer::render(node->tool_name, ctx);
+        // ADR-0097 V1 T11：工具面声明校验优先于注册存在性。
+        if (subengine_ctx_ && subengine_ctx_->tool_face != ToolFaceMode::isolated) {
+            deny_tool_call(rendered_tool_name, node->path, DenialReason::tool_face_not_enabled,
+                           "Tool '" + rendered_tool_name +
+                               "' rejected: tool face is not enabled in this release");
+        }
         if (!tool_registry_.has_tool(rendered_tool_name)) {
-            throw ToolNotRegisteredError("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
+            // ADR-0097 D3：未注册 ⇒ 审计记录（not_registered）+ typed 异常
+            deny_tool_call(rendered_tool_name, node->path, DenialReason::not_registered,
+                           "Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
         }
         // 2026-12-09：优先把工具**执行中的增量**直接推给 sink（真流式）；
         // 生产者不产出增量（工具未接 `stream_chunk`）时回退 V1 完成后切片回放。
@@ -501,6 +519,12 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
     }
 
     std::string rendered_tool_name = InjaTemplateRenderer::render(node->tool_name, ctx);
+    // ADR-0097 V1 T11：工具面声明校验优先于注册存在性。
+    if (subengine_ctx_ && subengine_ctx_->tool_face != ToolFaceMode::isolated) {
+        deny_tool_call(rendered_tool_name, node->path, DenialReason::tool_face_not_enabled,
+                       "Tool '" + rendered_tool_name +
+                           "' rejected: tool face is not enabled in this release");
+    }
     // 1.4a hidden 闸口（DSL act 路径）：与 harness 路径同语义 —— kHidden 工具对模型面不可用，
     // 报「未注册」而非「被隐藏」（避免模型借错误信息枚举 hidden 工具）。
     bool model_hidden = false;
@@ -511,7 +535,9 @@ Context NodeExecutor::execute_tool_call(const ToolCallNode* node, const Context&
         }
     }
     if (model_hidden || !tool_registry_.has_tool(rendered_tool_name)) {
-        throw ToolNotRegisteredError("Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
+        // ADR-0097 D3：未注册 / hidden ⇒ 审计记录（not_registered）+ typed 异常
+        deny_tool_call(rendered_tool_name, node->path, DenialReason::not_registered,
+                       "Tool '" + rendered_tool_name + "' not registered for node: " + node->path);
     }
 
 auto [tool_result, new_context] = dispatch_to_tool(rendered_tool_name, node->path, rendered_args);
@@ -757,6 +783,12 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     std::stop_token token,
     std::function<void(std::string)> stream_chunk,
     std::shared_ptr<StreamGateCounters> counters) {
+  // ADR-0097 D1：工具面判定（非 `isolated` ⇒ **确定性拒绝**，不静默回落）。
+  // 本轮只有 `isolated` 可用；`restricted` / `inherit` 声明即拒（ADR-0097 D4：本轮不开放转发）。
+  if (subengine_ctx_ && subengine_ctx_->tool_face != ToolFaceMode::isolated) {
+    deny_tool_call(tool_name, node_path, DenialReason::tool_face_not_enabled,
+                   "Tool '" + tool_name + "' rejected: tool face is not enabled in this release");
+  }
   // ADR-0092 D1.2 / B2：元数据 MUST 来自注册表，**不得**在调用点现造。
   // 现造会丢掉 `approval` / `exposure` / `domain` ⇒ 策略看到的是一个「无审批声明」的工具。
   ToolMetadata meta;
@@ -770,9 +802,47 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   }
   if (!found_meta) {
     // 查不到 ⇒ 拒绝（D1.2 字面口径，不设旁路）。
+    // ADR-0097 D3/V1 T6：已注册但元数据缺失 ⇒ missing_metadata（PermissionDenied）；
+    // 宿主路径保持既有语义（裸 std::runtime_error）。
+    if (subengine_ctx_) {
+      deny_tool_call(tool_name, node_path, DenialReason::missing_metadata,
+                     "Tool '" + tool_name +
+                         "' has no registry metadata (refusing to execute) at node: " +
+                         node_path);
+    }
     throw std::runtime_error("Tool '" + tool_name +
                              "' has no registry metadata (refusing to execute) at node: " +
                              node_path);
+  }
+
+  // ADR-0097 D1（工具面 isolated 白名单）：已注册但不在允许集合内 ⇒ denied_by_tool_face。
+  if (subengine_ctx_ && !subengine_ctx_->allowed_tools.empty() &&
+      subengine_ctx_->allowed_tools.find(tool_name) == subengine_ctx_->allowed_tools.end()) {
+    deny_tool_call(tool_name, node_path, DenialReason::denied_by_tool_face,
+                   "Tool '" + tool_name +
+                       "' is registered but not allowed by tool face at node: " + node_path);
+  }
+
+  // ADR-0097 V1 T24：审批等待前已收到取消 ⇒ Cancelled（不是 PermissionDenied）。
+  if (subengine_ctx_ && token.stop_requested()) {
+    deny_tool_call(tool_name, node_path, DenialReason::cancelled,
+                   "Tool '" + tool_name + "' cancelled before approval at node: " + node_path);
+  }
+
+  // ADR-0097 V3 T17–T19：同一 `tool_call_id`（调用点）重复进入审批只问一次、只审计一次。
+  bool skip_approval = false;
+  if (subengine_ctx_) {
+    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+    auto it = subengine_memo_.find(node_path);
+    if (it != subengine_memo_.end() && it->second.decided) {
+      if (it->second.denied) {
+        throw ToolCallDeniedError(
+            "Tool '" + tool_name + "' denied (cached decision: " +
+                denial_reason_to_string(it->second.reason) + ") at node: " + node_path,
+            it->second.reason);
+      }
+      skip_approval = true;
+    }
   }
 
   // 危险命令守卫（2026-12-18）：执行回路是**所有**工具调用的汇聚点 ⇒ 判据放在这里。
@@ -842,8 +912,40 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     preview.arguments_json = preview_args.dump();
     preview.risk_summary = "Tool: " + tool_name + " at " + node_path;
 
-    if (!approval_handler_->process_request(meta, tool_ctx, preview)) {
-      throw std::runtime_error("Tool '" + tool_name + "' denied by execution policy at node: " + node_path);
+    const bool approved = skip_approval || approval_handler_->process_request(meta, tool_ctx, preview);
+    if (!approved) {
+      // ADR-0097 D3：拒绝原因归类（子引擎路径，逐行对应 design §4 真值表）——
+      // 无父策略（deny_without_parent_policy）⇒ no_transport（本轮无父策略可继承 ⇒ 不构成授权）；
+      // 无 transport ⇒ no_transport；其余 ⇒ denied_by_approval（父拒绝）。
+      DenialReason reason = DenialReason::denied_by_approval;
+      if (subengine_ctx_) {
+        if (subengine_ctx_->approval_mode == SubEngineApprovalMode::deny_without_parent_policy) {
+          reason = DenialReason::no_transport;
+        } else if (!subengine_ctx_->has_transport) {
+          reason = DenialReason::no_transport;
+        } else if (!subengine_ctx_->has_policy) {
+          reason = DenialReason::no_policy;
+        }
+      }
+      deny_tool_call(tool_name, node_path, reason,
+                     "Tool '" + tool_name + "' denied by execution policy at node: " + node_path);
+    }
+    if (subengine_ctx_) {
+      {
+        std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+        auto& memo = subengine_memo_[node_path];
+        memo.decided = true;
+        memo.denied = false;
+      }
+      // ADR-0097 D3：审计写失败 ⇒ 危险操作**执行前** fail-closed（不得「无审计也执行」）。
+      // 执行前写 `executed` 记录 ⇒ sink 失败时不调用工具。
+      if (!audit_tool_call(tool_name, "executed", node_path)) {
+        LOG_WARN("ADR-0097: audit sink write failed before execution of tool '" << tool_name
+                 << "' ⇒ fail-closed (拒绝执行)");
+        throw ToolCallDeniedError(
+            "Tool '" + tool_name + "' rejected: audit record could not be written (fail-closed)",
+            DenialReason::audit_write_failed);
+      }
     }
 
     nlohmann::json raw_result = tool_registry_.call_tool_with_context(tool_name, args, tool_ctx);
@@ -861,9 +963,11 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     preview.command_line = tool_name;
     preview.risk_summary = "Tool: " + tool_name + " at " + node_path;
     if (!fallback_handler.process_request(meta, tool_ctx, preview)) {
-      throw std::runtime_error("Tool '" + tool_name +
-                               "' denied by ADR-0092 D6 (no approval channel) at node: " +
-                               node_path);
+      // ADR-0097 D3：无审批通道 ⇒ no_transport（fail-closed）
+      deny_tool_call(tool_name, node_path, DenialReason::no_transport,
+                     "Tool '" + tool_name +
+                     "' denied by ADR-0092 D6 (no approval channel) at node: " +
+                     node_path);
     }
 
     nlohmann::json raw_result = tool_registry_.call_tool_with_context(tool_name, args, tool_ctx);
@@ -902,6 +1006,79 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   }
 
   return {std::move(tool_result), Context{}};
+}
+
+// ============================================================================
+// ADR-0097 D3（E3）：子引擎审计 + 拒绝出口
+// ============================================================================
+
+// 审计记录（拒绝 / 执行两个出口都写）。
+// - **不依赖** ToolCoordinator / bus（子引擎无 coordinator + 无 bus ⇒ 事件一条都不发）；
+// - 字段缺失时记 `unavailable`（**不得**伪造）；未注入契约时**不写**（宿主路径行为不变）。
+bool NodeExecutor::audit_tool_call(const std::string& tool_name, const char* policy_result,
+                                   const std::string& call_site_id) {
+  if (!subengine_ctx_ || !subengine_ctx_->audit_sink) {
+    return true;  // 未注入契约 ⇒ 无审计面（宿主路径；行为不变）
+  }
+  {
+    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+    auto it = subengine_memo_.find(call_site_id);
+    if (it != subengine_memo_.end() && it->second.audit_done) {
+      return true;  // 同一 tool_call_id 只审计一次（ADR-0097 V3）
+    }
+  }
+  SubEngineAuditRecord record;
+  record.caller_source = subengine_ctx_->origin.parent_tool;
+  if (!subengine_ctx_->origin.subengine_kind.empty()) {
+    record.caller_source += ":" + subengine_ctx_->origin.subengine_kind;
+  }
+  record.tool = tool_name;
+  record.policy_result = policy_result ? policy_result : "unknown";
+  record.trace_id = subengine_ctx_->origin.run_scope_id.empty()
+                        ? std::string("unavailable")
+                        : subengine_ctx_->origin.run_scope_id;
+  record.tool_call_id = call_site_id.empty() ? std::string("unavailable") : call_site_id;
+  const bool ok = subengine_ctx_->audit_sink->record(record);
+  if (ok && !call_site_id.empty()) {
+    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+    subengine_memo_[call_site_id].audit_done = true;
+  }
+  return ok;
+}
+
+// 拒绝出口：先写审计，再抛 typed 异常（错误码由单点映射决定）。
+// ⚠️ 审计写失败 ⇒ 危险操作 **fail-closed**（不得「无审计也执行」）。
+// ⚠️ **宿主路径（未注入契约）保持既有语义**：
+//    - not_registered 仍抛 ToolNotRegisteredError（execution_session 会分类为 ToolNotRegistered）；
+//    - 其余仍抛裸 std::runtime_error（error_code 仍为 nullopt）。
+//    ⇒ 既有断言零破坏；只有子引擎路径才产出 typed 码 + 审计记录。
+void NodeExecutor::deny_tool_call(const std::string& tool_name, const std::string& node_path,
+                                  DenialReason reason, const std::string& message) {
+  if (!subengine_ctx_) {
+    if (reason == DenialReason::not_registered) {
+      throw ToolNotRegisteredError(message);
+    }
+    throw std::runtime_error(message);  // 宿主路径：行为不变
+  }
+  {
+    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+    auto& memo = subengine_memo_[node_path];
+    memo.decided = true;
+    memo.denied = true;
+    memo.reason = reason;
+  }
+  const bool audit_ok = audit_tool_call(tool_name, denial_reason_to_string(reason), node_path);
+  if (!audit_ok) {
+    LOG_WARN("ADR-0097: audit sink write failed for tool '" << tool_name
+             << "' (reason=" << denial_reason_to_string(reason)
+             << ") ⇒ fail-closed (拒绝执行)");
+    {
+      std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+      subengine_memo_[node_path].reason = DenialReason::audit_write_failed;
+    }
+    throw ToolCallDeniedError(message, DenialReason::audit_write_failed);
+  }
+  throw ToolCallDeniedError(message, reason);
 }
 
 bool NodeExecutor::handle_tool_errors(const ToolCallNode* node, const ToolResult& result) {

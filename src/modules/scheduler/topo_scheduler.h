@@ -54,6 +54,8 @@ public:
         IStreamHandle* stream_sink{nullptr};
         // 2026-12-10（stream-redaction-gate）：脱敏闸口（非拥有，默认 nullptr）
         IStreamRedactor* stream_redactor{nullptr};
+        // ADR-0097 D1/D3: 子引擎契约上下文（共享所有权；nullptr = 未注入 ⇒ 宿主路径行为不变）
+        std::shared_ptr<struct SubEngineRuntimeContext> subengine_ctx{nullptr};
         // Add other config options if needed
         Config() = default;
     };

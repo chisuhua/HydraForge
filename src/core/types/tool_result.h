@@ -214,6 +214,74 @@ inline bool raw_json_is_failure(const nlohmann::json& j) {
 
 }  // namespace detail
 
+// ============================================================================
+// ADR-0097 D3（E3）：工具调用拒绝原因 + 单点错误码映射（唯一真源）
+// ============================================================================
+// - `DenialReason` 是审计记录 `policy_result` 的语义来源。
+// - `map_denial_to_error_code()` 是**唯一**判定函数：DSL（NodeExecutor）路径与
+//   ToolCallExecutor 路径**都必须调用它**，避免同一场景返回不同码（ADR-0097 V2）。
+// - 语义（ADR-0097 D4）：未允许但已注册 ⇒ PermissionDenied；真正不存在 ⇒ ToolNotRegistered。
+//   取消不是权限拒绝 ⇒ Cancelled；本轮未开放的工具面取值 ⇒ InvalidParams。
+// ⚠️ header-only additive（不改既有枚举值 / 不改既有函数签名）⇒ 发布面兼容。
+
+/// 拒绝原因（审计 `policy_result` 取其文本；测试断言此文本）
+enum class DenialReason {
+  /// 工具不在有效注册表中（子引擎 registry 内不存在）⇒ ToolNotRegistered
+  not_registered,
+  /// 工具已注册但被工具面（isolated 等）拒绝 ⇒ PermissionDenied
+  denied_by_tool_face,
+  /// 策略判定需审批且被拒（父拒绝 / 审批回调拒绝）⇒ PermissionDenied
+  denied_by_approval,
+  /// 无可答复 transport（callback 缺失 / 不可答复 / 超时）⇒ PermissionDenied
+  no_transport,
+  /// 无父策略（deny_without_parent_policy 且未注入策略）⇒ PermissionDenied
+  no_policy,
+  /// 注册元数据缺失（拿不到审批元数据）⇒ PermissionDenied（ADR-0092 D1 fail-closed）
+  missing_metadata,
+  /// 被外部 stop_token / request_stop() 取消 ⇒ Cancelled（**不是** PermissionDenied）
+  cancelled,
+  /// 工具面声明了本轮不开放的取值（restricted / inherit）⇒ InvalidParams
+  tool_face_not_enabled,
+  /// 审计写入失败 ⇒ PermissionDenied（危险操作 fail-closed，不得「无审计也执行」）
+  audit_write_failed,
+};
+
+/// 拒绝原因 → 稳定文本（审计记录 `policy_result` 用；测试断言此文本）
+inline const char* denial_reason_to_string(DenialReason reason) {
+  switch (reason) {
+    case DenialReason::not_registered:        return "not_registered";
+    case DenialReason::denied_by_tool_face:   return "denied_by_tool_face";
+    case DenialReason::denied_by_approval:    return "denied_by_approval";
+    case DenialReason::no_transport:          return "no_transport";
+    case DenialReason::no_policy:             return "no_policy";
+    case DenialReason::missing_metadata:      return "missing_metadata";
+    case DenialReason::cancelled:             return "cancelled";
+    case DenialReason::tool_face_not_enabled: return "tool_face_not_enabled";
+    case DenialReason::audit_write_failed:    return "audit_write_failed";
+  }
+  return "unknown";
+}
+
+/// 拒绝原因 → ErrorCode（**唯一真源**；DSL 路径与 ToolCallExecutor 路径共用）
+inline ErrorCode map_denial_to_error_code(DenialReason reason) {
+  switch (reason) {
+    case DenialReason::not_registered:
+      return ErrorCode::ToolNotRegistered;
+    case DenialReason::cancelled:
+      return ErrorCode::Cancelled;
+    case DenialReason::tool_face_not_enabled:
+      return ErrorCode::InvalidParams;
+    case DenialReason::denied_by_tool_face:
+    case DenialReason::denied_by_approval:
+    case DenialReason::no_transport:
+    case DenialReason::no_policy:
+    case DenialReason::missing_metadata:
+    case DenialReason::audit_write_failed:
+      return ErrorCode::PermissionDenied;
+  }
+  return ErrorCode::Unknown;
+}
+
 struct ToolResult;
 
 namespace detail {

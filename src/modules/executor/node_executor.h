@@ -21,6 +21,9 @@
 #include "agenticdsl/contract/i_stream_handle.h" // ADR-0072 D1 阶段 B: IStreamHandle L1 契约层
 // Sprint 19: 改为 IApprovalHandler 抽象 (不再拖入 common/policy/approval_handler.h)
 #include "agenticdsl/policy/iapproval_handler.h" // Sprint 19: 审批处理器抽象 (ADR-0019 §1.4 解耦)
+// ADR-0097 D1/D3（E3）：子引擎契约（工具面 + 审批面 + 审计 sink）与拒绝原因枚举
+#include "common/policy/subengine_contract.h" // 内部头（不进发布面）
+#include "core/types/tool_denial.h"           // DenialReason + 单点错误码映射
 #include <nlohmann/json.hpp>
 #include <atomic>
 #include <stop_token>
@@ -48,9 +51,25 @@ using AppendGraphsCallback = std::function<void(std::vector<ParsedGraph>)>;
 
 // ADR-0094 D3（2026-12-19）：typed 异常 —— 供 ExecutionSession 分类填
 // error_code=ToolNotRegistered（不做 message 字符串嗅探）。
-class ToolNotRegisteredError : public std::runtime_error {
+//
+// ADR-0097 D3（E3）：typed 拒绝异常 —— 携带 `DenialReason` ⇒ 错误码由**单点映射**
+// （`core/types/tool_denial.h::map_denial_to_error_code`）决定，DSL 路径与
+// ToolCallExecutor 路径不再各自判定（ADR-0097 V2 的可机判前提）。
+class ToolCallDeniedError : public std::runtime_error {
 public:
-    using std::runtime_error::runtime_error;
+    ToolCallDeniedError(const std::string& message, DenialReason reason)
+        : std::runtime_error(message), reason_(reason) {}
+    DenialReason reason() const noexcept { return reason_; }
+
+private:
+    DenialReason reason_;
+};
+
+// 未注册工具（既有类型；**派生**自 ToolCallDeniedError ⇒ 既有 dynamic_cast 兼容）
+class ToolNotRegisteredError : public ToolCallDeniedError {
+public:
+    explicit ToolNotRegisteredError(const std::string& message)
+        : ToolCallDeniedError(message, DenialReason::not_registered) {}
 };
 
 class NodeExecutor {
@@ -111,6 +130,16 @@ public:
     void set_stream_sink(IStreamHandle* sink) { stream_sink_ = sink; }
     // 2026-12-10（stream-redaction-gate）：脱敏闸口。非拥有；默认 nullptr。
     void set_stream_redactor(IStreamRedactor* redactor) { stream_redactor_ = redactor; }
+
+    // ADR-0097 D1/D3（E3）：子引擎契约上下文（**共享所有权**；nullptr = 未注入 ⇒ 宿主路径行为不变）
+    //
+    // 注入后本执行器承担三件事：
+    // ① 工具面判定（非 `isolated` ⇒ 确定性拒绝，不静默回落）；
+    // ② 拒绝原因归类（`no_policy` / `no_transport` / `denied_by_approval` / `denied_by_tool_face`）；
+    // ③ 审计记录（拒绝与执行两个出口都写 ⇒ 「无 bus 不等于免审计」）。
+    void set_subengine_context(std::shared_ptr<SubEngineRuntimeContext> ctx) {
+        subengine_ctx_ = std::move(ctx);
+    }
 private:
     // P1.T4: IToolRegistry& (依赖倒置, 通过 has_tool/call_tool/call_llm_tool 多态分派)
     IToolRegistry& tool_registry_;
@@ -144,6 +173,30 @@ private:
     bool stream_active_{false};
     IStreamRedactor* stream_redactor_{nullptr};  // 非拥有（2026-12-10）
     static constexpr size_t kStreamChunkSize = 64;
+
+    // ADR-0097 D1/D3（E3）：子引擎契约上下文（共享所有权；nullptr = 宿主路径）
+    std::shared_ptr<SubEngineRuntimeContext> subengine_ctx_;
+
+    // ADR-0097 V3：同一 `tool_call_id`（调用点）重复进入审批只问一次、只审计一次；
+    // 不同 key 互不去重（并发安全：互斥保护，不在持锁期间调审批回调）。
+    struct SubEngineCallMemo {
+        bool decided = false;
+        bool denied = false;
+        DenialReason reason = DenialReason::not_registered;
+        bool audit_done = false;
+    };
+    std::mutex subengine_memo_mu_;
+    std::unordered_map<std::string, SubEngineCallMemo> subengine_memo_;
+
+    // ADR-0097 D3：审计记录（拒绝 / 执行两个出口都写）
+    // @return true = 写入成功；false = 写失败（调用方 MUST fail-closed）
+    bool audit_tool_call(const std::string& tool_name, const char* policy_result,
+                         const std::string& call_site_id);
+
+    // ADR-0097 D3：拒绝出口 —— 写审计（写失败 ⇒ 审计写失败原因）+ 抛 typed 异常
+    // （错误码由 `map_denial_to_error_code` 单点决定）
+    [[noreturn]] void deny_tool_call(const std::string& tool_name, const std::string& node_path,
+                                     DenialReason reason, const std::string& message);
 
     // 权限检查
     void check_permissions(const std::vector<std::string>& perms, const NodePath& node_path);

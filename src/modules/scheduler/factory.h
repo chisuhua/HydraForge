@@ -23,6 +23,7 @@ class IApprovalHandler; // Sprint 19: 前向声明
 class ToolCoordinator; // C4 Sprint 14 (ADR-0031 P3-P4): 前向声明
 class IStreamHandle;   // ADR-0072 D1 生产接线（change tool-execution-update-streaming）
 class IStreamRedactor;  // 2026-12-10: 流式脱敏闸口（forward decl，避免引入 contract 头）
+struct SubEngineRuntimeContext;  // ADR-0097 D1/D3: 子引擎契约运行期载体（内部头，前向声明避免耦合）
 
 namespace scheduler {
 
@@ -37,6 +38,8 @@ struct SchedulerConfig {
     // 2026-12-10（stream-redaction-gate）：流式脱敏闸口，与 stream_sink 并列传递。
     // 非拥有；调用方保证活过整个 run()。
     IStreamRedactor* stream_redactor{nullptr};
+    // ADR-0097 D1/D3: 子引擎契约上下文（**共享所有权**；nullptr = 未注入契约 ⇒ 宿主路径行为不变）
+    std::shared_ptr<SubEngineRuntimeContext> subengine_ctx{nullptr};
 };
 
 std::unique_ptr<IScheduler> create(
