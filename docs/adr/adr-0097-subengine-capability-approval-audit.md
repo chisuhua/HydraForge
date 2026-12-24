@@ -5,8 +5,8 @@
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md)（turn loop 归 harness）、[ADR-0092](adr-0092-external-tool-security-defaults.md)（外部工具安全/审批默认）、[ADR-0094](adr-0094-meta-loop-harness-bridge.md)（meta 桥接白名单；2026-12-21 as-built 签批）
 **关联文档**: [loop-architecture-2026-12.md](../architecture/loop-architecture-2026-12.md)、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C6`、[loop-contracts-observability-2026-12.md](../architecture/loop-contracts-observability-2026-12.md) `L-I3`
-**关联 change**: `backlog: loop-subengine-policy-audit`（待 planner 立项；E3 垂直切片/OpenSpec）
-**AC 映射**: 本文 Verification V1–V6 ↔ 实施 change AC（立项后回填）
+**关联 change**: `loop-subengine-policy-audit`（E3 change ✅ **change AC verdict 10/10 pass** 2026-12-24；**ADR V1–V6 仅部分闭合，见 Verification**；实现 commit `c0f525e6` 仅在本地分支 `openspec/loop-subengine-policy-audit`，push 待用户确认，归档 `openspec/changes/archive/` 待 P3 执行；验收报告 `.rddf/reviews/loop-subengine-policy-audit-verify.md`，verdict `.rddf/state/verifier/.ac-verdict-loop-subengine-policy-audit.json`，ABI `.rddf/reviews/loop-subengine-policy-audit-abi.md`）
+**AC 映射**: V1 ↔ AC-E3-1｜V2 ↔ AC-E3-2｜V3 ↔ AC-E3-3 + AC-E3-7｜V4 ↔ AC-E3-4 + AC-E3-8｜V5 ↔ AC-E3-5｜V6 ↔ AC-E3-6 + AC-E3-9｜AC-E3-10（治理回填：本次完成 ADR 指针/AC 映射；**objective §11 归档条目仍待 P3**；ship commit `[Reverse Indicator]` 段已具备，2026-12-24）。**状态**：V1/V5/V6 已闭合；V2/V3/V4 未闭合（缺口与证据指针见 Verification 括注）。
 **审稿记录**: [.rddf/reviews/loop-decision-package-2026-12-21.md](../../.rddf/reviews/loop-decision-package-2026-12-21.md)
 
 ---
@@ -88,12 +88,12 @@
 
 ## Verification（可勾选验收判据）
 
-- [ ] **V1 两轴表驱动测试**：工具面（isolated/restricted/inherit；本轮 isolated 为默认）× 审批面（继承/不继承/缺失策略/无 transport）× 元数据（有/无审批要求）× transport（可答复/不可答复）的正反向矩阵。
-- [ ] **V2 错误码语义**：未允许但已注册的宿主工具返回 `PermissionDenied`；真正不存在的工具返回 `ToolNotRegistered`；错误码能穿透 ADR-0023 信封到达 harness/事件/审计。
-- [ ] **V3 审批传播**：父拒绝则子拒绝；需审批调用只询问一次、只审计一次；并行/嵌套审批无死锁；无策略/无元数据/无可答复 transport 时 fail-closed。
-- [ ] **V4 默认安全/无逃生口**：非测试路径无 `make_test_auto_callback(true)` 继承；生成图不能自签权限；不存在 `uncensored` 开关；无 bus 仍需审计（或有明确事件 sink 替代且可断言）。
-- [ ] **V5 宿主工具默认关闭**：`fs/*`、`shell/*` 默认拒绝的负向测试；`loop/meta_loop` 白名单行为保持；若未来开放转发，必须另有 ADR 与测试（本轮不开放）。
-- [ ] **V6 迁移与兼容**：子引擎创建路径（`loop/meta_loop`/`loop/run`/`loop/execute_plan`）的迁移清单；旧测试更新并保留回归覆盖；ADR-0094 D5/V6 旧断言迁移说明。
+- [x] **V1 两轴表驱动测试**（E3 ✅ 已闭合 2026-12-24 ⇒ `.rddf/reviews/loop-subengine-policy-audit-verify.md` AC-E3-1；design §4 规范真值表 T1–T26，26 行 ≥20；`tests/test_subengine_policy_matrix.cpp` 表驱动逐行断言行 id）：工具面（isolated/restricted/inherit；本轮 isolated 为默认）× 审批面（继承/不继承/缺失策略/无 transport）× 元数据（有/无审批要求）× transport（可答复/不可答复）的正反向矩阵。
+- [ ] **V2 错误码语义**（change AC-E3-2 已 pass；**ADR V2 未闭合**：`loop/execute_plan` / `loop/run` 子引擎失败仍折叠为 `Unknown`（`pdk_entry.cpp:552-554,1240-1244`）；矩阵测试用单点映射函数自造观测码，缺 `PermissionDenied`/`ToolNotRegistered` 经 harness tool message / `tool.execution.end` / `tool.audit.completed` 的三端点 E2E 断言）：未允许但已注册的宿主工具返回 `PermissionDenied`；真正不存在的工具返回 `ToolNotRegistered`；错误码能穿透 ADR-0023 信封到达 harness/事件/审计。
+- [ ] **V3 审批传播**（change AC-E3-3 + AC-E3-7 已 pass；**ADR V3 未闭合**：T16/T19 仅单 `NodeExecutor` 设 origin 标签、未构造真实父子嵌套调用链；T18 为四独立 executor + `join()`、无确定性 barrier/超时；三条 loop 创建路径统一 `policy=nullptr,transport=nullptr`，缺真实父策略传播 E2E）：父拒绝则子拒绝；需审批调用只询问一次、只审计一次；并行/嵌套审批无死锁；无策略/无元数据/无可答复 transport 时 fail-closed。
+- [ ] **V4 默认安全/无逃生口**（change AC-E3-4 + AC-E3-8 已 pass；**ADR V4 未闭合**：实际 loop 创建路径的 `InMemoryAuditSink` 由 `pdk_entry.cpp:245` 临时创建、父侧无可读引用/事件导出 ⇒「无 bus 仍审计且可断言」仅有手工注入 seam 的单测证据；全局 `DSLEngine` 默认 auto-approve 仍在 `engine.cpp:471-476`，本切片范围外）：非测试路径无 `make_test_auto_callback(true)` 继承（**限已注入契约的子引擎路径**）；生成图不能自签权限；不存在 `uncensored` 开关；无 bus 仍需审计（或有明确事件 sink 替代且可断言）。
+- [x] **V5 宿主工具默认关闭**（E3 ✅ 已闭合 2026-12-24 ⇒ AC-E3-5；`test_meta_loop_bridge.cpp` `fs/write`/`shell/exec`/`web_search`/`get_weather` ⇒ `ToolNotRegistered`、`calculate` 白名单保持；`loop/execute_plan` builtin 清理负向）：`fs/*`、`shell/*` 默认拒绝的负向测试；`loop/meta_loop` 白名单行为保持；若未来开放转发，必须另有 ADR 与测试（本轮不开放）。
+- [x] **V6 迁移与兼容**（E3 ✅ 已闭合 2026-12-24 ⇒ AC-E3-6 + AC-E3-9；design D6 M1–M7 + §6 附录迁移批次清单；旧断言只增不减 `87/0`；ADR-0094 D5/V6：旧 `fs/read` SECTION 保留于 `test_meta_loop_bridge.cpp:711-724`，新增 `fs/write`/`shell/exec` 负向覆盖；contract 4/4、全量 ctest 396/396、独立仓本地构建/ctest/examples、ABI `compatible` `.rddf/reviews/loop-subengine-policy-audit-abi.md`）：子引擎创建路径（`loop/meta_loop`/`loop/run`/`loop/execute_plan`）的迁移清单；旧测试更新并保留回归覆盖；ADR-0094 D5/V6 旧断言迁移说明。
 
 ## 后续（不在本 ADR 内）
 
