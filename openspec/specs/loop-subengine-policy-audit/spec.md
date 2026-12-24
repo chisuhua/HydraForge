@@ -1,7 +1,7 @@
 # loop-subengine-policy-audit Specification
 
 ## Purpose
-TBD - created by archiving change loop-subengine-policy-audit. Update Purpose after archive.
+子引擎（`loop/meta_loop` / `loop/run` / `loop/execute_plan`）的安全契约（ADR-0097 V1–V6）：工具面与审批面两轴独立、工具面默认 `isolated`、审批面 fail-closed（无策略/无元数据/无可答复 transport 一律拒绝）、生成图 `permissions` 不得自签放大能力、无 bus 仍需可断言审计；错误码按有效注册表存在性单点裁决（未注册 `ToolNotRegistered`、已注册但被拒 `PermissionDenied`）。
 
 ## Requirements
 
