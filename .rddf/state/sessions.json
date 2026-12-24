@@ -2,24 +2,24 @@
   "version": 1,
   "sessions": [
     {
-      "session_id": "rds_467245da6d73",
-      "kind": "stage_builder",
-      "execution_session_id": "ses_d5c714659ffeB2f77g6Y6HfYcs",
+      "session_id": "rds_fcc6ffded9af",
+      "kind": "stage_verify",
+      "execution_session_id": "ses_d5a33e364ffeUFKcaN5S1nuMNy",
       "parent_session_id": null,
       "goal": {
-        "intent": "rdd-builder",
-        "subject": "builder-phase",
-        "expected_outcome": "phase-3-archive"
+        "intent": "rdd-verifier",
+        "subject": "verifier-phase",
+        "expected_outcome": "verifier-done"
       },
-      "state": "active",
+      "state": "completed",
       "attached_changes": [],
-      "context_pointer": ".rddf/state/builder/loop-subengine-policy-audit.json",
-      "started_at": "2026-12-24T00:43:28.659507+00:00",
-      "last_heartbeat": "2026-12-24T00:43:28.659507+00:00",
-      "ended_at": null,
-      "end_reason": null,
+      "context_pointer": ".rddf/state/verifier/",
+      "started_at": "2026-12-24T07:41:24.933205+00:00",
+      "last_heartbeat": "2026-12-24T07:41:24.933205+00:00",
+      "ended_at": "2026-12-24T07:55:40.694045+00:00",
+      "end_reason": "verifier-done",
       "sub_phase": null,
-      "workflow_group": "6bcb98ae-3962-49f7-a29c-b7f74f5adf08",
+      "workflow_group": "1e58bf25-5d8a-465b-b8ce-197b45606834",
       "front_session_id": null,
       "owner_source": "env",
       "execution_scope": "local"
@@ -226,29 +226,26 @@
       "execution_scope": "local"
     },
     {
-      "session_id": "rds_018c5efb8cc8",
-      "kind": "stage_ship",
-      "parent_session_id": "rds_690ec5f6d020",
+      "session_id": "rds_467245da6d73",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d5c714659ffeB2f77g6Y6HfYcs",
+      "parent_session_id": null,
       "goal": {
-        "intent": "guide-ship",
-        "subject": "ship-phase",
-        "expected_outcome": "archive-all"
+        "intent": "rdd-builder",
+        "subject": "builder-phase",
+        "expected_outcome": "phase-3-archive"
       },
-      "state": "completed",
-      "attached_changes": [
-        "session-tree-tui",
-        "chat-streaming-slash-tui"
-      ],
-      "context_pointer": null,
-      "started_at": "2026-08-07T02:49:38.079138+00:00",
-      "last_heartbeat": "2026-08-07T18:00:00+00:00",
-      "ended_at": "2026-08-07T18:00:00+00:00",
-      "end_reason": "guide-ship-completed-batch-wave-2-b",
+      "state": "orphaned",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/builder/loop-subengine-policy-audit.json",
+      "started_at": "2026-12-24T00:43:28.659507+00:00",
+      "last_heartbeat": "2026-12-24T00:43:28.659507+00:00",
+      "ended_at": "2026-12-24T07:41:24.859049+00:00",
+      "end_reason": "heartbeat-timeout",
       "sub_phase": null,
-      "workflow_group": "768fb844-d5bf-4c2c-ae25-667538baa564",
-      "execution_session_id": "my-eci-group-poc_924327",
+      "workflow_group": "6bcb98ae-3962-49f7-a29c-b7f74f5adf08",
       "front_session_id": null,
-      "owner_source": null,
+      "owner_source": "env",
       "execution_scope": "local"
     },
     {
@@ -321,5 +318,5 @@
       "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-12-24T00:43:29.038201+00:00"
+  "updated_at": "2026-12-24T07:55:42.416046+00:00"
 }

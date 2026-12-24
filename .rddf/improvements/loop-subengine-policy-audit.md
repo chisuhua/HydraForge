@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-24 立项草稿完成：metis 1 轮 gap 分析已落本文件头部；范围裁决 = 作者选定「收口 + 显式注入 seam」（全局 `DSLEngine` 默认 auto-approve 不动，仅子引擎路径改）；待 rdd-builder P0 创建 openspec change 四件套）
+## Status: ✅ SHIPPED（2026-12-24：E3 P2 完成（Task 1–11 全绿）→ rdd-verifier 10/10 AC pass（verdict cache codebase_commit 刷新至 a18898ef，`verification_state=passed`）→ P3 archived；实现 commit c0f525e6，closeout+archive commit 92f0e506；归档 openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/；全量 ctest -LE must_realllm 396/396 PASS（housekeeping_pdk_closure 环境 SKIP）；sync-pdk contract 4/4 + PDK_SYNC_NO_GIT=1 通过；ABI 判定 .rddf/reviews/loop-subengine-policy-audit-abi.md=compatible；ADR-0097 回填 V1/V5/V6 勾选，V2/V3/V4 未闭合如实保留）
 
 ## metis 结论（2026-12-24 · 立项 gap 分析，预算 1 轮）
 
