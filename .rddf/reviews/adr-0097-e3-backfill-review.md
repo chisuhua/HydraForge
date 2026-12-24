@@ -40,6 +40,6 @@
 
 ## 后续（待办，不属本次回填）
 
-1. V2/V3/V4 闭合需重新打开实现/验收流程（修复两条 loop 路径错误码透传/固定错误码；补三端点 E2E；真实父子嵌套 + 确定性并行审批测试；loop 路径 sink 父侧可读/事件化）。
-2. objective §11 归档条目由 planner 在 P3 归档后追加（architect 写集不含 `.rddf/roadmap/**`）。
+1. V2/V3/V4 闭合需重新打开实现/验收流程（修复两条 loop 路径错误码透传/固定错误码；补三端点 E2E；真实父子嵌套 + 确定性并行审批测试；loop 路径 sink 父侧可读/事件化）—— **已登记 improvement `loop-subengine-policy-audit-v2-v4-closure`（2026-12-24）**。
+2. objective §11 归档条目由 planner 在 P3 归档后追加（architect 写集不含 `.rddf/roadmap/**`）—— **已完成（2026-12-24，planner）**。
 3. push 需用户确认。

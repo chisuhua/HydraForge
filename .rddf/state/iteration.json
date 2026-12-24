@@ -646,7 +646,7 @@
       "tasks_done": 11,
       "verification": {
         "state": "passed",
-        "verdict_sha": "a18898ef03144ba0d23c07028bae2deed4ffe7c8",
+        "verdict_sha": "c0f525e6e327b4c13aa4a24a3867342916304722",
         "checked_at": "2026-12-24T09:26:12.980945+00:00",
         "route": "archive-ready",
         "loop_count": 0,
@@ -656,11 +656,12 @@
         "archive_ready": true
       },
       "archived_at": "2026-12-24T09:48:00.790201+00:00",
-      "archive_commit_sha": "a18898ef03144ba0d23c07028bae2deed4ffe7c8",
-      "implementation_commit_sha": "a18898ef03144ba0d23c07028bae2deed4ffe7c8",
+      "archive_commit_sha": "92f0e5061fd54c4df70d1e9717268fa01f2ffa47",
+      "implementation_commit_sha": "c0f525e6e327b4c13aa4a24a3867342916304722",
       "plan_path": ".rddf/plans/loop-subengine-policy-audit.md",
       "l2_violation_count_after": 0,
-      "l2_violation_kind": "sim_include_drv"
+      "l2_violation_kind": "sim_include_drv",
+      "archive_path": "openspec/changes/archive/2026-12-24-loop-subengine-policy-audit"
     }
   ]
 }

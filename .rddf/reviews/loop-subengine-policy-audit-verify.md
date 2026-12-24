@@ -52,3 +52,12 @@
 
 - 本 change verifier 轮次：**2 / 3**（第 1 轮 FAIL → builder 修复 → 第 2 轮 PASS）。
 - `rddf rdd-verify` aggregate exit 0；verdict cache fresh at `codebase_commit=c0f525e6`。
+
+## 6. Post-archive addendum（2026-12-24，历史快照勘误）
+
+- 本文档 §3 / §4 / §5 为**第 2 轮验收当时快照**（worktree tip `c0f525e6`）；E3 已归档：
+  - 归档：`openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/`；
+  - main 本地提交链：实现 `c0f525e6` → closeout+archive `92f0e506` → 收尾 `434c9469` → spec Purpose `3d2f0572`（push 待用户确认）；
+  - ADR-0097 关联 change/AC 映射 + V1/V5/V6 勾选/V2/V3/V4 未闭合标注已完成（审稿见 `.rddf/reviews/adr-0097-e3-backfill-review.md`）；objective §10/§11 已由 planner 回填并登记残留债务 improvement `loop-subengine-policy-audit-v2-v4-closure`；
+  - verdict cache / context / verifier state 已收敛到实现提交 `c0f525e6`（closeout/archive 提交为纯文档/台账，不改变 AC 判定）；`codebase_commit_refresh` 历史见 `.ac-verification.jsonl`。
+- 本文 §3 AC-E3-10 的「governance 待办」与 §4 待办 #1/#2 已全部完成；仅 push 仍待用户确认。

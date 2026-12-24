@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: ✅ SHIPPED（2026-12-24：E3 P2 完成（Task 1–11 全绿）→ rdd-verifier 10/10 AC pass（verdict cache codebase_commit 刷新至 a18898ef，`verification_state=passed`）→ P3 archived；实现 commit c0f525e6，closeout+archive commit 92f0e506；归档 openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/；全量 ctest -LE must_realllm 396/396 PASS（housekeeping_pdk_closure 环境 SKIP）；sync-pdk contract 4/4 + PDK_SYNC_NO_GIT=1 通过；ABI 判定 .rddf/reviews/loop-subengine-policy-audit-abi.md=compatible；ADR-0097 回填 V1/V5/V6 勾选，V2/V3/V4 未闭合如实保留）
+## Status: ✅ SHIPPED（2026-12-24：E3 P2 完成（Task 1–11 全绿）→ rdd-verifier 10/10 AC pass（verdict cache 收敛至实现提交 c0f525e6，`verification_state=passed`）→ P3 archived；实现 commit c0f525e6，closeout/archive/收尾/补全 commit 92f0e506 / 434c9469 / 3d2f0572；归档 openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/；全量 ctest -LE must_realllm 396/396 PASS（housekeeping_pdk_closure 环境 SKIP）；sync-pdk contract 4/4 + PDK_SYNC_NO_GIT=1 通过；ABI 判定 .rddf/reviews/loop-subengine-policy-audit-abi.md=compatible；ADR-0097 回填 V1/V5/V6 勾选，V2/V3/V4 未闭合如实保留；残留债务由 improvement loop-subengine-policy-audit-v2-v4-closure 承接）
 
 ## metis 结论（2026-12-24 · 立项 gap 分析，预算 1 轮）
 

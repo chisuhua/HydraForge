@@ -122,6 +122,10 @@ ADR-0096 头部「残留子项归属」行登记的 8 个未覆盖子项（V1/V2
 ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `enable_turn_loop=false` 或从默认工具集
 移除 `loop/meta_loop`（ADR-0095 D3/V7）。
 
+**Gate 4 状态（2026-12-24 更新）**：**未开** —— ADR-0097 仅 change AC verdict 10/10 pass；
+V2/V3/V4 未整条闭合（见 `.rddf/reviews/adr-0097-e3-backfill-review.md`），待
+improvement `loop-subengine-policy-audit-v2-v4-closure` 补齐证据并复审后再评估。
+
 **Gate 5（每段独立提交）**：E1/E2/E3 各自独立 improvement + OpenSpec change + 独立 commit，
 不得合并为一个 change / 一个 commit（避免范围蔓延与不可回滚）。
 
@@ -147,7 +151,10 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
   **✅ 已验收通过（2026-12-24，change AC verdict 10/10 pass）**：实现 commit `c0f525e6`；
   验收报告 `.rddf/reviews/loop-subengine-policy-audit-verify.md`、verdict
   `.rddf/state/verifier/.ac-verdict-loop-subengine-policy-audit.json`；ABI
-  `.rddf/reviews/loop-subengine-policy-audit-abi.md`（compatible）；归档 `openspec/changes/archive/` 待 P3。
+  `.rddf/reviews/loop-subengine-policy-audit-abi.md`（compatible）；归档
+  `openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/`（closeout/archive/收尾 commit
+  `92f0e506` / `434c9469` / `3d2f0572`；push 待确认）；残留 V2/V3/V4 证据缺口 + design D8 判别力实验由
+  improvement `loop-subengine-policy-audit-v2-v4-closure` 承接。
 - **阶段 B 筹备**：`loop-default-path-convergence`（ADR-0095 阶段 B + 迁移矩阵 + 默认值翻转）；
   **只筹备不提前实施**，须等 Gate 3 四条件同时满足。
 - **ADR 指针回填**：ADR-0095/0096/0097/ADR-0023 v1.1 的「关联 change」+ AC 映射回填（architect 侧动作，
@@ -169,3 +176,4 @@ ADR-0097 最小安全闭环完成 ⇒ 之前 demo/推荐配置必须显式 pin `
 | sprint-2026-12 | implementation | **E2 落地并归档**：ADR-0096 V3/V4 + V5-c + V6-c/V6-d 对应代码/测试 AC 通过（run 级单账本/多投影、父子预算真值表、两阶段准入结算、不双写负向断言、四态精度、D4/usage 迁移、独立 ABI 判定）；change `loop-runtime-execution-scope-e2` → 归档 `openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/`；验收 **11/11 pass**（`.rddf/reviews/loop-runtime-execution-scope-e2-verify.md`，verdict `.rddf/state/verifier/.ac-verdict-loop-runtime-execution-scope-e2.json`，`ran_at=2026-12-23T06:27:49Z`）；ABI 判定 `.rddf/reviews/loop-runtime-execution-scope-e2-abi.md`（基线 `2851bed2`，ABI breaking / source-compatible）；全量回归 394/394 PASS（`ctest -LE must_realllm`，1 次负载型 flake 重跑通过，见验收报告） | **Gate 2 满足**（V3 已闭合；V4 补真实投影证据后闭合：`tests/test_chat_session_llm_scope.cpp` 真实 HarnessRunResult/ChatResult/CostTracker/事件 tokens 一致性 + ledger commit_count==1；oracle/critic 复审见 `.rddf/reviews/adr-0096-e2-backfill-review.md`）⇒ **E3（`loop-subengine-policy-audit`，ADR-0097 V1–V6）可立项**（V2 残留空位/V5-c/V6-d 仍为显式残留，不阻塞 Gate 2） | E2 AC-E2-1..10 代码/契约/构建通过；V4 真实投影证据已补齐 |
 | sprint-2026-12 | decision | **E3 立项**：ADR-0097 V1–V6 切片 —— improvement `loop-subengine-policy-audit` 草稿落盘（metis 1 轮 gap 分析，结论落文件头部；AC-E3-1..10；≥20 行表驱动真值表 + 4 类子引擎创建点迁移清单）；作者裁决范围 = **收口 + 显式注入 seam**（新增「子引擎配置注入」入口；`pdk/loop_agent/src/pdk_entry.cpp:674/1077/485` 三处 `from_markdown` 装配点显式注入 fail-closed 审批 + 工具面 + 审计 sink；**全局 `DSLEngine` 默认 auto-approve 不动**，仅子引擎路径改） | ① **Gate 2 满足**（E1/E1.5/E2 全 SHIPPED，ADR-0096 V1–V6 全闭合，末次 commit `d29ab724` 补 V2 残留）⇒ E3 可立项 ② 错误码按**有效注册表存在性**裁决：现状 isolated 子引擎 `fs/*` 未注册 ⇒ 保持 `ToolNotRegistered`（兼容 `test_meta_loop_bridge.cpp:711-724`）；`PermissionDenied` 由受控测试 registry 构造「注册但不允许」，**不得**靠给子引擎注册宿主工具来造（那等于偷开转发，违反 ADR-0097 D4）③ 工具面/审批面**两轴不合并**、不加第三轴；`restricted`/`inherit` 存在但一律确定性拒绝 ④ ADR-0097「关联 change」指针回填属 architect 侧动作，本轮只登记待办 | ① ADR-0095 阶段 B 与 objective Gate 4（默认暴露 `loop/meta_loop`）均以子引擎安全闭环为**技术**前置（Gate 3 时间窗条件另计，最早约 2027-01）② ADR-0097 D4 要求开放宿主工具转发前先定审批/审计/权限边界 ③ metis 1 轮证据：子引擎默认 auto-approve（`engine.cpp:109-113`）、无审计面（`SchedulerConfig` 无 bus 字段）、暴露策略不继承、错误码判定分散、默认 builtin 泄漏 |
 | sprint-2026-12 | implementation | **E3 落地并验收通过**：ADR-0097 V1–V6 切片（子引擎契约 isolated + fail-closed 审批 + 审计 sink + 错误码单点映射 + 迁移/负向守卫）；change `loop-subengine-policy-audit`（实现 commit `c0f525e6`）；验收 **10/10 AC pass**（`.rddf/reviews/loop-subengine-policy-audit-verify.md`，verdict `.rddf/state/verifier/.ac-verdict-loop-subengine-policy-audit.json`）；ABI `.rddf/reviews/loop-subengine-policy-audit-abi.md`（compatible）；全量 ctest 396/396 PASS；独立仓本地构建/ctest/examples 通过（`PDK_SYNC_NO_GIT=1`，未 commit/push） | ADR-0097 回填：**V1/V5/V6 已勾，V2/V3/V4 未闭合**（oracle REJECT → 修正 → critic APPROVE，见 `.rddf/reviews/adr-0097-e3-backfill-review.md`）；归档 `openspec/changes/archive/` 待 P3；push 待用户确认 | builder 侧 AC 全通过；ADR V 未整条闭合部分如实标注（V2 两条 loop 路径错误码折叠 Unknown / V3 缺真实嵌套并行审批证据 / V4 loop 路径 sink 父侧不可读） |
+| sprint-2026-12 | governance | **E3 归档完成 + 残留债务登记**：change `loop-subengine-policy-audit` → 归档 `openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/`；closeout/archive/收尾 commit `92f0e506` / `434c9469` / `3d2f0572`（实现 commit `c0f525e6`）；归档 spec `openspec/specs/loop-subengine-policy-audit/spec.md` Purpose 补齐；登记 improvement `loop-subengine-policy-audit-v2-v4-closure` | **Gate 4 未开**：ADR-0097 仅 V1/V5/V6 闭合，V2/V3/V4 未闭合（oracle/critic 见 `.rddf/reviews/adr-0097-e3-backfill-review.md`）；push 待确认 | builder 完成归档收尾与 spec 补全；残余 V2/V3/V4 证据缺口 + D8 判别力实验已入可追踪 improvement |

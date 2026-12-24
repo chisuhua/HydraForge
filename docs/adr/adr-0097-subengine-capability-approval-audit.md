@@ -5,9 +5,9 @@
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md)（turn loop 归 harness）、[ADR-0092](adr-0092-external-tool-security-defaults.md)（外部工具安全/审批默认）、[ADR-0094](adr-0094-meta-loop-harness-bridge.md)（meta 桥接白名单；2026-12-21 as-built 签批）
 **关联文档**: [loop-architecture-2026-12.md](../architecture/loop-architecture-2026-12.md)、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C6`、[loop-contracts-observability-2026-12.md](../architecture/loop-contracts-observability-2026-12.md) `L-I3`
-**关联 change**: `loop-subengine-policy-audit`（E3 change ✅ **change AC verdict 10/10 pass** 2026-12-24；**ADR V1–V6 仅部分闭合，见 Verification**；实现 commit `c0f525e6` 仅在本地分支 `openspec/loop-subengine-policy-audit`，push 待用户确认，归档 `openspec/changes/archive/` 待 P3 执行；验收报告 `.rddf/reviews/loop-subengine-policy-audit-verify.md`，verdict `.rddf/state/verifier/.ac-verdict-loop-subengine-policy-audit.json`，ABI `.rddf/reviews/loop-subengine-policy-audit-abi.md`）
-**AC 映射**: V1 ↔ AC-E3-1｜V2 ↔ AC-E3-2｜V3 ↔ AC-E3-3 + AC-E3-7｜V4 ↔ AC-E3-4 + AC-E3-8｜V5 ↔ AC-E3-5｜V6 ↔ AC-E3-6 + AC-E3-9｜AC-E3-10（治理回填：本次完成 ADR 指针/AC 映射；**objective §11 归档条目仍待 P3**；ship commit `[Reverse Indicator]` 段已具备，2026-12-24）。**状态**：V1/V5/V6 已闭合；V2/V3/V4 未闭合（缺口与证据指针见 Verification 括注）。
-**审稿记录**: [.rddf/reviews/loop-decision-package-2026-12-21.md](../../.rddf/reviews/loop-decision-package-2026-12-21.md)
+**关联 change**: `loop-subengine-policy-audit`（E3 change ✅ **change AC verdict 10/10 pass** 2026-12-24；**ADR V1–V6 仅部分闭合，见 Verification**；实现 commit `c0f525e6`，closeout/archive/收尾 `92f0e506` / `434c9469` / `3d2f0572`（main 本地，push 待用户确认）；归档 `openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/`；验收报告 `.rddf/reviews/loop-subengine-policy-audit-verify.md`，verdict `.rddf/state/verifier/.ac-verdict-loop-subengine-policy-audit.json`，ABI `.rddf/reviews/loop-subengine-policy-audit-abi.md`；V2/V3/V4 残余由 improvement `loop-subengine-policy-audit-v2-v4-closure` 承接）
+**AC 映射**: V1 ↔ AC-E3-1｜V2 ↔ AC-E3-2｜V3 ↔ AC-E3-3 + AC-E3-7｜V4 ↔ AC-E3-4 + AC-E3-8｜V5 ↔ AC-E3-5｜V6 ↔ AC-E3-6 + AC-E3-9｜AC-E3-10（治理回填：ADR 指针/AC 映射 + objective §11 归档条目 + ship commit `[Reverse Indicator]` 段，已回填 2026-12-24）。**状态**：V1/V5/V6 已闭合；V2/V3/V4 未闭合（缺口与证据指针见 Verification 括注）。
+**审稿记录**: [.rddf/reviews/loop-decision-package-2026-12-21.md](../../.rddf/reviews/loop-decision-package-2026-12-21.md)｜E3 回填审稿：[.rddf/reviews/adr-0097-e3-backfill-review.md](../../.rddf/reviews/adr-0097-e3-backfill-review.md)
 
 ---
 
