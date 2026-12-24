@@ -189,6 +189,15 @@ inline nlohmann::json error_result(const std::string& ec, const std::string& err
     return ok_result(false, ec.c_str(), err);
 }
 
+// ADR-0097 V2（E3.5 AC-1）：子引擎失败错误码透传 —— 读 `ExecutionResult.error_code`
+// （不再折叠为 Unknown）；仅 `error_code == nullopt` 时保留 `Unknown`。
+inline std::string child_result_error_code(const ::agenticdsl::ExecutionResult& r) {
+    if (r.error_code.has_value()) {
+        return ::agenticdsl::detail::error_code_to_string(*r.error_code);
+    }
+    return "Unknown";
+}
+
 // Forward declaration: parse_react_decision 真实定义在 line 147, helper 在 line 99
 // 需要 forward decl 才能在 lambda 内部引用 (C++ 编译顺序约束)
 nlohmann::json parse_react_decision(const std::string& response);
@@ -204,6 +213,8 @@ struct LoopScopeBinding {
     ::agenticdsl::LlmProviderResolver resolver{};
     std::stop_token token{};
     bool scope_hit = false;
+    // ADR-0097 V4（E3.5 AC-3）：父侧可读的审计 sink（按 invocation 隔离；空 ⇒ 每次调用新建）
+    std::shared_ptr<::agenticdsl::IAuditSink> audit_sink{};
 };
 
 inline LoopScopeBinding binding_from_tool_context(
@@ -212,6 +223,7 @@ inline LoopScopeBinding binding_from_tool_context(
     b.resolver = ctx.llm_provider_resolver;
     b.token = ctx.cancel_token;
     b.scope_hit = static_cast<bool>(ctx.llm_provider_resolver);
+    b.audit_sink = ctx.subengine_audit_sink;
     return b;
 }
 
@@ -235,14 +247,19 @@ inline nlohmann::json run_execute_plan(
 // 返回 false ⇒ 契约被拒（子引擎不得带病运行）。
 static bool apply_loop_subengine_contract(::agenticdsl::DSLEngine& child,
                                           const std::string& parent_tool,
-                                          const std::string& subengine_kind) {
+                                          const std::string& subengine_kind,
+                                          const LoopScopeBinding& binding) {
     ::agenticdsl::SubEngineContract contract;
     contract.tool_face = ::agenticdsl::ToolFaceMode::isolated;
     contract.approval_mode =
         ::agenticdsl::SubEngineApprovalMode::deny_without_parent_policy;
     contract.policy = nullptr;   // 无父策略 ⇒ FailClosedReadonlyPolicy 兜底（fail-closed）
     contract.transport = nullptr; // 无 transport ⇒ 需审批调用 fail-closed
-    contract.audit_sink = std::make_shared<::agenticdsl::InMemoryAuditSink>();
+    // ADR-0097 V4（E3.5 AC-3）：父侧提供 sink ⇒ 用它（父侧可读 records，按 invocation 隔离）；
+    // 未提供 ⇒ 本调用新建（生命周期延到调用结束）。
+    contract.audit_sink = binding.audit_sink
+        ? binding.audit_sink
+        : std::make_shared<::agenticdsl::InMemoryAuditSink>();
     contract.origin.parent_tool = parent_tool;
     contract.origin.subengine_kind = subengine_kind;
     return child.apply_subengine_contract(contract);
@@ -523,7 +540,8 @@ inline nlohmann::json run_execute_plan(
             agenticdsl_md, *scoped);
         // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
         // 缺策略/无 transport ⇒ 需审批调用 fail-closed；无 sink ⇒ 禁止带病创建。
-        if (!apply_loop_subengine_contract(*child, "loop/execute_plan", "execute_plan")) {
+        if (!apply_loop_subengine_contract(*child, "loop/execute_plan", "execute_plan",
+                                           binding)) {
             return error_result("InvalidParams",
                 "subengine contract injection failed (audit/policy contract invalid)");
         }
@@ -551,7 +569,7 @@ inline nlohmann::json run_execute_plan(
         output["success"] = result.success;
         output["error_code"] = result.success
             ? nlohmann::json(nullptr)
-            : nlohmann::json("Unknown");
+            : nlohmann::json(child_result_error_code(result));
         if (!result.success && !result.message.empty()) {
             output["error"] = result.message;
         }
@@ -718,7 +736,8 @@ inline nlohmann::json run_meta_loop(
                                                                        binding.token);
         auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *scoped);
         // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
-        if (!apply_loop_subengine_contract(*child, "loop/meta_loop", "meta_loop")) {
+        if (!apply_loop_subengine_contract(*child, "loop/meta_loop", "meta_loop",
+                                           binding)) {
             return meta_loop_error("InvalidParams",
                 "subengine contract injection failed (audit/policy contract invalid)");
         }
@@ -1127,7 +1146,8 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 auto child = ::agenticdsl::DSLEngine::from_markdown(
                     agent_content, *scoped);
                 // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
-                if (!apply_loop_subengine_contract(*child, "loop/run", "run")) {
+                if (!apply_loop_subengine_contract(*child, "loop/run", "run",
+                                                   binding)) {
                     nlohmann::json denied = error_result(
                         "InvalidParams",
                         "subengine contract injection failed (audit/policy contract invalid)");
@@ -1240,7 +1260,9 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 nlohmann::json output;
                 output["success"] = result.success;
                 output["ok"] = result.success;
-                output["error_code"] = result.success ? nullptr : nlohmann::json("Unknown");
+                output["error_code"] = result.success
+                    ? nlohmann::json(nullptr)
+                    : nlohmann::json(child_result_error_code(result));
                 output["error"]   = result.success ? "" : result.message;
                 std::string response_text;
                 if (auto dv = result.final_context.find("decision");

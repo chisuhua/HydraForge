@@ -247,6 +247,7 @@ struct StreamGateCounters {
 
 // ===== ADR-0096 D4 / E2: run 级单账本（前向声明；定义在 common/runtime/run_ledger.h）=====
 class RunLedger;
+class IAuditSink;   // ADR-0097 V4（E3.5 AC-3）：前置声明（定义在 common/policy/subengine_contract.h）
 
 struct ToolCallContext {
  std::string session_id; //所属 Session标识
@@ -296,6 +297,13 @@ struct ToolCallContext {
  // ===== ADR-0096 D4 / E2 additive: run 级单账本（只读投影视图；所有权在宿主 run scope）=====
  /// 非拥有语义但共享控制块 ⇒ 生命周期 ≥ 所有已 join 子调用（ADR-0096 D4）。
  std::shared_ptr<RunLedger> run_ledger;
+
+ // ===== ADR-0097 V4 additive（E3.5 AC-3）：父侧可读的子引擎审计 sink =========
+ /// 非空 ⇒ loop 子引擎**必须**用它作为审计 sink（父侧可读 records）；空 ⇒ 每次调用新建。
+ /// 共享所有权；**按 invocation 隔离**由调用方负责（每次调用建一个新的）。
+ /// ⚠️ 本成员为 addendum：追加后 ToolCallContext 的 sizeof 变化（发布面二进制 ABI breaking，
+ ///    源码兼容）—— 判定见 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`。
+ std::shared_ptr<IAuditSink> subengine_audit_sink;
 };
 
 } // namespace agenticdsl
