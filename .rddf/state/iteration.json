@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-24T17:02:18.419194+00:00",
+  "updated_at": "2026-12-24T21:23:51.059369+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -666,8 +666,9 @@
     {
       "added_at": "2026-12-24T16:12:46.887117+00:00",
       "name": "loop-subengine-policy-audit-v2-v4-closure",
-      "status": "proposed",
-      "tasks_total": 9
+      "status": "in_worktree",
+      "tasks_total": 9,
+      "tasks_done": 9
     }
   ]
 }

@@ -3,7 +3,7 @@
   "version": 1,
   "owner": "rdd-builder",
   "change_name": "loop-subengine-policy-audit-v2-v4-closure",
-  "current_phase": "phase-1.5",
+  "current_phase": "phase-2.5",
   "approval_status": "approved",
   "plan_quality_status": "valid",
   "execution_mode_decision": {
@@ -17,16 +17,23 @@
     "manual_deps": [],
     "cross_repo_pending": []
   },
-  "worktree_path": "",
-  "branch": "",
-  "execution_status": "pending",
-  "review_status": "pending",
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/loop-subengine-policy-audit-v2-v4-closure",
+  "branch": "openspec/loop-subengine-policy-audit-v2-v4-closure",
+  "execution_status": "running",
+  "review_status": "merge",
   "retry_count": 0,
   "max_retries": 3,
   "retry_history": [],
   "phase_pause_history": [],
   "archive_status": "pending",
   "verifier_report_path": ".rddf/state/verifier/.ac-verdict-loop-subengine-policy-audit-v2-v4-closure.json",
-  "updated_at": "2026-12-24T17:02:54.708774+00:00",
-  "improvement_name": "loop-subengine-policy-audit-v2-v4-closure"
+  "updated_at": "2026-12-24T21:23:51.956623+00:00",
+  "improvement_name": "loop-subengine-policy-audit-v2-v4-closure",
+  "artifact_baseline": {
+    "openspec/changes/loop-subengine-policy-audit-v2-v4-closure/design.md": "f175cc82947511eb8378fd4f4294e5360d426a84cc5bf79524a36d9af37e8302",
+    "openspec/changes/loop-subengine-policy-audit-v2-v4-closure/proposal.md": "e5701fff62703fc64ea10052e5fd21f07703b66feee0fa9fb2b659aa4f5b86e3",
+    "openspec/changes/loop-subengine-policy-audit-v2-v4-closure/specs/loop-subengine-policy-audit-v2-v4-closure/spec.md": "883ef4c90b23e9e437aa85a92037fe5d789053f5a2e3d12a17e228a95932e8b3",
+    "openspec/changes/loop-subengine-policy-audit-v2-v4-closure/tasks.md": "c07d6a66fbdcd81bde4dfcb7bed1638fe4578b3b95c7d7eae5fa16fb773d7ac9",
+    ".rddf/plans/loop-subengine-policy-audit-v2-v4-closure.md": "ae11ccffab8b4f6110b483b6a06536978fbaed98000d6c44fc4f690a26f67c6f"
+  }
 }
