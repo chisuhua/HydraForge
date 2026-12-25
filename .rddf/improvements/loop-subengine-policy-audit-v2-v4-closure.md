@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: ✅ SHIPPED（2026-12-25：E3.5 P2 完成（Task 1–9 全绿）→ rdd-verifier 判定 AC-1..AC-4 pass / AC-5 partial（architect 侧动作待办；验收报告 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-verify-r1.md`）→ P3 archived；实现 commit 86896fd2，verifier 报告 commit e018d474，合并/归档 commit 1f96892a；归档 `openspec/changes/archive/2026-12-25-loop-subengine-policy-audit-v2-v4-closure/`；全量 ctest -LE must_realllm 397/397 PASS（housekeeping_pdk_closure 环境 SKIP），ctest 总数 411；sync-pdk contract 4/4；openspec validate --specs 139/139；ABI 判定 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`=breaking（发布面 ToolCallContext 追加成员）；ADR-0097 V2/V3/V4 勾选与 AC 映射回填待 architect）
+## Status: ✅ SHIPPED（2026-12-25：E3.5 P2 完成（Task 1–9 全绿）→ rdd-verifier 判定 AC-1..AC-4 pass；AC-5（ADR 回填）由 architect 于 2026-12-25 补齐并闭合（ADR-0097 V1–V6 全闭合，V3/V4 带范围限定；回填 commit `18b72aeb`、复审记录 `.rddf/reviews/adr-0097-e3-5-backfill-review.md`、V2 补证验收 `.rddf/reviews/adr-0097-v2-evidence-verify.md`）→ P3 archived；实现 commit 86896fd2，verifier 报告 commit e018d474，合并/归档 commit 1f96892a；归档 `openspec/changes/archive/2026-12-25-loop-subengine-policy-audit-v2-v4-closure/`；全量 ctest -LE must_realllm 397/397 PASS（housekeeping_pdk_closure 环境 SKIP），ctest 总数 411；sync-pdk contract 4/4；openspec validate --specs 139/139；ABI 判定 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`=breaking（发布面 ToolCallContext 追加成员）；ADR-0097 V2/V3/V4 勾选与 AC 映射回填已由 architect 完成（2026-12-25））
 
 ## metis 结论（2026-12-24 · 立项 gap 分析，预算 1 轮）
 
