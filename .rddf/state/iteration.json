@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-25T02:30:48.291011+00:00",
+  "updated_at": "2026-12-25T14:04:03.174329+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -686,6 +686,12 @@
       "plan_path": ".rddf/plans/loop-subengine-policy-audit-v2-v4-closure.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-25T13:58:07.760870+00:00",
+      "name": "dslengine-default-auto-approve-tighten",
+      "status": "proposed",
+      "tasks_total": 9
     }
   ]
 }

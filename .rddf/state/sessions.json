@@ -2,6 +2,29 @@
   "version": 1,
   "sessions": [
     {
+      "session_id": "rds_b890bd8225a0",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d52a9622bffeAf3K1bFICygH1C",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-builder",
+        "subject": "builder-phase",
+        "expected_outcome": "phase-3-archive"
+      },
+      "state": "active",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/builder/dslengine-default-auto-approve-tighten.json",
+      "started_at": "2026-12-25T13:56:49.576875+00:00",
+      "last_heartbeat": "2026-12-25T13:56:49.576875+00:00",
+      "ended_at": null,
+      "end_reason": null,
+      "sub_phase": null,
+      "workflow_group": "fd177d41-d91e-4df9-ae98-14ffc3f5efb4",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
+    },
+    {
       "session_id": "rds_3d6bb139ee25",
       "kind": "stage_verify",
       "execution_session_id": "ses_d55609855ffeYr4ygF0MpIWkk3",
@@ -343,5 +366,5 @@
       "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-12-25T00:46:53.693732+00:00"
+  "updated_at": "2026-12-25T13:56:50.276032+00:00"
 }

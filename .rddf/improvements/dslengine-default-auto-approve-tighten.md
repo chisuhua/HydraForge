@@ -1,3 +1,9 @@
+---
+last_feedback_id: feedback-20261225-001
+last_feedback_at: '2026-12-25T14:00:10+00:00'
+feedback_status: noted
+---
+
 # dslengine-default-auto-approve-tighten
 
 **优先级**: 🟠 P1
@@ -81,3 +87,16 @@
 - **风险**：① **误伤** —— 收紧后 ReadOnly/写工具的放行面与错误码都可能变（(1) 与 (3) 的差异）⇒ ADR 二选一 + AC-B1 正反例；② **迁移噪音** —— 必须区分「ToolCoordinator 显式注入点」与「直接构造 `DSLEngine` 的受影响用例」，否则清单被噪音淹没；③ **不可 bisect** —— 一次性切默认会产生中间红态 ⇒ 四段分期；④ **静默改断言** —— 迁移期最容易滑向"改断言让它绿" ⇒ 禁止清单 + 清单登记日期；⑤ **真 LLM 面** —— CI 主动跳过 ≠ 通过 ⇒ AC-B9 逐条登记；⑥ **与 A 的顺序** —— B 先于 A。
 - **估时**：ADR（双审）1–2 天；①加 API 0.5 天；②迁移 = 清单条目数 × 每条处置（实测待估，先出清单再估）；③切默认 0.5 天；④全量回归 + examples 0.5–1 天 ⇒ **先出清单再定总量**（迁移面未枚举前不拍脑袋）。
 - **依赖**：ADR-0092 / ADR-0097（不改其决策语义）；**A（`loop-parent-policy-propagation-channel`）依赖本提案先落地**（否则默认夹具会被传播进子引擎）。
+
+## Feedback
+
+### feedback-20261225-001
+
+- **source**: rdd-builder
+- **kind**: noted
+- **created_at**: 2026-12-25T14:00:10+00:00
+- **resolution**: open
+
+#### Body
+
+载体缺陷登记（不阻断本 change）：improvement 第 9 行 **语义要求** 为 10 个 | 分段的散文，违反 D3 载体契约（每条恰好 5 段、多条以 ;; 分隔）⇒ 官方生成器 fail-loud（实测「第 1 条（第 9 行）实际 10 段，期望 5 段」）；第 8 行 **delta**: modified execution-policy（默认审批面：…）的尾注被并入 capability 名 ⇒ 官方脚本算出的落点目录名被污染。处置：本 change 的 delta 由 builder 在 change 内直产（specs/execution-policy/spec.md），已过官方形态守卫 + 场景守恒；improvement 的决策内容未被改动。请求 planner 后续把载体拆成 ;; 分隔的 5 段需求、**delta** 值收敛为纯 capability 名。

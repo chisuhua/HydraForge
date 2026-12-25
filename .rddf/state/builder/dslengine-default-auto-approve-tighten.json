@@ -1,0 +1,27 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "dslengine-default-auto-approve-tighten",
+  "current_phase": "phase-1",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {},
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "",
+  "branch": "",
+  "execution_status": "pending",
+  "review_status": "pending",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "pending",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-dslengine-default-auto-approve-tighten.json",
+  "updated_at": "2026-12-25T14:06:06.597877+00:00",
+  "improvement_name": "dslengine-default-auto-approve-tighten"
+}
