@@ -69,7 +69,7 @@
 
 ---
 
-## V2 补证路径（可直接执行 · critic SHOULD_FIX 2 的落点）
+## V2 补证路径（critic SHOULD_FIX 2 的落点 · **2026-12-25 已完成**）
 
 **缺什么**
 - `PermissionDenied` 经 **harness 四层**的全链断言：`ToolResult.meta.error_code` / tool message / `tool.execution.end` args.error_code / `tool.audit.completed` args+meta.error_code。
@@ -87,26 +87,80 @@
 - 改动面 = 1 个测试文件、1 个 `TEST_CASE`；**不触及发布面**（不改 `ToolCallContext` ⇒ 无 ABI 变化）⇒ 建议走 `rdd-quick`（小改动，无需新 openspec change / worktree），完成后由 architect 再回填 V2（勾选 + AC 映射 + 证据指针）。
 - 归属：**实现侧（builder）**；architect 不改实现。V2 回填需切 architect。
 
+### ✅ 已完成（2026-12-25）
+
+- **补证 commit**：`18f0f3d2 test(subengine): ADR-0097 V2 证据补证 —— 两码各走完 harness 四层`（主仓已 push）。实现方式与「怎么补」一致：抽出 helper `check_harness_error_code_chain(tool_name, expected_code)`（`examples/pdk_chat_demo/tests/test_subengine_error_code_e2e.cpp:194-250`），两个 `TEST_CASE` 两码各一（`ToolNotRegistered` `:255` / `PermissionDenied` `:264`，输入 `llama-default`）；**未开放 `fs/*`·`shell/*` 宿主转发**，**未改发布面**（`ToolCallContext` 未变 ⇒ 无 ABI 变化 ⇒ 独立仓无需再同步）。
+- **验收**：verifier 第 1 轮报告 `.rddf/reviews/adr-0097-v2-evidence-verify.md` —— 5/5 判据 PASS；独立跑 `ctest -LE must_realllm` ⇒ 397/397（411 总数不变）、`tests/test_sync_pdk_contract.sh` ⇒ 4/4、0 错误；遗留清扫 0 命中；`housekeeping_pdk_closure` 在主仓实跑通过。
+- **判别力消融**：临时把 `child_result_error_code()` 的 `PermissionDenied` 折叠为 `ToolNotRegistered` ⇒ **`PermissionDenied` 新用例四层断言（`:236/:240/:243/:246/:248`）+ 既有用例 `:151` 变红**（⚠️ `ToolNotRegistered` 对照用例在该突变下本就应保持绿，**不是**"两码全红"）；恢复后 `62 assertions / 9 test cases` 全绿，`git diff 86896fd2 HEAD -- {4 个生产实现文件}` ⇒ 空（突变已完全恢复）。
+- **ADR 回填**：V2 `[ ]` → `[x]`（证据 = T7/T8 语义直证 + 两码四层全链补证 + `llama-default` 定位为 `missing_metadata ⇒ PermissionDenied` 全链样本且**不构成宿主转发证据** + `nullopt ⇒ Unknown` 负向保持）；头部 L8/L9/L10 状态一致化。
+- **消融事实在 ADR 内的处置**：ADR **不复述**消融过程与行号（易错），只留验收报告指针 —— 事实记录留在 `.rddf/reviews/adr-0097-v2-evidence-verify.md` 与本节。
+
 ---
 
 ## 结论
 
-- **V2 保持未闭合**（`[ ]`）—— 机制已证（两码共用 `child_result_error_code()` 单一透传通道），但**证据按码分列**，`PermissionDenied` 的 harness 四层断言未覆盖 ⇒ 不做推断性勾选（这正是 E3.5 要消除的"假绿模式"的同一条纪律）。
+- **V2 已闭合**（`[x]`，2026-12-25 补证后）—— 语义直证 = 受控 registry 的 T7（未注册 ⇒ `ToolNotRegistered`）/ T8（已注册未允许 ⇒ `PermissionDenied` / `denied_by_tool_face`）；全链补证 = 两码各走完 harness 四层（helper `check_harness_error_code_chain`，`ToolNotRegistered` / `PermissionDenied` 各一）；`llama-default` 仅为 `missing_metadata ⇒ PermissionDenied`（ADR-0092 D1）的全链样本，**不构成宿主转发证据**（D4 转发面仍默认关闭）；`error_code==nullopt ⇒ Unknown` 负向保持。
 - **V3 按范围裁决 (a) 限定闭合**（`[x]`）—— 闭合范围 = 显式继承时的契约层审批传播；生产父策略通道未建立，已前置限定语 + 登记残余。
 - **V4 按范围限定闭合**（`[x]`）—— 走 `IAuditSink` 备选；父侧可读以按 invocation 显式注入 `subengine_audit_sink` 为前提；全局默认 auto-approve 保留为范围外限定。
-- **头部口径**：V1/V5/V6 已闭合；V3/V4 按 Verification 标明范围闭合；V2 待补全链断言 —— **不写"V1–V6 已闭合"**。
-- **AC-5（E3.5 的 ADR 回填项）状态**：**部分完成** —— 回填动作已落地并经 oracle→critic 审稿；但 AC-5 的原始文本要求"回填 V2/V3/V4 + 落 critic APPROVE 记录"，因 V2 诚实判为未闭合（补证路径已登记、待 builder 实施），故 AC-5 记为 **partial**，留待 V2 补证后由 architect 补勾。
+- **头部口径**：L8 / L9 / L10 三处一致 —— V1–V6 按 Verification 标明范围闭合；V3 不含生产父策略接线，V4 不含全局默认 auto-approve（详见各条括注）。**不写裸"V1–V6 已闭合"**。
+- **AC-5（E3.5 的 ADR 回填项）状态**：**闭合** —— V2/V3/V4 均已回填并落盘，两轮 oracle + 两轮 critic 的逐轮结论与处置记于本文件；V2 的补证用例与其独立验收报告一并落盘（`18f0f3d2` / `.rddf/reviews/adr-0097-v2-evidence-verify.md`）。
 
 ### 对已归档 verdict 的更正（如实记录）
 
-- verifier 轮（`.ac-verdict-loop-subengine-policy-audit-v2-v4-closure.json`）的 AC-1 判词写的是"错误码透传实现与四层端到端断言齐备"，实际四层断言只覆盖 `ToolNotRegistered` ⇒ **该判词对"两码全链"这一要素给宽了**（oracle 第 1 轮发现）。归档已 push，历史 verdict cache 不改写；此处如实记录，并以本记录的 V2 判定（未闭合）+ ADR V2 括注为准。
+- verifier 轮（`.ac-verdict-loop-subengine-policy-audit-v2-v4-closure.json`）的 AC-1 判词写的是"错误码透传实现与四层端到端断言齐备"，实际四层断言只覆盖 `ToolNotRegistered` ⇒ **该判词对"两码全链"这一要素给宽了**（oracle 第 1 轮发现）。归档已 push，历史 verdict cache 不改写；此处如实记录。**后续（2026-12-25）**：该缺口已由 V2 补证闭合（两码各走完 harness 四层，见上节「已完成」），ADR V2 判定由「未闭合」改为「已闭合」；历史 verdict cache 仍不改写（归档记录不追溯改写），本节与 ADR V2 括注为准。
 
 ---
 
 ## 遗留与后续（待办，不属本次回填）
 
-1. **V2 补证用例**（本文件「V2 补证路径」小节）⇒ builder（建议 `rdd-quick`）⇒ architect 回填 V2。
+1. ~~**V2 补证用例**~~ —— ✅ **已完成 2026-12-25**（`18f0f3d2` + 独立验收 `.rddf/reviews/adr-0097-v2-evidence-verify.md`；见上节「已完成」）。
 2. **生产 `loop/*` 父策略透传通道**（E3.5 范围裁决的选项 b）⇒ 另立 ADR/change；不在 ADR-0097 D1–D5 范围；立项属 planner。
 3. **全局 `DSLEngine` 默认 auto-approve**（`engine.cpp:113,471-476`）⇒ 本 ADR 范围外，另案跟踪。
 4. **独立仓发布**：已执行（`hydraforge-pdk` `df0dd1b` 已 push `origin/main`）；发布面 ABI = **breaking**（`ToolCallContext` 追加成员 ⇒ `sizeof` 变），已如实记录。
 5. **主仓 push**：`9f8a85a6` 已 push（`85437bf3..9f8a85a6`）。
+
+---
+
+## 复审轮次记录（2026-12-25 · V2 补证后的回填轮）
+
+### oracle 复审轮 — **REJECT**（2 个 BLOCKER，均已处置）
+
+| # | finding | 处置 |
+|---|---|---|
+| B1 | **头部 L8 未同步**：L8 仍写「ADR V1–V6 仅部分闭合」，与本轮拟改的 L9「按范围闭合」并存 ⇒ 违背"头部状态一致化"的 intent | ✅ 已改：L8 → 「**ADR V1–V6 按 Verification 标明范围闭合，见 Verification**」 |
+| B2 | **消融结果被写成事实错误**：草稿写「折叠 `PermissionDenied` → `ToolNotRegistered` ⇒ **两码四层断言全红**」；实测记录是「`PermissionDenied` 新用例四层红 + 既有 `:151`」—— 该突变下本就期待 `ToolNotRegistered` 的对照用例**不会红** | ✅ 已改：ADR 内**删除该表述**（消融过程与行号只留验收报告指针）；本记录「已完成」小节按实测事实重述（并显式标注"不是两码全红"） |
+| S1 | 证据归属过宽：`|llama-default` 是子引擎本地 LLM 工具（`register_llm_tool()` 不写 metadata ⇒ `missing_metadata`），**不是**宿主工具、也不是 `denied_by_tool_face` | ✅ 已改：ADR V2 括注把「已注册但未允许 ⇒ PermissionDenied」的语义直证改指**受控 registry 的 T7/T8**（`tests/test_subengine_policy_matrix.cpp:293-304`），并写明 `llama-default` **仅为 `missing_metadata ⇒ PermissionDenied` 的全链样本，不构成宿主转发证据**（D4 转发面仍默认关闭） |
+| S2 | 「生产实现与归档 commit 逐字一致」范围过宽 | ✅ 已改：ADR 内不再复述该表述；验收报告侧已限定为实际比较过的 4 个生产实现文件（`git diff 86896fd2 HEAD -- {4 files}` ⇒ 空） |
+| S3 | V2 括注过长 | ✅ 已改：ADR V2 括注压缩为「判据闭合 + T7/T8 语义直证 + 两码四层全链补证 + `llama-default` 定位 + nullopt 负向保持 + 报告指针」；消融过程/62-9/五行明细全部留在验收报告 |
+
+oracle 同时确认：上一轮 5 条 finding **全部闭合**；`nullopt ⇒ Unknown` 负向用例是有效回归覆盖（模板渲染异常不被赋予 typed denial code ⇒ `child_result_error_code()` 对 `nullopt` 保留 `Unknown`），**不是噪声**，且 AC-1 明文要求。
+
+### critic 复审轮 — **REJECT**（1 个 BLOCKER + 1 个 SHOULD_FIX，均已处置）
+
+| # | finding | 处置 |
+|---|---|---|
+| B3 | **ADR L10 未同步**：L10 仍写「V2 保持未闭合的裁决与补证路径同文」，与 L8/L9/L92 的「V2 已闭合」**自相矛盾**（读者无法判断 V2 当前状态） | ✅ 已改：L10 括注改为「oracle 第 1 轮 REJECT → 修正 → critic 第 1 轮 APPROVE_WITH_CONDITIONS → V2 补证 2026-12-25 → oracle 复审 REJECT → 修正 → critic 复审；逐轮结论与处置同文」（去掉"V2 保持未闭合"的现状陈述） |
+| S4 | **复审记录状态未回填**：仍保留「V2 补证路径（可直接执行…）」原文、结论段仍为「V2 保持未闭合」/「AC-5 记为 partial」/ 待办第 1 条未完成 ⇒ 与 ADR L9/L92 的「V2 已闭合」矛盾，闭合证据链不完整 | ✅ 已改：小节标题加「**2026-12-25 已完成**」+ 新增「✅ 已完成」子节（补证 commit / 验收报告 / 消融实测事实 / ADR 回填内容 / ADR 内不复述消融的处置）；结论段 V2 改「已闭合」+ 头部口径改 L8/L9/L10 三处一致 + AC-5 改「闭合」；verdict 更正段追加「后续：缺口已由补证闭合」；待办第 1 条标记完成 |
+
+critic 同时确认：oracle B2（消融表述）已闭合、证据归属通过、头部/范围自洽**除 L10 外**通过。
+
+### 闭合核验（critic 给出的判据）
+
+critic 指定的核验命令：`grep -n "保持未闭合\|待补\|partial" docs/adr/adr-0097-subengine-capability-approval-audit.md .rddf/reviews/adr-0097-e3-5-backfill-review.md` —— 执行结果与逐处比对见下节「闭合核验结果」。
+
+**评审预算说明**：同一 ADR 的 critic 评审已达 2 轮（第 1 轮 APPROVE_WITH_CONDITIONS、第 2 轮 REJECT）。按治理面「同一 change 最多 2 轮 critic；第 3 轮须用户明确批准」，本轮**未再送第 3 轮 critic**，改以 critic 自身给出的核验判据（grep + 逐处比对）作为 B3/S4 的闭合证据；如需独立复核第 3 轮，须用户批准后追加。
+
+### 闭合核验结果（critic 给出的判据，逐字执行）
+
+```
+$ grep -n "保持未闭合\|待补\|partial" docs/adr/adr-0097-subengine-capability-approval-audit.md .rddf/reviews/adr-0097-e3-5-backfill-review.md
+.rddf/reviews/adr-0097-e3-5-backfill-review.md:44:   - **处置**：头部状态摘要写「V1/V5/V6 已闭合；…；V2 待补 `PermissionDenied` 的 harness 四层全链断言」；…
+.rddf/reviews/adr-0097-e3-5-backfill-review.md:142:| B3 | **ADR L10 未同步**：L10 仍写「V2 保持未闭合的裁决与补证路径同文」… | ✅ 已改：…
+.rddf/reviews/adr-0097-e3-5-backfill-review.md:143:| S4 | **复审记录状态未回填**：… 结论段仍为「V2 保持未闭合」/「AC-5 记为 partial」… | ✅ 已改：…
+.rddf/reviews/adr-0097-e3-5-backfill-review.md:149:critic 指定的核验命令：`grep -n "保持未闭合\|待补\|partial" …`
+```
+
+- **ADR 文件：0 命中** ⇒ V2/V3/V4 各条与 L8/L9/L10 三处头部**无任何"保持未闭合 / 待补 / partial"的现状陈述**。
+- **复审记录：4 处命中，逐处核对全部是历史语境**（非现状陈述）：`:44` = oracle 第 1 轮 finding 的原文引述（处置记录里引述当时的措辞）；`:142` = critic 复审 B3 finding 对 L10 旧措辞的引述；`:143` = critic 复审 S4 finding 对旧结论段的引述；`:149` = 核验命令本身。
+- **逐处一致性比对**（ADR 内部）：L8「V1–V6 按 Verification 标明范围闭合」／ L9「V1–V6 按 Verification 标明范围闭合；V3 不含生产父策略接线，V4 不含全局默认 auto-approve」／ L10「…V2 补证 2026-12-25…」／ V2 `[x]`（T7/T8 + 两码四层补证 + `llama-default` 定位 + nullopt 负向）／ V3 `[x]`（生产三路径仍 `policy=nullptr, transport=nullptr`）／ V4 `[x]`（未注入仍内部 sink + 全局 auto-approve 范围外）⇒ **六处口径一致，无自相矛盾**。
+- 治理脚本复核：`tools/adr_lint.py`、`tools/docs_drift_audit.py`、`tools/check_adr_status_parity.py`、`tools/check_rddf_status.py`、`tools/check_improvement_ledger.py`、`tools/gen-improvement-index.py --check`、`openspec validate --specs` ⇒ 全绿（见本次回填 commit 的门禁输出）。
