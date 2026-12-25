@@ -5,6 +5,7 @@
 // 最后修改日期：2026-07-31
 #pragma once
 
+#include "agenticdsl/policy/approval_types.h"  // ApprovalOutcome（ADR-0098 D2）
 #include "agenticdsl/policy/iexecution_policy.h"  // 复用值类型: ToolMetadata, ToolCallContext, ToolPreview
 
 namespace agenticdsl {
@@ -32,11 +33,12 @@ class IApprovalHandler {
    * @param meta 工具元数据
    * @param ctx  工具调用上下文
    * @param preview 工具预览 (diff_text / command_line / 等)
-   * @return true=approve, false=deny/timeout
+   * @return 结构化审批结果（ADR-0098 D2）：`approved` / `denied_by_policy` /
+   *         `no_transport` / `denied_by_approval`
    */
-  virtual bool process_request(const ToolMetadata& meta,
-                               const ToolCallContext& ctx,
-                               const ToolPreview& preview) = 0;
+  virtual ApprovalOutcome process_request(const ToolMetadata& meta,
+                                           const ToolCallContext& ctx,
+                                           const ToolPreview& preview) = 0;
 };
 
 }  // namespace agenticdsl

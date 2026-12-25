@@ -84,8 +84,8 @@ public:
 
 class MockApprovalHandler : public agenticdsl::IApprovalHandler {
 public:
-    bool process_request(const agenticdsl::ToolMetadata&, const agenticdsl::ToolCallContext&, const agenticdsl::ToolPreview&) override {
-        return true;
+    agenticdsl::ApprovalOutcome process_request(const agenticdsl::ToolMetadata&, const agenticdsl::ToolCallContext&, const agenticdsl::ToolPreview&) override {
+        return agenticdsl::ApprovalOutcome::approved;
     }
 };
 

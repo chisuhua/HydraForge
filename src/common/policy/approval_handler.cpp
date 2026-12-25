@@ -31,31 +31,33 @@ ApprovalHandler::ApprovalHandler(
       callback_(std::move(callback)),
       default_timeout_ms_(default_timeout_ms) {}
 
-bool ApprovalHandler::process_request(const ToolMetadata& meta,
-                                     const ToolCallContext& ctx,
-                                     const ToolPreview& preview) {
+ApprovalOutcome ApprovalHandler::process_request(const ToolMetadata& meta,
+                                                 const ToolCallContext& ctx,
+                                                 const ToolPreview& preview) {
   if (!policy_) {
-    return false;  // 防御: 无 policy 拒绝
+    return ApprovalOutcome::denied_by_policy;  // 防御: 无 policy 拒绝
   }
 
   // Step 1: 检查 should_execute (Plan 模式可能 false)
   if (!policy_->should_execute(meta, ctx)) {
-    return false;  // Plan 模式不自动执行
+    return ApprovalOutcome::denied_by_policy;  // Plan 模式不自动执行
   }
 
   // Step 2: 检查 can_skip (ReadOnly 工具可跳过审批)
   if (policy_->can_skip(meta, ctx)) {
-    return true;  // 跳过审批直接放行
+    return ApprovalOutcome::approved;  // 跳过审批直接放行
   }
 
   // Step 3: 检查 requires_approval
   if (!policy_->requires_approval(meta, ctx)) {
-    return true;  // 不需要审批直接放行
+    return ApprovalOutcome::approved;  // 不需要审批直接放行
   }
 
   // Step 4: 需要审批, 构造 ApprovalRequest + 调用 callback
+  // ⚠ ADR-0098 D2：**无 callback ⇒ no_transport**（与「callback 明确拒绝」区分开；
+  //   执行器据此归因，不猜）。
   if (!callback_) {
-    return false;  // 防御: 无 callback 拒绝 (defense-in-depth)
+    return ApprovalOutcome::no_transport;  // 防御: 无审批通道拒绝 (fail-closed)
   }
 
   // 构造 ApprovalRequest (request_id 来自 ctx 或生成新)
@@ -72,7 +74,9 @@ bool ApprovalHandler::process_request(const ToolMetadata& meta,
     std::chrono::steady_clock::now()
   };
 
-  return callback_(req, default_timeout_ms_);
+  // ⚠ 本期不区分「拒绝 / 超时 / 不可答复」⇒ 一律 denied_by_approval（ADR-0098 D2 残余）。
+  return callback_(req, default_timeout_ms_) ? ApprovalOutcome::approved
+                                             : ApprovalOutcome::denied_by_approval;
 }
 
 }  // namespace agenticdsl

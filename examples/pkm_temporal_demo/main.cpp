@@ -53,6 +53,13 @@ int main(int argc, char** argv) {
   // 在引擎已有的 ToolRegistry 上注册 5 个 temporal/* 工具
   pdk_register_tools(engine->get_tool_registry());
 
+  // ADR-0098 D3：默认审批面已收紧为 fail-closed（需审批工具无通道 ⇒ 拒绝）。
+  // 本 demo 的 mock 场景是演示用途 ⇒ 显式注入审批通道（宿主直接路径唯一 opt-in API）。
+  if (args.mode == DemoMode::Mock) {
+    engine->set_approval_callback(
+        [](const agenticdsl::ApprovalRequest&, int) { return true; });
+  }
+
   std::cout << "=== PKM Temporal Demo ===\n"
             << "Scenario: " << args.scenario << "\n"
             << "Mode: " << (args.mode == DemoMode::Mock ? "Mock" : "Real") << "\n"

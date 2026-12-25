@@ -73,40 +73,40 @@ int main() {
             return 1;
         }
 
-        // 2) 注册 calculate 工具
-        engine->register_tool(
-            "calculate",
-            agenticdsl::ToolMetadata{"calculate", "Calculate arithmetic expression", "example",
-                agenticdsl::ToolCategory::ReadOnly, agenticdsl::LayerProfile::Workflow},
-            [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
-                auto a_it = args.find("a");
-                auto b_it = args.find("b");
-                auto op_it = args.find("op");
-                if (a_it == args.end() || b_it == args.end()) {
-                    return nlohmann::json{{"error", "missing a/b argument"}};
-                }
-                int a = std::stoi(a_it->second);
-                int b = std::stoi(b_it->second);
-                std::string op = (op_it != args.end()) ? op_it->second : "+";
+        // 2) 注册 calculate 工具（若内置已注册则复用 —— 保持示例在 registry 预注册内置工具后仍可运行）
+        if (!engine->get_tool_registry().has_tool("calculate")) {
+            engine->register_tool(
+                "calculate",
+                agenticdsl::ToolMetadata{"calculate", "Calculate arithmetic expression", "example",
+                    agenticdsl::ToolCategory::ReadOnly, agenticdsl::LayerProfile::Workflow},
+                [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+                    auto a_it = args.find("a");
+                    auto b_it = args.find("b");
+                    auto op_it = args.find("op");
+                    if (a_it == args.end() || b_it == args.end()) {
+                        return nlohmann::json{{"error", "missing a/b argument"}};
+                    }
+                    int a = std::stoi(a_it->second);
+                    int b = std::stoi(b_it->second);
+                    std::string op = (op_it != args.end()) ? op_it->second : "+";
 
-                int result = 0;
-                if (op == "+") result = a + b;
-                else if (op == "-") result = a - b;
-                else if (op == "*") result = a * b;
-                else if (op == "/" && b != 0) result = a / b;
-                else return nlohmann::json{{"error", "unsupported op: " + op}};
+                    int result = 0;
+                    if (op == "+") result = a + b;
+                    else if (op == "-") result = a - b;
+                    else if (op == "*") result = a * b;
+                    else if (op == "/" && b != 0) result = a / b;
+                    else return nlohmann::json{{"error", "unsupported op: " + op}};
 
-                return nlohmann::json{{"result", result}};
-            });
+                    return nlohmann::json{{"result", result}};
+                });
+        }
 
         // 3) 获取 MockLLMProvider 并配置响应 (拦截 llm_call)
-        auto* mock = dynamic_cast<agenticdsl::MockLLMProvider*>(
-            engine->get_llm_provider());
-        if (!mock) {
-            std::cerr << "[ERROR] engine is not using MockLLMProvider\n";
-            return 1;
-        }
+        // 默认 provider 可能被 decorator 包装；--mock 场景显式注入裸 MockLLMProvider。
+        auto mock_owned = std::make_unique<agenticdsl::MockLLMProvider>();
+        auto* mock = mock_owned.get();
         mock->set_fixed_response(kMockLlmResponse);
+        engine->set_llm_provider(std::move(mock_owned));
 
         // 4) 准备初始 Context
         agenticdsl::Context ctx;

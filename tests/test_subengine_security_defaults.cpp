@@ -76,7 +76,7 @@ int count_lines_containing(const std::filesystem::path& root, const std::string&
 
 TEST_CASE("ADR-0097 V4: subengine contract seam disables inherited auto-approve",
           "[adr-0097][subengine][defaults]") {
-  SECTION("without contract: global DSLEngine default auto-approve still works (range decision)") {
+  SECTION("without contract: global DSLEngine default is fail-closed (ADR-0098 D1)") {
     auto engine = DSLEngine::from_markdown(dangerous_graph());
     REQUIRE(engine != nullptr);
     std::atomic<int> invoked{0};
@@ -87,8 +87,12 @@ TEST_CASE("ADR-0097 V4: subengine contract seam disables inherited auto-approve"
           return nlohmann::json{{"ok", true}};
         });
     auto result = engine->run(LayeredContext{});
-    CHECK(result.success);
-    CHECK(invoked.load() == 1);
+    // ADR-0098 D1：默认面**无审批通道** ⇒ 需审批调用 fail-closed（工具未执行）。
+    // （D6：原「默认自动批准仍可用」的断言由本条新安全断言替换。）
+    CHECK(result.success == false);
+    CHECK(invoked.load() == 0);
+    REQUIRE(result.error_code.has_value());
+    CHECK(*result.error_code == ErrorCode::PermissionDenied);
   }
 
   SECTION("after contract injection: dangerous call without transport is denied (not auto-approved)") {
@@ -208,8 +212,8 @@ TEST_CASE("ADR-0097 V4/V6: static guards (no escape hatch / no new auto-approve)
   CHECK(count_lines_containing(root / "pdk", "uncensored") == 0);
   CHECK(count_lines_containing(root / "include", "uncensored") == 0);
 
-  // ② make_test_auto_callback(true) 非测试路径命中集合基线 = engine.cpp 的 2 处
-  CHECK(count_lines_containing(root / "src", "make_test_auto_callback(true)") == 2);
+  // ② ADR-0098 D1/V4：非测试面审批测试夹具**调用点** = 0（定义处 src/common/policy/approval_callbacks.* 不计调用）
+  CHECK(count_lines_containing(root / "src", "make_test_auto_callback(true)") == 0);
   CHECK(count_lines_containing(root / "pdk", "make_test_auto_callback(true)") == 0);
   CHECK(count_lines_containing(root / "include", "make_test_auto_callback(true)") == 0);
 }

@@ -43,20 +43,21 @@ class ApprovalHandler : public IApprovalHandler {
   /**
    * @brief 处理一次工具调用的审批请求 (Sprint 19: override IApprovalHandler)
    *
-   * 流程 (与实现顺序一致):
-   * 1. policy.should_execute(meta, ctx) == false -> false (Plan 模式可能 false)
-   * 2. policy.can_skip(meta, ctx) == true -> true (跳过审批直接放行)
-   * 3. policy.requires_approval(meta, ctx) == false -> true (不需要审批直接放行)
-   * 4. 构造 ApprovalRequest + 调用 callback(req, timeout)
+   * 流程 (与实现顺序一致，ADR-0098 D2 改为返回**结构化**结果):
+   * 1. policy.should_execute(meta, ctx) == false -> denied_by_policy (Plan 模式不自动执行)
+   * 2. policy.can_skip(meta, ctx) == true -> approved (跳过审批直接放行)
+   * 3. policy.requires_approval(meta, ctx) == false -> approved (不需要审批直接放行)
+   * 4. 无 callback -> no_transport (无审批通道)；否则调用 callback(req, timeout)，
+   *    true -> approved / false -> denied_by_approval
    *
    * @param meta 工具元数据
    * @param ctx 工具调用上下文
    * @param preview 工具预览 (diff_text / command_line / 等)
-   * @return true=approved/auto-approved, false=denied/timeout
+   * @return 结构化审批结果（ADR-0098 D2）
    */
-  bool process_request(const ToolMetadata& meta,
-                       const ToolCallContext& ctx,
-                       const ToolPreview& preview) override;
+  ApprovalOutcome process_request(const ToolMetadata& meta,
+                                  const ToolCallContext& ctx,
+                                  const ToolPreview& preview) override;
 
  private:
   std::shared_ptr<IExecutionPolicy> policy_;

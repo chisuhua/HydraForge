@@ -95,11 +95,11 @@ class StubApprovalHandler : public IApprovalHandler {
   bool result = true;
   int calls = 0;
 
-  bool process_request(const ToolMetadata& /*meta*/,
-                       const ToolCallContext& /*ctx*/,
-                       const ToolPreview& /*preview*/) override {
+  ApprovalOutcome process_request(const ToolMetadata& /*meta*/,
+                                  const ToolCallContext& /*ctx*/,
+                                  const ToolPreview& /*preview*/) override {
     ++calls;
-    return result;
+    return result ? ApprovalOutcome::approved : ApprovalOutcome::denied_by_approval;
   }
 };
 

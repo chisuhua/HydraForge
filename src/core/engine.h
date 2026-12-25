@@ -65,6 +65,7 @@ namespace hydraforge { class PluginLoader; } // IToolRegistry 抽象 (P1.T2, 替
 // Wave 2 P0 (2026-09-17): ExecutionFlag — run 模式控制
 #include "agenticdsl/core/types/execution_flag.h"
 
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -196,14 +197,24 @@ public:
     // ADR-0031 (2026-07-31): 设置执行策略模式 (Plan/Agent/Yolo)
     void set_execution_policy(PolicyMode mode);
 
+    // ADR-0098 D3（2026-12-25）：宿主直接 handler 路径的**唯一**显式 transport 注入 API。
+    //
+    // - 注入非空 callback ⇒ 需审批调用走该 callback；注入空 callback ⇒ 重置为「无通道」。
+    // - 契约绑定的引擎（apply_subengine_contract 已生效）上调用 ⇒ **失败且不改状态**
+    //   （否则重建 handler 会让契约的 policy/transport 与 SubEngineRuntimeContext 脱节）。
+    // - 有在途 run() 时调用 ⇒ **失败且不改状态**（生命周期竞态）。
+    // - 重复注入 = 覆盖。
+    // @return true=已应用；false=拒绝且状态未改。
+    bool set_approval_callback(ApprovalCallback callback);
+
     // ADR-0097 D1/D3（E3 = loop-subengine-policy-audit）：**子引擎**安全契约注入（additive）
     //
     // - 只做三件事：① 用契约的 `policy` + `transport` 重建 `approval_handler_`
     //   （transport 空 ⇒ 不可答复 ⇒ 需审批调用 fail-closed）；② 记录 `audit_sink` / `origin` /
     //   `tool_face`；③ 置位「已注入契约」。
-    // - **全局默认不动**：`engine.cpp` 构造器与 `set_execution_policy()` 里的
-    //   全局默认 auto-approve 回调 **保持原样** ⇒ 宿主引擎与既有测试行为不变；
-    //   仅子引擎路径经本入口收口（范围裁决，见 design.md §3 D2）。
+    // - **全局默认已收紧**（ADR-0098 D1，2026-12-25）：构造器与 `set_execution_policy()` 的
+    //   默认审批 callback **均为空** ⇒ 需审批调用 fail-closed（归因 no_transport）；
+    //   显式 opt-in 走 `set_approval_callback()`（本接口是宿主直接路径的唯一入口）。
     // - 契约非法（工具面非 `isolated` / 缺审计 sink / 继承模式但无策略）⇒ 返回 false 且
     //   **不改动引擎状态**（调用方 MUST 拒绝创建子引擎）。
     bool apply_subengine_contract(const SubEngineContract& contract);
@@ -297,6 +308,14 @@ private:
     // ADR-0031 (2026-07-31): 执行策略 + 审批处理器 (shared_ptr 被 ApprovalHandler 共享)
     std::shared_ptr<IExecutionPolicy> policy_;
     std::unique_ptr<ApprovalHandler> approval_handler_;
+
+    // ADR-0098 D3：引擎侧另存**显式** callback 副本 ——
+    // `set_execution_policy()` 重建 handler 时回填（规则 2：不得覆盖已有显式 callback）。
+    // 非发布面私有位；**不扩 `IApprovalHandler` 抽象接口**（避免扩大签名破坏面）。
+    ApprovalCallback explicit_approval_callback_;
+    bool has_explicit_approval_callback_ = false;
+    // ADR-0098 D3 规则 4：只允许在无在途 `run()` 时修改审批通道（生命周期竞态防护）。
+    std::atomic<bool> run_in_flight_{false};
 
     // ADR-0097 D1/D3: 子引擎运行时上下文（**共享所有权**；nullptr = 未注入契约 ⇒ 宿主路径行为不变）
     std::shared_ptr<SubEngineRuntimeContext> subengine_ctx_;

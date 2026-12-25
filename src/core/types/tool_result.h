@@ -244,6 +244,9 @@ enum class DenialReason {
   tool_face_not_enabled,
   /// 审计写入失败 ⇒ PermissionDenied（危险操作 fail-closed，不得「无审计也执行」）
   audit_write_failed,
+  /// 策略判定拒绝（should_execute == false）⇒ PermissionDenied
+  /// ⚠ ADR-0098 D2：**追加在枚举末尾** ⇒ 既有枚举值不变（发布面 ABI / 源码兼容）
+  denied_by_policy,
 };
 
 /// 拒绝原因 → 稳定文本（审计记录 `policy_result` 用；测试断言此文本）
@@ -258,6 +261,7 @@ inline const char* denial_reason_to_string(DenialReason reason) {
     case DenialReason::cancelled:             return "cancelled";
     case DenialReason::tool_face_not_enabled: return "tool_face_not_enabled";
     case DenialReason::audit_write_failed:    return "audit_write_failed";
+    case DenialReason::denied_by_policy:      return "denied_by_policy";
   }
   return "unknown";
 }
@@ -277,6 +281,7 @@ inline ErrorCode map_denial_to_error_code(DenialReason reason) {
     case DenialReason::no_policy:
     case DenialReason::missing_metadata:
     case DenialReason::audit_write_failed:
+    case DenialReason::denied_by_policy:
       return ErrorCode::PermissionDenied;
   }
   return ErrorCode::Unknown;

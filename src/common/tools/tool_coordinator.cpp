@@ -756,7 +756,8 @@ ToolResult ToolCoordinator::execute(
   preview.risk_summary = "Tool category: " + cat_str;
   preview.metadata_json = metadata_to_json(meta);  // C6: Attach metadata JSON for TUI approval display
 
-  if (!approval_handler_->process_request(meta, ctx, preview)) {
+  // ADR-0098 D2：审批结论以结构化 outcome 为准（approved ⇒ 放行）。
+  if (approval_handler_->process_request(meta, ctx, preview) != ApprovalOutcome::approved) {
     if (bus_) {
       bus_->emit(EventBuilder("tool.audit.denied",
           ToolResult::error(ErrorCode::PermissionDenied,

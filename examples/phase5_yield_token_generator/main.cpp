@@ -61,17 +61,15 @@ int main(int argc, char** argv) {
 
   auto engine = agenticdsl::DSLEngine::from_markdown(kYieldDsl);
 
-  auto* mock = dynamic_cast<agenticdsl::MockLLMProvider*>(engine->get_llm_provider());
-  if (!mock) {
-    std::cerr << "FAIL: expected MockLLMProvider\n";
-    return 1;
-  }
-
+  // --mock 模式：注入显式 MockLLMProvider（默认 provider 可能被 decorator 包装，无法直接 dynamic_cast）。
+  auto mock_owned = std::make_unique<agenticdsl::MockLLMProvider>();
+  auto* mock = mock_owned.get();
   std::vector<std::string> tokens;
   for (int i = 0; i < token_count; ++i) {
     tokens.push_back("token-" + std::to_string(i));
   }
   mock->set_stream_tokens(tokens);
+  engine->set_llm_provider(std::move(mock_owned));
 
   agenticdsl::LayeredContext initial_ctx;
   agenticdsl::ExecutionResult result = engine->run(initial_ctx);

@@ -65,6 +65,27 @@ struct ApprovalRequest {
 };
 
 /**
+ * @brief 结构化审批结果 — ADR-0098 D2 的**唯一**归因来源。
+ *
+ * 四值与 `DenialReason` 一一映射（`no_transport` / `denied_by_policy` /
+ * `denied_by_approval`）；执行器**只消费**本枚举，MUST NOT 自行重算 policy
+ * （避免出现 ADR-0092 D6 禁止的第三处审批判据）。
+ *
+ * ⚠ 本期**不区分**「拒绝 / 超时 / 不可答复」三种 callback 结果：
+ *   非空 callback 返回 false 一律 `denied_by_approval`（登记为残余）。
+ */
+enum class ApprovalOutcome {
+  /// 放行
+  approved,
+  /// 策略判定拒绝（should_execute == false）
+  denied_by_policy,
+  /// 无可答复 transport（callback 缺失）
+  no_transport,
+  /// callback 明确拒绝 / 超时 / 不可答复
+  denied_by_approval,
+};
+
+/**
  * @brief 审批回调 — Oracle 决议 sync callback 接口
  *
  * 由 ApprovalHandler / CoordinatorBackend 等构造方在调用审批前注入此 callback.

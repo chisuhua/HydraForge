@@ -108,9 +108,13 @@ DSLEngine::DSLEngine(std::vector<ParsedGraph> initial_graphs)
 
 // ADR-0031 (2026-07-31): 默认 Agent 模式执行策略
   policy_ = PolicyFactory::create(PolicyMode::Agent);
+  // ADR-0098 D1（2026-12-25）：默认审批通道**置空** ⇒ 需审批调用 fail-closed
+  //（无 transport ⇒ 归因 no_transport）。
+  // ⚠ 默认面**不再装配**审批测试夹具（ADR-0097 D3 / ADR-0092 D6）；
+  //   显式 opt-in 走 `set_approval_callback()`（宿主直接路径的唯一入口）。
   approval_handler_ = std::make_unique<ApprovalHandler>(
     policy_,
-    make_test_auto_callback(true),
+    /*callback=*/ApprovalCallback{},  // 空 ⇒ 无审批通道
     300000);
 
   // C4 Sprint 14 (ADR-0031 P3-P4): ToolCoordinator 默认不创建 (opt-in 兼容)
@@ -400,6 +404,14 @@ ExecutionResult DSLEngine::run(const LayeredContext& ctx) {
 }
 
 ExecutionResult DSLEngine::run(const LayeredContext& ctx, ExecutionFlag flag) {
+    // ADR-0098 D3 规则 4：标记「在途 run()」⇒ 期间禁止修改审批通道
+    //（`set_approval_callback` 返回 false / `set_execution_policy` 抛 logic_error）。
+    run_in_flight_.store(true);
+    struct InFlightReset {
+        std::atomic<bool>* flag;
+        ~InFlightReset() { flag->store(false); }
+    } in_flight_reset{&run_in_flight_};
+
     // 提取预算（从 /__meta__）
     std::optional<ExecutionBudget> budget;
     for (auto& g : full_graphs_) {
@@ -469,16 +481,50 @@ void DSLEngine::continue_with_generated_dsl(const std::string& generated_dsl) {
 
 // ADR-0031 (2026-07-31): 设置执行策略模式
 void DSLEngine::set_execution_policy(PolicyMode mode) {
+  // ADR-0098 D3 规则 1：契约绑定的引擎上**失败且不改状态**（fail-loud）。
+  // 载体：抛 std::logic_error（保持 void 签名 ⇒ 不引入无谓 ABI 破坏）。
+  if (subengine_ctx_) {
+    throw std::logic_error(
+        "DSLEngine::set_execution_policy: contract-bound engine (ADR-0098 D3 rule 1)");
+  }
+  // ADR-0098 D3 规则 4：只允许在无在途 run() 时修改（载体同上）。
+  if (run_in_flight_.load()) {
+    throw std::logic_error(
+        "DSLEngine::set_execution_policy: run() in flight (ADR-0098 D3 rule 4)");
+  }
   policy_ = PolicyFactory::create(mode);
+  // ADR-0098 D3 规则 2：已有显式 callback 时**保持**它（重建 handler 不覆盖）。
+  // 规则 3：注入空 callback = 重置为「无通道」⇒ 此时传空。
+  // ADR-0098 D1：默认面 = 空 callback（无审批通道 ⇒ 需审批调用 fail-closed）。
+  ApprovalCallback cb = has_explicit_approval_callback_ ? explicit_approval_callback_
+                                                          : ApprovalCallback{};
+  approval_handler_ = std::make_unique<ApprovalHandler>(policy_, cb, 300000);
+}
+
+// ADR-0098 D3（2026-12-25）：宿主直接 handler 路径的**唯一**显式 transport 注入 API。
+bool DSLEngine::set_approval_callback(ApprovalCallback callback) {
+  // 规则 1：契约绑定的引擎上不得改宿主审批面 ——
+  // 否则重建 handler 会让契约的 policy/transport 与 SubEngineRuntimeContext 脱节
+  //（违反 ADR-0098 D6「子引擎路径不变」）。
+  if (subengine_ctx_) {
+    return false;
+  }
+  // 规则 4：只允许在无在途 run() 时修改（生命周期竞态）。
+  if (run_in_flight_.load()) {
+    return false;
+  }
+  // 规则 3：重复注入 = 覆盖；注入空 callback = 重置为「无通道」。
+  explicit_approval_callback_ = std::move(callback);
+  has_explicit_approval_callback_ = static_cast<bool>(explicit_approval_callback_);
+  // 立即重建 handler ⇒ 显式注入当场生效。
   approval_handler_ = std::make_unique<ApprovalHandler>(
-    policy_,
-    make_test_auto_callback(true),
-    300000);
+      policy_, explicit_approval_callback_, 300000);
+  return true;
 }
 
 // ADR-0097 D1/D3（E3）：子引擎安全契约注入。
-// ⚠️ 范围裁决：**不改**上面的全局默认（构造器 / set_execution_policy 的 auto-approve 保持原样），
-//    仅子引擎路径经本入口收口。
+// ⚠️ 范围（ADR-0098 D1，2026-12-25）：**全局默认已收紧**（构造器 / set_execution_policy 的
+//    默认 callback 为空 ⇒ 需审批调用 fail-closed）；仅子引擎路径经本入口收口。
 bool DSLEngine::apply_subengine_contract(const SubEngineContract& contract) {
   std::string reason;
   if (!validate_subengine_contract(contract, &reason)) {

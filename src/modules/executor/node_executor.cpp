@@ -57,6 +57,23 @@ void flush_redactor_carry(IStreamRedactor* redactor, const RedactionContext& rc,
 
 }  // namespace
 
+// ADR-0098 D2：结构化 outcome → 拒绝原因（**单点映射**，执行器不重算 policy）。
+//
+// - `denied_by_policy`   ⇒ `DenialReason::denied_by_policy`（策略判定拒绝）
+// - `no_transport`       ⇒ `DenialReason::no_transport`（无审批通道）
+// - `denied_by_approval` ⇒ `DenialReason::denied_by_approval`（callback 明确拒绝）
+//
+// ⚠ 子引擎路径的**既有三格判定序优先**（`node_executor.cpp` 内联保留，本函数只兜底三格不命中时）。
+static DenialReason reason_from_approval_outcome(ApprovalOutcome outcome) {
+  switch (outcome) {
+    case ApprovalOutcome::denied_by_policy:   return DenialReason::denied_by_policy;
+    case ApprovalOutcome::no_transport:       return DenialReason::no_transport;
+    case ApprovalOutcome::denied_by_approval: return DenialReason::denied_by_approval;
+    case ApprovalOutcome::approved:           break;  // 不会走到（调用点已判 approved）
+  }
+  return DenialReason::denied_by_approval;
+}
+
 // C₁.2 迁移：构造函数从 LlamaAdapter* 改为 ILLMProvider*
 // Stage 4 Task 20: 此构造函数保留为 shim，内部创建默认 MarkdownParser 并委托给主构造函数
 // Phase 1 Sprint 1b (S1b.T3): 透传 bus 参数（默认 nullptr 走原有静默路径）
@@ -926,11 +943,17 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     preview.arguments_json = preview_args.dump();
     preview.risk_summary = "Tool: " + tool_name + " at " + node_path;
 
-    const bool approved = skip_approval || approval_handler_->process_request(meta, tool_ctx, preview);
-    if (!approved) {
-      // ADR-0097 D3：拒绝原因归类（子引擎路径，逐行对应 design §4 真值表）——
-      // 无父策略（deny_without_parent_policy）⇒ no_transport（本轮无父策略可继承 ⇒ 不构成授权）；
-      // 无 transport ⇒ no_transport；其余 ⇒ denied_by_approval（父拒绝）。
+    // ADR-0098 D2：审批结论以**结构化 outcome** 为准；执行器只消费 outcome，MUST NOT 重算 policy
+    //（避免出现 ADR-0092 D6 禁止的第三处判据）。
+    const ApprovalOutcome approval_outcome = skip_approval
+        ? ApprovalOutcome::approved
+        : approval_handler_->process_request(meta, tool_ctx, preview);
+    if (approval_outcome != ApprovalOutcome::approved) {
+      // ADR-0097 D3 / ADR-0098 D2：拒绝原因归类 ——
+      // **子引擎既有三格判定序逐字不变**（deny_without_parent_policy ⇒ no_transport；
+      // !has_transport ⇒ no_transport；!has_policy ⇒ no_policy）；三格都不命中时
+      // 才用 outcome 单点映射（denied_by_policy / no_transport / denied_by_approval）。
+      // 宿主直接路径完全按 outcome 映射。
       DenialReason reason = DenialReason::denied_by_approval;
       if (subengine_ctx_) {
         if (subengine_ctx_->approval_mode == SubEngineApprovalMode::deny_without_parent_policy) {
@@ -939,7 +962,11 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
           reason = DenialReason::no_transport;
         } else if (!subengine_ctx_->has_policy) {
           reason = DenialReason::no_policy;
+        } else {
+          reason = reason_from_approval_outcome(approval_outcome);
         }
+      } else {
+        reason = reason_from_approval_outcome(approval_outcome);
       }
       deny_tool_call(tool_name, node_path, reason,
                      "Tool '" + tool_name + "' denied by execution policy at node: " + node_path);
@@ -973,12 +1000,15 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
     //    （D6 的硬约束：避免出现第三处审批判据）。
     // 该 handler 的 callback 恒拒绝 ⇒ 「需审批」的工具在这里一律 fail-closed。
     static const auto kFallbackPolicy = std::make_shared<FailClosedReadonlyPolicy>();
-    ApprovalHandler fallback_handler(kFallbackPolicy, /*callback=*/{}, /*default_timeout_ms=*/0);
+    ApprovalHandler fallback_handler(kFallbackPolicy, /*callback=*/ApprovalCallback{},
+                                    /*default_timeout_ms=*/0);
 
     ToolPreview preview;
     preview.command_line = tool_name;
     preview.risk_summary = "Tool: " + tool_name + " at " + node_path;
-    if (!fallback_handler.process_request(meta, tool_ctx, preview)) {
+    // ADR-0098 D2：fallback 路径（无 coordinator 且无 approval_handler）按 outcome 判定；
+    // 该 handler 的 callback 恒空 ⇒ 需审批 ⇒ `no_transport`（fail-closed）。
+    if (fallback_handler.process_request(meta, tool_ctx, preview) != ApprovalOutcome::approved) {
       // ADR-0097 D3：无审批通道 ⇒ no_transport（fail-closed）
       deny_tool_call(tool_name, node_path, DenialReason::no_transport,
                      "Tool '" + tool_name +
@@ -1084,17 +1114,19 @@ bool NodeExecutor::audit_tool_call(const std::string& tool_name, const char* pol
 
 // 拒绝出口：先写审计，再抛 typed 异常（错误码由单点映射决定）。
 // ⚠️ 审计写失败 ⇒ 危险操作 **fail-closed**（不得「无审计也执行」）。
-// ⚠️ **宿主路径（未注入契约）保持既有语义**：
-//    - not_registered 仍抛 ToolNotRegisteredError（execution_session 会分类为 ToolNotRegistered）；
-//    - 其余仍抛裸 std::runtime_error（error_code 仍为 nullopt）。
-//    ⇒ 既有断言零破坏；只有子引擎路径才产出 typed 码 + 审计记录。
+// ⚠️ **宿主路径（未注入契约）**（ADR-0098 D2）：拒绝改抛 typed `ToolCallDeniedError`
+//    ⇒ `ExecutionSession` 的 `dynamic_cast<const ToolCallDeniedError*>` 能分类
+//    ⇒ 引擎层 `ExecutionResult.error_code == PermissionDenied`（ADR-0023 v1.1 canonical 码）。
+//    - not_registered 仍抛 ToolNotRegisteredError（execution_session 分类不变）。
+//    - 其余一律 typed（**不再抛裸 std::runtime_error** ⇒ error_code 不再是 nullopt；
+//      副作用：`is_retryable` 由「可重试」翻为「不可重试」⇒ 依赖可重试的断言须迁移）。
 void NodeExecutor::deny_tool_call(const std::string& tool_name, const std::string& node_path,
                                   DenialReason reason, const std::string& message) {
   if (!subengine_ctx_) {
     if (reason == DenialReason::not_registered) {
       throw ToolNotRegisteredError(message);
     }
-    throw std::runtime_error(message);  // 宿主路径：行为不变
+    throw ToolCallDeniedError(message, reason);  // ADR-0098 D2：宿主路径也 typed
   }
   // E3.5 AC-2：先写审计（去重原子化），再发布结论并唤醒等待同一调用点的线程 ——
   // 保证协调线程读到的 `reason` 已是最终值（含 audit_write_failed）。

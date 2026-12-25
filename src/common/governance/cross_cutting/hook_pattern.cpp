@@ -96,7 +96,9 @@ void HookPattern::apply(const nlohmann::json& pattern_config,
             agenticdsl::ToolCallContext ctx_tool;
             agenticdsl::ToolPreview preview;
 
-            ctx.approval_handler->process_request(meta, ctx_tool, preview);
+            // ADR-0098 D2：outcome 结构化返回；此处 V1 简化钩子**不消费**判定结果
+            //（既有行为：仅触发审批回调，不做拒绝短路 —— 本 change 不改其语义）。
+            (void)ctx.approval_handler->process_request(meta, ctx_tool, preview);
         } else {
             // 未知 target：跳过 (FailOpen)
             LOG_WARN("HookPattern: unknown target='" << target << "' (fail-open skip)");

@@ -72,6 +72,10 @@ EngineRunOutcome run_engine_tool_call(const std::string& arg_key, const std::str
       "    - {id: tc, type: tool_call, tool: \"" + tool_name + "\", arguments: {" + arg_key +
       ": \"" + command + "\"}, output_keys: [out]}\n"));
   REQUIRE(engine != nullptr);
+  // ADR-0098 D3：显式注入审批通道（默认审批面已收紧为 fail-closed）；
+  // 本测试判据是危险命令守卫，不是默认审批面（后者由 test_default_approval_surface 覆盖）。
+  REQUIRE(engine->set_approval_callback(
+      [](const ApprovalRequest&, int) { return true; }));
 
   EngineRunOutcome out;
   engine->get_tool_registry().register_tool_function(

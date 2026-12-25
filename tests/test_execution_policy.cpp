@@ -186,20 +186,21 @@ TEST_CASE("approval_handler_auto_callback", "[policy][approval]") {
  ToolCallContext ctx = make_ctx();
  ToolPreview preview = make_preview();
 
- SECTION("auto_approve returns true") {
+ SECTION("auto_approve returns approved") {
   auto policy = std::make_shared<AgentModePolicy>();
   auto callback = make_test_auto_callback(true);
   ApprovalHandler handler(policy, callback);
 
-  REQUIRE(handler.process_request(meta, ctx, preview) == true);
+  // ADR-0098 D2：审批结论以结构化 outcome 为准
+  REQUIRE(handler.process_request(meta, ctx, preview) == ApprovalOutcome::approved);
  }
 
- SECTION("auto_deny returns false") {
+ SECTION("auto_deny returns denied_by_approval") {
   auto policy = std::make_shared<AgentModePolicy>();
   auto callback = make_test_auto_callback(false);
   ApprovalHandler handler(policy, callback);
 
-  REQUIRE(handler.process_request(meta, ctx, preview) == false);
+  REQUIRE(handler.process_request(meta, ctx, preview) == ApprovalOutcome::denied_by_approval);
  }
 }
 

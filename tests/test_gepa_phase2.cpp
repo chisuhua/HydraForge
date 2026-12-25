@@ -160,10 +160,10 @@ class MockApprovalHandler : public IApprovalHandler {
 public:
   bool approve = true;
 
-  bool process_request(const ToolMetadata& /*meta*/,
-                       const ToolCallContext& /*ctx*/,
-                       const ToolPreview& /*preview*/) override {
-    return approve;
+  ApprovalOutcome process_request(const ToolMetadata& /*meta*/,
+                                  const ToolCallContext& /*ctx*/,
+                                  const ToolPreview& /*preview*/) override {
+    return approve ? ApprovalOutcome::approved : ApprovalOutcome::denied_by_approval;
   }
 };
 

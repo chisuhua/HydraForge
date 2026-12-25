@@ -97,8 +97,9 @@ public:
 
 class MockApprovalHandler : public agenticdsl::IApprovalHandler {
 public:
-    bool process_request(const agenticdsl::ToolMetadata&, const agenticdsl::ToolCallContext&, const agenticdsl::ToolPreview&) override {
-        return true;
+    // ADR-0098 D2：审批结论以结构化 outcome 为准（approved ⇒ 放行）
+    agenticdsl::ApprovalOutcome process_request(const agenticdsl::ToolMetadata&, const agenticdsl::ToolCallContext&, const agenticdsl::ToolPreview&) override {
+        return agenticdsl::ApprovalOutcome::approved;
     }
 };
 

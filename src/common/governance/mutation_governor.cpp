@@ -161,9 +161,10 @@ MutationDecision MutationGovernor::propose(const MutationContext& ctx) {
     if (approval_handler_ == nullptr) {
       return deny(ctx, "approval_handler_unavailable", "human_review");
     }
-    if (!approval_handler_->process_request(make_review_meta(ctx),
+    // ADR-0098 D2：审批结论以结构化 outcome 为准（approved ⇒ 放行）。
+    if (approval_handler_->process_request(make_review_meta(ctx),
                                             make_review_call_ctx(ctx),
-                                            make_review_preview(ctx))) {
+                                            make_review_preview(ctx)) != ApprovalOutcome::approved) {
       return deny(ctx, "approval_denied", "human_review");
     }
   } else {
