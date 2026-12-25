@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-24T21:23:51.059369+00:00",
+  "updated_at": "2026-12-25T02:30:48.291011+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -666,9 +666,26 @@
     {
       "added_at": "2026-12-24T16:12:46.887117+00:00",
       "name": "loop-subengine-policy-audit-v2-v4-closure",
-      "status": "in_worktree",
+      "status": "archived",
       "tasks_total": 9,
-      "tasks_done": 9
+      "tasks_done": 9,
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "86896fd26c3bad791cf4a5141498c79c8b2629d8",
+        "checked_at": "2026-12-25T00:45:06.132977+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      },
+      "archived_at": "2026-12-25T02:30:47.730930+00:00",
+      "archive_commit_sha": "1f96892aa20e9bcc7aa7613037aadade8bf4d011",
+      "implementation_commit_sha": "86896fd26c3bad791cf4a5141498c79c8b2629d8",
+      "plan_path": ".rddf/plans/loop-subengine-policy-audit-v2-v4-closure.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
     }
   ]
 }

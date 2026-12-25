@@ -49,7 +49,7 @@
 | [loop-runtime-execution-scope-e1-5](improvements/loop-runtime-execution-scope-e1-5.md) | post-4 | 🟠 P1 | ✅ SHIPPED | loop run scope 残留子项闭合：provider/取消/生命周期补测 + fork 与嵌套路径的 provider 权威修复（ADR-0096 V1/V2） |
 | [loop-runtime-execution-scope-e2](improvements/loop-runtime-execution-scope-e2.md) | post-4 | 🟠 P1 | ✅ SHIPPED | loop run 级预算与单账本：父子预算真值表 + 单 run ledger 多投影 + 不双写负向断言（ADR-0096 V3/V4） |
 | [loop-subengine-policy-audit](improvements/loop-subengine-policy-audit.md) | post-4 | 🟠 P1 | ✅ SHIPPED | 子引擎工具面与审批面两轴隔离 + 审批传播与审计契约（ADR-0097 V1–V6） |
-| [loop-subengine-policy-audit-v2-v4-closure](improvements/loop-subengine-policy-audit-v2-v4-closure.md) | post-4 | 🟠 P2 | 🔴 OPEN | E3 子引擎安全闭环残留：ADR-0097 V2/V3/V4 证据缺口 + D8 判别力实验 |
+| [loop-subengine-policy-audit-v2-v4-closure](improvements/loop-subengine-policy-audit-v2-v4-closure.md) | post-4 | 🟠 P2 | ✅ SHIPPED | E3 子引擎安全闭环残留：ADR-0097 V2/V3/V4 证据缺口 + D8 判别力实验 |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -126,6 +126,7 @@
 | [loop-runtime-execution-scope-e1-5](improvements/loop-runtime-execution-scope-e1-5.md) | ✅ SHIPPED（2026-12-23：AC-E15-1..AC-E15-8 全部通过（verdict 8/8 pass，cache codebase_commit 3a72e3ad）；实现 commit 3a72e3ad（main 归档后 00f55fcd）；归档 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/；守卫 ctest -LE must_realllm 390/390 PASS） | 🟠 P1 | post-4 | loop run scope 残留子项闭合：provider/取消/生命周期补测 + fork 与嵌套路径的 provider 权威修复（ADR-0096 V1/V2） |
 | [loop-runtime-execution-scope-e2](improvements/loop-runtime-execution-scope-e2.md) | ✅ SHIPPED（2026-12-23：E2 P2 完成（Task 1-9 全绿）→ rdd-verifier 11/11 AC pass（cache codebase_commit=ce43ba2b）→ P3 archived；main 合入 3efb8703+862c9860；归档 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/；ctest -LE must_realllm EXIT 0（408/394，housekeeping_pdk_closure 环境 SKIP）；sync-pdk contract 4/4 + PDK_SYNC_NO_GIT=1 通过；ABI 判定 .rddf/reviews/loop-runtime-execution-scope-e2-abi.md=breaking/source-compatible） | 🟠 P1 | post-4 | loop run 级预算与单账本：父子预算真值表 + 单 run ledger 多投影 + 不双写负向断言（ADR-0096 V3/V4） |
 | [loop-subengine-policy-audit](improvements/loop-subengine-policy-audit.md) | ✅ SHIPPED（2026-12-24：E3 P2 完成（Task 1–11 全绿）→ rdd-verifier 10/10 AC pass（verdict cache 收敛至实现提交 c0f525e6，`verification_state=passed`）→ P3 archived；实现 commit c0f525e6，closeout/archive/收尾/补全 commit 92f0e506 / 434c9469 / 3d2f0572；归档 openspec/changes/archive/2026-12-24-loop-subengine-policy-audit/；全量 ctest -LE must_realllm 396/396 PASS（housekeeping_pdk_closure 环境 SKIP）；sync-pdk contract 4/4 + PDK_SYNC_NO_GIT=1 通过；ABI 判定 .rddf/reviews/loop-subengine-policy-audit-abi.md=compatible；ADR-0097 回填 V1/V5/V6 勾选，V2/V3/V4 未闭合如实保留；残留债务由 improvement loop-subengine-policy-audit-v2-v4-closure 承接） | 🟠 P1 | post-4 | 子引擎工具面与审批面两轴隔离 + 审批传播与审计契约（ADR-0097 V1–V6） |
+| [loop-subengine-policy-audit-v2-v4-closure](improvements/loop-subengine-policy-audit-v2-v4-closure.md) | ✅ SHIPPED（2026-12-25：E3.5 P2 完成（Task 1–9 全绿）→ rdd-verifier 判定 AC-1..AC-4 pass / AC-5 partial（architect 侧动作待办；验收报告 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-verify-r1.md`）→ P3 archived；实现 commit 86896fd2，verifier 报告 commit e018d474，合并/归档 commit 1f96892a；归档 `openspec/changes/archive/2026-12-25-loop-subengine-policy-audit-v2-v4-closure/`；全量 ctest -LE must_realllm 397/397 PASS（housekeeping_pdk_closure 环境 SKIP），ctest 总数 411；sync-pdk contract 4/4；openspec validate --specs 139/139；ABI 判定 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`=breaking（发布面 ToolCallContext 追加成员）；ADR-0097 V2/V3/V4 勾选与 AC 映射回填待 architect） | 🟠 P2 | post-4 | E3 子引擎安全闭环残留：ADR-0097 V2/V3/V4 证据缺口 + D8 判别力实验 |
 | [mcp-transport-hardening-gaps](improvements/mcp-transport-hardening-gaps.md) | ✅ SHIPPED（2026-12-06：三条缺口全部落地；AC-1..AC-8 全绿） | 🟠 P1（含一条违反已签批硬约束的安全面） | pi-alignment P4 后续（Phase 4.1 收口后发现） | MCP 两个 transport 的上限/帧终止符/扫描复杂度三处缺口 |
 | [meta-loop-harness-bridge](improvements/meta-loop-harness-bridge.md) | ✅ SHIPPED（2026-12-19：AC-1..AC-8 全兑现 —— 实现 commit 38d0ae04（ADR-0094 实施）；守卫 examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp + tests/test_execution_result_error_taxonomy.cpp；轻量路径，无 openspec change/archive） | 🟢 P2 | post-4 | harness → meta-loop 桥接：loop/meta_loop 工具 + lib/loop/meta_loop.agent.md |
 | [parser-string-template-args](improvements/parser-string-template-args.md) | ✅ SHIPPED (2026-10-15 audit verification, per 早 session 2026-10-14 审计) |  |  |  |
@@ -158,7 +159,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [loop-subengine-policy-audit-v2-v4-closure](improvements/loop-subengine-policy-audit-v2-v4-closure.md) | 🔴 OPEN（2026-12-24 立项草稿完成：metis 1 轮 gap 分析已落本文件头部；范围裁决 = metis P0「(a) 测试构造真实父子引擎嵌套链」+「生产 `loop/*` 不新增父策略通道（b）另立 ADR/change」；AC-1..AC-5 可机判；代码锚点复核通过（`pdk_entry.cpp:245` 临时 `InMemoryAuditSink` / `:552-554` 与 `:1240-1244` 错误码折叠 `Unknown` / `:243` `policy`+`transport=nullptr` / 三处子引擎创建点 `:526` `:721` `:1130`）；待 rdd-builder P0 创建 openspec change 四件套） | 🟠 P2 | post-4 | E3 子引擎安全闭环残留：ADR-0097 V2/V3/V4 证据缺口 + D8 判别力实验 |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -187,7 +187,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 127 份** — SHIPPED 93 · PARTIAL 6 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 127 份** — SHIPPED 94 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

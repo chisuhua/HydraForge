@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-24 立项草稿完成：metis 1 轮 gap 分析已落本文件头部；范围裁决 = metis P0「(a) 测试构造真实父子引擎嵌套链」+「生产 `loop/*` 不新增父策略通道（b）另立 ADR/change」；AC-1..AC-5 可机判；代码锚点复核通过（`pdk_entry.cpp:245` 临时 `InMemoryAuditSink` / `:552-554` 与 `:1240-1244` 错误码折叠 `Unknown` / `:243` `policy`+`transport=nullptr` / 三处子引擎创建点 `:526` `:721` `:1130`）；待 rdd-builder P0 创建 openspec change 四件套）
+## Status: ✅ SHIPPED（2026-12-25：E3.5 P2 完成（Task 1–9 全绿）→ rdd-verifier 判定 AC-1..AC-4 pass / AC-5 partial（architect 侧动作待办；验收报告 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-verify-r1.md`）→ P3 archived；实现 commit 86896fd2，verifier 报告 commit e018d474，合并/归档 commit 1f96892a；归档 `openspec/changes/archive/2026-12-25-loop-subengine-policy-audit-v2-v4-closure/`；全量 ctest -LE must_realllm 397/397 PASS（housekeeping_pdk_closure 环境 SKIP），ctest 总数 411；sync-pdk contract 4/4；openspec validate --specs 139/139；ABI 判定 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`=breaking（发布面 ToolCallContext 追加成员）；ADR-0097 V2/V3/V4 勾选与 AC 映射回填待 architect）
 
 ## metis 结论（2026-12-24 · 立项 gap 分析，预算 1 轮）
 
