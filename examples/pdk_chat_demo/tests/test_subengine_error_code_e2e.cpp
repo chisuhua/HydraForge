@@ -191,9 +191,15 @@ TEST_CASE("AC-1: loop/run propagates child error_code (not Unknown)",
 
 // ===== AC-1：harness 三层 E2E =====
 
-TEST_CASE("AC-1: harness three-point E2E (meta / tool.execution.end / tool.audit.completed)",
-          "[subengine][v2][error-code][e2e]") {
-  Fixture f;
+// 两码各一：同一条 harness 链路（ToolCoordinator + InMemoryBus）对两个错误码各跑一遍，
+// 保证「权限拒绝 vs 工具不存在」的区分在全链上成立（ADR-0097 D4 / V2 判据）。
+// 输入工具决定子引擎失败码：
+//   - `foo/not_registered` ⇒ 子引擎 registry 无此工具 ⇒ ToolNotRegistered
+//   - `llama-default`      ⇒ 子引擎 registry 有该 tool 但无注册元数据 ⇒ missing_metadata
+//                             ⇒ PermissionDenied（ADR-0092 D1 fail-closed）
+// ⚠️ 不得为造码开放 `fs/*` / `shell/*` 宿主转发（ADR-0097 D4 保持）。
+static void check_harness_error_code_chain(Fixture& f, const std::string& tool_name,
+                                           const std::string& expected_code) {
   auto bus = std::make_shared<InMemoryBus>();
   auto policy = std::make_shared<AgentModePolicy>();
 
@@ -221,26 +227,41 @@ TEST_CASE("AC-1: harness three-point E2E (meta / tool.execution.end / tool.audit
   ctx.tool_call_id = "tc-e2e";
   ctx.llm_provider_resolver = [p = f.parent]() -> ILLMProvider* { return p; };
 
-  const std::string plan = plan_with_tool_call("foo/not_registered");
+  const std::string plan = plan_with_tool_call(tool_name);
   auto result = coord.execute(meta, ctx, {{"plan", plan}});
   bus->wait_for_drain();
 
   // ① harness ToolResult.meta.error_code（canonical 落值）
   REQUIRE_FALSE(result.ok);
-  CHECK(result.meta.value("error_code", std::string()) == "ToolNotRegistered");
+  CHECK(result.meta.value("error_code", std::string()) == expected_code);
   // ② tool message（回填模型）
   const auto tool_msg = detail::make_tool_message(
       ToolCall{"tc-e2e", "loop/execute_plan", "{}"}, result);
-  CHECK(tool_msg.content.find("ToolNotRegistered") != std::string::npos);
+  CHECK(tool_msg.content.find(expected_code) != std::string::npos);
   // ③ tool.execution.end args.error_code
   REQUIRE(exec_ends.size() == 1);
-  CHECK(exec_ends[0].payload.data.value("error_code", std::string()) == "ToolNotRegistered");
+  CHECK(exec_ends[0].payload.data.value("error_code", std::string()) == expected_code);
   // ④ tool.audit.completed args.error_code + meta.error_code
   REQUIRE(audit_completed.size() == 1);
   CHECK(audit_completed[0].payload.data.value("error_code", std::string()) ==
-        "ToolNotRegistered");
+        expected_code);
   CHECK(audit_completed[0].payload.meta.value("error_code", std::string()) ==
-        "ToolNotRegistered");
+        expected_code);
+}
+
+TEST_CASE("AC-1: harness three-point E2E (meta / tool.execution.end / tool.audit.completed)",
+          "[subengine][v2][error-code][e2e]") {
+  Fixture f;
+  check_harness_error_code_chain(f, "foo/not_registered", "ToolNotRegistered");
+}
+
+TEST_CASE("AC-1: harness three-point E2E — PermissionDenied (meta / tool.execution.end / tool.audit.completed)",
+          "[subengine][v2][error-code][e2e]") {
+  Fixture f;
+  // ADR-0097 V2 补证（2026-12-25）：`PermissionDenied` 与 `ToolNotRegistered`
+  // **两码**都须走完 harness 四层（meta / tool message / tool.execution.end /
+  // tool.audit.completed）；此前四层只覆盖 ToolNotRegistered ⇒ V2 未闭合。
+  check_harness_error_code_chain(f, "llama-default", "PermissionDenied");
 }
 
 // ===== AC-3：实际 loop 路径的审计 sink 父侧可读 =====
