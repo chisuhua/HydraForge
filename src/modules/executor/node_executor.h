@@ -179,13 +179,19 @@ private:
 
     // ADR-0097 V3：同一 `tool_call_id`（调用点）重复进入审批只问一次、只审计一次；
     // 不同 key 互不去重（并发安全：互斥保护，不在持锁期间调审批回调）。
+    // E3.5 AC-2（2026-12-25）：`in_flight` / `audit_in_flight` 占位 + cv 等待，
+    // 消除 check-then-act 的 TOCTOU（并发同 key ⇒ 仍只问一次、只审计一次）。
     struct SubEngineCallMemo {
         bool decided = false;
         bool denied = false;
         DenialReason reason = DenialReason::not_registered;
+        bool in_flight = false;         // 某线程正在做审批决定（decided 未定）
         bool audit_done = false;
+        bool audit_failed = false;      // 某线程写审计失败（等待方同判 fail-closed，不重写）
+        bool audit_in_flight = false;   // 某线程正在写审计记录
     };
     std::mutex subengine_memo_mu_;
+    std::condition_variable subengine_memo_cv_;
     std::unordered_map<std::string, SubEngineCallMemo> subengine_memo_;
 
     // ADR-0097 D3：审计记录（拒绝 / 执行两个出口都写）

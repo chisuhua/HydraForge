@@ -7,11 +7,14 @@
 #include "common/policy/fail_closed_readonly_policy.h"
 #include "common/policy/subengine_contract.h"
 #include "common/tools/registry.h"
+#include "core/engine.h"
 #include "core/types/node.h"
 #include "core/types/tool_denial.h"
 #include "executor/node_executor.h"
 
 #include <algorithm>
+#include <barrier>
+#include <chrono>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -541,4 +544,177 @@ TEST_CASE("ADR-0097 V1: T21 missing audit sink rejected at contract validation",
   contract.audit_sink = std::make_shared<InMemoryAuditSink>();
   reason.clear();
   CHECK(validate_subengine_contract(contract, &reason));
+}
+
+
+// ============================================================================
+// E3.5（2026-12-25）：AC-2 真实父子引擎嵌套链 + 确定性并发去重
+// ============================================================================
+
+namespace {
+
+// 仅 Execute 类需审批（ReadOnly 跳过）——用于真实父子引擎嵌套链
+class ExecuteNeedsApprovalPolicy : public IExecutionPolicy {
+ public:
+  bool requires_approval(const ToolMetadata& m, const ToolCallContext&) const override {
+    return m.category != ToolCategory::ReadOnly;
+  }
+  bool should_execute(const ToolMetadata&, const ToolCallContext&) const override { return true; }
+  bool can_skip(const ToolMetadata& m, const ToolCallContext&) const override {
+    return m.category == ToolCategory::ReadOnly;
+  }
+};
+
+const char* kNestedChildGraph = R"(
+### AgenticDSL `/main`
+```yaml
+# --- BEGIN AgenticDSL ---
+graph_type: subgraph
+nodes:
+  - {id: start, type: start, next: ["/main/t"]}
+  - {id: t, type: tool_call, tool: "sub/tool", arguments: {}, output_keys: ["r"]}
+# --- END AgenticDSL ---
+```
+)";
+
+const char* kNestedParentGraph = R"(
+### AgenticDSL `/main`
+```yaml
+# --- BEGIN AgenticDSL ---
+graph_type: subgraph
+nodes:
+  - {id: start, type: start, next: ["/main/t"]}
+  - {id: t, type: tool_call, tool: "probe/child", arguments: {}, output_keys: ["r"]}
+# --- END AgenticDSL ---
+```
+)";
+
+}  // namespace
+
+TEST_CASE("ADR-0097 V2/V3 closure: real parent-child DSLEngine nested denial",
+          "[adr-0097][subengine][matrix][v3][nested]") {
+  auto sink = std::make_shared<CountingSink>();
+  auto policy = std::make_shared<ExecuteNeedsApprovalPolicy>();
+  int asks = 0;
+  ApprovalCallback transport = [&asks](const ApprovalRequest&, int) {
+    ++asks;
+    return false;  // 父策略拒绝
+  };
+  std::atomic<int> child_tool_calls{0};
+
+  auto parent = DSLEngine::from_markdown(kNestedParentGraph);
+  REQUIRE(parent != nullptr);
+  parent->get_tool_registry().register_tool_function(
+      "probe/child", make_meta("probe/child", ToolCategory::ReadOnly),
+      [&](const std::unordered_map<std::string, std::string>&) -> nlohmann::json {
+        auto child = DSLEngine::from_markdown(kNestedChildGraph);
+        if (!child) return nlohmann::json{{"ok", false}, {"error", "child create failed"}};
+        SubEngineContract cc;
+        cc.tool_face = ToolFaceMode::isolated;
+        cc.approval_mode = SubEngineApprovalMode::inherit_parent_policy;
+        cc.policy = policy;
+        cc.transport = transport;
+        cc.audit_sink = sink;
+        cc.origin.parent_tool = "loop/run";
+        cc.origin.subengine_kind = "nested-child";
+        cc.origin.run_scope_id = "trace-nested";
+        if (!child->apply_subengine_contract(cc)) {
+          return nlohmann::json{{"ok", false}, {"error", "contract rejected"}};
+        }
+        child->get_tool_registry().register_tool_function(
+            "sub/tool", make_meta("sub/tool", ToolCategory::Execute),
+            [&](const std::unordered_map<std::string, std::string>&) {
+              child_tool_calls.fetch_add(1);
+              return nlohmann::json{{"ok", true}};
+            });
+        auto cres = child->run(LayeredContext{}, ExecutionFlag::Autonomous);
+        nlohmann::json out{{"ok", cres.success}};
+        if (!cres.success) out["error"] = cres.message;
+        return out;
+      });
+
+  SubEngineContract pc;
+  pc.tool_face = ToolFaceMode::isolated;
+  pc.approval_mode = SubEngineApprovalMode::inherit_parent_policy;
+  pc.policy = policy;
+  pc.transport = transport;
+  pc.audit_sink = sink;
+  pc.origin.parent_tool = "loop/probe";
+  pc.origin.subengine_kind = "parent";
+  pc.origin.run_scope_id = "trace-parent";
+  REQUIRE(parent->apply_subengine_contract(pc));
+
+  auto res = parent->run(LayeredContext{}, ExecutionFlag::Autonomous);
+  CHECK_FALSE(res.success);
+  CHECK(child_tool_calls.load() == 0);   // 父拒绝 ⇒ 子内工具未执行
+  CHECK(asks == 1);                       // 同一链一次询问
+
+  auto recs = sink->snapshot();
+  bool saw_parent = false;
+  bool saw_child = false;
+  for (const auto& r : recs) {
+    if (r.caller_source == "loop/probe:parent" && r.tool == "probe/child") {
+      saw_parent = true;
+    }
+    if (r.caller_source == "loop/run:nested-child" && r.tool == "sub/tool") {
+      saw_child = true;
+      CHECK(r.policy_result == "denied_by_approval");
+    }
+  }
+  CHECK(saw_parent);
+  CHECK(saw_child);
+}
+
+TEST_CASE("ADR-0097 V3 closure: parallel same tool_call_id asks once (deterministic barrier)",
+          "[adr-0097][subengine][matrix][v3][concurrent]") {
+  ToolRegistry registry;
+  const std::string name = "sub/tool";
+  registry.register_tool_function(
+      name, make_meta(name, ToolCategory::Execute),
+      [](const std::unordered_map<std::string, std::string>&) {
+        return nlohmann::json{{"ok", true}};
+      });
+  auto sink = std::make_shared<CountingSink>();
+  auto policy = std::make_shared<ReqPolicy>();
+  std::atomic<int> asks{0};
+  auto handler = std::make_unique<ApprovalHandler>(
+      policy,
+      [&asks](const ApprovalRequest&, int) {
+        ++asks;
+        return false;
+      },
+      /*default_timeout_ms=*/200);
+  auto ctx = std::make_shared<SubEngineRuntimeContext>();
+  ctx->approval_mode = SubEngineApprovalMode::inherit_parent_policy;
+  ctx->origin.parent_tool = "loop/run";
+  ctx->origin.subengine_kind = "run";
+  ctx->origin.run_scope_id = "trace-conc";
+  ctx->audit_sink = sink;
+  ctx->has_policy = true;
+  ctx->has_transport = true;
+
+  NodeExecutor exec(registry, nullptr);
+  exec.set_approval_handler(handler.get());
+  exec.set_subengine_context(ctx);
+
+  std::barrier sync{2};
+  const auto t0 = std::chrono::steady_clock::now();
+  auto worker = [&]() {
+    sync.arrive_and_wait();
+    try {
+      exec.dispatch_to_tool_for_test(name, "/main/same", {});
+    } catch (const ToolCallDeniedError&) {
+      // 预期：被拒（结论缓存 / 首次判定）
+    }
+  };
+  std::thread th1(worker);
+  std::thread th2(worker);
+  th1.join();
+  th2.join();
+  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - t0).count();
+
+  CHECK(asks.load() == 1);
+  CHECK(sink->attempts_count() == 1);
+  CHECK(elapsed_ms < 5000);
 }

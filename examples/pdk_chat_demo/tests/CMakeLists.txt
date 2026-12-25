@@ -1768,3 +1768,39 @@ set_tests_properties(test_meta_loop_bridge PROPERTIES
     ENVIRONMENT "HYDRAFORGE_PLUGIN_PATH=${PROJECT_BINARY_DIR}/pdk:${CMAKE_BINARY_DIR}/pdk"
     TIMEOUT 120
 )
+
+# test_subengine_error_code_e2e — ADR-0097 V2/V4 收口（E3.5 AC-1 / AC-3）
+# loop 子引擎错误码端到端（harness 三层）+ 实际 loop 路径审计 sink 父侧可读
+add_executable(test_subengine_error_code_e2e
+    test_subengine_error_code_e2e.cpp
+    ${CATCH_INCLUDE_DIR}/catch_amalgamated.cpp
+    ${CATCH_INCLUDE_DIR}/main_test_runner.cpp
+)
+target_link_libraries(test_subengine_error_code_e2e PRIVATE
+    pdk_chat_demo_obj
+    agenticdsl_includes
+    agenticdsl_core
+    hydraforge_pdk
+    Threads::Threads
+)
+target_include_directories(test_subengine_error_code_e2e PRIVATE
+    ${CATCH_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/external/nlohmann_json/single_include
+)
+target_compile_definitions(test_subengine_error_code_e2e PRIVATE
+    CATCH_CONFIG_ENABLE_ALL_STRINGMAKERS=1
+    LOOP_AGENT_SO_PATH="${PROJECT_BINARY_DIR}/pdk/loop_agent/libLoopAgent.so"
+)
+target_link_options(test_subengine_error_code_e2e PRIVATE -Wl,--export-dynamic)
+add_test(
+    NAME test_subengine_error_code_e2e
+    COMMAND test_subengine_error_code_e2e
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../..
+)
+set_tests_properties(test_subengine_error_code_e2e PROPERTIES
+    ENVIRONMENT "HYDRAFORGE_PLUGIN_PATH=${PROJECT_BINARY_DIR}/pdk:${CMAKE_BINARY_DIR}/pdk"
+    TIMEOUT 120
+)

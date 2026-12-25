@@ -829,22 +829,6 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
                    "Tool '" + tool_name + "' cancelled before approval at node: " + node_path);
   }
 
-  // ADR-0097 V3 T17–T19：同一 `tool_call_id`（调用点）重复进入审批只问一次、只审计一次。
-  bool skip_approval = false;
-  if (subengine_ctx_) {
-    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
-    auto it = subengine_memo_.find(node_path);
-    if (it != subengine_memo_.end() && it->second.decided) {
-      if (it->second.denied) {
-        throw ToolCallDeniedError(
-            "Tool '" + tool_name + "' denied (cached decision: " +
-                denial_reason_to_string(it->second.reason) + ") at node: " + node_path,
-            it->second.reason);
-      }
-      skip_approval = true;
-    }
-  }
-
   // 危险命令守卫（2026-12-18）：执行回路是**所有**工具调用的汇聚点 ⇒ 判据放在这里。
   // 为什么不能只靠 ToolCoordinator：DSLEngine 默认 `tool_coordinator_ == nullptr`
   //   ⇒ 走下面的 approval_handler_ 分支直接进 registry，**不经过** BusinessRules
@@ -863,6 +847,36 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
                                 "dangerous pattern detected for tool: " + tool_name,
                                 std::move(m)),
               Context{}};
+    }
+  }
+
+  // ADR-0097 V3 T17–T19：同一 `tool_call_id`（调用点）重复进入审批只问一次、只审计一次。
+  // E3.5 AC-2（2026-12-25）：并发同 key 的原子占位 —— 首个线程置 `in_flight`（锁外调审批），
+  // 其余线程等 cv 读同一结论（有界等待；等不到 ⇒ fail-closed，不得重复询问）。
+  // ⚠️ 位置在危险命令守卫之后：守卫的早退不得留下悬空的 `in_flight`。
+  bool skip_approval = false;
+  if (subengine_ctx_) {
+    std::unique_lock<std::mutex> lock(subengine_memo_mu_);
+    auto& memo = subengine_memo_[node_path];
+    if (!memo.decided && memo.in_flight) {
+      subengine_memo_cv_.wait_for(lock, std::chrono::seconds(5),
+                                  [&memo] { return memo.decided; });
+      if (!memo.decided) {
+        throw ToolCallDeniedError(
+            "Tool '" + tool_name + "' approval decision timeout at node: " + node_path,
+            DenialReason::no_transport);
+      }
+    }
+    if (memo.decided) {
+      if (memo.denied) {
+        throw ToolCallDeniedError(
+            "Tool '" + tool_name + "' denied (cached decision: " +
+                denial_reason_to_string(memo.reason) + ") at node: " + node_path,
+            memo.reason);
+      }
+      skip_approval = true;
+    } else {
+      memo.in_flight = true;  // 本线程负责询问审批（锁外调用）
     }
   }
 
@@ -936,7 +950,9 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
         auto& memo = subengine_memo_[node_path];
         memo.decided = true;
         memo.denied = false;
+        memo.in_flight = false;   // E3.5 AC-2：唤醒等待同一调用点的线程
       }
+      subengine_memo_cv_.notify_all();
       // ADR-0097 D3：审计写失败 ⇒ 危险操作**执行前** fail-closed（不得「无审计也执行」）。
       // 执行前写 `executed` 记录 ⇒ sink 失败时不调用工具。
       if (!audit_tool_call(tool_name, "executed", node_path)) {
@@ -1020,12 +1036,23 @@ bool NodeExecutor::audit_tool_call(const std::string& tool_name, const char* pol
   if (!subengine_ctx_ || !subengine_ctx_->audit_sink) {
     return true;  // 未注入契约 ⇒ 无审计面（宿主路径；行为不变）
   }
-  {
-    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
-    auto it = subengine_memo_.find(call_site_id);
-    if (it != subengine_memo_.end() && it->second.audit_done) {
-      return true;  // 同一 tool_call_id 只审计一次（ADR-0097 V3）
+  // E3.5 AC-2：同一调用点的审计去重原子化（并发安全）——
+  // `audit_done` ⇒ 已写；`audit_failed` ⇒ 已有线程写失败 ⇒ 同判 fail-closed（不重写）；
+  // `audit_in_flight` ⇒ 等待其结论；否则本线程占位写记录（锁外调用 record）。
+  if (!call_site_id.empty()) {
+    std::unique_lock<std::mutex> lock(subengine_memo_mu_);
+    auto& memo = subengine_memo_[call_site_id];
+    if (memo.audit_done) return true;
+    if (memo.audit_failed) return false;
+    if (memo.audit_in_flight) {
+      subengine_memo_cv_.wait_for(
+          lock, std::chrono::seconds(5),
+          [&memo] { return memo.audit_done || memo.audit_failed; });
+      if (memo.audit_done) return true;
+      if (memo.audit_failed) return false;
+      return false;  // 等不到 ⇒ fail-closed（不重复写记录）
     }
+    memo.audit_in_flight = true;
   }
   SubEngineAuditRecord record;
   record.caller_source = subengine_ctx_->origin.parent_tool;
@@ -1039,9 +1066,18 @@ bool NodeExecutor::audit_tool_call(const std::string& tool_name, const char* pol
                         : subengine_ctx_->origin.run_scope_id;
   record.tool_call_id = call_site_id.empty() ? std::string("unavailable") : call_site_id;
   const bool ok = subengine_ctx_->audit_sink->record(record);
-  if (ok && !call_site_id.empty()) {
-    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
-    subengine_memo_[call_site_id].audit_done = true;
+  if (!call_site_id.empty()) {
+    {
+      std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+      auto& memo = subengine_memo_[call_site_id];
+      memo.audit_in_flight = false;
+      if (ok) {
+        memo.audit_done = true;
+      } else {
+        memo.audit_failed = true;
+      }
+    }
+    subengine_memo_cv_.notify_all();
   }
   return ok;
 }
@@ -1060,13 +1096,8 @@ void NodeExecutor::deny_tool_call(const std::string& tool_name, const std::strin
     }
     throw std::runtime_error(message);  // 宿主路径：行为不变
   }
-  {
-    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
-    auto& memo = subengine_memo_[node_path];
-    memo.decided = true;
-    memo.denied = true;
-    memo.reason = reason;
-  }
+  // E3.5 AC-2：先写审计（去重原子化），再发布结论并唤醒等待同一调用点的线程 ——
+  // 保证协调线程读到的 `reason` 已是最终值（含 audit_write_failed）。
   const bool audit_ok = audit_tool_call(tool_name, denial_reason_to_string(reason), node_path);
   if (!audit_ok) {
     LOG_WARN("ADR-0097: audit sink write failed for tool '" << tool_name
@@ -1074,10 +1105,24 @@ void NodeExecutor::deny_tool_call(const std::string& tool_name, const std::strin
              << ") ⇒ fail-closed (拒绝执行)");
     {
       std::lock_guard<std::mutex> lock(subengine_memo_mu_);
-      subengine_memo_[node_path].reason = DenialReason::audit_write_failed;
+      auto& memo = subengine_memo_[node_path];
+      memo.decided = true;
+      memo.denied = true;
+      memo.reason = DenialReason::audit_write_failed;
+      memo.in_flight = false;
     }
+    subengine_memo_cv_.notify_all();
     throw ToolCallDeniedError(message, DenialReason::audit_write_failed);
   }
+  {
+    std::lock_guard<std::mutex> lock(subengine_memo_mu_);
+    auto& memo = subengine_memo_[node_path];
+    memo.decided = true;
+    memo.denied = true;
+    memo.reason = reason;
+    memo.in_flight = false;
+  }
+  subengine_memo_cv_.notify_all();
   throw ToolCallDeniedError(message, reason);
 }
 

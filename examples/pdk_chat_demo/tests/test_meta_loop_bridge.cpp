@@ -1805,7 +1805,8 @@ TEST_CASE("E1.5: no TLS authority on scope path — hit lines are whitelisted (V
   const std::vector<int> whitelist{379, 386, 783, 785, 787, 1254, 1262, 1301, 1311};
 #endif
   // 行号因 E3（ADR-0097 子引擎契约注入）再次整体后移；命中集合未变。
-  const std::vector<int> whitelist{416, 423, 833, 835, 837, 1315, 1323, 1362, 1372};
+  // 行号因 E3.5（循环子引擎错误码透传 + LoopScopeBinding::audit_sink）再次整体后移；命中集合未变。
+  const std::vector<int> whitelist{433, 440, 852, 854, 856, 1337, 1345, 1384, 1394};
   std::ifstream f("pdk/loop_agent/src/pdk_entry.cpp");
   REQUIRE(f.is_open());
   std::string line;
