@@ -3,7 +3,7 @@
 > 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 119
+> ADR 总数: 123
 
 ---
 
@@ -128,8 +128,12 @@
 | adr-0093 | AGENTS.md 定位为 agent 运行时契约（不再承载流水账） | ✅ Approved | Unknown |  |
 | adr-0094 | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离 | ✅ Approved | Unknown |  |
 | adr-0095 | ChatSession 默认控制路径收敛与 legacy 隐式 fallback 处置 | ✅ Approved | Unknown |  |
+| adr-0096 | ADR-0096 Loop Execution Scope Authority 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0096 | run 级执行作用域是 provider、取消、预算与用量归属的跨层权威 | ✅ Approved | Unknown |  |
+| adr-0096 | ADR-0096 v1.1 amendment：Verification 判据的分层、归属与账本断言口径 | ✅ Approved | Unknown |  |
 | adr-0097 | 子引擎工具面边界、审批传播与审计安全契约 | ✅ Approved | Unknown |  |
+| adr-0098 | 全局审批默认面收紧 —— 默认无审批通道 + 显式 opt-in | ✅ Approved | Unknown |  |
+| adr-0099 | 生产 loop 子引擎路径的父审批传播通道（显式注入 + 两轴独立 + 完整保真 transport） | ✅ Approved | Unknown |  |
 
 ---
 
@@ -254,8 +258,12 @@ graph TD
     adr_0093["adr-0093: AGENTS.md 定位为 agent 运行时契约（不再承载流水账）"]
     adr_0094["adr-0094: harness → meta-loop 桥接：单一工具 `loop/meta_l"]
     adr_0095["adr-0095: ChatSession 默认控制路径收敛与 legacy 隐式 fallback"]
+    adr_0096["adr-0096: ADR-0096 Loop Execution Scope Authority "]
     adr_0096["adr-0096: run 级执行作用域是 provider、取消、预算与用量归属的跨层权威"]
+    adr_0096["adr-0096: ADR-0096 v1.1 amendment：Verification 判据的"]
     adr_0097["adr-0097: 子引擎工具面边界、审批传播与审计安全契约"]
+    adr_0098["adr-0098: 全局审批默认面收紧 —— 默认无审批通道 + 显式 opt-in"]
+    adr_0099["adr-0099: 生产 loop 子引擎路径的父审批传播通道（显式注入 + 两轴独立 + 完整保真"]
 
     adr_0031 --> adr_0002
     adr_0031 --> adr_0019
@@ -269,11 +277,12 @@ graph TD
     adr_0080 --> adr_0081
     adr_0081 --> adr_0079
     adr_0085 --> adr_0031
+    adr_0099 --> adr_0098
     adr_0019 -.->|supersedes| adr_0006
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 119 个节点、12 条依赖边、2 条替代边。
+> 图中包含 123 个节点、13 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -293,6 +302,7 @@ graph TD
 | adr-0077 | adr-0059 (depends-on) |
 | adr-0079 | adr-0081 (depends-on) |
 | adr-0081 | adr-0080 (depends-on), adr-0080 (depends-on) |
+| adr-0098 | adr-0099 (depends-on) |
 
 ---
 
@@ -300,7 +310,7 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 65 |
+| ✅ Approved | 69 |
 | 🟡 Partial | 11 |
 | ❌ Not Implemented | 1 |
 | ⛔ Superseded | 1 |

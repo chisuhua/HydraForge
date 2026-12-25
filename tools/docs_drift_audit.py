@@ -645,6 +645,11 @@ NON_IMPLEMENTED_SYMBOLS = {
     "ProviderNotConfigured",
     "CapabilityUnknown",
     "ToolCallExecutor",
+    # ADR-0098 / ADR-0099（2026-12-25 转 Approved 后触发）：`scripts/sync-pdk.sh` 的
+    # **shell 数组名**（发布头依赖清单 / 额外公共头清单），不是 C++ 类；反引号提取会把它们
+    # 误当待实现类名。与 `PDK_CONTRACT_DEPS` 同族。
+    "PDK_HEADER_DEPS",
+    "PDK_EXTRA_PUBLIC_HEADERS",
 }
 
 
