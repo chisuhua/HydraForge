@@ -16,7 +16,7 @@ feedback_status: noted
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-26：ADR-0098 D1–D6 实施完成 —— 默认 callback 置空 fail-closed + 唯一 opt-in `set_approval_callback` + 结构化 `ApprovalOutcome` / typed `PermissionDenied` 信封；AC-B1..B9 验收 PASS；实现 `1bf6fcd5` + `b5640ded`，治理回填 `b667342e`；归档 `openspec/changes/archive/2026-12-26-dslengine-default-auto-approve-tighten/`；verdict cache `.rddf/state/verifier/.ac-verdict-dslengine-default-auto-approve-tighten.json`；全量 ctest -LE must_realllm 398/398 PASS；sync-pdk contract 4/4）
 
 ## metis 结论（2026-12-25 · 立项 gap 分析，预算 1 轮；本轮同时覆盖 `loop-parent-policy-propagation-channel`）
 

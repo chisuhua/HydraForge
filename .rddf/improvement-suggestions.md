@@ -51,7 +51,7 @@
 | [loop-subengine-policy-audit](improvements/loop-subengine-policy-audit.md) | post-4 | 🟠 P1 | ✅ SHIPPED | 子引擎工具面与审批面两轴隔离 + 审批传播与审计契约（ADR-0097 V1–V6） |
 | [loop-subengine-policy-audit-v2-v4-closure](improvements/loop-subengine-policy-audit-v2-v4-closure.md) | post-4 | 🟠 P2 | ✅ SHIPPED | E3 子引擎安全闭环残留：ADR-0097 V2/V3/V4 证据缺口 + D8 判别力实验 |
 | [loop-parent-policy-propagation-channel](improvements/loop-parent-policy-propagation-channel.md) | post-4 | 🟠 P2 | 🔴 OPEN | ADR-0097 V3 残余：生产 loop/* 子引擎路径缺父策略/transport 透传通道（须先立 ADR） |
-| [dslengine-default-auto-approve-tighten](improvements/dslengine-default-auto-approve-tighten.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0097 V4 范围外残余：全局 DSLEngine 默认 auto-approve 收紧（须先立 ADR + 迁移清单） |
+| [dslengine-default-auto-approve-tighten](improvements/dslengine-default-auto-approve-tighten.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0097 V4 范围外残余：全局 DSLEngine 默认 auto-approve 收紧（须先立 ADR + 迁移清单） |
 | [fix-agent-simple-dsl-relative-next](improvements/fix-agent-simple-dsl-relative-next.md) | dsl-runtime | 🟢 P2 | 🔴 OPEN | agent_simple 示例 DSL 用相对 next 路径 ⇒ Next node not found: prepare |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
@@ -107,6 +107,7 @@
 | [control-plane-eval-c2-alignment](improvements/control-plane-eval-c2-alignment.md) | ✅ SHIPPED (2026-09-03, Sprint 25 Change #2) | P0 | post-6c | scripts/control-plane-eval.py C2 脚本与决策树对齐;--relaxed 模式;保住复评机制信号价值 |
 | [dsl-runtime-semantics-defects](improvements/dsl-runtime-semantics-defects.md) | ✅ SHIPPED (2026-11-28，两处缺陷均已修 + known-defect 已翻转) | 🟠 P1（DSL 语义缺陷，非阻塞 Phase 1 开工） | pi-alignment Phase 0.7 产出（不占路线图工时；与 `dsl-test-first-harness` 同批发现） | 两处「规格/契约说支持、实现静默失效」的 DSL 运行时缺陷 |
 | [dsl-test-first-harness](improvements/dsl-test-first-harness.md) | ✅ SHIPPED (2026-11-27，Phase 0.7 测试门已建；见文末「实施记录」的验证与偏差) | 🔴 P0（Phase 1 之前的测试门） | pi-alignment Phase 0.7（Phase 0 决策之后、Phase 1 实施之前） | 先把 DSL 运行时语义与被证伪的缺陷固化为「可自动翻转」的测试矩阵，再改实现 |
+| [dslengine-default-auto-approve-tighten](improvements/dslengine-default-auto-approve-tighten.md) | ✅ SHIPPED（2026-12-26：ADR-0098 D1–D6 实施完成 —— 默认 callback 置空 fail-closed + 唯一 opt-in `set_approval_callback` + 结构化 `ApprovalOutcome` / typed `PermissionDenied` 信封；AC-B1..B9 验收 PASS；实现 `1bf6fcd5` + `b5640ded`，治理回填 `b667342e`；归档 `openspec/changes/archive/2026-12-26-dslengine-default-auto-approve-tighten/`；verdict cache `.rddf/state/verifier/.ac-verdict-dslengine-default-auto-approve-tighten.json`；全量 ctest -LE must_realllm 398/398 PASS；sync-pdk contract 4/4） | 🟠 P1 | post-4 | ADR-0097 V4 范围外残余：全局 DSLEngine 默认 auto-approve 收紧（须先立 ADR + 迁移清单） |
 | [evidence-gate-golden-task-redesign](improvements/evidence-gate-golden-task-redesign.md) | ✅ SHIPPED (2026-12-11) | 🟠 P1（ADR-0074 D4 的 Go 条件缺有效数据；Wave 3 推进的前置证据） | pi-alignment 收尾 | Evidence Gate 的 golden 任务集（旧方言）与当前 parser / prompt 的**三方不兼容** |
 | [fix-dsl-assert-jump-target](improvements/fix-dsl-assert-jump-target.md) | ✅ SHIPPED（2026-12-09，change `2026-12-09-fix-dsl-assert-jump-target` 归档） | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
 | [fix-httplib-ssl-macro-odr](improvements/fix-httplib-ssl-macro-odr.md) | ✅ SHIPPED (2026-11-28：宏改为全局编译定义 + 守卫脚本 + 云 adapter 回归用例) | 🟠 P1 | 非路线图（构建正确性修复） | `CPPHTTPLIB_OPENSSL_SUPPORT` 只在单个 TU 内定义 ⇒ httplib inline 符号 ODR 违例（含 SIGSEGV 复现） |
@@ -162,7 +163,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [dslengine-default-auto-approve-tighten](improvements/dslengine-default-auto-approve-tighten.md) | 🔴 OPEN | 🟠 P1 | post-4 | ADR-0097 V4 范围外残余：全局 DSLEngine 默认 auto-approve 收紧（须先立 ADR + 迁移清单） |
 | [fix-agent-simple-dsl-relative-next](improvements/fix-agent-simple-dsl-relative-next.md) | 🔴 OPEN | 🟢 P2 | dsl-runtime | agent_simple 示例 DSL 用相对 next 路径 ⇒ Next node not found: prepare |
 | [loop-parent-policy-propagation-channel](improvements/loop-parent-policy-propagation-channel.md) | 🔴 OPEN | 🟠 P2 | post-4 | ADR-0097 V3 残余：生产 loop/* 子引擎路径缺父策略/transport 透传通道（须先立 ADR） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
@@ -193,7 +193,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 130 份** — SHIPPED 94 · PARTIAL 6 · OPEN 3 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 130 份** — SHIPPED 95 · PARTIAL 6 · OPEN 2 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

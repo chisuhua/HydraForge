@@ -2,11 +2,11 @@
 
 **日期**: 2026-12-25
 **状态**: ✅ Approved（2026-12-25 作者批准（用户指令收口；显式覆盖 24h cooling-off）；审稿记录见 `.rddf/reviews/adr-0098-global-approval-default-tighten-review.md`）
-⏳ tracking: pending（change 目录名不含 0098 ⇒ ADR-TRACKING-01 占位；归档后改 shipped）
+⏳ tracking: shipped（2026-12-26 归档：`openspec/changes/archive/2026-12-26-dslengine-default-auto-approve-tighten/`）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0092](adr-0092-external-tool-security-defaults.md)（D6 默认策略：无审批通道 ⇒ fail-closed；D6 硬约束：不得出现第三处审批判据）、[ADR-0097](adr-0097-subengine-capability-approval-audit.md)（D3 默认安全：旧测试夹具不得被非测试路径继承；V4 括注登记的残余）
 **关联文档**: [ADR-0023 v1.1](adr-0023-v1-1-amendment-tool-error-envelope.md)（canonical `meta.error_code` 信封）、[ADR-0031](adr-0031-execution-policy.md)（`ToolCoordinator` 优先路径）、[ADR-0096](adr-0096-loop-execution-scope-authority.md)（显式注入原则）；提案 `.rddf/improvements/dslengine-default-auto-approve-tighten.md`（metis 1 轮 gap 分析落「metis 结论」段）
-**关联 change**: `openspec/changes/dslengine-default-auto-approve-tighten/`（2026-12-25 立项；实现 `1bf6fcd5` + `b5640ded` 分支 `openspec/dslengine-default-auto-approve-tighten`；验收 `.rddf/reviews/dslengine-default-auto-approve-tighten-verify.md`；ABI `.rddf/reviews/dslengine-default-auto-approve-tighten-abi.md`；推送/归档待定）
+**关联 change**: `openspec/changes/archive/2026-12-26-dslengine-default-auto-approve-tighten/`（2026-12-25 立项；实现 `1bf6fcd5` + `b5640ded`；合并/治理回填 `b667342e`；验收 `.rddf/reviews/dslengine-default-auto-approve-tighten-verify.md`；ABI `.rddf/reviews/dslengine-default-auto-approve-tighten-abi.md`；verdict `.rddf/state/verifier/.ac-verdict-dslengine-default-auto-approve-tighten.json`）
 **AC 映射**: D1 ↔ AC-B1｜D2 ↔ AC-B2｜D3 ↔ AC-B3｜D4 ↔ AC-B4｜D5 ↔ AC-B5 + AC-B7 + AC-B8｜D6 ↔ AC-B6 + AC-B9（AC 定义见 `openspec/changes/dslengine-default-auto-approve-tighten/proposal.md` §Acceptance；与本文 D/V 冲突时**以本文 D/V 与 V1–V7 为准**）
 **审稿记录**: `.rddf/reviews/adr-0098-global-approval-default-tighten-review.md`
 

@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-26T00:01:24.174902+00:00",
+  "updated_at": "2026-12-26T02:16:21.298062+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -690,9 +690,24 @@
     {
       "added_at": "2026-12-25T13:58:07.760870+00:00",
       "name": "dslengine-default-auto-approve-tighten",
-      "status": "in_worktree",
+      "status": "archived",
       "tasks_total": 9,
-      "tasks_done": 9
+      "tasks_done": 9,
+      "archived_at": "2026-12-26T02:16:21.215830+00:00",
+      "archive_commit_sha": "b667342e6719ecc6903338fb4d352d1bdb60e43f",
+      "implementation_commit_sha": "b667342e6719ecc6903338fb4d352d1bdb60e43f",
+      "plan_path": ".rddf/plans/dslengine-default-auto-approve-tighten.md",
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "b667342e6719ecc6903338fb4d352d1bdb60e43f",
+        "checked_at": "2026-12-26T02:01:58.829367+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      }
     }
   ]
 }

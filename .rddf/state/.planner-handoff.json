@@ -5,8 +5,7 @@
   "planner_complete_at": "2026-12-25T07:53:11.986252+00:00",
   "current_sprint": "sprint-2026-10-real-llm",
   "proposals_ready": [
-    "loop-parent-policy-propagation-channel",
-    "dslengine-default-auto-approve-tighten"
+    "loop-parent-policy-propagation-channel"
   ],
   "proposals_approved_count": 1,
   "proposals_archived_count": 1,
