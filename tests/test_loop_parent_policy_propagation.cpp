@@ -80,6 +80,19 @@ class FreePolicy : public IExecutionPolicy {
   }
 };
 
+class CanSkipPolicy : public IExecutionPolicy {
+ public:
+  bool requires_approval(const ToolMetadata&, const ToolCallContext&) const override {
+    return true;
+  }
+  bool should_execute(const ToolMetadata&, const ToolCallContext&) const override {
+    return true;
+  }
+  bool can_skip(const ToolMetadata&, const ToolCallContext&) const override {
+    return true;
+  }
+};
+
 struct CountingSink : IAuditSink {
   mutable std::mutex mu;
   std::vector<SubEngineAuditRecord> records;
@@ -244,6 +257,13 @@ TEST_CASE("ADR-0099 V1/D1: 两轴真值表（真实需审批工具 calculate）"
   }
   SECTION("只显式策略轴 + requires_approval=false ⇒ 放行") {
     auto r = run_row(std::make_shared<FreePolicy>(),
+                     SubEngineApprovalMode::inherit_parent_policy, 0);
+    CHECK(r.invoked);
+    CHECK_FALSE(r.reason.has_value());
+    CHECK(r.asks == 0);
+  }
+  SECTION("只显式策略轴 + can_skip=true ⇒ 放行（无需 transport）") {
+    auto r = run_row(std::make_shared<CanSkipPolicy>(),
                      SubEngineApprovalMode::inherit_parent_policy, 0);
     CHECK(r.invoked);
     CHECK_FALSE(r.reason.has_value());
@@ -990,4 +1010,74 @@ TEST_CASE("ADR-0099 V5/D6: 两路并行 loop 调用（barrier）— request_id �
   CHECK(keys[0] != keys[1]);
   CHECK(std::find(keys.begin(), keys.end(), "run-scope-0|loop/execute_plan:execute_plan#1|/main/tc") != keys.end());
   CHECK(std::find(keys.begin(), keys.end(), "run-scope-1|loop/execute_plan:execute_plan#1|/main/tc") != keys.end());
+}
+
+TEST_CASE("ADR-0099 V4/V6: 真实 2 级嵌套（宿主 → loop/run 子 → 子内 loop/execute_plan 孙）",
+          "[adr-0099][v4][nested-run]") {
+  const std::string so = std::string(HYDRAFORGE_BUILD_DIR) + "/pdk/loop_agent/libLoopAgent.so";
+  REQUIRE(std::filesystem::exists(so));
+  void* handle = dlopen(so.c_str(), RTLD_NOW | RTLD_LOCAL);
+  REQUIRE(handle != nullptr);
+  auto reg_fn = reinterpret_cast<void (*)(IToolRegistry&)>(
+      dlsym(handle, "pdk_register_tools"));
+  REQUIRE(reg_fn != nullptr);
+  ToolRegistry reg;
+  reg_fn(reg);
+  REQUIRE(reg.has_tool("loop/run"));
+
+  MockLLMProvider provider;
+  auto resolver = [&provider]() -> ILLMProvider* { return &provider; };
+  const std::string grandchild_plan = graph(
+      "  - {id: start, type: start, next: [\"/main/g\"]}\n"
+      "  - {id: g, type: tool_call, tool: \"loop/decide_react\", "
+      "arguments: {response: \"final: ok\"}, output_keys: [o]}");
+  provider.enqueue_response(grandchild_plan);   // plan_execute 的 plan llm_call
+  provider.enqueue_response("done: verified");  // plan_execute 的 verify llm_call
+
+  auto sink = std::make_shared<CountingSink>();
+  std::vector<int> timeouts;
+  std::mutex mu;
+  ToolCallContext ctx;
+  ctx.target_path = "/main/run";
+  ctx.trace_id = "run-scope-run-nested";
+  ctx.llm_provider_resolver = resolver;
+  ctx.subengine_audit_sink = sink;
+  ctx.parent_approval.policy_explicit = true;
+  ctx.parent_approval.policy = std::make_shared<ReqPolicy>();
+  ctx.parent_approval.transport_explicit = true;
+  ctx.parent_approval.transport = [&](const ApprovalRequest&, int timeout_ms) {
+    std::lock_guard<std::mutex> lock(mu);
+    timeouts.push_back(timeout_ms);
+    return true;
+  };
+
+  auto out = reg.call_tool_with_context(
+      "loop/run",
+      {{"loop_type", "plan_execute"},
+       {"prompt", "do something"},
+       {"system_prompt", "sys"},
+       {"history", "[]"},
+       {"tools", "[]"},
+       {"context", "{}"},
+       {"max_turns", "5"}},
+      ctx);
+  INFO("out=" << out.dump());
+  CHECK(out.value("success", false));
+
+  auto recs = sink->snapshot();
+  bool saw_run_level = false;
+  bool saw_plan_level = false;
+  for (const auto& rec : recs) {
+    if (rec.caller_source == "loop/run:run#1" &&
+        rec.tool == "loop/execute_plan") {
+      saw_run_level = true;
+    }
+    if (rec.caller_source ==
+            "loop/run:run#1 -> loop/execute_plan:execute_plan#2" &&
+        rec.tool == "loop/decide_react") {
+      saw_plan_level = true;
+    }
+  }
+  CHECK(saw_run_level);
+  CHECK(saw_plan_level);
 }
