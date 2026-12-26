@@ -1,35 +1,35 @@
 {
-  "schema": "builder-handoff-v1",
-  "version": 1,
-  "owner": "rdd-builder",
-  "change_name": "loop-parent-policy-propagation-channel",
-  "current_phase": "phase-2",
-  "approval_status": "approved",
-  "plan_quality_status": "valid",
-  "execution_mode_decision": {
-    "mode": "worktree",
-    "reason": "files=17>2 AND tasks=12>3",
-    "decided_at": "2026-12-26T15:01:55.919819",
-    "decided_by": "phase-1.5-deps-analyzer",
-    "implemented_in": "main-repo branch openspec/loop-parent-policy-propagation-channel",
-    "deviation": "P1.5 判定 mode=worktree（files=17>2 AND tasks=12>3）；实际实施改在**主仓分支** openspec/loop-parent-policy-propagation-channel 完成 —— worktree 冷构建需重编 243 个测试二进制 + amalgamated Catch2（上一 change 实测 45 个 .o / 12 分钟 ⇒ 数小时），主仓 build-test 已热 ⇒ 增量重建只重编受影响文件。分支名 / 提交 / 归档契约不变。",
-    "deviation_at": "2026-12-26T15:05:10.188607+00:00"
-  },
-  "deps_status": {
-    "blockers": [],
-    "manual_deps": [],
-    "cross_repo_pending": []
-  },
-  "worktree_path": "/workspace/main/HydraForge",
-  "branch": "openspec/loop-parent-policy-propagation-channel",
-  "execution_status": "running",
-  "review_status": "pending",
-  "retry_count": 0,
-  "max_retries": 3,
-  "retry_history": [],
-  "phase_pause_history": [],
-  "archive_status": "pending",
-  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-loop-parent-policy-propagation-channel.json",
-  "updated_at": "2026-12-26T15:05:10.196268+00:00",
-  "improvement_name": "loop-parent-policy-propagation-channel"
+    "schema": "builder-handoff-v1",
+    "version": 1,
+    "owner": "rdd-builder",
+    "change_name": "loop-parent-policy-propagation-channel",
+    "current_phase": "phase-3",
+    "approval_status": "approved",
+    "plan_quality_status": "valid",
+    "execution_mode_decision": {
+        "mode": "worktree",
+        "reason": "files=17>2 AND tasks=12>3",
+        "decided_at": "2026-12-26T15:01:55.919819",
+        "decided_by": "phase-1.5-deps-analyzer",
+        "implemented_in": "main-repo branch openspec/loop-parent-policy-propagation-channel",
+        "deviation": "P1.5 判定 mode=worktree（files=17>2 AND tasks=12>3）；实际实施改在**主仓分支** openspec/loop-parent-policy-propagation-channel 完成 —— worktree 冷构建需重编 243 个测试二进制 + amalgamated Catch2（上一 change 实测 45 个 .o / 12 分钟 ⇒ 数小时），主仓 build-test 已热 ⇒ 增量重建只重编受影响文件。分支名 / 提交 / 归档契约不变。",
+        "deviation_at": "2026-12-26T15:05:10.188607+00:00"
+    },
+    "deps_status": {
+        "blockers": [],
+        "manual_deps": [],
+        "cross_repo_pending": []
+    },
+    "worktree_path": "/workspace/main/HydraForge",
+    "branch": "openspec/loop-parent-policy-propagation-channel",
+    "execution_status": "completed",
+    "review_status": "merge",
+    "retry_count": 0,
+    "max_retries": 3,
+    "retry_history": [],
+    "phase_pause_history": [],
+    "archive_status": "pending",
+    "verifier_report_path": ".rddf/reviews/loop-parent-policy-propagation-channel-verify.md",
+    "updated_at": "2026-12-27T00:00:00+08:00",
+    "improvement_name": "loop-parent-policy-propagation-channel"
 }
