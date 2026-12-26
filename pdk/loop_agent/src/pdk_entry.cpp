@@ -215,6 +215,11 @@ struct LoopScopeBinding {
     bool scope_hit = false;
     // ADR-0097 V4（E3.5 AC-3）：父侧可读的审计 sink（按 invocation 隔离；空 ⇒ 每次调用新建）
     std::shared_ptr<::agenticdsl::IAuditSink> audit_sink{};
+    // ADR-0099 D2（2026-12-26）：父审批传播载荷（只读复制，不写回 ctx）
+    ::agenticdsl::ParentApprovalPropagation parent_approval{};
+    // ADR-0099 D6：审计 `tool_call_id` = node_path；`trace_id` = run_scope_id
+    std::string node_path{};
+    std::string run_scope_id{};
 };
 
 inline LoopScopeBinding binding_from_tool_context(
@@ -224,6 +229,9 @@ inline LoopScopeBinding binding_from_tool_context(
     b.token = ctx.cancel_token;
     b.scope_hit = static_cast<bool>(ctx.llm_provider_resolver);
     b.audit_sink = ctx.subengine_audit_sink;
+    b.parent_approval = ctx.parent_approval;
+    b.node_path = ctx.target_path;
+    b.run_scope_id = ctx.trace_id;
     return b;
 }
 
@@ -239,30 +247,91 @@ inline nlohmann::json run_execute_plan(
     const std::unordered_map<std::string, std::string>& args,
     const LoopScopeBinding& binding);
 
-// ADR-0097 D1/D3（E3）：子引擎契约注入（3 条创建路径共用）。
+// ADR-0099 D5（2026-12-26）：嵌套深度编译期上限（根宿主 = 0；允许创建的子引擎深度 ≤ 4）。
+// 深度 4 的引擎再调用 `loop/*` 创建下一层（所求 depth 5）⇒ 创建期拒绝 `max_nesting_depth`。
+// 调整 N = 改 ADR-0099 的决策（更新 ADR / 另立 ADR）；不得 runtime 配置 / env 放宽。
+constexpr int kMaxLoopSubengineDepth = 4;
+
+// ADR-0097 D1/D3（E3）+ ADR-0099 D1/D2/D4/D5/D6/D7：子引擎契约注入（3 条创建路径共用）。
 // - tool_face = isolated（唯一可用）；
-// - approval_mode = deny_without_parent_policy（loop_agent 拿不到父 IExecutionPolicy ⇒ 缺策略即 fail-closed）；
-// - transport 空（无可答复交互通道 ⇒ 需审批调用 fail-closed）；
-// - audit_sink = 进程内记录器（无 bus 不等于免审计；写失败 ⇒ 调用方 fail-closed）。
-// 返回 false ⇒ 契约被拒（子引擎不得带病运行）。
+// - approval_mode / policy / transport：按 ADR-0099 D1 的两轴真值表映射（默认不变）；
+// - audit_sink = 进程内记录器（无 bus 不等于免审计；写失败 ⇒ 调用方 fail-closed）；
+// - depth / chain：结构元数据（不受两轴门控；默认链同样受限）。
+// 返回 false ⇒ 契约被拒（子引擎不得带病运行）；out_reason 回传拒绝原因（D1/D5）。
 static bool apply_loop_subengine_contract(::agenticdsl::DSLEngine& child,
                                           const std::string& parent_tool,
                                           const std::string& subengine_kind,
-                                          const LoopScopeBinding& binding) {
-    ::agenticdsl::SubEngineContract contract;
-    contract.tool_face = ::agenticdsl::ToolFaceMode::isolated;
-    contract.approval_mode =
-        ::agenticdsl::SubEngineApprovalMode::deny_without_parent_policy;
-    contract.policy = nullptr;   // 无父策略 ⇒ FailClosedReadonlyPolicy 兜底（fail-closed）
-    contract.transport = nullptr; // 无 transport ⇒ 需审批调用 fail-closed
+                                          const LoopScopeBinding& binding,
+                                          std::string* out_reason = nullptr) {
+    const auto& pp = binding.parent_approval;
+    const int new_depth = pp.depth + 1;
+    // D6：完整传播链（含深度，如 `loop/run:run#1 -> loop/execute_plan:execute_plan#2`）
+    std::string chain = pp.chain;
+    if (!chain.empty()) chain += " -> ";
+    chain += parent_tool + ":" + subengine_kind + "#" + std::to_string(new_depth);
+
     // ADR-0097 V4（E3.5 AC-3）：父侧提供 sink ⇒ 用它（父侧可读 records，按 invocation 隔离）；
     // 未提供 ⇒ 本调用新建（生命周期延到调用结束）。
-    contract.audit_sink = binding.audit_sink
+    auto sink = binding.audit_sink
         ? binding.audit_sink
         : std::make_shared<::agenticdsl::InMemoryAuditSink>();
+    // ADR-0099 D4/D5：创建期拒绝的审计记录（policy_result = reason）。
+    auto audit_creation_reject = [&](const std::string& reason) {
+        ::agenticdsl::SubEngineAuditRecord rec;
+        rec.caller_source = chain;
+        rec.tool = parent_tool;
+        rec.policy_result = reason;
+        rec.trace_id = binding.run_scope_id.empty()
+            ? std::string("unavailable") : binding.run_scope_id;
+        rec.tool_call_id = binding.node_path.empty()
+            ? std::string("unavailable") : binding.node_path;
+        sink->record(rec);  // 写失败 ⇒ 仍 fail-closed（返回 false，不创建子引擎）
+    };
+
+    // D5：先深度检查（`max_nesting_depth`），再 validate_subengine_contract（`no_policy` 等）。
+    if (new_depth > kMaxLoopSubengineDepth) {
+        if (out_reason) *out_reason = "max_nesting_depth";
+        audit_creation_reject("max_nesting_depth");
+        return false;
+    }
+
+    ::agenticdsl::SubEngineContract contract;
+    contract.tool_face = ::agenticdsl::ToolFaceMode::isolated;
+    contract.audit_sink = sink;
     contract.origin.parent_tool = parent_tool;
     contract.origin.subengine_kind = subengine_kind;
-    return child.apply_subengine_contract(contract);
+    contract.origin.run_scope_id = binding.run_scope_id;
+    contract.origin.depth = new_depth;
+    contract.origin.chain = chain;
+
+    // D1 两轴真值表：两轴分轴独立 —— 任一轴缺失 ⇒ 该轴 fail-closed，另一轴不得补齐。
+    const bool propagation_requested = pp.policy_explicit || pp.transport_explicit;
+    if (!propagation_requested) {
+        // 两轴都未显式注入（默认）⇒ 与现状逐字节一致
+        contract.approval_mode =
+            ::agenticdsl::SubEngineApprovalMode::deny_without_parent_policy;
+        contract.policy = nullptr;
+        contract.transport = nullptr;
+    } else {
+        contract.approval_mode =
+            ::agenticdsl::SubEngineApprovalMode::inherit_parent_policy;
+        // 只显式策略轴（transport 缺）⇒ 策略在、transport 空 ⇒ 需审批执行期 no_transport；
+        // 只显式 transport 轴（策略缺）⇒ policy 空 ⇒ validate_subengine_contract ⇒ no_policy。
+        contract.policy = pp.policy_explicit ? pp.policy : nullptr;
+        contract.transport = pp.transport_explicit ? pp.transport : nullptr;
+        // D7：deadline 仅当 transport 轴显式时传播
+        if (pp.transport_explicit) contract.approval_deadline = pp.deadline;
+    }
+
+    std::string reason;
+    if (!child.apply_subengine_contract(contract, &reason)) {
+        if (out_reason) *out_reason = reason;
+        if (reason == "no_policy" || reason == "max_nesting_depth") {
+            audit_creation_reject(reason);
+        }
+        return false;
+    }
+    return true;
 }
 
 // ADR-0097 D4：子引擎默认 isolated —— 清理 ToolRegistry 构造时注册的 builtin
@@ -540,8 +609,16 @@ inline nlohmann::json run_execute_plan(
             agenticdsl_md, *scoped);
         // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
         // 缺策略/无 transport ⇒ 需审批调用 fail-closed；无 sink ⇒ 禁止带病创建。
+        std::string contract_reason;
         if (!apply_loop_subengine_contract(*child, "loop/execute_plan", "execute_plan",
-                                           binding)) {
+                                           binding, &contract_reason)) {
+            // ADR-0099 D1/D5：授权 / 安全拒绝 ⇒ PermissionDenied + reason；其余保持 InvalidParams
+            if (contract_reason == "no_policy" || contract_reason == "max_nesting_depth") {
+                auto denied = error_result("PermissionDenied",
+                    "subengine contract rejected: " + contract_reason);
+                denied["reason"] = contract_reason;
+                return denied;
+            }
             return error_result("InvalidParams",
                 "subengine contract injection failed (audit/policy contract invalid)");
         }
@@ -736,8 +813,16 @@ inline nlohmann::json run_meta_loop(
                                                                        binding.token);
         auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *scoped);
         // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
+        std::string contract_reason;
         if (!apply_loop_subengine_contract(*child, "loop/meta_loop", "meta_loop",
-                                           binding)) {
+                                           binding, &contract_reason)) {
+            // ADR-0099 D1/D5：授权 / 安全拒绝 ⇒ PermissionDenied + reason；其余保持 InvalidParams
+            if (contract_reason == "no_policy" || contract_reason == "max_nesting_depth") {
+                auto denied = meta_loop_error("PermissionDenied",
+                    "subengine contract rejected: " + contract_reason);
+                denied["reason"] = contract_reason;
+                return denied;
+            }
             return meta_loop_error("InvalidParams",
                 "subengine contract injection failed (audit/policy contract invalid)");
         }
@@ -1146,11 +1231,20 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 auto child = ::agenticdsl::DSLEngine::from_markdown(
                     agent_content, *scoped);
                 // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
+                std::string contract_reason;
                 if (!apply_loop_subengine_contract(*child, "loop/run", "run",
-                                                   binding)) {
-                    nlohmann::json denied = error_result(
-                        "InvalidParams",
-                        "subengine contract injection failed (audit/policy contract invalid)");
+                                                   binding, &contract_reason)) {
+                    // ADR-0099 D1/D5：授权 / 安全拒绝 ⇒ PermissionDenied + reason；其余保持 InvalidParams
+                    nlohmann::json denied = (contract_reason == "no_policy" ||
+                                             contract_reason == "max_nesting_depth")
+                        ? error_result("PermissionDenied",
+                              "subengine contract rejected: " + contract_reason)
+                        : error_result("InvalidParams",
+                              "subengine contract injection failed (audit/policy contract invalid)");
+                    if (contract_reason == "no_policy" ||
+                        contract_reason == "max_nesting_depth") {
+                        denied["reason"] = contract_reason;
+                    }
                     denied["tokens_used"] = 0;
                     denied["tokens_used_precision"] = "unavailable";
                     return denied;

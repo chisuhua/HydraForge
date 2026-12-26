@@ -60,10 +60,10 @@ ApprovalOutcome ApprovalHandler::process_request(const ToolMetadata& meta,
     return ApprovalOutcome::no_transport;  // 防御: 无审批通道拒绝 (fail-closed)
   }
 
-  // 构造 ApprovalRequest (request_id 来自 ctx 或生成新)
-  std::string request_id = ctx.session_id.empty()
-                              ? generate_request_id("req")
-                              : ctx.session_id + "-" + std::to_string(ctx.call_count_this_session);
+  // ADR-0099 D6：request_id 全路径一律用进程内唯一生成器（steady_clock + 原子计数）；
+  // **废止** `session_id + "-" + call_count_this_session` 分支（跨子引擎会撞号）。
+  // session_id / run_scope_id / 传播链只作独立归因字段，不作唯一性来源。
+  std::string request_id = generate_request_id("req");
 
   ApprovalRequest req{
     meta.name,
@@ -74,9 +74,14 @@ ApprovalOutcome ApprovalHandler::process_request(const ToolMetadata& meta,
     std::chrono::steady_clock::now()
   };
 
+  // ADR-0099 D4：父回调抛异常 ⇒ 捕获并视同拒绝（子引擎不得崩溃）。
   // ⚠ 本期不区分「拒绝 / 超时 / 不可答复」⇒ 一律 denied_by_approval（ADR-0098 D2 残余）。
-  return callback_(req, default_timeout_ms_) ? ApprovalOutcome::approved
-                                             : ApprovalOutcome::denied_by_approval;
+  try {
+    return callback_(req, default_timeout_ms_) ? ApprovalOutcome::approved
+                                               : ApprovalOutcome::denied_by_approval;
+  } catch (...) {
+    return ApprovalOutcome::denied_by_approval;
+  }
 }
 
 }  // namespace agenticdsl

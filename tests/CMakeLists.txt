@@ -321,6 +321,10 @@ foreach(TEST_SRC ${SINGLE_TEST_SOURCES})
         set(TEST_NAME "test_real_llm_env_helper_core")
     endif()
     add_catch_test(${TEST_NAME} ${TEST_SRC})
+    # ADR-0099 V2/V4/V6：生产 loop_agent 插件经 dlopen 加载，需导出宿主符号
+    if(TEST_NAME STREQUAL "test_loop_parent_policy_propagation")
+        target_link_options(${TEST_NAME} PRIVATE -Wl,--export-dynamic)
+    endif()
 endforeach()
 
 # P4 perf 基准测试子目录

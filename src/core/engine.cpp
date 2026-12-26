@@ -14,6 +14,7 @@
 #include "modules/budget/budget_controller.h"
 #include "modules/scheduler/factory.h"
 #include "modules/system/system_nodes.h"
+#include <chrono>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -430,6 +431,21 @@ ExecutionResult DSLEngine::run(const LayeredContext& ctx, ExecutionFlag flag) {
   scheduler_cfg.stream_redactor = stream_redactor_; // 2026-12-10 脱敏闸口（默认 nullptr）
     // ADR-0097 D1/D3: 子引擎契约上下文（nullptr = 宿主路径 ⇒ 行为不变）
     scheduler_cfg.subengine_ctx = subengine_ctx_;
+    // ADR-0099 D2/D3: 宿主侧父审批传播载荷 —— 仅显式注入的两轴才进载荷；两轴都未显式
+    // 注入 ⇒ 空载荷（propagation_requested=false ⇒ 不传播，默认路径逐字节不变）。
+    {
+      ParentApprovalPropagation pp;
+      pp.policy_explicit = policy_explicit_;
+      pp.transport_explicit = has_explicit_approval_callback_;
+      if (policy_explicit_) pp.policy = policy_;
+      if (has_explicit_approval_callback_) {
+        pp.transport = explicit_approval_callback_;
+        // D7：宿主侧 deadline（仅 transport 轴显式时；与 handler 默认 timeout 同宽 300000ms）。
+        pp.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(300000);
+      }
+      pp.depth = 0;
+      scheduler_cfg.parent_approval = std::move(pp);
+    }
     auto scheduler_unique = agenticdsl::scheduler::create(
         std::move(scheduler_cfg), *tool_registry_, get_llm_provider(), &full_graphs_);
     IScheduler& scheduler = *scheduler_unique;
@@ -493,6 +509,9 @@ void DSLEngine::set_execution_policy(PolicyMode mode) {
         "DSLEngine::set_execution_policy: run() in flight (ADR-0098 D3 rule 4)");
   }
   policy_ = PolicyFactory::create(mode);
+  // ADR-0099 D3：显式调用 `set_execution_policy` 才置策略轴 provenance
+  //（构造器默认 PolicyFactory::create(Agent) 不算显式）。
+  policy_explicit_ = true;
   // ADR-0098 D3 规则 2：已有显式 callback 时**保持**它（重建 handler 不覆盖）。
   // 规则 3：注入空 callback = 重置为「无通道」⇒ 此时传空。
   // ADR-0098 D1：默认面 = 空 callback（无审批通道 ⇒ 需审批调用 fail-closed）。
@@ -525,9 +544,11 @@ bool DSLEngine::set_approval_callback(ApprovalCallback callback) {
 // ADR-0097 D1/D3（E3）：子引擎安全契约注入。
 // ⚠️ 范围（ADR-0098 D1，2026-12-25）：**全局默认已收紧**（构造器 / set_execution_policy 的
 //    默认 callback 为空 ⇒ 需审批调用 fail-closed）；仅子引擎路径经本入口收口。
-bool DSLEngine::apply_subengine_contract(const SubEngineContract& contract) {
+bool DSLEngine::apply_subengine_contract(const SubEngineContract& contract,
+                                          std::string* out_reason) {
   std::string reason;
   if (!validate_subengine_contract(contract, &reason)) {
+    if (out_reason) *out_reason = reason;   // ADR-0099 D1：原因外传（loop/* 据此分支）
     LOG_WARN("ADR-0097: subengine contract rejected (" << reason << ")");
     return false;
   }
@@ -539,8 +560,22 @@ bool DSLEngine::apply_subengine_contract(const SubEngineContract& contract) {
   if (!effective_policy) {
     effective_policy = std::make_shared<FailClosedReadonlyPolicy>();
   }
+  // ADR-0099 D7：协作式超时 —— 每层 new_deadline = min(parent_deadline, now + layer_limit)；
+  // 子 ApprovalHandler 的 default_timeout_ms = max(0, min(contract.approval_timeout_ms,
+  // remaining_until_deadline))。
+  const auto now = std::chrono::steady_clock::now();
+  const auto layer_deadline = now + std::chrono::milliseconds(
+                                        std::max(0, contract.approval_timeout_ms));
+  const auto deadline = contract.approval_deadline
+                            ? std::min(*contract.approval_deadline, layer_deadline)
+                            : layer_deadline;
+  const auto remaining_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+  const int effective_timeout_ms = static_cast<int>(
+      std::max<long long>(0, std::min<long long>(contract.approval_timeout_ms,
+                                                 remaining_ms)));
   approval_handler_ = std::make_unique<ApprovalHandler>(
-      effective_policy, contract.transport, contract.approval_timeout_ms);
+      effective_policy, contract.transport, effective_timeout_ms);
 
   // 审计面 + 来源标识（共享所有权 ⇒ 父侧与引擎各持一份，生命周期安全）
   auto ctx = std::make_shared<SubEngineRuntimeContext>();
@@ -551,6 +586,15 @@ bool DSLEngine::apply_subengine_contract(const SubEngineContract& contract) {
   ctx->has_policy = static_cast<bool>(contract.policy);
   ctx->has_transport = static_cast<bool>(contract.transport);
   ctx->allowed_tools = contract.allowed_tools;
+  // ADR-0099 D2/D3：传播载荷 —— 两轴仅在对应轴显式注入（非空）时填充；depth/chain 在 origin。
+  ctx->propagation_policy = contract.policy;
+  ctx->propagation_transport = contract.transport;
+  ctx->policy_explicit = static_cast<bool>(contract.policy);
+  ctx->transport_explicit = static_cast<bool>(contract.transport);
+  // D7：deadline 仅当 transport 轴显式时填充（无 transport 时无审批调用可超时）。
+  if (contract.transport) {
+    ctx->approval_deadline = deadline;
+  }
   subengine_ctx_ = std::move(ctx);
 
   LOG_INFO("ADR-0097: subengine contract applied (parent_tool="
@@ -672,6 +716,19 @@ ExecutionResult DSLEngine::run_impl(TaskSession& task_sess, const std::string& /
   scheduler_cfg.tool_coordinator = tool_coordinator_.get();
   scheduler_cfg.stream_sink = stream_sink_; // ADR-0072 D1 生产接线（默认 nullptr ⇒ 不变）
   scheduler_cfg.stream_redactor = stream_redactor_; // 2026-12-10 脱敏闸口（默认 nullptr）
+  // ADR-0099 D2/D3: 宿主侧父审批传播载荷（仅显式注入两轴之一时非空；默认空 = 不传播）
+  {
+    ParentApprovalPropagation pp;
+    pp.policy_explicit = policy_explicit_;
+    pp.transport_explicit = has_explicit_approval_callback_;
+    if (policy_explicit_) pp.policy = policy_;
+    if (has_explicit_approval_callback_) {
+      pp.transport = explicit_approval_callback_;
+      pp.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(300000);
+    }
+    pp.depth = 0;
+    scheduler_cfg.parent_approval = std::move(pp);
+  }
   auto scheduler_unique = agenticdsl::scheduler::create(
       std::move(scheduler_cfg), *tool_registry_, get_llm_provider(), &full_graphs_);
   IScheduler& scheduler = *scheduler_unique;

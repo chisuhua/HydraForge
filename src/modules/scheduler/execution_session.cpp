@@ -127,6 +127,13 @@ void ExecutionSession::set_subengine_context(std::shared_ptr<SubEngineRuntimeCon
     }
 }
 
+// ADR-0099 D2/D3：宿主父审批传播载荷 → NodeExecutor
+void ExecutionSession::set_parent_approval(const ParentApprovalPropagation& pp) {
+    if (node_executor_) {
+        node_executor_->set_parent_approval(pp);
+    }
+}
+
 nlohmann::json ExecutionSession::build_available_subgraphs_context() const {
     nlohmann::json libs = nlohmann::json::array();
 

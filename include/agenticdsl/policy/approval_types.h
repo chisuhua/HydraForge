@@ -45,7 +45,8 @@ struct ToolPreview {
  * @brief 审批请求 — 传给 ApprovalCallback 的唯一入参
  *
  * 包含工具元数据, 调用上下文, 预览信息和唯一 request_id.
- * request_id 由 executor 层生成 (UUID 或 "policy-call_count_this_session").
+ * request_id 由 ApprovalHandler 经进程内唯一生成器生成（`steady_clock` + 原子计数，
+ * 见 ADR-0099 D6；`session_id` / `call_count_this_session` 只作归因字段，不再是唯一性来源）。
  */
 struct ApprovalRequest {
   /// 工具名称 (与 ToolMetadata::name 一致)
@@ -98,8 +99,10 @@ enum class ApprovalOutcome {
  * @param req 审批请求 (含 tool_name, meta, ctx, preview, request_id)
  * @param timeout_ms 超时时间 (ms), callback 必须在超时前返回, 否则视为拒绝
  * @return true=approved, false=denied (含超时, defense-in-depth)
+ *
+ * ⚠️ `ApprovalCallback` 别名已上移至 `common/policy/execution_policy.h`（ADR-0099 D2 的
+ *    发布头 C′ 形态：前向声明 `ApprovalRequest` + 别名定义在该发布头，本头复用之 ⇒
+ *    单一定义）。本文件不再重复 `using ApprovalCallback = ...`。
  */
-using ApprovalCallback =
-    std::function<bool(const ApprovalRequest& req, int timeout_ms)>;
 
 }  // namespace agenticdsl

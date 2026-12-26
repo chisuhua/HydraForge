@@ -217,7 +217,10 @@ public:
     //   显式 opt-in 走 `set_approval_callback()`（本接口是宿主直接路径的唯一入口）。
     // - 契约非法（工具面非 `isolated` / 缺审计 sink / 继承模式但无策略）⇒ 返回 false 且
     //   **不改动引擎状态**（调用方 MUST 拒绝创建子引擎）。
-    bool apply_subengine_contract(const SubEngineContract& contract);
+    // - ADR-0099 D1：`out_reason`（非发布面、可选、源码兼容）回传拒绝原因字符串
+    //   （`missing_audit_sink` / `no_policy`）；loop/* 据此分支 `PermissionDenied` + `reason`。
+    bool apply_subengine_contract(const SubEngineContract& contract,
+                                  std::string* out_reason = nullptr);
 
 // C4 Sprint 14 (ADR-0031 P3-P4, Oracle §决策 5): 获取 ToolCoordinator (opt-in, 可能返回 nullptr)
 ToolCoordinator* get_tool_coordinator() { return tool_coordinator_.get(); }
@@ -314,6 +317,12 @@ private:
     // 非发布面私有位；**不扩 `IApprovalHandler` 抽象接口**（避免扩大签名破坏面）。
     ApprovalCallback explicit_approval_callback_;
     bool has_explicit_approval_callback_ = false;
+    // ADR-0099 D3（2026-12-26）：策略轴的显式 provenance — **仅**由显式调用
+    // `set_execution_policy(PolicyMode)` 置位（构造器默认 `PolicyFactory::create(Agent)` 不算显式）。
+    // transport 轴 provenance 复用 `has_explicit_approval_callback_`（ADR-0098 D3 的唯一显式
+    // callback 注入 API 置位；空 callback = 重置并清 false）。
+    // `propagation_requested = policy_explicit_ || has_explicit_approval_callback_`。
+    bool policy_explicit_ = false;
     // ADR-0098 D3 规则 4：只允许在无在途 `run()` 时修改审批通道（生命周期竞态防护）。
     std::atomic<bool> run_in_flight_{false};
 

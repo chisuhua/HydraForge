@@ -919,6 +919,26 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   // 计数由**调用方**建（回放决策在帧外读它）；未传则自建（旧调用点行为不变）
   tool_ctx.stream_counters = counters ? std::move(counters) : std::make_shared<StreamGateCounters>();
 
+  // ADR-0099 D2/D3/D5/D6/D7：父审批传播载荷（per-invocation 复制，沿嵌套链传递）。
+  // - 子引擎：来自契约注入时记录的 `SubEngineRuntimeContext`（两轴仅显式注入时填充）
+  //   与 `origin` 的 depth/chain 结构元数据（不受门控）；
+  // - 宿主：来自引擎 provenance 决定的 `parent_approval_`（两轴都未显式注入 ⇒ 全空）。
+  if (subengine_ctx_) {
+    tool_ctx.parent_approval.policy_explicit = subengine_ctx_->policy_explicit;
+    tool_ctx.parent_approval.transport_explicit = subengine_ctx_->transport_explicit;
+    if (subengine_ctx_->policy_explicit) {
+      tool_ctx.parent_approval.policy = subengine_ctx_->propagation_policy;
+    }
+    if (subengine_ctx_->transport_explicit) {
+      tool_ctx.parent_approval.transport = subengine_ctx_->propagation_transport;
+      tool_ctx.parent_approval.deadline = subengine_ctx_->approval_deadline;
+    }
+    tool_ctx.parent_approval.depth = subengine_ctx_->origin.depth;
+    tool_ctx.parent_approval.chain = subengine_ctx_->origin.chain;
+  } else {
+    tool_ctx.parent_approval = parent_approval_;
+  }
+
   ToolResult tool_result;
   const auto t0 = std::chrono::steady_clock::now();
 
@@ -1085,9 +1105,15 @@ bool NodeExecutor::audit_tool_call(const std::string& tool_name, const char* pol
     memo.audit_in_flight = true;
   }
   SubEngineAuditRecord record;
-  record.caller_source = subengine_ctx_->origin.parent_tool;
-  if (!subengine_ctx_->origin.subengine_kind.empty()) {
-    record.caller_source += ":" + subengine_ctx_->origin.subengine_kind;
+  // ADR-0099 D6：`caller_source` 携带完整传播链（含深度）；未设置链时回退旧两段形态
+  //（既有测试 / 手工构造 `apply_subengine_contract` 的路径保持逐字节不变）。
+  if (!subengine_ctx_->origin.chain.empty()) {
+    record.caller_source = subengine_ctx_->origin.chain;
+  } else {
+    record.caller_source = subengine_ctx_->origin.parent_tool;
+    if (!subengine_ctx_->origin.subengine_kind.empty()) {
+      record.caller_source += ":" + subengine_ctx_->origin.subengine_kind;
+    }
   }
   record.tool = tool_name;
   record.policy_result = policy_result ? policy_result : "unknown";

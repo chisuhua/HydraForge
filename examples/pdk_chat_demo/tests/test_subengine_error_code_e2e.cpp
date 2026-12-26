@@ -280,7 +280,9 @@ TEST_CASE("AC-3: real loop/execute_plan exposes audit records to the parent sink
   const auto recs = sink->records();
   REQUIRE(recs.size() >= 1);
   const auto& rec = recs.back();
-  CHECK(rec.caller_source == "loop/execute_plan:execute_plan");
+  // ADR-0099 D6：caller_source = 完整传播链（含深度 `#1`）；chain 是结构元数据不受两轴门控，
+  // 默认路径同样携带。
+  CHECK(rec.caller_source == "loop/execute_plan:execute_plan#1");
   CHECK(rec.tool == "foo/not_registered");
   CHECK(rec.policy_result == "not_registered");
   CHECK_FALSE(rec.trace_id.empty());
@@ -318,7 +320,8 @@ TEST_CASE("AC-3: real loop/run exposes audit records to the parent sink",
 
   const auto recs = sink->records();
   REQUIRE(recs.size() >= 1);
-  CHECK(recs.back().caller_source == "loop/run:run");
+  // ADR-0099 D6：caller_source = 完整传播链（含深度 `#1`）
+  CHECK(recs.back().caller_source == "loop/run:run#1");
   CHECK(recs.back().tool == "foo/not_registered");
   CHECK_FALSE(recs.back().policy_result.empty());
   CHECK(out.dump().find("policy_result") == std::string::npos);

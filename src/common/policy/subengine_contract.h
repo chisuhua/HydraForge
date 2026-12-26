@@ -14,9 +14,11 @@
 // 最后修改日期：2026-12-24
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -55,6 +57,11 @@ struct SubEngineOrigin {
   std::string subengine_kind;
   /// 关联的 run scope 标识（可空；用于与 run 级事件对齐）
   std::string run_scope_id;
+  /// ADR-0099 D5：嵌套深度（宿主 = 0；每创建一层 +1；契约注入时写入）
+  int depth = 0;
+  /// ADR-0099 D6：完整传播链（`loop/run:run#1 -> loop/execute_plan:execute_plan#2`；
+  /// 契约注入时写入；空 ⇒ 旧 `parent_tool:subengine_kind` 形态）
+  std::string chain;
 };
 
 /// 子引擎审计记录（ADR-0097 D3：可断言字段至少含 调用方/来源、工具名、策略结果、trace_id、tool_call_id）
@@ -96,6 +103,9 @@ struct SubEngineContract {
   SubEngineOrigin origin;
   /// 审批回调超时（ms）
   int approval_timeout_ms = 300000;
+  /// ADR-0099 D7：父侧绝对截止时间（可选；`apply_subengine_contract` 取
+  /// `min(parent_deadline, now + approval_timeout_ms)` 作为本层 deadline）。
+  std::optional<std::chrono::steady_clock::time_point> approval_deadline;
   /// 工具面白名单（可选；空 = 全部已注册工具可见）。
   /// 非空且工具已注册但不在集合内 ⇒ 按 `denied_by_tool_face` 拒绝（ADR-0097 D1 isolated 子集语义）。
   std::unordered_set<std::string> allowed_tools;
@@ -145,6 +155,13 @@ struct SubEngineRuntimeContext {
   bool has_policy = false;
   bool has_transport = false;
   std::unordered_set<std::string> allowed_tools;
+  // ADR-0099 D2/D3：注入契约时记录的父审批传播载荷（子 `NodeExecutor` 据此填
+  // `ToolCallContext.parent_approval` 沿嵌套链复制）。
+  std::shared_ptr<IExecutionPolicy> propagation_policy;  // == contract.policy（仅显式注入时非空）
+  ApprovalCallback propagation_transport;                // == contract.transport（完整保真）
+  bool policy_explicit = false;   // 策略轴 provenance（contract.policy 非空）
+  bool transport_explicit = false;  // transport 轴 provenance（contract.transport 非空）
+  std::optional<std::chrono::steady_clock::time_point> approval_deadline;  // D7
 };
 
 /// 契约自检（注入前一次性校验；失败 ⇒ 拒绝创建子引擎，**不得**带病创建）

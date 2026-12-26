@@ -7,6 +7,7 @@
 #define AGENTICDSL_MODULES_SCHEDULER_FACTORY_H
 
 #include "core/types/budget.h"  // C1 Day 8: std::optional<ExecutionBudget> 需要完整类型
+#include "common/policy/execution_policy.h"  // ADR-0099 D2: ParentApprovalPropagation（宿主传播载荷）
 #include <memory>
 #include <optional>
 #include <vector>
@@ -40,6 +41,8 @@ struct SchedulerConfig {
     IStreamRedactor* stream_redactor{nullptr};
     // ADR-0097 D1/D3: 子引擎契约上下文（**共享所有权**；nullptr = 未注入契约 ⇒ 宿主路径行为不变）
     std::shared_ptr<SubEngineRuntimeContext> subengine_ctx{nullptr};
+    // ADR-0099 D2/D3: 宿主侧父审批传播载荷（仅宿主显式注入两轴之一时非空；默认空 = 不传播）
+    ::agenticdsl::ParentApprovalPropagation parent_approval{};
 };
 
 std::unique_ptr<IScheduler> create(

@@ -34,6 +34,8 @@ std::unique_ptr<IScheduler> create(
     ts_config.stream_redactor = config.stream_redactor;
     // ADR-0097 D1/D3: 子引擎契约上下文（漏搬 ⇒ 子引擎收口失效，宿主退化为 auto-approve）
     ts_config.subengine_ctx = std::move(config.subengine_ctx);
+    // ADR-0099 D2/D3: 宿主侧父审批传播载荷（漏搬 ⇒ 生产 loop/* 路径永远看不到显式注入）
+    ts_config.parent_approval = std::move(config.parent_approval);
     return std::make_unique<TopoScheduler>(
         std::move(ts_config),
         tools,

@@ -10,6 +10,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -249,6 +250,30 @@ struct StreamGateCounters {
 class RunLedger;
 class IAuditSink;   // ADR-0097 V4（E3.5 AC-3）：前置声明（定义在 common/policy/subengine_contract.h）
 
+// ===== ADR-0099 D2（2026-12-26）：发布头 C′ 形态 — 前向声明 + 别名单一定义 =====
+// `IExecutionPolicy` 只做前置声明（定义在 include/agenticdsl/policy/iexecution_policy.h）；
+// `ApprovalRequest` 只做前置声明（定义在 include/agenticdsl/policy/approval_types.h）。
+// `ApprovalCallback` 别名在此定义（approval_types.h 复用同一别名，保持单一定义）。
+class IExecutionPolicy;
+struct ApprovalRequest;
+using ApprovalCallback = std::function<bool(const ApprovalRequest& req, int timeout_ms)>;
+
+/// ADR-0099 D2/D3/D5/D6/D7：父审批传播载荷（`ToolCallContext` 的 additive 聚合成员）。
+///
+/// 门控（D3）：`policy` / `transport` / 两轴 provenance 仅在对应轴显式注入时填充
+/// （`propagation_requested = policy_explicit || transport_explicit`）。
+/// `depth` / `chain` 是结构元数据，**不受门控**（每次调用都携带；宿主 depth=0、空链）。
+/// `deadline` 仅当 transport 轴显式时填充。
+struct ParentApprovalPropagation {
+  std::shared_ptr<IExecutionPolicy> policy;  // 策略轴（显式注入时非空）
+  ApprovalCallback transport;                // transport 轴（完整保真）
+  bool policy_explicit = false;              // D3 两轴 provenance
+  bool transport_explicit = false;
+  int depth = 0;                             // D5（宿主 = 0；每层 +1）
+  std::optional<std::chrono::steady_clock::time_point> deadline;  // D7（仅 transport 显式时）
+  std::string chain;                         // D6 传播链（`a:b#1 -> c:d#2`）
+};
+
 struct ToolCallContext {
  std::string session_id; //所属 Session标识
  std::string caller_layer; // 调用方层级，例如 "cognitive"
@@ -304,6 +329,14 @@ struct ToolCallContext {
  /// ⚠️ 本成员为 addendum：追加后 ToolCallContext 的 sizeof 变化（发布面二进制 ABI breaking，
  ///    源码兼容）—— 判定见 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`。
  std::shared_ptr<IAuditSink> subengine_audit_sink;
+
+ // ===== ADR-0099 D2 additive：父审批传播载荷（生产 `loop/*` 子引擎路径） =====
+ /// 一个 additive 聚合成员（一次 ABI breaking，而非多次）：策略轴 + 完整 ApprovalCallback +
+ /// 两轴 provenance + depth + deadline + 传播链。仅在宿主显式注入两轴之一时，两轴字段才被
+ /// 填充；`depth`/`chain` 始终携带（默认链同样受 D5 深度上限 / D6 审计复合键约束）。
+ /// ⚠️ 追加后 ToolCallContext 的 sizeof 变化（发布面二进制 ABI breaking，源码兼容）
+ ///    —— 判定见 `.rddf/reviews/loop-parent-policy-propagation-channel-abi.md`。
+ ParentApprovalPropagation parent_approval;
 };
 
 } // namespace agenticdsl

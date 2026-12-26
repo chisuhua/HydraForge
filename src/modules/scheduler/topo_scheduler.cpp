@@ -53,6 +53,8 @@ TopoScheduler::TopoScheduler(Config config, IToolRegistry& tool_registry, ILLMPr
     if (config.subengine_ctx) {
         session_.set_subengine_context(std::move(config.subengine_ctx));
     }
+    // ADR-0099 D2/D3: 宿主侧父审批传播载荷（空载荷 = 不传播）
+    session_.set_parent_approval(config.parent_approval);
     // tf-integration-coverage: 缓存 num_workers,execute_parallel() 读这个成员
     config_num_workers_ = config.num_workers;
 }

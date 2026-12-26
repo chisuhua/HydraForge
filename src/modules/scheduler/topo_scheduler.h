@@ -15,6 +15,7 @@
 #include "modules/trace/trace_exporter.h"
 // ResourceManager 前向声明 (Sprint 17 C.4: PIMPL-lite 解耦)
 #include "agenticdsl/contract/ischeduler.h"  // ADR-0019 §1.4：实现 IScheduler 抽象接口
+#include "common/policy/execution_policy.h" // ADR-0099 D2: ParentApprovalPropagation
 #include <vector>
 #include <memory> // For unique_ptr<Node>
 #include <unordered_map>
@@ -56,6 +57,8 @@ public:
         IStreamRedactor* stream_redactor{nullptr};
         // ADR-0097 D1/D3: 子引擎契约上下文（共享所有权；nullptr = 未注入 ⇒ 宿主路径行为不变）
         std::shared_ptr<struct SubEngineRuntimeContext> subengine_ctx{nullptr};
+        // ADR-0099 D2/D3: 宿主侧父审批传播载荷（空载荷 = 不传播）
+        ::agenticdsl::ParentApprovalPropagation parent_approval{};
         // Add other config options if needed
         Config() = default;
     };

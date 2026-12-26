@@ -140,6 +140,12 @@ public:
     void set_subengine_context(std::shared_ptr<SubEngineRuntimeContext> ctx) {
         subengine_ctx_ = std::move(ctx);
     }
+
+    // ADR-0099 D2/D3：宿主侧父审批传播载荷（空载荷 = 两轴都未显式注入 ⇒ 不传播）。
+    // 由 `DSLEngine` → `SchedulerConfig` → `ExecutionSession` 透传（load-time 一次）。
+    void set_parent_approval(const ParentApprovalPropagation& pp) {
+        parent_approval_ = pp;
+    }
 private:
     // P1.T4: IToolRegistry& (依赖倒置, 通过 has_tool/call_tool/call_llm_tool 多态分派)
     IToolRegistry& tool_registry_;
@@ -176,6 +182,9 @@ private:
 
     // ADR-0097 D1/D3（E3）：子引擎契约上下文（共享所有权；nullptr = 宿主路径）
     std::shared_ptr<SubEngineRuntimeContext> subengine_ctx_;
+
+    // ADR-0099 D2/D3：宿主侧父审批传播载荷（默认空 = 两轴都未显式注入 ⇒ 不传播）
+    ParentApprovalPropagation parent_approval_;
 
     // ADR-0097 V3：同一 `tool_call_id`（调用点）重复进入审批只问一次、只审计一次；
     // 不同 key 互不去重（并发安全：互斥保护，不在持锁期间调审批回调）。

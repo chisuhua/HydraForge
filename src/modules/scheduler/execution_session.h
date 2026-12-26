@@ -151,6 +151,9 @@ public:
     // 未注入（nullptr）⇒ 执行层完全走宿主路径（行为不变）。
     void set_subengine_context(std::shared_ptr<struct SubEngineRuntimeContext> ctx);
 
+    // ADR-0099 D2/D3：宿主侧父审批传播载荷（透传到 NodeExecutor；默认空 ⇒ 不传播）
+    void set_parent_approval(const ParentApprovalPropagation& pp);
+
 private:
     ResourceManager& resource_manager_; // ← 成员引用 (PIMPL-lite 后保持)
     IToolRegistry& tool_registry_; // Phase 2 prompt 注入: available_tools 来源（既有注册表，不拥有）
