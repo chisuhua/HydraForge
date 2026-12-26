@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-26T02:16:21.298062+00:00",
+  "updated_at": "2026-12-26T14:22:08.992673+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -708,6 +708,11 @@
         "bypass_source": null,
         "archive_ready": true
       }
+    },
+    {
+      "added_at": "2026-12-26T14:22:08.955841+00:00",
+      "name": "loop-parent-policy-propagation-channel",
+      "status": "proposed"
     }
   ]
 }

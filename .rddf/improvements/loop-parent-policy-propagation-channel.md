@@ -1,3 +1,9 @@
+---
+last_feedback_id: feedback-20261226-001
+last_feedback_at: '2026-12-26T14:21:42+00:00'
+feedback_status: noted
+---
+
 # loop-parent-policy-propagation-channel
 
 **优先级**: 🟠 P2
@@ -87,3 +93,16 @@
 - **风险**：① **A/B 耦合** —— 若传播了宿主默认夹具 ⇒ 等于把全局 auto-approve 引入子引擎（正面撞 ADR-0097 D3/V4）⇒ AC-A4 必测；② **静默 no-op** —— 只塞 `policy` 不改 `approval_mode` 时 `validate_subengine_contract` 不报错 ⇒ AC-A1 以运行时行为堵死；③ **request_id 撞号**（`approval_handler.cpp:62-64`）⇒ 并发下审批可能互相错配；④ **递归套娃**（子 registry 注册 `loop/execute_plan`）⇒ 需深度上限或 ADR 论证；⑤ **发布面/ABI**（`ToolCallContext`）⇒ 独立仓需同步；⑥ 与 B 的顺序（建议 B 先）。
 - **估时**：ADR（含 oracle→critic 双审）1–2 天；实现（注入通道 + 嵌套复制 + 唯一化 + 深度上限）1–2 天；测试（生产路径 E2E + 并发 + 多层）1–2 天 ⇒ 合计 **3–6 天**（不含 B）。
 - **依赖**：**依赖 `dslengine-default-auto-approve-tighten`（B）先落地**，或本 change 的 ADR 内强制「仅显式注入可传播」且默认夹具永不可传播；依赖 ADR-0097（不改 D1–D5 决策）；依赖 ADR-0092/0096/0023 的既有口径。
+
+## Feedback
+
+### feedback-20261226-001
+
+- **source**: rdd-builder
+- **kind**: noted
+- **created_at**: 2026-12-26T14:21:42+00:00
+- **resolution**: open
+
+#### Body
+
+载体缺陷（不阻断本 change，与 dslengine-default-auto-approve-tighten 同形）：(1) 第 9 行 **语义要求** 是 10 个 | 分段的散文，违反 D3 载体契约（每条恰好 5 段、多条以 ;; 分隔）⇒ 官方 generate_full_proposal.py fail-loud（实测「第 1 条（第 9 行）实际 10 段，期望 5 段」）；(2) 第 8 行 **delta**: modified loop-subengine-policy-audit（V3 传播语义由…）的尾注被并入 capability 名 ⇒ 官方脚本算出的落点目录名被污染（实测 OUTPUT_MODE=target-capability 输出含括注）。处置：本 change 的 delta 由 builder 在 change 内直产 specs/loop-subengine-policy-audit/spec.md，已过官方形态守卫 describe_degradation=0 + 场景守恒 5/5 + openspec validate --strict valid；improvement 的决策内容未被改动。请求 planner 后续把载体拆成 ;; 分隔的 5 段需求、**delta** 值收敛为纯 capability 名。
