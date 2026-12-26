@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-25T14:04:03.174329+00:00",
+  "updated_at": "2026-12-26T00:01:24.174902+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -690,8 +690,9 @@
     {
       "added_at": "2026-12-25T13:58:07.760870+00:00",
       "name": "dslengine-default-auto-approve-tighten",
-      "status": "proposed",
-      "tasks_total": 9
+      "status": "in_worktree",
+      "tasks_total": 9,
+      "tasks_done": 9
     }
   ]
 }

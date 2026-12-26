@@ -3,18 +3,26 @@
   "version": 1,
   "owner": "rdd-builder",
   "change_name": "dslengine-default-auto-approve-tighten",
-  "current_phase": "phase-1",
+  "current_phase": "phase-2",
   "approval_status": "approved",
   "plan_quality_status": "valid",
-  "execution_mode_decision": {},
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=19>2 AND tasks=9>3",
+    "decided_at": "2026-12-25T17:16:08.398809",
+    "decided_by": "phase-1.5-deps-analyzer",
+    "implemented_in": "main-repo branch openspec/dslengine-default-auto-approve-tighten",
+    "deviation": "P1.5 判定 mode=worktree（files>2 AND tasks>3）；实际实施改在**主仓分支**完成 —— worktree 冷构建需重编 243 个测试二进制 + amalgamated Catch2（实测 45 个 .o / 12 分钟 ⇒ 数小时），主仓 build-test 已热 ⇒ 增量重建只重编受影响文件。分支名 / 提交 / 归档契约不变。",
+    "deviation_at": "2026-12-25T17:57:55.564765+00:00"
+  },
   "deps_status": {
     "blockers": [],
     "manual_deps": [],
     "cross_repo_pending": []
   },
-  "worktree_path": "",
-  "branch": "",
-  "execution_status": "pending",
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/dslengine-default-auto-approve-tighten",
+  "branch": "openspec/dslengine-default-auto-approve-tighten",
+  "execution_status": "running",
   "review_status": "pending",
   "retry_count": 0,
   "max_retries": 3,
@@ -22,6 +30,13 @@
   "phase_pause_history": [],
   "archive_status": "pending",
   "verifier_report_path": ".rddf/state/verifier/.ac-verdict-dslengine-default-auto-approve-tighten.json",
-  "updated_at": "2026-12-25T14:06:06.597877+00:00",
-  "improvement_name": "dslengine-default-auto-approve-tighten"
+  "updated_at": "2026-12-25T17:57:55.566024+00:00",
+  "improvement_name": "dslengine-default-auto-approve-tighten",
+  "artifact_baseline": {
+    "openspec/changes/dslengine-default-auto-approve-tighten/design.md": "477bb7d482cdbf1529d922bee610cc0f1606a1c24621220d7ae2fc24c369ea13",
+    "openspec/changes/dslengine-default-auto-approve-tighten/proposal.md": "20613cb45d805e9eae6d39648a092df9fa8c9be75cb4271972458c9cb09cc191",
+    "openspec/changes/dslengine-default-auto-approve-tighten/specs/execution-policy/spec.md": "0e4cf1c7c3afdf06743f856ba08b610d446fadcde37804bd8c99f3bbb17721b1",
+    "openspec/changes/dslengine-default-auto-approve-tighten/tasks.md": "1fed700cbe038ff4c1ba6251b5d49a7d1e5d934e79fe76db4b30d39996ad789e",
+    ".rddf/plans/dslengine-default-auto-approve-tighten.md": "715abe01f7e7b4a8d4a9f62701b15fcbd6706c7fa004fdf1d50b367a67365bca"
+  }
 }

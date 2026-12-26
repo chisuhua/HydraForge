@@ -1,12 +1,13 @@
 # ADR-0098: 全局审批默认面收紧 —— 默认无审批通道 + 显式 opt-in
 
 **日期**: 2026-12-25
-**状态**: ✅ Approved（2026-12-25 作者批准（用户指令收口；显式覆盖 24h cooling-off）；审稿记录见 `.rddf/reviews/adr-0098-global-approval-default-tighten-review.md`；关联 change `backlog: dslengine-default-auto-approve-tighten` 待 rdd-builder P0 立项）
+**状态**: ✅ Approved（2026-12-25 作者批准（用户指令收口；显式覆盖 24h cooling-off）；审稿记录见 `.rddf/reviews/adr-0098-global-approval-default-tighten-review.md`）
+⏳ tracking: pending（change 目录名不含 0098 ⇒ ADR-TRACKING-01 占位；归档后改 shipped）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0092](adr-0092-external-tool-security-defaults.md)（D6 默认策略：无审批通道 ⇒ fail-closed；D6 硬约束：不得出现第三处审批判据）、[ADR-0097](adr-0097-subengine-capability-approval-audit.md)（D3 默认安全：旧测试夹具不得被非测试路径继承；V4 括注登记的残余）
 **关联文档**: [ADR-0023 v1.1](adr-0023-v1-1-amendment-tool-error-envelope.md)（canonical `meta.error_code` 信封）、[ADR-0031](adr-0031-execution-policy.md)（`ToolCoordinator` 优先路径）、[ADR-0096](adr-0096-loop-execution-scope-authority.md)（显式注入原则）；提案 `.rddf/improvements/dslengine-default-auto-approve-tighten.md`（metis 1 轮 gap 分析落「metis 结论」段）
-**关联 change**: `backlog: dslengine-default-auto-approve-tighten`（change 未立项；rdd-builder P0 生成 proposal.md 后回填）
-**AC 映射**: D1 ↔ AC-B1｜D2 ↔ AC-B2｜D3 ↔ AC-B3｜D4 ↔ AC-B4｜D5 ↔ AC-B5 + AC-B7 + AC-B8｜D6 ↔ AC-B6 + AC-B9（AC 定义见提案 §Acceptance Criteria；提案文本仍为立项时口径 —— 与本文 D/V 冲突时**以本文 D/V 与 V1–V7 为准**，上游 AC 文本收敛在 change 的 P0）
+**关联 change**: `openspec/changes/dslengine-default-auto-approve-tighten/`（2026-12-25 立项；实现 `1bf6fcd5` + `b5640ded` 分支 `openspec/dslengine-default-auto-approve-tighten`；验收 `.rddf/reviews/dslengine-default-auto-approve-tighten-verify.md`；ABI `.rddf/reviews/dslengine-default-auto-approve-tighten-abi.md`；推送/归档待定）
+**AC 映射**: D1 ↔ AC-B1｜D2 ↔ AC-B2｜D3 ↔ AC-B3｜D4 ↔ AC-B4｜D5 ↔ AC-B5 + AC-B7 + AC-B8｜D6 ↔ AC-B6 + AC-B9（AC 定义见 `openspec/changes/dslengine-default-auto-approve-tighten/proposal.md` §Acceptance；与本文 D/V 冲突时**以本文 D/V 与 V1–V7 为准**）
 **审稿记录**: `.rddf/reviews/adr-0098-global-approval-default-tighten-review.md`
 
 ---
@@ -131,13 +132,15 @@
 
 ## Verification（可勾选验收判据）
 
-- [ ] **V1 路径矩阵（判别力，逐项可判）**（↔ AC-B1）：构造器与 `set_execution_policy(Agent)` **各跑一遍**，覆盖 ① 普通 ReadOnly 放行且 callback 调用 **0** 次 ② forced ReadOnly **拒绝**且 `invoked==0` ③ 非 ReadOnly 免批放行 ④ 需审批工具拒绝且 `invoked==0` ⑤ 显式 allow / deny 各一次且 callback 恰好调用 **1** 次 ⑥ Plan / Yolo / `ToolCoordinator` / 子引擎契约四条路径作对照且**行为不变**。
-- [ ] **V2 归因与 wire code **拆成两条独立断言** + 消融**（↔ AC-B2）：① **原因**断言（`no_transport` / `denied_by_approval` / `denied_by_policy` 三值分别可触发）② **wire code** 断言（引擎层 `ExecutionResult.error_code == PermissionDenied`；`ToolResult.meta.error_code` / harness / 事件侧须走 `ToolCoordinator` 路径另立一条）③ 两项**消融**：把原因改回 `denied_by_approval` ⇒ **原因测试必须红**；把 typed envelope 改回裸异常 ⇒ **全链测试必须红**；④ 子引擎须重跑 ADR-0097 T1–T26 + 父拒绝 / 无策略 / 审计失败用例（**子引擎既有真值表不被覆盖**）。
-- [ ] **V3 唯一性（可枚举）+ 组合规则**（↔ AC-B3）：对 `DSLEngine` 公开 API 与构造入口做**基线 diff** ⇒ 不存在**第二个直接 handler** transport 入口；另测 注入顺序 / 重复注入 / 空 callback 重置 / **在途 `run()` 期间注入**（拒绝且状态不改）/ 契约绑定引擎上调用宿主 opt-in ⇒ **契约不变且状态不改**。
-- [ ] **V4 守卫（口径自洽）**（↔ AC-B4）：非测试面 `make_test_auto_callback` **调用点计数 = 0**（定义处不计）；`src/core/engine.cpp` 调用 = 0；`AUTO_APPROVE` 扫描**只含**源代码 / env / 配置解析面且**排除**守卫与文档自身 ⇒ 0；无 `auto_approve` / `uncensored` 形态新开关（基线 0）。
-- [ ] **V5 迁移清单 + ctest 判据**（↔ AC-B5 + AC-B7 + AC-B8）：清单覆盖四类构造点（`from_markdown` / `from_file` / 默认构造 / vector 构造），条目用「文件 + 稳定符号或测试名 + 处置 + 登记日期 + 运行时证据」（行号仅生成信息）；ctest 比较**排序后的测试名集合** + exit code（不以新增数掩盖删除）；总数 ≥ **411**、有效 PASS ≥ **397**；`bash tests/test_sync_pdk_contract.sh` 4/4；**发布面头清单不变**。
-- [ ] **V6 examples + 真 LLM 面**（↔ AC-B6 + AC-B9）：`examples/` 可运行示例**逐个运行 exit 0**（登记显式注入**不是**免运行理由）；`examples/pdk_chat_demo` 的 `ToolCoordinator` 路径 PASS 且未被误改；真 LLM 每项登记 `passed` / `environment_blocked` / `not_run` + 命令 + 证据（**登记 ≠ 通过**）。
-- [ ] **V7 回滚演练**（↔ AC-B8）：实际执行一次**允许的**回滚（回滚 D2 的接口/信封实现，或禁用 opt-in）+ 重跑默认负向测试 ⇒ 证明回滚制品**没有**恢复隐式自动批准；**无演练 ⇒ 不得声称已具备回滚路径**。
+> **闭合（2026-12-26）**：change `openspec/changes/dslengine-default-auto-approve-tighten/` 已实施并验收（报告 `.rddf/reviews/dslengine-default-auto-approve-tighten-verify.md`，AC-B1..B9 PASS；AC-B6 含 1 条预存 `agent_simple` DSL 缺陷登记；AC-B9 为 4/14 PASS + 10/14 `environment_blocked` 登记）⇒ V1–V7 勾选。
+
+- [x] **V1 路径矩阵（判别力，逐项可判）**（↔ AC-B1）：构造器与 `set_execution_policy(Agent)` **各跑一遍**，覆盖 ① 普通 ReadOnly 放行且 callback 调用 **0** 次 ② forced ReadOnly **拒绝**且 `invoked==0` ③ 非 ReadOnly 免批放行 ④ 需审批工具拒绝且 `invoked==0` ⑤ 显式 allow / deny 各一次且 callback 恰好调用 **1** 次 ⑥ Plan / Yolo / `ToolCoordinator` / 子引擎契约四条路径作对照且**行为不变**。
+- [x] **V2 归因与 wire code **拆成两条独立断言** + 消融**（↔ AC-B2）：① **原因**断言（`no_transport` / `denied_by_approval` / `denied_by_policy` 三值分别可触发）② **wire code** 断言（引擎层 `ExecutionResult.error_code == PermissionDenied`；`ToolResult.meta.error_code` / harness / 事件侧须走 `ToolCoordinator` 路径另立一条）③ 两项**消融**：把原因改回 `denied_by_approval` ⇒ **原因测试必须红**；把 typed envelope 改回裸异常 ⇒ **全链测试必须红**；④ 子引擎须重跑 ADR-0097 T1–T26 + 父拒绝 / 无策略 / 审计失败用例（**子引擎既有真值表不被覆盖**）。
+- [x] **V3 唯一性（可枚举）+ 组合规则**（↔ AC-B3）：对 `DSLEngine` 公开 API 与构造入口做**基线 diff** ⇒ 不存在**第二个直接 handler** transport 入口；另测 注入顺序 / 重复注入 / 空 callback 重置 / **在途 `run()` 期间注入**（拒绝且状态不改）/ 契约绑定引擎上调用宿主 opt-in ⇒ **契约不变且状态不改**。
+- [x] **V4 守卫（口径自洽）**（↔ AC-B4）：非测试面 `make_test_auto_callback` **调用点计数 = 0**（定义处不计）；`src/core/engine.cpp` 调用 = 0；`AUTO_APPROVE` 扫描**只含**源代码 / env / 配置解析面且**排除**守卫与文档自身 ⇒ 0；无 `auto_approve` / `uncensored` 形态新开关（基线 0）。
+- [x] **V5 迁移清单 + ctest 判据**（↔ AC-B5 + AC-B7 + AC-B8）：清单覆盖四类构造点（`from_markdown` / `from_file` / 默认构造 / vector 构造），条目用「文件 + 稳定符号或测试名 + 处置 + 登记日期 + 运行时证据」（行号仅生成信息）；ctest 比较**排序后的测试名集合** + exit code（不以新增数掩盖删除）；总数 ≥ **411**、有效 PASS ≥ **397**；`bash tests/test_sync_pdk_contract.sh` 4/4；**发布面头清单不变**。
+- [x] **V6 examples + 真 LLM 面**（↔ AC-B6 + AC-B9）：`examples/` 可运行示例**逐个运行 exit 0**（登记显式注入**不是**免运行理由）；`examples/pdk_chat_demo` 的 `ToolCoordinator` 路径 PASS 且未被误改；真 LLM 每项登记 `passed` / `environment_blocked` / `not_run` + 命令 + 证据（**登记 ≠ 通过**）。
+- [x] **V7 回滚演练**（↔ AC-B8）：实际执行一次**允许的**回滚（回滚 D2 的接口/信封实现，或禁用 opt-in）+ 重跑默认负向测试 ⇒ 证明回滚制品**没有**恢复隐式自动批准；**无演练 ⇒ 不得声称已具备回滚路径**。
 
 ## 后续（不在本 ADR 内）
 

@@ -100,3 +100,11 @@
 | AC-B8 | 验收报告的回滚演练节（命令 + 输出 + 恢复后 `git diff` 干净） |
 | AC-B9 | 验收报告的真 LLM 面登记表（`passed` / `environment_blocked` / `not_run` + 命令 + 证据） |
 | ABI 判定 | `.rddf/reviews/dslengine-default-auto-approve-tighten-abi.md` |
+
+## 6. 执行位置偏离（P2，如实记录）
+
+- **P1.5 判定**：`mode=worktree`（`files=19>2 AND tasks=9>3`，`phase1_5_deps.sh` 机械判定）。
+- **实际执行**：改在**主仓分支** `openspec/dslengine-default-auto-approve-tighten` 上完成（worktree 已由 P2 建出并移除）。
+- **原因（实测）**：worktree 是**冷目录** ⇒ 需重编 243 个测试二进制 + 每二进制一份 amalgamated Catch2（实测 45 个 `.o` / 12 分钟 ⇒ 全量数小时）；主仓 `build-test` 已是**热目录** ⇒ 增量构建只重编受影响的 `.cpp` + 重链。
+- **不变的部分**：分支名、实现提交、ADR-0098 D5 的四段分期与「每段独立 commit 且全量绿」、P3 归档契约（分支合入默认分支 + `openspec archive`）**均不变**。
+- **记账**：`builder-handoff.json::execution_mode_decision` 已写入 `implemented_in` + `deviation` + `deviation_at`（不覆盖 P1.5 的原始判定与理由）。
