@@ -1806,9 +1806,10 @@ TEST_CASE("E1.5: no TLS authority on scope path — hit lines are whitelisted (V
 #endif
   // 行号因 E3（ADR-0097 子引擎契约注入）再次整体后移；命中集合未变。
   // 行号因 E3.5（循环子引擎错误码透传 + LoopScopeBinding::audit_sink）再次整体后移；命中集合未变。
-  // 行号因 ADR-0099（父审批传播载荷 + 传播链 + 深度上限）再次整体后移；命中集合未变
+  // 行号因 ADR-0099（父审批传播载荷 + 传播链 + 深度上限 + 嵌套调用期 parent_approval 刷新）
+  // 再次整体后移；命中集合未变
   // （9 处：tls_parent_provider 声明 / legacy 兜底 / setter 比较 / setter 赋值 / 4 处读取）。
-  const std::vector<int> whitelist{502, 509, 937, 939, 941, 1431, 1439, 1478, 1488};
+  const std::vector<int> whitelist{510, 517, 945, 947, 949, 1439, 1447, 1486, 1496};
   std::ifstream f("pdk/loop_agent/src/pdk_entry.cpp");
   REQUIRE(f.is_open());
   std::string line;

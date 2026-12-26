@@ -2,7 +2,8 @@
 // 功能描述：ADR-0099 V1–V8 / AC-A1..A10 —— 生产 loop/* 子引擎父审批传播通道守卫。
 // 覆盖：两轴真值表（真实需审批工具 calculate）、归因与错误码单点映射、默认不变 + 零基线、
 //   request_id 唯一化、传播载荷填充与完整 caller chain、协作式 deadline、
-//   生产 loop/execute_plan 创建期 max_nesting_depth / no_policy 拒绝。
+//   生产 loop/execute_plan 创建期 max_nesting_depth / no_policy 拒绝、
+//   宿主 provenance（setter 组合规则）、深度三态 + 创建期审计、真实 2 级嵌套、并行 loop 调用。
 #include "catch_amalgamated.hpp"
 
 #include <agenticdsl/contract/inmemory_bus.h>
@@ -10,6 +11,7 @@
 #include "common/policy/agent_mode_policy.h"
 #include "common/policy/approval_handler.h"
 #include "common/policy/fail_closed_readonly_policy.h"
+#include "common/policy/policy_factory.h"
 #include "common/policy/subengine_contract.h"
 #include "common/tools/registry.h"
 #include "common/tools/tool_coordinator.h"
@@ -101,6 +103,14 @@ ToolMetadata req_meta(const std::string& name) {
   m.min_layer = LayerProfile::Workflow;
   m.exposure = ToolExposure::kDirect;
   m.approval = ApprovalPolicy{false, true, false, false};
+  return m;
+}
+
+// 免审批探针（ReadOnly + 无审批要求）⇒ 用于捕获 ToolCallContext 的传输载荷
+ToolMetadata free_meta(const std::string& name) {
+  ToolMetadata m = req_meta(name);
+  m.category = ToolCategory::ReadOnly;
+  m.approval = ApprovalPolicy{false, false, false, false};
   return m;
 }
 
@@ -238,6 +248,16 @@ TEST_CASE("ADR-0099 V1/D1: 两轴真值表（真实需审批工具 calculate）"
     CHECK(r.invoked);
     CHECK_FALSE(r.reason.has_value());
     CHECK(r.asks == 0);
+  }
+  SECTION("只显式策略轴 + 策略 should_execute=false ⇒ no_transport（!has_transport 优先于 outcome）") {
+    auto r = run_row(std::make_shared<DenyExecutePolicy>(),
+                     SubEngineApprovalMode::inherit_parent_policy, 0);
+    CHECK_FALSE(r.invoked);
+    REQUIRE(r.reason.has_value());
+    CHECK(*r.reason == DenialReason::no_transport);
+    CHECK(r.asks == 0);
+    REQUIRE(r.audits.size() == 1);
+    CHECK(r.audits[0].policy_result == "no_transport");
   }
   SECTION("两轴显式 + 策略 should_execute=false ⇒ denied_by_policy、invoked==0") {
     auto r = run_row(std::make_shared<DenyExecutePolicy>(),
@@ -529,4 +549,445 @@ TEST_CASE("ADR-0099 V2/D4: 创建期 PermissionDenied 四处一致（harness E2E
         "PermissionDenied");
   // 刻意不 dlclose：插件含静态/线程局部对象，进程退出时由动态链接器统一清理
   // （与 PluginLoader 生命周期口径一致，避免跨 DSO 析构顺序问题）。
+}
+
+// ===== 补充覆盖（AC-A1 宿主 provenance / AC-A4 默认空载荷 / AC-A5 深度三态 /
+//       AC-A5 真实 2 级嵌套 / AC-A6 并行 / AC-A7 deadline 精确取值）=====
+
+TEST_CASE("ADR-0099 D3/V3: 宿主 provenance（setter 组合规则）+ 默认空载荷",
+          "[adr-0099][d3][provenance]") {
+  SECTION("默认构造：两 provenance 标志 false ⇒ 载荷全空（不传播）") {
+    std::optional<ToolCallContext> captured;
+    auto engine = DSLEngine::from_markdown(tool_graph("probe/free"));
+    REQUIRE(engine != nullptr);
+    engine->get_tool_registry().register_tool_function_contextual(
+        "probe/free", free_meta("probe/free"),
+        [&captured](const std::unordered_map<std::string, std::string>&,
+                    const ToolCallContext& ctx) {
+          captured = ctx;
+          return nlohmann::json{{"ok", true}};
+        });
+    auto result = engine->run(LayeredContext{});
+    CHECK(result.success);
+    REQUIRE(captured.has_value());
+    CHECK_FALSE(captured->parent_approval.policy_explicit);
+    CHECK_FALSE(captured->parent_approval.transport_explicit);
+    CHECK(captured->parent_approval.policy == nullptr);
+    CHECK_FALSE(static_cast<bool>(captured->parent_approval.transport));
+    CHECK(captured->parent_approval.depth == 0);
+    CHECK(captured->parent_approval.chain.empty());
+    CHECK_FALSE(captured->parent_approval.deadline.has_value());
+  }
+
+  SECTION("只 set_execution_policy：策略轴显式、transport 轴未显式") {
+    std::optional<ToolCallContext> captured;
+    auto engine = DSLEngine::from_markdown(tool_graph("probe/free"));
+    REQUIRE(engine != nullptr);
+    engine->get_tool_registry().register_tool_function_contextual(
+        "probe/free", free_meta("probe/free"),
+        [&captured](const std::unordered_map<std::string, std::string>&,
+                    const ToolCallContext& ctx) {
+          captured = ctx;
+          return nlohmann::json{{"ok", true}};
+        });
+    engine->set_execution_policy(PolicyMode::Agent);
+    auto result = engine->run(LayeredContext{});
+    CHECK(result.success);
+    REQUIRE(captured.has_value());
+    CHECK(captured->parent_approval.policy_explicit);
+    CHECK_FALSE(captured->parent_approval.transport_explicit);
+    CHECK(captured->parent_approval.policy != nullptr);
+    CHECK_FALSE(static_cast<bool>(captured->parent_approval.transport));
+    CHECK_FALSE(captured->parent_approval.deadline.has_value());
+  }
+
+  SECTION("两轴显式 + callback true ⇒ 需审批调用执行成功（asks==1 / invoked==1）") {
+    std::atomic<int> asks{0};
+    std::atomic<bool> invoked{false};
+    auto engine = DSLEngine::from_markdown(tool_graph("probe/danger"));
+    REQUIRE(engine != nullptr);
+    engine->set_execution_policy(PolicyMode::Agent);
+    REQUIRE(engine->set_approval_callback(
+        [&asks](const ApprovalRequest&, int) {
+          ++asks;
+          return true;
+        }));
+    engine->get_tool_registry().register_tool_function(
+        "probe/danger", req_meta("probe/danger"),
+        [&invoked](const std::unordered_map<std::string, std::string>&) {
+          invoked = true;
+          return nlohmann::json{{"ok", true}};
+        });
+    auto result = engine->run(LayeredContext{});
+    CHECK(result.success);
+    CHECK(asks.load() == 1);
+    CHECK(invoked.load());
+  }
+
+  SECTION("两轴显式 + callback false ⇒ denied_by_approval / PermissionDenied / invoked==0") {
+    std::atomic<int> asks{0};
+    std::atomic<bool> invoked{false};
+    auto engine = DSLEngine::from_markdown(tool_graph("probe/danger"));
+    REQUIRE(engine != nullptr);
+    engine->set_execution_policy(PolicyMode::Agent);
+    REQUIRE(engine->set_approval_callback(
+        [&asks](const ApprovalRequest&, int) {
+          ++asks;
+          return false;
+        }));
+    engine->get_tool_registry().register_tool_function(
+        "probe/danger", req_meta("probe/danger"),
+        [&invoked](const std::unordered_map<std::string, std::string>&) {
+          invoked = true;
+          return nlohmann::json{{"ok", true}};
+        });
+    auto result = engine->run(LayeredContext{});
+    CHECK_FALSE(result.success);
+    REQUIRE(result.error_code.has_value());
+    CHECK(*result.error_code == ErrorCode::PermissionDenied);
+    CHECK(asks.load() == 1);
+    CHECK_FALSE(invoked.load());
+  }
+
+  SECTION("空 callback = 重置并清 transport 显式标志（策略轴 provenance 保留）") {
+    std::optional<ToolCallContext> captured;
+    auto engine = DSLEngine::from_markdown(tool_graph("probe/free"));
+    REQUIRE(engine != nullptr);
+    engine->get_tool_registry().register_tool_function_contextual(
+        "probe/free", free_meta("probe/free"),
+        [&captured](const std::unordered_map<std::string, std::string>&,
+                    const ToolCallContext& ctx) {
+          captured = ctx;
+          return nlohmann::json{{"ok", true}};
+        });
+    engine->set_execution_policy(PolicyMode::Agent);
+    REQUIRE(engine->set_approval_callback(
+        [](const ApprovalRequest&, int) { return true; }));
+    REQUIRE(engine->set_approval_callback(ApprovalCallback{}));
+    auto result = engine->run(LayeredContext{});
+    CHECK(result.success);
+    REQUIRE(captured.has_value());
+    CHECK(captured->parent_approval.policy_explicit);
+    CHECK_FALSE(captured->parent_approval.transport_explicit);
+    CHECK_FALSE(static_cast<bool>(captured->parent_approval.transport));
+    CHECK_FALSE(captured->parent_approval.deadline.has_value());
+  }
+}
+
+TEST_CASE("ADR-0099 D7: 协作式 timeout — child_limit 与 parent_remaining 取较小者",
+          "[adr-0099][d7][timeout]") {
+  auto run_once = [](int child_limit, int parent_remaining_ms,
+                     std::vector<int>& timeouts) {
+    auto engine = DSLEngine::from_markdown(tool_graph("probe/ctx"));
+    REQUIRE(engine != nullptr);
+    engine->get_tool_registry().register_tool_function(
+        "probe/ctx", req_meta("probe/ctx"),
+        [](const std::unordered_map<std::string, std::string>&) {
+          return nlohmann::json{{"ok", true}};
+        });
+    SubEngineContract contract;
+    contract.tool_face = ToolFaceMode::isolated;
+    contract.approval_mode = SubEngineApprovalMode::inherit_parent_policy;
+    contract.policy = std::make_shared<ReqPolicy>();
+    contract.transport = [&timeouts](const ApprovalRequest&, int timeout_ms) {
+      timeouts.push_back(timeout_ms);
+      return true;
+    };
+    contract.audit_sink = std::make_shared<CountingSink>();
+    contract.approval_timeout_ms = child_limit;
+    if (parent_remaining_ms > 0) {
+      contract.approval_deadline = std::chrono::steady_clock::now() +
+          std::chrono::milliseconds(parent_remaining_ms);
+    }
+    contract.origin.parent_tool = "loop/run";
+    contract.origin.subengine_kind = "run";
+    REQUIRE(engine->apply_subengine_contract(contract));
+    auto result = engine->run(LayeredContext{});
+    CHECK(result.success);
+    REQUIRE(timeouts.size() == 1);
+  };
+
+  // ① child_limit 更小 ⇒ timeout == child_limit（精确；remaining 约 60s 远大于 50ms）
+  {
+    std::vector<int> timeouts;
+    run_once(/*child_limit=*/50, /*parent_remaining_ms=*/60000, timeouts);
+    CHECK(timeouts[0] == 50);
+  }
+  // ② parent_remaining 更小 ⇒ timeout ≤ remaining（且 > 0）
+  {
+    std::vector<int> timeouts;
+    run_once(/*child_limit=*/5000, /*parent_remaining_ms=*/300, timeouts);
+    CHECK(timeouts[0] > 0);
+    CHECK(timeouts[0] <= 300);
+  }
+}
+
+TEST_CASE("ADR-0099 V4/D5: 深度三态（≤4 允许 / 到顶仍允许 / 5 拒绝）+ 默认链上限 + 创建期审计",
+          "[adr-0099][v4][depth]") {
+  const std::string so = std::string(HYDRAFORGE_BUILD_DIR) + "/pdk/loop_agent/libLoopAgent.so";
+  REQUIRE(std::filesystem::exists(so));
+  void* handle = dlopen(so.c_str(), RTLD_NOW | RTLD_LOCAL);
+  REQUIRE(handle != nullptr);
+  auto reg_fn = reinterpret_cast<void (*)(IToolRegistry&)>(
+      dlsym(handle, "pdk_register_tools"));
+  REQUIRE(reg_fn != nullptr);
+  ToolRegistry reg;
+  reg_fn(reg);
+  REQUIRE(reg.has_tool("loop/execute_plan"));
+
+  MockLLMProvider provider;
+  auto resolver = [&provider]() -> ILLMProvider* { return &provider; };
+  const std::string plan = graph(
+      "  - {id: start, type: start, next: [\"/main/end\"]}\n"
+      "  - {id: end, type: end}");
+
+  struct Outcome {
+    nlohmann::json out;
+    std::shared_ptr<CountingSink> sink;
+  };
+  auto call = [&](int depth, int axes /*0=默认 1=两轴 2=只 transport*/) {
+    auto sink = std::make_shared<CountingSink>();
+    ToolCallContext ctx;
+    ctx.target_path = "/main/plan";
+    ctx.llm_provider_resolver = resolver;
+    ctx.subengine_audit_sink = sink;
+    ctx.parent_approval.depth = depth;
+    if (axes == 1) {
+      ctx.parent_approval.policy_explicit = true;
+      ctx.parent_approval.policy = std::make_shared<ReqPolicy>();
+      ctx.parent_approval.transport_explicit = true;
+      ctx.parent_approval.transport =
+          [](const ApprovalRequest&, int) { return true; };
+    } else if (axes == 2) {
+      ctx.parent_approval.transport_explicit = true;
+      ctx.parent_approval.transport =
+          [](const ApprovalRequest&, int) { return true; };
+    }
+    auto out = reg.call_tool_with_context("loop/execute_plan", {{"plan", plan}}, ctx);
+    return Outcome{out, sink};
+  };
+
+  // ① depth=1 ⇒ 所求 depth 2（≤4 允许）
+  {
+    auto o = call(1, 0);
+    INFO("out=" << o.out.dump());
+    CHECK(o.out.value("ok", true) != false);
+  }
+  // ② depth=3 ⇒ 所求 depth 4 = 恰好到顶（仍允许）
+  {
+    auto o = call(3, 0);
+    INFO("out=" << o.out.dump());
+    CHECK(o.out.value("ok", true) != false);
+  }
+  // ③ depth=4 ⇒ 所求 depth 5（超上限）⇒ 创建期拒绝 max_nesting_depth + 审计记录
+  {
+    auto o = call(4, 0);
+    CHECK(o.out["ok"] == false);
+    CHECK(o.out["error_code"] == "PermissionDenied");
+    CHECK(o.out["reason"] == "max_nesting_depth");
+    auto recs = o.sink->snapshot();
+    REQUIRE(recs.size() == 1);
+    CHECK(recs[0].tool == "loop/execute_plan");
+    CHECK(recs[0].policy_result == "max_nesting_depth");
+    CHECK(recs[0].tool_call_id == "/main/plan");
+  }
+  // ④ 两轴显式但 depth 到顶 ⇒ 先深度检查（同样 max_nesting_depth）
+  {
+    auto o = call(4, 1);
+    CHECK(o.out["ok"] == false);
+    CHECK(o.out["reason"] == "max_nesting_depth");
+    auto recs = o.sink->snapshot();
+    REQUIRE(recs.size() == 1);
+    CHECK(recs[0].policy_result == "max_nesting_depth");
+  }
+  // ⑤ 只显式 transport 轴（策略缺）⇒ 创建期 no_policy + 审计记录
+  {
+    auto o = call(0, 2);
+    CHECK(o.out["ok"] == false);
+    CHECK(o.out["error_code"] == "PermissionDenied");
+    CHECK(o.out["reason"] == "no_policy");
+    auto recs = o.sink->snapshot();
+    REQUIRE(recs.size() == 1);
+    CHECK(recs[0].tool == "loop/execute_plan");
+    CHECK(recs[0].policy_result == "no_policy");
+  }
+}
+
+TEST_CASE("ADR-0099 V4/V6: 真实 2 级嵌套（loop/execute_plan → 子内 loop/execute_plan 孙）",
+          "[adr-0099][v4][nested]") {
+  const std::string so = std::string(HYDRAFORGE_BUILD_DIR) + "/pdk/loop_agent/libLoopAgent.so";
+  REQUIRE(std::filesystem::exists(so));
+  void* handle = dlopen(so.c_str(), RTLD_NOW | RTLD_LOCAL);
+  REQUIRE(handle != nullptr);
+  auto reg_fn = reinterpret_cast<void (*)(IToolRegistry&)>(
+      dlsym(handle, "pdk_register_tools"));
+  REQUIRE(reg_fn != nullptr);
+  ToolRegistry reg;
+  reg_fn(reg);
+
+  MockLLMProvider provider;
+  auto resolver = [&provider]() -> ILLMProvider* { return &provider; };
+
+  const std::string grandchild_plan = graph(
+      "  - {id: start, type: start, next: [\"/main/g\"]}\n"
+      "  - {id: g, type: tool_call, tool: \"loop/decide_react\", "
+      "arguments: {response: \"final: ok\"}, output_keys: [o]}");
+  // 孙 plan 文本不能直接嵌进外层 YAML（parse_yaml_fenced_block 会在内层 ``` 处截断）⇒
+  // 经 `context` 参数放进 working 层，tool_call 参数用 `{{ working.nested_plan }}` 渲染。
+  const std::string child_plan = graph(
+      "  - {id: start, type: start, next: [\"/main/t\"]}\n"
+      "  - {id: t, type: tool_call, tool: \"loop/execute_plan\", "
+      "arguments: {plan: \"{{ nested_plan }}\"}, output_keys: [r]}");
+  const std::string context_json =
+      nlohmann::json{{"nested_plan", grandchild_plan}}.dump();
+
+  struct RunOutcome {
+    nlohmann::json out;
+    std::vector<SubEngineAuditRecord> recs;
+    std::vector<int> timeouts;
+  };
+  auto run = [&](bool allow) {
+    auto sink = std::make_shared<CountingSink>();
+    std::vector<int> timeouts;
+    std::mutex mu;
+    ToolCallContext ctx;
+    ctx.target_path = "/main/plan";
+    ctx.trace_id = "run-scope-nested";
+    ctx.llm_provider_resolver = resolver;
+    ctx.subengine_audit_sink = sink;
+    ctx.parent_approval.policy_explicit = true;
+    ctx.parent_approval.policy = std::make_shared<ReqPolicy>();
+    ctx.parent_approval.transport_explicit = true;
+    ctx.parent_approval.transport = [&](const ApprovalRequest&, int timeout_ms) {
+      std::lock_guard<std::mutex> lock(mu);
+      timeouts.push_back(timeout_ms);
+      return allow;
+    };
+    auto out = reg.call_tool_with_context(
+        "loop/execute_plan", {{"plan", child_plan}, {"context", context_json}}, ctx);
+    return RunOutcome{out, sink->snapshot(), timeouts};
+  };
+
+  // ① 允许：策略沿链生效（子层 + 孙层），caller_source 每层可辨（含深度）
+  {
+    auto r = run(true);
+    INFO("out=" << r.out.dump());
+    CHECK(r.out.value("ok", false));
+    bool saw_level1 = false;
+    bool saw_level2 = false;
+    for (const auto& rec : r.recs) {
+      if (rec.caller_source == "loop/execute_plan:execute_plan#1" &&
+          rec.tool == "loop/execute_plan") {
+        saw_level1 = true;
+      }
+      if (rec.caller_source ==
+              "loop/execute_plan:execute_plan#1 -> loop/execute_plan:execute_plan#2" &&
+          rec.tool == "loop/decide_react") {
+        saw_level2 = true;
+      }
+    }
+    CHECK(saw_level1);
+    CHECK(saw_level2);
+    // D7：沿嵌套链 timeout 单调不增
+    REQUIRE(r.timeouts.size() == 2);
+    CHECK(r.timeouts[1] <= r.timeouts[0]);
+    CHECK(r.timeouts[0] > 0);
+  }
+
+  // ② 父拒绝 ⇒ 子层被拒（denied_by_approval）、孙未创建（无 #2 记录）
+  {
+    auto r = run(false);
+    CHECK_FALSE(r.out.value("ok", true));
+    bool saw_child_denied = false;
+    bool saw_level2 = false;
+    for (const auto& rec : r.recs) {
+      if (rec.caller_source == "loop/execute_plan:execute_plan#1" &&
+          rec.policy_result == "denied_by_approval") {
+        saw_child_denied = true;
+      }
+      if (rec.caller_source.find("#2") != std::string::npos) {
+        saw_level2 = true;
+      }
+    }
+    CHECK(saw_child_denied);
+    CHECK_FALSE(saw_level2);
+  }
+}
+
+TEST_CASE("ADR-0099 V5/D6: 两路并行 loop 调用（barrier）— request_id 互不相同 + 审计复合键无碰撞",
+          "[adr-0099][v5][concurrent]") {
+  const std::string so = std::string(HYDRAFORGE_BUILD_DIR) + "/pdk/loop_agent/libLoopAgent.so";
+  REQUIRE(std::filesystem::exists(so));
+  void* handle = dlopen(so.c_str(), RTLD_NOW | RTLD_LOCAL);
+  REQUIRE(handle != nullptr);
+  auto reg_fn = reinterpret_cast<void (*)(IToolRegistry&)>(
+      dlsym(handle, "pdk_register_tools"));
+  REQUIRE(reg_fn != nullptr);
+  ToolRegistry reg;
+  reg_fn(reg);
+
+  MockLLMProvider provider;
+  auto resolver = [&provider]() -> ILLMProvider* { return &provider; };
+  const std::string plan = graph(
+      "  - {id: start, type: start, next: [\"/main/tc\"]}\n"
+      "  - {id: tc, type: tool_call, tool: \"loop/decide_react\", "
+      "arguments: {response: \"final: ok\"}, output_keys: [o]}");
+
+  auto sink = std::make_shared<CountingSink>();
+  std::mutex mu;
+  std::vector<std::string> req_ids[2];
+  std::vector<int> asks(2, 0);
+  std::vector<nlohmann::json> outs(2);
+  std::barrier sync(2);
+
+  auto worker = [&](int idx) {
+    ToolCallContext ctx;
+    ctx.target_path = "/main/tc";
+    ctx.trace_id = "run-scope-" + std::to_string(idx);
+    ctx.llm_provider_resolver = resolver;
+    ctx.subengine_audit_sink = sink;
+    ctx.parent_approval.policy_explicit = true;
+    ctx.parent_approval.policy = std::make_shared<ReqPolicy>();
+    ctx.parent_approval.transport_explicit = true;
+    ctx.parent_approval.deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+    ctx.parent_approval.transport =
+        [&, idx](const ApprovalRequest& req, int timeout_ms) {
+          std::lock_guard<std::mutex> lock(mu);
+          req_ids[idx].push_back(req.request_id);
+          ++asks[idx];
+          CHECK(timeout_ms <= 200);
+          return true;
+        };
+    sync.arrive_and_wait();
+    outs[idx] = reg.call_tool_with_context("loop/execute_plan", {{"plan", plan}}, ctx);
+  };
+
+  const auto t0 = std::chrono::steady_clock::now();
+  std::thread t1(worker, 0);
+  std::thread t2(worker, 1);
+  t1.join();
+  t2.join();
+  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - t0).count();
+  CHECK(elapsed_ms < 5000);
+
+  CHECK(outs[0].value("ok", false));
+  CHECK(outs[1].value("ok", false));
+  REQUIRE(req_ids[0].size() == 1);
+  REQUIRE(req_ids[1].size() == 1);
+  CHECK(req_ids[0][0] != req_ids[1][0]);  // request_id 互不相同（两路并行同 node_path / 同 session）
+  CHECK(asks[0] == 1);
+  CHECK(asks[1] == 1);
+
+  // 审计复合键 (run_scope_id, caller chain, node_path) 无碰撞
+  auto recs = sink->snapshot();
+  REQUIRE(recs.size() == 2);
+  std::vector<std::string> keys;
+  for (const auto& rec : recs) {
+    keys.push_back(rec.trace_id + "|" + rec.caller_source + "|" + rec.tool_call_id);
+  }
+  CHECK(keys[0] != keys[1]);
+  CHECK(std::find(keys.begin(), keys.end(), "run-scope-0|loop/execute_plan:execute_plan#1|/main/tc") != keys.end());
+  CHECK(std::find(keys.begin(), keys.end(), "run-scope-1|loop/execute_plan:execute_plan#1|/main/tc") != keys.end());
 }

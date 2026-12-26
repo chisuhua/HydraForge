@@ -447,8 +447,16 @@ inline void register_react_support_tools_for_child(::agenticdsl::DSLEngine& chil
             .sensitive_output = false
         },
         [binding](const std::unordered_map<std::string, std::string>& args,
-                  const ::agenticdsl::ToolCallContext&) -> nlohmann::json {
-            return run_execute_plan(args, binding);
+                  const ::agenticdsl::ToolCallContext& call_ctx) -> nlohmann::json {
+            // ADR-0099 D5/D6：子引擎内再调 loop/execute_plan 时，depth/chain 等传播载荷
+            // 取自**调用期** ctx（创建期捕获的 binding.parent_approval 是上一层快照 ⇒
+            // 沿用它会让多层同名 loop/* 的深度不增、传播链撞键）。
+            LoopScopeBinding b = binding;
+            if (!call_ctx.parent_approval.chain.empty() ||
+                call_ctx.parent_approval.depth > 0) {
+                b.parent_approval = call_ctx.parent_approval;
+            }
+            return run_execute_plan(args, b);
         });
 }
 
