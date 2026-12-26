@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED (2026-12-26：DSL next 改为完整节点路径 / initial.md 删除 / agent_simple smoke 注册 / dsl.md §4.3 写明 / llm_call 补 llama-default 工具桥接)
 
 ## metis 结论（2026-12-26 · 立项 gap 分析，预算 1 轮）
 
@@ -41,20 +41,21 @@
 1. **先实测（不动语义）**：把 `simple.cpp` 的 4 处 `next` 临时改成 `/main/...` 跑一次，确认「修完 `next` 即 exit 0」还是后面还有别的失败（verify 报告记过该示例还遭遇过 builtin `calculate` 重复注册 / wrapped Mock dynamic_cast 两处，已在 ADR-0098 change 中修了一部分）—— 以实测结果定本次范围。
 2. **裁定 A（已选，最小且不改解析器语义）**：
    - `examples/agent_simple` 的 DSL 改为完整节点路径 `/main/prepare` / `/main/compute` / `/main/ask_llm` / `/main/end`；
-   - 消除两份拷贝的 drift：**单一来源**（`simple.cpp` 运行时读 `initial.md`，或删掉无消费者的 `initial.md`）—— 不再让两份 DSL 各自漂移；
+   - 消除两份拷贝的 drift：**单一来源**（删掉无消费者的 `initial.md`）—— 不再让两份 DSL 各自漂移；
    - `docs/specs/dsl.md` 的 §4.3 节点通用字段 的 `next` 行写明：`next` 必须是**完整节点路径**（相对路径不解析）。
    - 相对 next 的替代方案 B（parser 解析 `<subgraph>/<id>`）**待评估、本次不做**。
-3. **回归守卫**：给 agent_simple 加 ctest smoke（对齐 `tests/CMakeLists.txt:587-625` 的 `if(TARGET agent_loop)` 模式）：`examples_agent_simple_smoke` + `LABELS smoke` + `TIMEOUT 60` + `PASS_REGULAR_EXPRESSION "\[OK\] Engine ready\. Execution succeeded\."`；新增 `add_test` 后需重新 `cmake` configure；`AGENTICDSL_BUILD_EXAMPLES=OFF` 的树里不注册。
+3. **回归守卫**：给 agent_simple 加 ctest smoke（对齐 `tests/CMakeLists.txt:587-625` 的 `if(TARGET agent_loop)` 模式）：`examples_agent_simple_smoke` + `LABELS smoke` + `TIMEOUT 60` + `PASS_REGULAR_EXPRESSION "\\[OK\\] Engine ready\\. Execution succeeded\\."`；新增 `add_test` 后需重新 `cmake` configure；`AGENTICDSL_BUILD_EXAMPLES=OFF` 的树里不注册。
 
 **不做**：不改 `entry` 的解析（`:693`）、`fork.branches`、`wait_for`、`on_failure`、`stop_path`；不改 parser / scheduler 语义（B 不做）；不把 `agent_basic` / `pdk_chat_demo/dsl/*.example.md` 的 `next: "/end"` 悬空路径并入（另一个缺陷）；不与 `fix-lib-dsl-end-soft-path` 的守卫扩面合并；不静默改断言。
 
 ## Acceptance Criteria
 
-- [ ] `examples/agent_simple` 运行 exit 0（实测命令先写清：在 build 树 `./examples/agent_simple`，输出 `[OK] Engine ready. Execution succeeded.`），不再抛 `Next node not found: prepare`
-- [ ] `examples/agent_simple` 的 DSL 只有**单一来源**（`simple.cpp` 读 `initial.md`，或 `initial.md` 删除）—— 不再是两份拷贝
-- [ ] `examples_agent_simple_smoke` 注册进 ctest（`if(TARGET agent_simple)` + `LABELS smoke` + `PASS_REGULAR_EXPRESSION`），并实测「先红后绿」（修之前红 / 修之后绿）
-- [ ] `docs/specs/dsl.md` §4.3 节点通用字段 的 `next` 行写明「完整节点路径；相对路径不解析」
-- [ ] 既有测试零失败、零 skip 变化（记录 `ctest -N` 前后总数与新增用例名）；新增 `add_test` 须重新 configure 后验证
+- [x] `examples/agent_simple` 运行 exit 0（实测命令先写清：在 build 树 `./examples/agent_simple`，输出 `[OK] Engine ready. Execution succeeded.`），不再抛 `Next node not found: prepare`（红：修复前 exit 1 `[FATAL] Next node not found: prepare`；绿：修复后 exit 0）
+- [x] `examples/agent_simple` 的 DSL 只有**单一来源**（`initial.md` 删除；`simple.cpp` 内联 DSL 为唯一来源）—— 不再是两份拷贝
+- [x] `examples_agent_simple_smoke` 注册进 ctest（`if(TARGET agent_simple)` + `LABELS smoke` + `PASS_REGULAR_EXPRESSION`），并实测「先红后绿」（红：修复前该测试不存在/二进制 rc=1；绿：ctest 通过）
+- [x] `docs/specs/dsl.md` §4.3 节点通用字段 的 `next` 行写明「完整节点路径；相对路径不解析」
+- [x] 相对 next（如 `next: [prepare]`）报 `Next node not found: prepare`（现状错误信息点名；parser/scheduler 语义未改）
+- [x] 既有测试零失败、零 skip 变化（记录 `ctest -N` 前后总数与新增用例名）；新增 `add_test` 须重新 configure 后验证
 
 ## Capabilities
 

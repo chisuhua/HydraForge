@@ -111,7 +111,7 @@ Sprint 17 全项目审计发现 4 项严重架构债 (`layered_context.h` 静态
 - **AND** `build/agent_simple` 二进制存在
 
 #### Scenario: 启动运行
-- **WHEN** 运行 `./build/agent_simple < examples/agent_simple/initial.md`
+- **WHEN** 运行 `./build/agent_simple`
 - **THEN** exit 0，输出包含 `[INFO] Engine ready` 或类似状态信息
 - **AND** 零 LLM 真实调用 (MockLLMProvider 拦截)
 

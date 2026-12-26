@@ -612,6 +612,19 @@ if(TARGET agent_loop)
 endif()
 
 # ─────────────────────────────────────────────────────────────
+# fix-agent-simple-dsl-relative-next — agent_simple 示例冒烟：
+# agent_simple 必须可运行（退出码 0 + 汇总行）。
+# ─────────────────────────────────────────────────────────────
+if(TARGET agent_simple)
+    add_test(NAME examples_agent_simple_smoke
+             COMMAND $<TARGET_FILE:agent_simple>)
+    set_tests_properties(examples_agent_simple_smoke PROPERTIES
+        LABELS "smoke" TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "\\[OK\\] Engine ready\\. Execution succeeded\\."
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
+# ─────────────────────────────────────────────────────────────
 # generate-subgraph-min-support Phase 4 — meta-loop 示例冒烟：
 # examples/meta_loop 必须可运行（退出码 0 + 汇总行）。
 # ─────────────────────────────────────────────────────────────

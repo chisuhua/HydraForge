@@ -13,6 +13,7 @@
 #include "core/engine.h"
 #include "common/llm/mock_provider.h"
 #include "common/llm/llm_types.h"
+#include "common/llm/llm_tool.h"
 #include "core/types/context.h"
 
 #include <iostream>
@@ -30,13 +31,13 @@ graph_type: subgraph
 nodes:
   - id: start
     type: start
-    next: [prepare]
+    next: ["/main/prepare"]
   - id: prepare
     type: assign
     assign:
       num1: "15"
       num2: "27"
-    next: [compute]
+    next: ["/main/compute"]
   - id: compute
     type: tool_call
     tool: calculate
@@ -45,12 +46,12 @@ nodes:
       b: "{{ num2 }}"
       op: "+"
     output_keys: "result"
-    next: [ask_llm]
+    next: ["/main/ask_llm"]
   - id: ask_llm
     type: llm_call
     prompt_template: "The calculation result is {{ result.result }}. Please explain it."
     output_keys: "explanation"
-    next: [end]
+    next: ["/main/end"]
   - id: end
     type: end
 # --- END AgenticDSL ---
@@ -59,6 +60,37 @@ nodes:
 
 // 2) MockLLMProvider 对 llm_call 节点的固定响应
 const std::string kMockLlmResponse = "The sum 15 + 27 = 42. Forty-two is a nice round number.";
+
+// 桥接：把当前 ILLMProvider 暴露成 llm_call 节点需要的 ILLMTool
+// （llm_call 节点通过 tool registry 查 "llama-default"，未注册时
+// 节点直接失败：LLM generation failed: LLM tool not found: llama-default）
+class ProviderLLMTool : public agenticdsl::ILLMTool {
+public:
+    explicit ProviderLLMTool(agenticdsl::ILLMProvider* provider) : provider_(provider) {}
+
+    agenticdsl::LLMResult generate(const std::string& prompt,
+                                   const agenticdsl::LLMParams& /*params*/) override {
+        agenticdsl::GenerationRequest req;
+        req.prompt = prompt;
+        auto r = provider_->generate(req, std::stop_token{});
+
+        agenticdsl::LLMResult out;
+        if (r.has_value()) {
+            out.success = true;
+            out.text = r.value().text;
+            out.tokens_generated = r.value().completion_tokens;
+        } else {
+            out.error = r.error().message;
+        }
+        return out;
+    }
+
+    bool is_available() const override { return provider_ != nullptr; }
+    std::string name() const override { return "llama-default"; }
+
+private:
+    agenticdsl::ILLMProvider* provider_;
+};
 
 } // namespace
 
@@ -107,6 +139,11 @@ int main() {
         auto* mock = mock_owned.get();
         mock->set_fixed_response(kMockLlmResponse);
         engine->set_llm_provider(std::move(mock_owned));
+
+        // llm_call 节点通过 tool registry 查 "llama-default"，必须显式注册
+        engine->register_llm_tool(
+            "llama-default",
+            std::make_unique<ProviderLLMTool>(engine->get_llm_provider()));
 
         // 4) 准备初始 Context
         agenticdsl::Context ctx;
