@@ -2,6 +2,7 @@
 
 **日期**: 2026-12-25
 **状态**: ✅ Approved（2026-12-25 作者批准（用户指令收口；显式覆盖 24h cooling-off）；审稿记录见 `.rddf/reviews/adr-0099-loop-parent-policy-propagation-review.md`；关联 change `backlog: loop-parent-policy-propagation-channel` 待 rdd-builder P0 立项）
+⏳ tracking: pending（change 目录名不含 0099 ⇒ ADR-TRACKING-01 占位；归档后改 shipped）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0097](adr-0097-subengine-capability-approval-audit.md)（D1 两轴分离 / D3 默认安全无逃生口 / D4 转发默认关闭 / V3 括注登记的残余）、[ADR-0092](adr-0092-external-tool-security-defaults.md)（无可答复 transport ⇒ fail-closed；D6 不得出现第三处审批判据）、[ADR-0098](adr-0098-global-approval-default-tighten.md)（**前置**：默认审批面收紧 + 唯一显式 callback 注入 API；`DenialReason::denied_by_policy` 结构化归因）
 **关联文档**: [ADR-0023 v1.1](adr-0023-v1-1-amendment-tool-error-envelope.md)（canonical `meta.error_code` 信封）、[ADR-0096](adr-0096-loop-execution-scope-authority.md)（D5 已否决 TLS 权威 ⇒ 通道须显式注入）；提案 `.rddf/improvements/loop-parent-policy-propagation-channel.md`（metis 1 轮 gap 分析落「metis 结论」段）

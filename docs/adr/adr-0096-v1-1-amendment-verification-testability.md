@@ -2,6 +2,7 @@
 
 **日期**: 2026-12-22
 **状态**: ✅ Approved（2026-12-22 作者批准 + 显式覆盖 24h cooling-off；oracle 1 轮 + critic 2 轮审稿记录见 `.rddf/reviews/adr-0096-v1-1-amendment.md`；D2 替换文本已落地 ADR-0096 正文）
+⏳ tracking: pending（change 目录名不含 0096 ⇒ ADR-TRACKING-01 占位；归档后改 shipped）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0096](adr-0096-loop-execution-scope-authority.md)（loop run 级执行作用域：provider / 取消域 / 预算 / 用量）
 **关联文档**: [ADR-0094](adr-0094-meta-loop-harness-bridge.md)（D5 子引擎工具面 = 显式白名单）、[ADR-0097](adr-0097-subengine-capability-approval-audit.md)（工具面 / 审批 / 审计安全面，**不含 provider 传播**）、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C4`/`L-C5`/`L-C7`/`L-C9`、[loop-architecture-2026-12.md](../architecture/loop-architecture-2026-12.md)

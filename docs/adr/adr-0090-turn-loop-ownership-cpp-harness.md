@@ -2,6 +2,7 @@
 
 **日期**: 2026-11-28
 **状态**: ✅ Approved（2026-12-16 作者批准翻牌 —— 决策未变；§五 Verification V1…V9 全勾；V8 于 2026-12-15 逐条核对兑现（§七.3）；翻牌依据见文末「2026-12-16 翻牌记录」；审稿：oracle 1 轮 REJECT（4 项文档一致性必改，已全闭）+ critic 1 轮 **APPROVE_WITH_CONDITIONS / 0 BLOCKER**（mergeable: yes），记录见 `.rddf/reviews/adr-0090.md` §八）
+⏳ tracking: pending（change 目录名不含 0090 ⇒ ADR-TRACKING-01 占位；归档后改 shipped）
 **作者**: HydraForge Solo Dev（AI agent 代拟；审稿记录见 `.rddf/reviews/adr-0090.md`）
 **父决策**: [adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md](adr-0089-v1-4-amendment-soft-deprecate-cpp-agent-loops.md)、[adr-0021-pdk-design.md](adr-0021-pdk-design.md) §3.2（Agent Loop 模板）
 **法律关系**: 本 ADR **修订** ADR-0089 v1.4 的 canonical surface 结论（`:35`）与 must_realllm 镜像前置（`:100` / `:199` / `:290`），**其余条款（含 D6/D7 的 class 停用）不变**；载体 = 本 ADR 签批 commit 内同批改写 ADR-0089 v1.4 相应行，并在 ADR-0089 加「修订 by ADR-0090」指针（走 ADR-0089 v1.5 amendment 是等价替代，二选一，但 §七.1 统一按「签批时同批修订」执行）。
