@@ -49,6 +49,8 @@
 
 ## 四、作者待裁决清单（提交 issue 一次性签批）
 
+> **状态：已于 2026-12-27 12:58 UTC 签批（5 项全部同意；cooling-off 不覆盖）—— 详见 §五。**
+
 1. V1 四态真值表与 `kExpectedDefaultTurnLoop` 字面量常量口径（126 格 / 4 态 / DefaultContract 三方对拍）；
 2. V1 整条 `[x]` **推迟**到阶段 B 常量翻 `true` 后（Gate 3 只验全绿、不预勾）；
 3. objective `:117` / `:118` 条件 2 与条件 3 的同步文本；
@@ -58,3 +60,29 @@
 **同时请澄清（范围外相邻卡点，非本 amendment 阻塞项）**：
 - V6 文档同步是否随 D-A4 一并拆为「前置迁移项」与「随翻转 commit 收尾项」；
 - objective `:32-33`/`:125` 与 ADR-0095 D3/D4 的口径张力如何在翻转前消解。
+
+## 五、作者签批记录（2026-12-27 12:58 UTC）
+
+**裁决**：5 项打包签批 —— **全部同意**；**不覆盖 24h cooling-off**（等满 24h）。签批入口 = GitHub issue [#30](https://github.com/chisuhua/HydraForge/issues/30)（评论 `issuecomment-8123091120`）。
+
+| # | 待裁决项 | 裁决 |
+|---|---|---|
+| 1 | V1 四态真值表 + 字面量常量 `kExpectedDefaultTurnLoop` 口径（126 格 / 4 态 / DefaultContract 三方对拍） | ✅ 同意 |
+| 2 | V1 整条 `[x]` 推迟到阶段 B（Gate 3 只验全绿、不预勾） | ✅ 同意 |
+| 3 | objective §9.2 条件 2 / 条件 3 同步文本 | ✅ 同意 |
+| 4 | §10「阶段 B 筹备」拆两段（Gate 3 前具名切片 = `loop-default-path-convergence` / Gate 3 放行后切片） | ✅ 同意 |
+| 5 | 原签批日 `2026-12-21` 不变 + cooling-off 计时与覆盖规则 | ✅ 同意（**不覆盖**） |
+
+**cooling-off**：起点 = issue #30 创建时刻 **2026-12-27 12:45 UTC** ⇒ 到期 **2026-12-28 12:45 UTC**。
+
+**到期后须执行的原子动作（AC-13，同一原子动作内完成，缺一不算生效）**：
+
+1. `docs/adr/adr-0095-v1-1-amendment-verification-routing-matrix.md` 状态 🔍 Proposed → **✅ Approved**（记录批准日期 2026-12-27 + 审稿报告路径；**原签批日 2026-12-21 不重置**）；
+2. `docs/adr/adr-0095-default-loop-path-convergence.md` §五 **V1 逐字替换** = 本 amendment D-A2 的替换块（逐字相等）+ `:92` 实施顺序注 + 头部修订指针行更新；
+3. `.rddf/roadmap/objectives/objective-loop-runtime-hardening.md` §9.2 条件 2 / 条件 3 同步（D-A5 逐字替换块）+ §10「阶段 B 筹备」按 D-A4 拆两段（具名 change = `loop-default-path-convergence`）；
+4. `docs/architecture/loop-cleanup-plan-2026-12.md:101` 同步（D-A6）；
+5. `python3 tools/adr_lint.py` / `python3 tools/check_adr_status_parity.py` / `python3 tools/doc_metrics.py` 实测通过 + `docs/active-status.md` **按实测输出**同步（不手填计数）+ `docs/adr-management/relationships.md` 重生成。
+
+**到期前的硬边界（当前仍生效）**：不得改 ADR-0095 V1 现行文本、不得把 amendment 标 Approved、不得改生产默认值（`chat_session.h:174` / `chat_session.cpp:167`）、不得落测试代码、不得实施 T1。
+
+**两项范围外澄清仍未回复**（不阻塞生效动作，留待作者后续裁决）：① V6 文档同步是否随 D-A4 拆为「前置迁移项 / 随翻转收尾项」；② objective `:32-33`/`:125` 与 ADR-0095 D3/D4 的口径张力。

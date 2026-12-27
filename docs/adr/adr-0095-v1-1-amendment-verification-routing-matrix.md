@@ -2,6 +2,8 @@
 
 **日期**: 2026-12-27
 **状态**: 🔍 Proposed（2026-12-27 起草；**待作者批准 + 24h cooling-off**；oracle 口径裁决 APPROVE 见 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md`）
+**签批状态**: ✅ **作者已签批（2026-12-27 12:58 UTC，5 项打包全部同意；不覆盖 24h cooling-off）** —— issue [#30](https://github.com/chisuhua/HydraForge/issues/30) 评论 `issuecomment-8123091120`；签批记录见 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md` §五。
+⚠ **签批 ≠ 已生效**：状态翻转（🔍 Proposed → ✅ Approved）与正文替换（ADR-0095 V1 逐字替换 + objective §9.2/§10 + `loop-cleanup-plan-2026-12.md:101`）在**同一原子动作**内执行，**cooling-off 到期（2026-12-28 12:45 UTC）后**方可执行；**在此之前本 amendment 保持 🔍 Proposed、ADR-0095 V1 现行文本保持原文有效**、不改生产默认值、不落测试代码。
 ⏳ tracking: pending（amendment 文件名不含 0095- ⇒ ADR-TRACKING-01 占位；批准并归档后改 shipped）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0095](adr-0095-default-loop-path-convergence.md)（ChatSession 默认控制路径收敛与 legacy 隐式 fallback 处置，✅ Approved 2026-12-21）
