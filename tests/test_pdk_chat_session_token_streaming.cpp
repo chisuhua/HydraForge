@@ -189,12 +189,19 @@ TEST_CASE("harness token streaming: first delta arrives well before the full res
   REQUIRE(provider->generate_calls.load() == 0);
   REQUIRE(delta_times.size() == 5);
 
-  // AC-1: 首 delta 到达 < 整轮响应时间 30%
+  // AC-1: 首 delta 到达**远早于**整轮响应结束。
+  //
+  // ⚠️ **判据口径变更（2026-12-27）**：原式 `first_ms < total_ms * 0.3`（比值）
+  //   在重负载下**假红**（同族 `test_streaming_real_delta` 的同一病，2026-12-14 已修）：
+  //   首批到达的调度延迟 D 被分母计一次、被分子全额计入 ⇒ 比值 ≈ (d+D)/(N·d+D)，
+  //   N=5 / d=30ms 时只容得下 D < 21ms。现改为**绝对裕量**判据：
+  //   `总时长 − 首 delta 时长 > 3 个批次间隔`（90ms）⇒ 含义不变（首 delta 必须比流结束早
+  //   至少 3 批），且与 D 无关；对「整段缓冲后一次性交付」的回归仍为假（那时 total−first ≈ 0）。
   const double total_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
   const double first_ms =
       std::chrono::duration<double, std::milli>(delta_times.front() - t0).count();
-  REQUIRE(total_ms > 0);
-  REQUIRE(first_ms < total_ms * 0.3);
+  INFO("first_ms=" << first_ms << " total_ms=" << total_ms);
+  REQUIRE(total_ms - first_ms > 3.0 * 30.0);
 
   // AC-4: delta 累加 == 全文（CJK 分片不乱码）；事件带 turn/index 且顺序递增
   collector.mu.lock();
