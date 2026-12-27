@@ -50,7 +50,7 @@
 | [loop-runtime-execution-scope-e2](improvements/loop-runtime-execution-scope-e2.md) | post-4 | 🟠 P1 | ✅ SHIPPED | loop run 级预算与单账本：父子预算真值表 + 单 run ledger 多投影 + 不双写负向断言（ADR-0096 V3/V4） |
 | [loop-subengine-policy-audit](improvements/loop-subengine-policy-audit.md) | post-4 | 🟠 P1 | ✅ SHIPPED | 子引擎工具面与审批面两轴隔离 + 审批传播与审计契约（ADR-0097 V1–V6） |
 | [loop-subengine-policy-audit-v2-v4-closure](improvements/loop-subengine-policy-audit-v2-v4-closure.md) | post-4 | 🟠 P2 | ✅ SHIPPED | E3 子引擎安全闭环残留：ADR-0097 V2/V3/V4 证据缺口 + D8 判别力实验 |
-| [loop-parent-policy-propagation-channel](improvements/loop-parent-policy-propagation-channel.md) | post-4 | 🟠 P2 | 🔴 OPEN | ADR-0097 V3 残余：生产 loop/* 子引擎路径缺父策略/transport 透传通道（须先立 ADR） |
+| [loop-parent-policy-propagation-channel](improvements/loop-parent-policy-propagation-channel.md) | post-4 | 🟠 P2 | ✅ SHIPPED | ADR-0097 V3 残余：生产 loop/* 子引擎路径缺父策略/transport 透传通道（须先立 ADR） |
 | [dslengine-default-auto-approve-tighten](improvements/dslengine-default-auto-approve-tighten.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0097 V4 范围外残余：全局 DSLEngine 默认 auto-approve 收紧（须先立 ADR + 迁移清单） |
 | [fix-agent-simple-dsl-relative-next](improvements/fix-agent-simple-dsl-relative-next.md) | dsl-runtime | 🟢 P2 | ✅ SHIPPED (2026-12-26：DSL next 改为完整节点路径 / initial.md 删除 / agent_simple smoke 注册 / dsl.md §4.3 写明 / llm_call 补 llama-default 工具桥接) | agent_simple 示例 DSL 用相对 next 路径 ⇒ Next node not found: prepare |
 
@@ -127,6 +127,7 @@
 | [harness-rsi-remove-governance](improvements/harness-rsi-remove-governance.md) | ✅ SHIPPED (2026-10-14 audit verification) |  |  |  |
 | [improvement-creation-ledger-wiring](improvements/improvement-creation-ledger-wiring.md) | ✅ SHIPPED（2026-12-13：守卫 `tools/check_improvement_ledger.py`（ctest | 🟠 P2（工具链：新建提案后的台账接线无定义 ⇒ 漏一步就让两个 housekeeping 门禁变红） | governance | 新建提案后「补 `## Status:` + 跑索引生成 + 更新手写表」缺单一入口 |
 | [l2-evolution-real-llm-provider](improvements/l2-evolution-real-llm-provider.md) | ✅ SHIPPED (2026-10-14 audit verification) | ✅ shipped (commit 7fc6d46, 2026-10-07) |  |  |
+| [loop-parent-policy-propagation-channel](improvements/loop-parent-policy-propagation-channel.md) | ✅ SHIPPED（2026-12-27：ADR-0099 D1–D8 实施完成 —— `ToolCallContext` additive 传播载荷 + 两轴显式 provenance（`policy_explicit_` / `transport_explicit_`）+ `apply_loop_subengine_contract` 唯一映射点 + 嵌套深度上限 `kMaxLoopSubengineDepth=4` + 归因/错误码四处一致 + `request_id` 唯一化 + 协作式超时；AC-A1..A10 验收 PASS（新测 13 cases / 224 assertions）；实现 `6d5690df` + `b1ede97e` + `9a4b7ba8`，治理回填 `9c9ca642`；归档 `openspec/changes/archive/2026-12-27-loop-parent-policy-propagation-channel/`；生效契约 `openspec/specs/loop-subengine-policy-audit/spec.md`；verdict cache `.rddf/state/verifier/.ac-verdict-loop-parent-policy-propagation-channel.json`；全量 ctest -LE must_realllm 400/400 PASS（414 total）；sync-pdk contract 4/4 + closure rc=0 + contract face 0 错误） | 🟠 P2 | post-4 | ADR-0097 V3 残余：生产 loop/* 子引擎路径缺父策略/transport 透传通道（须先立 ADR） |
 | [loop-runtime-execution-scope](improvements/loop-runtime-execution-scope.md) | ✅ SHIPPED（2026-12-22：AC-E1-1..AC-E1-7 全部通过（verdict 26/26 pass，cache codebase_commit e34a5c9a）；实现 commit e34a5c9a；归档 openspec/changes/archive/2026-12-22-loop-runtime-execution-scope-e1/；守卫 ctest -LE must_realllm 390/390 PASS） | 🟠 P1 | post-4 | loop run 级执行作用域（E1）：provider resolver/bundle + 取消域贯通（不含 E2 预算账本） |
 | [loop-runtime-execution-scope-e1-5](improvements/loop-runtime-execution-scope-e1-5.md) | ✅ SHIPPED（2026-12-23：AC-E15-1..AC-E15-8 全部通过（verdict 8/8 pass，cache codebase_commit 3a72e3ad）；实现 commit 3a72e3ad（main 归档后 00f55fcd）；归档 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e1-5/；守卫 ctest -LE must_realllm 390/390 PASS） | 🟠 P1 | post-4 | loop run scope 残留子项闭合：provider/取消/生命周期补测 + fork 与嵌套路径的 provider 权威修复（ADR-0096 V1/V2） |
 | [loop-runtime-execution-scope-e2](improvements/loop-runtime-execution-scope-e2.md) | ✅ SHIPPED（2026-12-23：E2 P2 完成（Task 1-9 全绿）→ rdd-verifier 11/11 AC pass（cache codebase_commit=ce43ba2b）→ P3 archived；main 合入 3efb8703+862c9860；归档 openspec/changes/archive/2026-12-23-loop-runtime-execution-scope-e2/；ctest -LE must_realllm EXIT 0（408/394，housekeeping_pdk_closure 环境 SKIP）；sync-pdk contract 4/4 + PDK_SYNC_NO_GIT=1 通过；ABI 判定 .rddf/reviews/loop-runtime-execution-scope-e2-abi.md=breaking/source-compatible） | 🟠 P1 | post-4 | loop run 级预算与单账本：父子预算真值表 + 单 run ledger 多投影 + 不双写负向断言（ADR-0096 V3/V4） |
@@ -164,7 +165,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [loop-parent-policy-propagation-channel](improvements/loop-parent-policy-propagation-channel.md) | 🔴 OPEN | 🟠 P2 | post-4 | ADR-0097 V3 残余：生产 loop/* 子引擎路径缺父策略/transport 透传通道（须先立 ADR） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -193,7 +193,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 130 份** — SHIPPED 96 · PARTIAL 6 · OPEN 1 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 130 份** — SHIPPED 97 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

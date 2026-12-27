@@ -4,11 +4,9 @@
   "owner": "rdd-planner",
   "planner_complete_at": "2026-12-25T07:53:11.986252+00:00",
   "current_sprint": "sprint-2026-10-real-llm",
-  "proposals_ready": [
-    "loop-parent-policy-propagation-channel"
-  ],
+  "proposals_ready": [],
   "proposals_approved_count": 1,
-  "proposals_archived_count": 1,
+  "proposals_archived_count": 2,
   "proposals_archived": [
     {
       "change_name": "harness-mutation-commit-real-llm",

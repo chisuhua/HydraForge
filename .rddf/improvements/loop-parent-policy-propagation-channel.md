@@ -2,6 +2,7 @@
 last_feedback_id: feedback-20261226-001
 last_feedback_at: '2026-12-26T14:21:42+00:00'
 feedback_status: noted
+状态: "✅ **已完成并归档**（2026-12-27 归档）"
 ---
 
 # loop-parent-policy-propagation-channel
@@ -16,7 +17,7 @@ feedback_status: noted
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN
+## Status: ✅ SHIPPED（2026-12-27：ADR-0099 D1–D8 实施完成 —— `ToolCallContext` additive 传播载荷 + 两轴显式 provenance（`policy_explicit_` / `transport_explicit_`）+ `apply_loop_subengine_contract` 唯一映射点 + 嵌套深度上限 `kMaxLoopSubengineDepth=4` + 归因/错误码四处一致 + `request_id` 唯一化 + 协作式超时；AC-A1..A10 验收 PASS（新测 13 cases / 224 assertions）；实现 `6d5690df` + `b1ede97e` + `9a4b7ba8`，治理回填 `9c9ca642`；归档 `openspec/changes/archive/2026-12-27-loop-parent-policy-propagation-channel/`；生效契约 `openspec/specs/loop-subengine-policy-audit/spec.md`；verdict cache `.rddf/state/verifier/.ac-verdict-loop-parent-policy-propagation-channel.json`；全量 ctest -LE must_realllm 400/400 PASS（414 total）；sync-pdk contract 4/4 + closure rc=0 + contract face 0 错误）
 
 ## metis 结论（2026-12-25 · 立项 gap 分析，预算 1 轮；本轮同时覆盖 `dslengine-default-auto-approve-tighten`）
 

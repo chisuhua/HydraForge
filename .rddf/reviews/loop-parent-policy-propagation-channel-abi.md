@@ -14,6 +14,7 @@
 
 - 探针目标：确认「已发布的 `execution_policy.h` 前向声明 `ApprovalRequest` + 定义 `ApprovalCallback` 别名」在 standalone/PDK 独立仓可编译（消费者无需新增 include）。
 - 结果：C′ 形态在已发布的 `execution_policy.h` 中仅用前向声明 + 别名，消费者无需新增 include；本次**未**改动 `PDK_CONTRACT_DEPS`（17 头）与 `PDK_EXTRA_PUBLIC_HEADERS`（6 头），故无需新增发布头。独立仓离线同步（`PDK_SYNC_NO_GIT=1 PDK_SYNC_SKIP_VERIFY=1 PDK_SYNC_WORK_DIR=/workspace/main/hydraforge-pdk bash scripts/sync-pdk.sh`）已执行（不 commit / 不 push），J3 逐字一致 = 0 漂移。
+- **独立仓构建验证（归档前复跑，2026-12-27）**：独立仓工作树 `/workspace/main/hydraforge-pdk` 含本次发布头改动（`include/common/policy/execution_policy.h` +33 行：`ParentApprovalPropagation` additive 成员 + `IExecutionPolicy` / `ApprovalRequest` 前向声明 + `ApprovalCallback` 别名）。实测（独立构建树 `/tmp/opencode/pdk-verify-build`，`cmake -DCMAKE_CXX_COMPILER=g++-13` ⇒ `cmake --build` rc=0 / **0 error**）：`ctest --test-dir` ⇒ **3/3 PASS**（`test_pdk_macros_standalone` / `test_model_catalog_standalone` / `test_tool_metadata_standalone`）；`examples/` 逐个执行 ⇒ `model_catalog_demo` rc=0、`pdk_tool_demo` rc=0（**2/2**）⇒ **独立仓 build + ctest + examples 全绿**。⚠ 独立仓改动**未 commit / 未 push**（发布需用户确认）。
 
 ## 守卫（实测 2026-12-27）
 

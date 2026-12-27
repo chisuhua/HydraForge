@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-26T15:01:32.958347+00:00",
+  "updated_at": "2026-12-27T02:14:37.641476+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -712,9 +712,24 @@
     {
       "added_at": "2026-12-26T14:22:08.955841+00:00",
       "name": "loop-parent-policy-propagation-channel",
-      "status": "in_worktree",
+      "status": "archived",
       "tasks_total": 12,
-      "tasks_done": 12
+      "tasks_done": 12,
+      "archived_at": "2026-12-27T02:14:37.641476+00:00",
+      "archive_commit_sha": "9c9ca6425f5c67b8ba4bf5507a7796b06e639b4a",
+      "implementation_commit_sha": "9c9ca6425f5c67b8ba4bf5507a7796b06e639b4a",
+      "plan_path": ".rddf/plans/loop-parent-policy-propagation-channel.md",
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "9c9ca6425f5c67b8ba4bf5507a7796b06e639b4a",
+        "checked_at": "2026-12-27T02:14:37.641476+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      }
     }
   ]
 }
