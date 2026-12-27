@@ -9,6 +9,7 @@
 **关联 change**: `backlog: loop-default-path-convergence`（待 planner 立项）
 **AC 映射**: 本文 Verification V1–V7 ↔ 实施 change 的 AC（立项后回填）
 **审稿记录**: [.rddf/reviews/loop-decision-package-2026-12-21.md](../../.rddf/reviews/loop-decision-package-2026-12-21.md)
+**修订记录**: [ADR-0095 v1.1 amendment](adr-0095-v1-1-amendment-verification-routing-matrix.md)（🔍 **Proposed**，2026-12-27 起草 —— 拟逐字替换本文 §五 V1 的**断言形式**为 4 态路由真值表（126 格）+ 测试字面量常量 `kExpectedDefaultTurnLoop` 驱动缺省格期望，并同步 `objective-loop-runtime-hardening.md` §9.2 Gate 3 条件 2/3 与 §10 切片归属；**D1–D5 决策正文与原签批日 `2026-12-21` 均不变**）。**本文 V1 现行文本在作者批准 + 24h cooling-off 前保持原文有效**；审稿记录 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md`）
 
 ---
 
