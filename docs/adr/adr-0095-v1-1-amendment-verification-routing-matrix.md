@@ -3,13 +3,14 @@
 **日期**: 2026-12-27
 **状态**: 🔍 Proposed（2026-12-27 起草；**待作者批准 + 24h cooling-off**；oracle 口径裁决 APPROVE 见 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md`）
 **签批状态**: ✅ **作者已签批（2026-12-27 14:52 UTC，5 项打包全部同意；不覆盖 24h cooling-off）** —— issue [#30](https://github.com/chisuhua/HydraForge/issues/30) 评论 `issuecomment-8123091120`；签批记录见 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md` §五。
-⚠ **签批 ≠ 已生效**：状态翻转（🔍 Proposed → ✅ Approved）与正文替换（ADR-0095 V1 逐字替换 + objective §9.2/§10 + `loop-cleanup-plan-2026-12.md:101`）在**同一原子动作**内执行，**cooling-off 到期（2026-12-28 12:50 UTC）后**方可执行；**在此之前本 amendment 保持 🔍 Proposed、ADR-0095 V1 现行文本保持原文有效**、不改生产默认值、不落测试代码。
+✅ **D-A7 补充签批（2026-12-27 15:47 UTC，作者批准 D-A7 全文；cooling-off 沿用原起点 ⇒ 到期 2026-12-28 12:50 UTC，范围扩展经作者明确确认、不重算 24h）** —— issue #30 评论 `issuecomment-8124182170`（请求 `issuecomment-8124148911`）；签批记录见审稿记录 §六。**签批分离记录，不倒签**：5 项打包签批 14:52 UTC 与 D-A7 补充签批 15:46 UTC 分列；ADR-0095 原签批日 `2026-12-21` 不变。
+⚠ **签批 ≠ 已生效**：状态翻转（🔍 Proposed → ✅ Approved）与正文替换（ADR-0095 V1 逐字替换 + objective §9.2/§10 + `loop-cleanup-plan-2026-12.md:101` + **D-A7 全部落点**：objective「窗口事实」段与 Gate 4 定义段逐字替换、objective 旧「Gate 4 状态（2026-12-25 更新）：未开」行替换为历史快照行、「在裁决落盘前不得实施兼容矩阵」警示行失效标注、ADR-0095 实施顺序注追加）在**同一原子动作**内执行，**cooling-off 到期（2026-12-28 12:50 UTC）后**方可执行；**在此之前本 amendment 保持 🔍 Proposed、ADR-0095 V1 现行文本保持原文有效**、不改生产默认值、不落测试代码。
 ⏳ tracking: pending（amendment 文件名不含 0095- ⇒ ADR-TRACKING-01 占位；批准并归档后改 shipped）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0095](adr-0095-default-loop-path-convergence.md)（ChatSession 默认控制路径收敛与 legacy 隐式 fallback 处置，✅ Approved 2026-12-21）
 **关联文档**: [ADR-0096](adr-0096-loop-execution-scope-authority.md)、[ADR-0091](adr-0091-native-tool-calling-protocol.md)、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C1`
 **关联 change**: `backlog: loop-default-path-convergence`（待 planner 立项；本 amendment 批准前不得实施）
-**AC 映射**: 本文 §四 Verification V-A1..V-A6 ↔ 实施 change 的 AC（立项后回填）
+**AC 映射**: 本文 §四 Verification V-A1..V-A7 ↔ 实施 change 的 AC（立项后回填）
 **审稿记录**: `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md`
 
 ---
@@ -112,11 +113,49 @@ objective §10「阶段 B 筹备」条目（原 `:163-164`，行号会随编辑�
 
 `:101` 的「完整矩阵随阶段 B 迁移」改为「**完整矩阵骨架随 Gate 3 前切片落地**（缺省格期望由 `kExpectedDefaultTurnLoop` 驱动），阶段 B 翻转常量至 `true` 后完成 V1 整条闭合」⇒ 消除与 ADR-0095 `:92` 的拉扯。
 
+### D-A7 — 范围外相邻卡点的口径消解（**作者已于 2026-12-27 15:47 UTC 补充签批**；随本次原子动作生效）
+
+> **来源**：作者于 2026-12-27 就 §五「同时请澄清」两项给出方向性裁决（同意按建议推进）。
+> **状态**：D-A7 全文（含 (b) 的条件 4 核验解释与 (c) 的实施顺序注）**已于 2026-12-27 15:47 UTC 获作者补充签批**
+> （issue #30 评论 `issuecomment-8124182170`；请求 `issuecomment-8124148911`）⇒ 与原 5 项在**同一原子动作**内于 cooling-off 到期
+> （2026-12-28 12:50 UTC，**沿用原起点**）后生效。**到期前**本 amendment 维持 🔍 Proposed、ADR-0095 V1 现行文本不变。
+> **本条只消歧 objective 侧字面 + 登记 V6 时点归属 + 写死判据优先级**：
+> **不改** ADR-0095 D1–D5 与 V1–V7 条目文本、**不改** objective Gate 3 四条件文字、**不改** Gate 4 三项前置文字。
+
+#### (a) objective 与 ADR-0095 D3/D4 的口径张力（两处逐字替换块）
+
+**张力陈述**：objective「窗口事实」把「E1/E2/E3 最小闭环」同时约束到「默认暴露 `loop/meta_loop`」与
+「默认翻转 `enable_turn_loop`」两件事；ADR-0095 D4 只逐字豁免「完整 E1/E2」（括号内亦只提完整 E1/E2），
+未逐字提 E3 ⇒ 两句字面不一致，verifier 可能用 objective 字面把阶段 B 拦在 Gate 3 之外。
+**证据定位**（不靠 D4 括号句兜底）：D4「前置硬条件」清单与 objective Gate 3 四条件**均未**把 E1/E2 完整闭合
+或 E3 最小安全闭环列为默认翻转前置；D3 / V7 把 ADR-0097 最小安全闭环绑在**默认暴露**上。
+
+objective「窗口事实」段（引文锚点：「**窗口事实**」，行号仅括注）替换为：
+
+> - **窗口事实**：ADR-0095 签批日 = 2026-12-21 ⇒ 阶段 B 最早「签批后 1 个 Sprint 且阶段 A 观察 ≥5 个工作日」之后。默认暴露与默认翻转分轨约束：**默认暴露 `loop/meta_loop`**（含 demo/推荐配置）的技术前置为 Gate 4 三项（ADR-0094 状态处置、ADR-0096 E1/E2、ADR-0097 最小安全闭环），技术前置满足后是否默认暴露仍须作者裁决（ADR-0095 D3/V7）；**默认翻转 `enable_turn_loop`**（阶段 B，即翻转 `AgentConfig.enable_turn_loop` 字段默认值与 JSON 缺省值）以 ADR-0095 D4 与 Gate 3 四条件为准 —— D4 明文「不需要等待完整 E1/E2」，且 D4「前置硬条件」与 Gate 3 四条件均未将 E1/E2 完整闭合或 E3 最小安全闭环列为默认翻转前置（D3/V7 的该前置只约束默认暴露）。单个 demo/config 显式配置 `enable_turn_loop: true` 属显式开启，不属阶段 B 默认翻转。E1/E2/E3 的闭合状态既不替代也不增设 Gate 3 的任何条件。
+
+objective Gate 4 定义段（引文锚点：「**Gate 4（默认暴露 `loop/meta_loop`）**」）替换为：
+
+> **Gate 4（默认暴露 `loop/meta_loop`）**：ADR-0094 状态处置完成 **且** ADR-0096 E1/E2 就绪 **且** ADR-0097 最小安全闭环完成 ⇒ **Gate 4 开之前**（即上述三项技术前置未全部满足前），相关 demo/config 必须显式 pin `enable_turn_loop=false` 或从默认工具集移除 `loop/meta_loop`（ADR-0095 D3/V7）；已从默认工具集移除 `loop/meta_loop` 者满足该「或」分支，无需重复 pin。**Gate 4 开之后**：D3 的过渡期强制 pin 前置已满足，但 Gate 4 开既不自动授权 demo/推荐配置默认暴露 `loop/meta_loop`，也不自动解除任何既有 pin —— demo/推荐配置是否默认暴露 `loop/meta_loop` 属作者裁决（「默认 harness ≠ 默认暴露 `loop/meta_loop`」这一**常设分离约束**不变），`enable_turn_loop` 默认值翻转属 Gate 3 四条件（ADR-0095 D4）。阶段 B 翻转 commit 不得顺带解除 demo 既有 pin 或向 demo `tools` 新增 `loop/meta_loop`；作者未另行裁决默认暴露前，已 pin `enable_turn_loop=false` 的 demo 保持该 pin，已移除 `loop/meta_loop` 的 demo 保持移除即可、不要求重新加 pin。
+
+#### (b) V6 迁移与文档同步时点拆分（不改 ADR-0095 V6 条目文本，不改 Gate 3 条件 4 文字）
+
+- **Gate 3 前可实施切片（T1，具名 change = `loop-default-path-convergence`）**：建立机读迁移清单（覆盖 ADR-0095 D4 全部类别，每行含路径 / 当前来源 / 处置 / 阶段 T1|T2 / 机判方式）并完成全部 T1 行：demo config 显式 pin（`examples/pdk_chat_demo/config.json` 显式写 `"enable_turn_loop": false`，`tools` 不变）、需保持 legacy 语义的夹具显式 pin `false`、legacy 依赖与 `mock_fallback` 依赖显式化、已显式项登记；并在 Gate 3 前完成 `hydraforge-pdk` 独立仓构建验证。**凡留在 T1 的夹具行只能以显式 pin 当前有效值处置**，不得以「提前改为期待新默认值 `true`」充当 T1 处置；凡改为依赖或期待新默认值的夹具收尾**一律归 T2**（清单草稿中此类 C 类行须先改标 T2）。T1 不把注释 / README / 架构文档 / 启动文案改写为「默认 true」。
+- **Gate 3 放行后切片（T2，随翻转 commit 同批）**：与三处默认值常量（`include/agenticdsl/pdk/chat_session.h:174`、`pdk/chat_session/src/chat_session.cpp:167`、测试常量 `kExpectedDefaultTurnLoop`）在同一 commit 完成：依赖新默认值的文档同步（`chat_session.h` 注释、README、架构文档、demo 启动文案）与已登记为 T2 的夹具期望收尾，并回填证据、勾选 ADR-0095 V6 `[x]`。V6 在 T2 完成前保持 `[ ]`，不预勾。
+- **Gate 3 条件 4 的核验解释（依已签批 D-A4 切片口径，不改条件 4 文字）**：Gate 3 放行前对条件 4 的核验 = ① 机读迁移清单已完整建立且覆盖 D4 全部类别；② 清单内全部 T1 行已按其机判方式实际处置完毕；③ 全部 T2 行均已写明唯一确定的 T2 处置与机判方式（未落地状态在翻转前不构成测试失败或「默认 true」假陈述）；④ `hydraforge-pdk` 独立仓构建验证已通过。Gate 3 放行**不要求** T2 行已物理落地，**也不要求** V6 已勾 `[x]`；T2 项随翻转 commit 同批核验闭合。
+
+#### (c) 实施顺序注、状态快照与判据优先级
+
+- 在 ADR-0095 §「实施约束与后续」首条（引文锚点：「- 实施顺序：`L-C9` 取消修复（先）→ 阶段 A 显式 true fail-fast → 兼容矩阵与迁移 → 阶段 B 默认翻转；」）句末追加（不改 D1–D5 与 V1–V7 文本）：
+  「（v1.1 注）本条「兼容矩阵与迁移」在阶段 B 前指：兼容矩阵骨架（由 `kExpectedDefaultTurnLoop` 驱动缺省格期望）与 V3 信号落地全绿，以及 V6 的 Gate 3 前迁移准备项（清单 T1 行、显式 pin、legacy 依赖显式化、独立仓构建验证）完成；依赖新默认值的文档 / 注释 / 启动文案与 T2 夹具收尾随阶段 B 翻转 commit 同批完成。」
+- **判据优先级**：阶段 B（默认翻转 `enable_turn_loop`）的放行判据**仅为** ADR-0095 D4 与 objective Gate 3 四条件（含本 amendment D-A5 口径）。`loop-cleanup-plan-2026-12.md` 的建议顺序（其声明「不含新决策……与 `docs/adr/` 冲突时以 ADR 为准」）、objective §11 append-only 台账、以及 E1/E1.5/E3 等已立项 improvement 的「为什么现在做 / 依赖 / 后续」历史表述中涉及「E1/E2/E3 是阶段 B 前置」的字样，**均不构成** Gate 3 额外前置。objective `done-when` #3/#6 属 objective 终态判据，**不增设** Gate 3 放行条件。
+- **过时状态快照处理（只动 §9.2 状态行，不改任何 Gate 前置，不删 §11 台账）**：在生效原子动作中，将 objective 旧「Gate 4 状态（2026-12-25 更新）：未开」行整体替换为：「**Gate 4 历史状态（2026-12-25 快照，已被下方 2026-12-27 状态行取代）**：当时未开；该行旧表述「不翻转默认（ADR-0095 D3/V7）」不作现行判据 —— D3/V7 约束默认暴露，默认翻转只受 Gate 3 约束。」；将「在裁决落盘前不得按任一方案实施兼容矩阵」警示行标注「（本 amendment 生效落盘后自动失效；Gate 3 放行仍须四条件满足）」。§9.2 带日期的 Gate 3 状态行均为撰写时快照，T1 完成后与阶段 B 放行前须按当前证据刷新；verifier 判 Gate 3 只读四条件正文（含 D-A5）与当前证据，**不以**历史快照中的「待裁决 / 未做」字样否决。
+
 ## 选项对比
 
 | 选项 | 结论 | 理由 |
 |---|---|---|
-| **D. V1 单条四态真值表 + 字面量常量钉 + 分阶段勾选** | ✅ 采纳 | 唯一同时满足「翻转前后矩阵都绿」「翻转可判别」「不拆编号」「不改 D1–D5」「有可机判护栏」的形态；见 §四 V-A1..V-A6 |
+| **D. V1 单条四态真值表 + 字面量常量钉 + 分阶段勾选** | ✅ 采纳 | 唯一同时满足「翻转前后矩阵都绿」「翻转可判别」「不拆编号」「不改 D1–D5」「有可机判护栏」的形态；见 §四 V-A1..V-A7 |
 | A. 仅在矩阵内加命名常量驱动缺省格期望，不改 V1 文本 | ❌ 否决（内核被 D 吸收） | 只改测试不改 ADR 原文 ⇒ V1 仍写死「缺省走 harness」，verifier 或判不闭合、或假勾；且保留二态断言 ⇒ `provider=缺失`/`能力位缺失` 格翻转前后仍与实现冲突 |
 | B. 严格按 V1 字面实现（接受翻转前红），Gate 3 删条件 3 只留 1/2/4 | ❌ 否决 | 连自己的 Gate 3 都清不干净（条件 2 本身含「兼容矩阵无回归」）；显式 true/false 的 72 格与默认值无关却被推到翻转时才验；兑现不了承诺（翻转后二态断言在两类特殊格仍为假） |
 | C. V1 拆 V1a（前后都绿）+ V1b（翻转后生效） | ❌ 否决（阶段分层意图被 D 吸收） | 若 V1b 用 `SKIP`/`[.]` ⇒ 「全绿」变跳过绿；若 V1b 不勾 ⇒ done-when #3 被人为拆出的子项永久卡住；`[!shouldfail]` 是滥用 known-defect 机制；破坏 `V1–V7` 编号与 AC 映射契约 |
@@ -143,17 +182,20 @@ objective §10「阶段 B 筹备」条目（原 `:163-164`，行号会随编辑�
 ## 四、Verification（可勾选验收判据）
 
 - [ ] **V-A1 文本一致性**：ADR-0095 `:82` V1 文本与本 amendment D-A2 的替换块**逐字相等**；且 ADR-0095 的 Verification 条目编号仍为整数序列 `V1..V7` 各一条（无 `V1a`/`V1b`）；且 V1 勾选状态仍为 `[ ]`。
-- [ ] **V-A2 objective 同步**：objective `:118` 条件 3 与 `:117` 条件 2 的新文本在场、旧句消除（扫描**只取当前正文段**，不扫 §11 历史台账行）；objective §10「阶段 B 筹备」条目（原 `:163-164`，行号会随编辑漂移） 已按 D-A4 拆为两段且 Gate 3 前切片写明**具名 change**。
+- [ ] **V-A2 objective 同步**：objective `:118` 条件 3 与 `:117` 条件 2 的新文本在场、旧句消除（扫描**只取当前正文段**，不扫 §11 历史台账行）；objective §10「阶段 B 筹备」条目（原 `:163-164`，行号会随编辑漂移） 已按 D-A4 拆为两段且 Gate 3 前切片写明**具名 change**；（D-A7 同批生效核验）扫描 objective **当前正文段（排除 §11 台账）**：D-A7(a) 的 A/B 新文本**逐字在场**，旧句子串 `E1/E2/E3 最小闭环前`、`之前 demo/推荐配置` 均 **0 命中**，旧「Gate 4 状态（2026-12-25 更新）：未开」行已被历史快照行取代。
 - [ ] **V-A3 矩阵落地与注册**：矩阵测试文件位于**根 `tests/` 树**且被注册为独立 ctest target；`ctest -N` 对该 target 名**非空匹配**；在 `AGENTICDSL_BUILD_EXAMPLES=OFF` 的**干净顶层构建目录**（`cmake -S . -B <独立顶层目录>`，遵守 `scripts/check-no-nested-configure.sh` 禁嵌套 configure 规则）下 target 仍存在并通过；新增 `.cpp` 后**已重跑顶层 cmake configure**。
 - [ ] **V-A4 全绿与无豁免**：126 格矩阵在 `kExpectedDefaultTurnLoop=false` 基线上全绿；DefaultContract 3 条缺省断言全执行并通过；全部用例**无** `SKIP` / `[.]` / `[!shouldfail]` / `must_realllm` 标签；门禁为 `-LE must_realllm`。
 - [ ] **V-A5 判别力实验**：5 个实验（EXP-1 常量假翻 ⇒ 恰 54 格失败；EXP-2 漏改 `:167` ⇒ S1+S2 共 36 格失败、S3 仍绿；EXP-3 漏改 `:174` ⇒ 仅 S3 18 格失败；EXP-4a 路由开关旁路 ⇒ S1/S2/S3/S6/S7 共 90 格失败、S4/S5 绿；EXP-4b `mock_fallback` 空转 ⇒ 精确 45 格失败）**实际失败集合与数量与预期逐一相符**；组级判定用标签过滤后 binary 的**退出码**，精确失败格数用 Catch2 XML/JUnit 报告的 `failures` 计数对拍（标准库 XML 解析，不 grep 文本）；每个实验**只临时改指定一处**，恢复后 `git diff` 干净、命令与报告存档。**任一实验的失败集合/数量与预期不符 ⇒ 该切片不得报 AC 通过。**
-- [ ] **V-A6 批准与生效门**：本 amendment 状态由 🔍 Proposed 翻为 ✅ Approved 并记录**批准日期**与审稿报告路径；**原签批日 `2026-12-21` 未被重置**；生效动作与 ADR-0095 V1 逐字替换、objective `:117`/`:118`/`:163-164` 替换、`loop-cleanup-plan-2026-12.md:101` 同步在**同一原子动作**内完成；`python3 tools/adr_lint.py`、`python3 tools/check_adr_status_parity.py`、`python3 tools/doc_metrics.py` 实测通过，并按**实测输出**同步 `docs/active-status.md` 状态计数视图（不手填计数）。
+- [ ] **V-A6 批准与生效门**：本 amendment 状态由 🔍 Proposed 翻为 ✅ Approved 并记录**批准日期**与审稿报告路径；**原签批日 `2026-12-21` 未被重置**；生效动作与 ADR-0095 V1 逐字替换、objective `:117`/`:118`/`:163-164` 替换、`loop-cleanup-plan-2026-12.md:101` 同步、**D-A7(a) A/B 逐字替换 + D-A7(c) 实施顺序注追加 + objective 旧 Gate 4 状态行替换与警示行失效标注**在**同一原子动作**内完成；`python3 tools/adr_lint.py`、`python3 tools/check_adr_status_parity.py`、`python3 tools/doc_metrics.py` 实测通过，并按**实测输出**同步 `docs/active-status.md` 状态计数视图（不手填计数）。
+
+- [ ] **V-A7 口径消解生效**：objective「窗口事实」段与 Gate 4 定义段**逐字等于** D-A7(a) 的两个替换块（旧句 0 命中：子串 `E1/E2/E3 最小闭环前` 与 `之前 demo/推荐配置` 均 0 命中）；objective 旧「Gate 4 状态（2026-12-25 更新）：未开」行已被 D-A7(c) 的历史快照行取代；「在裁决落盘前不得按任一方案实施兼容矩阵」警示行已标注失效条件；ADR-0095 §实施约束「实施顺序」句末已追加 D-A7(c) 的 v1.1 注；**Gate 3 四条件与 Gate 4 三项前置未被本条改动**（核验基准：条件 2/3 与 D-A5 替换块逐字相等，条件 1/4 与 Gate 4 三项前置对拍生效前原文逐字相等）；ADR-0095 D1–D5 与 V2–V7 条目文本**未被本条改动**（V1 仅按 D-A2 替换）；V6 迁移清单的 T1/T2 阶段列与 C 类处置口径（T1 只允许显式 pin 当前有效值）已写入清单文件；生产两处默认值（`chat_session.h:174` / `chat_session.cpp:167`）仍为 `false`。
 
 ## 五、实施约束与后续
 
 - **批准前禁止落地**：cooling-off 未满或本 amendment 未 Approved 前，允许起草文本、开 issue、设计矩阵行表（筹备先行）；**不得**把 amendment 标 Approved、**不得**生效 ADR-0095 V1 正文替换、**不得**改生产默认值（`chat_session.h:174` / `chat_session.cpp:167`）、**不得**先落测试代码（避免未批判据先落成事实）。
+- **D-A7 补充签批**：D-A7（§决策 D-A7，含 (b) 的 Gate 3 条件 4 核验解释与 (c) 的实施顺序注、判据优先级条款）**不在 2026-12-27 14:52 UTC 的 5 项打包签批范围内**（那两项在签批时登记为「范围外、未回复」）⇒ D-A7 须**作者补充签批**（单独记录签批时刻，不倒签进 `issuecomment-8123091120`）；未获补充签批前，amendment 维持 🔍 Proposed，原 5 项可按原口径单独生效（A/B 冲突原样留待阶段 B），或由作者决定推迟原包生效 —— **不得由执行者自行代选**。（**已闭合**：作者已于 2026-12-27 15:47 UTC 补充签批 D-A7 全文 ⇒「原 5 项按原口径单独生效」分支**不再适用**；原文保留作条件性常设规则。原文：未获补充签批前，amendment 维持 🔍 Proposed，原 5 项可按原口径单独生效（A/B 冲突原样留待阶段 B），或由作者决定推迟原包生效 —— **不得由执行者自行代选**。）
 - **签批人**：**作者本人**。oracle 已给出口径裁决（APPROVE 方案 D），但 **oracle 的 APPROVE ≠ 作者对最终规范文本 diff 的批准** ⇒ architect 不得自行把本 amendment 翻成 ✅ Approved。
 - **cooling-off**：默认应等满 24h（起点 = amendment 以 🔍 Proposed 落盘 + GitHub issue 建好并附 Self-Review Checklist）；仓内虽有作者显式覆盖先例（[ADR-0096 v1.1 amendment](adr-0096-v1-1-amendment-verification-testability.md)），但**只能由用户本人明确指令覆盖**，oracle 无权代覆盖。
 - **与 stage B 的边界**：本 amendment **不改动**翻转时机；阶段 B 翻转 commit 仍受 Gate 3 四条件约束，且须与生产两处缺省 + 测试常量**同 commit** 翻转。
-- **范围外相邻卡点**（本次不裁决，建议另提作者澄清）：① ADR-0095 V6 的「文档同步（`chat_session.h` 注释、README、架构文档）」与 Gate 3 条件 ④ 存在**同型时序张力** —— 翻转前把 `chat_session.h` 注释改成「默认 true」会与代码矛盾；建议随 D-A4 一并把 V6 拆为「前置迁移项（Gate 3 前）」与「新默认值注释/文档断言（随翻转 commit）」。② objective `:32-33`/`:125` 与 ADR-0095 D3/D4 的张力（objective 写「E1/E2/E3 最小闭环前不得默认翻转」vs D4 写「不需要等待完整 E1/E2」）需在翻转前澄清，否则即便本次循环解除且 Gate 3 全绿，仍可能被字面拦住阶段 B。
+- **原范围外相邻卡点的处置状态**：原登记的两项相邻卡点（① V6 文档同步与 Gate 3 条件 4 的时序张力；② objective 窗口事实段 / Gate 4 定义段与 ADR-0095 D3/D4 的张力）已由 D-A7 裁决，并已获作者 2026-12-27 15:47 UTC 补充签批，随本 amendment 同一原子动作生效。（原文保留：以下为登记时的原始表述 —— **范围外相邻卡点**（本次不裁决，建议另提作者澄清）：① ADR-0095 V6 的「文档同步（`chat_session.h` 注释、README、架构文档）」与 Gate 3 条件 ④ 存在**同型时序张力** —— 翻转前把 `chat_session.h` 注释改成「默认 true」会与代码矛盾；建议随 D-A4 一并把 V6 拆为「前置迁移项（Gate 3 前）」与「新默认值注释/文档断言（随翻转 commit）」。② objective `:32-33`/`:125` 与 ADR-0095 D3/D4 的张力（objective 写「E1/E2/E3 最小闭环前不得默认翻转」vs D4 写「不需要等待完整 E1/E2」）需在翻转前澄清，否则即便本次循环解除且 Gate 3 全绿，仍可能被字面拦住阶段 B。）
 - **关系声明**：本 amendment **不修订** ADR-0090 的循环归属、不改 ADR-0091 的能力位语义、不改 ADR-0095 D1–D5；仅修正 V1 的**可测形式**与 Gate 3 条件 ③ 的**放行口径**。

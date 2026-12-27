@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-27 立项；oracle 方案 D 裁决已出；**作者已于 2026-12-27 14:52 UTC 签批 5 项打包内容**（issue #30，cooling-off **不覆盖**）⇒ 生效动作待 **2026-12-28 12:50 UTC** 到期后执行同一原子动作；**生效前 T1 不得实施**）
+## Status: 🔴 OPEN（2026-12-27 立项；oracle 方案 D 裁决已出；**作者已于 2026-12-27 14:52 UTC 签批 5 项打包内容**（issue #30，cooling-off **不覆盖**）⇒ 生效动作待 **2026-12-28 12:50 UTC** 到期后执行同一原子动作；**D-A7 补充口径（objective 口径消歧 + V6 时点拆分）已获作者补充签批（2026-12-27 15:47 UTC，oracle REJECT 后按意见修订，见审稿记录 §六）；cooling-off 沿用原起点 ⇒ 到期 2026-12-28 12:50 UTC；生效前 T1 不得实施**）
 
 ## metis 结论（2026-12-27 · 立项 gap 分析，预算 1 轮）
 
@@ -21,7 +21,7 @@
 | 歧义（P0） | ① “126 格”的粒度未定义（126 TEST_CASE 不可维护；裸 for 循环失败无定位）② `mock/real` 未定义 ③ 四态观测面未定型（只看 `loop/run` 调用数无法区分 `kFailFastNoProvider` vs `kFailFastCapabilityUnknown`，`ChatResult.error_code` 两者均为空串）④ `kLegacy` 未断言 `loop/run` 实参真值表 ⇒ EXP-4b 无法产生 45 格失败 ⑤ V3 弃用信号三选一未定 ⑥ T2 归属未定 | ① 表驱动 126 行 + `assert_route(cell)` + 每格 `CAPTURE(cell_id)`（形如 `S3/L1/CapMissing/mock`），按维度计数断言 ② `mock/real` = `AgentConfig.provider` 字符串是否为 `"mock"`，与真实 LLM 无关；`real` = 非 `"mock"` 字面量（如 `"deepseek"`）+ 脚本化假 provider，**不带** `[realllm]`/`must_realllm` ③ 三元组判据 `(loop_run_calls, provider_generate_calls, harness.run.*.error_code)` + 4 态真值表（见 AC-3）④ `kLegacy` 必断言 `args["mock_fallback"] == (provider=="mock"?"true":"false")` ⑤ 采用**总线事件**（日志/stderr 在 `ctest -j` 下不可断言；返回字段动 `ChatResult` 语义且 `error_code` 已被 fail-fast 空串占用），触发条件=**有效值为 `false`**，每次 chat 1 次 ⑥ 同一 improvement、两切片（T1 / T2），T2 不在本次实施范围但边界写死 |
 | 歧义（P1） | ⑦ “三处来源”枚举粒度 ⑧ V6 前置/收尾切法未落清单 ⑨ V1 复选框何时/谁勾 ⑩ `registry==nullptr` 格 ⑪ capability true/false 同态 | ⑦ DefaultContract 断言**四处相等**：常量 == `AgentConfig{}.enable_turn_loop` == `from_json(无 agent).agent.enable_turn_loop` == `from_json(空 agent).agent.enable_turn_loop`，且常量为字面量 ⑧ AC-7 给“路径/当前来源/处置/阶段/机判”表 ⑨ V1 `[x]` 仅 T2 完成后由 architect 回填，本 change **不勾** ⑩ `registry==nullptr` **不入** 126 格（`chat_session.cpp:1033` 无空指针检查会崩溃默认态格；且 `if(registry)` 才建 harness）；若覆盖，单立 `TEST_CASE` 且仅测 `eff=true` fail-fast（记为第 5 态，不入 4 态穷尽性）⑪ cap true/false 在 RouteClass 维度同态（都 `kHarnessRun`），其区分靠 `TurnRequest` 形状（非本矩阵 RouteClass 断言）；保留是为固定“翻转后不改语义”回归面 |
 | AI slop 风险 | “实现兼容矩阵测试，确保默认路径收敛”式空话；126 个 TEST_CASE 复制粘贴；裸 for 循环无 `CAPTURE`；把 Gate 4/V7/meta_loop 暴露/tri-state 顺手带入；顺手改生产默认值；新立 ADR 而非按 amendment 路径 | AC 全部绑定文件路径/计数/失败格数/退出码；矩阵形式强制表驱动+CAPTURE（AC-1）；“不在本提案范围”硬清单（AC-13）；T1 零生产语义变更（AC-11，`git diff` 不触 `chat_session.h:174` / `chat_session.cpp:167`） |
-| 缺失的验收标准 | 缺：CI 注册与重 configure；126 格覆盖与分维计数；4 态三元组判据；DefaultContract；5 个判别力实验（含精确失败格数）；V3 信号 schema；V6 前置迁移清单；门禁与 SKIP/[.] 禁令；T1 零生产语义变更；切片边界与 amendment 依赖；回滚；objective 引文锚点（行号会漂移） | AC-1..AC-15（见下）逐条补齐；并写明“AC 编号仅为本提案内索引，落 ADR 时以 ADR-0095 V1–V7 / amendment V-A1..V-A6 为准” |
+| 缺失的验收标准 | 缺：CI 注册与重 configure；126 格覆盖与分维计数；4 态三元组判据；DefaultContract；5 个判别力实验（含精确失败格数）；V3 信号 schema；V6 前置迁移清单；门禁与 SKIP/[.] 禁令；T1 零生产语义变更；切片边界与 amendment 依赖；回滚；objective 引文锚点（行号会漂移） | AC-1..AC-15（见下）逐条补齐；并写明“AC 编号仅为本提案内索引，落 ADR 时以 ADR-0095 V1–V7 / amendment V-A1..V-A7 为准” |
 | 边界情况 | provider 缺失 + 能力位缺失同发；`registry==nullptr`；`provider=="mock"` 字面量不注入 `turn_provider_`；`compaction_enabled`/`session_manager` 污染计数；`finish_reason="length"` 触发截断重跑；跨格状态泄漏；两条 fail-fast 路径 `ChatResult.error_code` 为空串；真 LLM 不可作离线前置；总线并行时序；cap true/false 同态；mock/real 在 legacy 下桩必须记录实参；`set_model_capabilities(std::nullopt)` 等价未调用；既有显式 pin 测试 | 全部写入“边界与夹具约束”（见下）并映射到 AC-1/3/4/5/8/10/15 |
 | 建议修改 | P0 6 条 / P1 6 条 / P2 4 条（见 metis 原文，已折叠进 AC 与边界段） | 本提案按 P0 全采纳、P1 全采纳；P2-13/14/15/16 采纳为 AC-14/AC-15 与“不在范围”/回滚段 |
 
@@ -50,7 +50,7 @@
 - 实施 V3 `false` 分支弃用信号（总线事件；触发条件=有效值为 `false`；不改 `success/error_message/error_code`；不复活 `loop.*`）。
 - 落 V6 **不依赖新默认值**的迁移前置项（显式 pin / 清单）。
 - 跑 5 个判别力实验（EXP-1..4b），存档命令与报告，恢复后 `git diff` 干净。
-- 同步 ADR-0095 `:82` V1 逐字替换 + `:92` 注 + objective §9.2 条件 2/3 + §10 切片归属 + `loop-cleanup-plan-2026-12.md:101`（**同一原子动作内**，批准后）。
+- 同步 ADR-0095 `:82` V1 逐字替换 + `:92` 注 + objective §9.2 条件 2/3 + §10 切片归属 + `loop-cleanup-plan-2026-12.md:101` + **D-A7(a) A/B 逐字替换 + D-A7(c) 实施顺序注追加 + objective 旧 Gate 4 状态行替换与警示行失效标注**（**同一原子动作内**，批准后）。
 
 ### T2（Gate 3 四条件满足后）—— 仅边界声明，不在本次实施
 
@@ -82,13 +82,13 @@
 - [ ] **AC-4（字面量常量 + DefaultContract 三方对拍）**：测试内声明 `constexpr bool kExpectedDefaultTurnLoop = false;`（字面量，**不得**由 `AgentConfig{}` 或 `from_json` 结果初始化）；独立 `TEST_CASE("DefaultContract ...")` 断言该常量 == `AgentConfig{}.enable_turn_loop`（S1，`chat_session.h:174`）== `ChatConfig::from_json(<无 agent 节>).agent.enable_turn_loop`（S2，经 `:148,157` 绕过 `:167`）== `ChatConfig::from_json(<空 agent 节>).agent.enable_turn_loop`（S3，`:167`）——四处相等，任一漂移即失败。
 - [ ] **AC-5（5 个判别力实验，失败集合/数量逐一相符）**：在 `kExpectedDefaultTurnLoop=false` 基线上各**只临时改一处**并记录命令+报告（Catch2 XML/JUnit 的 `failures` 计数 + 按 `cell_id` 列表）；恢复后 `git diff` 为空。期望：**EXP-1** 仅改常量为 `true` ⇒ 恰 **54** 格失败（S1/S2/S3 各 18，S4–S7 0）；**EXP-2** 仅改 `chat_session.h:174` 为 `true` ⇒ 恰 **36** 格失败（S1+S2，S3 仍 0）；**EXP-3** 仅改 `chat_session.cpp:167` 为 `true` ⇒ 恰 **18** 格失败（仅 S3）；**EXP-4a** 仅把 `chat_session.cpp:886` 的 `harness_requested` 恒置 `true` ⇒ 恰 **90** 格失败（S1/S2/S3/S6/S7，S4/S5 0）；**EXP-4b** 仅把 `chat_session.cpp:1031` 的 `mock_fallback` 恒置 `"true"` ⇒ 恰 **45** 格失败（5 形态 × 3 provider × 3 能力位 × 非 mock 1 = 45）。任一不符 ⇒ 本切片不得报通过。
 - [ ] **AC-6（V3 `false` 分支弃用信号）**：有效开关为 `false` 的 `chat()` 发出可断言弃用信号（总线事件；topic 与 payload schema 在实现中固定并在测试中按名断言）；有效开关为 `true` 时不发；信号**不改变** `success` / `error_message` / `error_code` / 路由；**不复活** `loop.*` 主题。判据按“**有效值是否为 `false`**”写（兼容 D1 `bool` 不区分未设置/显式 false）。翻转前缺省 false 与显式 false 均发信号 = 预期行为（测试按“有效值”断言，不按“调用方是否显式传参”断言）。
-- [ ] **AC-7（V6 前置迁移清单）**：提交一份机读清单（表：路径 / 当前来源 / 处置 / 阶段 T1|T2 / 机判方式），至少覆盖 `examples/pdk_chat_demo/config.json`（无 `enable_turn_loop` 键 ⇒ T1 显式 pin `false`）、`tests/test_pdk_chat_session_compaction.cpp`（已显式 `false`，标记“已 pin，无需改”）、`tests/test_pdk_chat_session_transcript.cpp`（同）、`chat_session.h:172` 注释（T2）、`README`/架构文档（T2）。T1 行不得包含“把默认值改为 true”的动作。
+- [ ] **AC-7（V6 前置迁移清单）**：提交一份机读清单（表：路径 / 当前来源 / 处置 / 阶段 T1|T2 / 机判方式），至少覆盖 `examples/pdk_chat_demo/config.json`（无 `enable_turn_loop` 键 ⇒ T1 显式 pin `false`）、`tests/test_pdk_chat_session_compaction.cpp`（已显式 `false`，标记“已 pin，无需改”）、`tests/test_pdk_chat_session_transcript.cpp`（同）、`chat_session.h:172` 注释（T2）、`README`/架构文档（T2）。T1 行不得包含“把默认值改为 true”的动作；**T1 的 C 类行只允许「显式 pin 当前有效值（`false`）」一种处置**，不得以「提前改为期待新默认值 `true`」充当 T1 处置（否则翻转前测试变红）；凡改为依赖或期待新默认值的夹具收尾**一律改标 T2**（清单草稿中此类行须先改标 T2 再实施）。
 - [ ] **AC-8（门禁绿 + 无豁免）**：`ctest --test-dir build-test -LE must_realllm --output-on-failure` exit 0；矩阵 binary 无 `SKIP` / `[!mayfail]` / `[.]` / `[realllm]` / `must_realllm` 标签；`-N` 可见该 target。
 - [ ] **AC-9（T1 零生产语义变更）**：T1 切片的 `git diff` **不修改** `include/agenticdsl/pdk/chat_session.h:174` 的默认值、**不修改** `pdk/chat_session/src/chat_session.cpp:167` 的默认值、**不修改** ADR-0095 D1–D5 正文；amendment 保持 🔍 Proposed（除非作者本人明确批准）。
 - [ ] **AC-10（切片边界与依赖声明）**：proposal/design 顶部写明“依赖 ADR-0095 v1.1 amendment 由 🔍 Proposed → ✅ Approved（作者批准）+ 24h cooling-off 到期后方可实施 T1；未批准前仅允许 T0 筹备”；T2（翻转 3 处常量 + V1 `[x]` + V6 收尾）明确列为**不在本次实施**。
 - [ ] **AC-11（回滚）**：T1 为纯增量（新增测试 + 信号实现 + 清单文档），单 commit revert 后 `ctest --test-dir build-test -LE must_realllm --output-on-failure` 全绿。
 - [ ] **AC-12（V6 文档时序无矛盾）**：T1 不把 `chat_session.h` 注释/README/架构文档改写为“默认 true”；此类改写仅出现在 T2 翻转 commit。
-- [ ] **AC-13（amendment 同步原子性，批准后执行）**：amendment 状态翻牌 + ADR-0095 V1 逐字替换 + `:92` 注 + objective §9.2 条件 2/3 + §10 切片归属 + `loop-cleanup-plan-2026-12.md:101` 在**同一原子动作**内完成；`python3 tools/adr_lint.py` / `python3 tools/check_adr_status_parity.py` / `python3 tools/doc_metrics.py` 通过，且 `docs/active-status.md` 按实测输出同步（不手填计数）；**原签批日 2026-12-21 不变**。
+- [ ] **AC-13（amendment 同步原子性，批准后执行）**：amendment 状态翻牌 + ADR-0095 V1 逐字替换 + `:92` 注 + objective §9.2 条件 2/3 + §10 切片归属 + `loop-cleanup-plan-2026-12.md:101` + **D-A7(a) A/B 逐字替换 + D-A7(c) 实施顺序注追加 + objective 旧 Gate 4 状态行替换与警示行失效标注**在**同一原子动作**内完成；`python3 tools/adr_lint.py` / `python3 tools/check_adr_status_parity.py` / `python3 tools/doc_metrics.py` 通过，且 `docs/active-status.md` 按实测输出同步（不手填计数）；**原签批日 2026-12-21 不变**。
 - [ ] **AC-14（证据落盘）**：判别力实验报告（命令/期望失败集/实测/恢复后 `git diff --stat` 为空）落 `.rddf/reviews/` 或 change 内 `experiments.md`；矩阵行表（126 行）随测试源码入库（表驱动静态数组）。
 - [ ] **AC-15（行号不作锚点）**：本提案与后续 amendment/issue 正文引用 objective/源码位置时使用**逐字引文锚点**或稳定标题/符号名，不把易漂移行号作为唯一定位（行号仅作“撰写时快照”可括注，但不得作为机判/验收唯一依据）。
 
@@ -290,7 +290,7 @@
 
 - **A 类（配置与文档面）**：手工清单，随默认值翻转同步 ⇒ 见下表；
 - **B 类（已显式 pin）**：构造点后 25 行内已有 `enable_turn_loop` 赋值 ⇒ 翻转不改其路由 ⇒ **登记即可**；
-- **C 类（隐式依赖缺省 `false`）**：构造 `AgentConfig` 但**无**邻近显式 `enable_turn_loop` 赋值 ⇒ 翻转后会改路由 ⇒ **T1 须逐点处置**（显式 pin `false` 保持原语义，或按翻转后语义更新期望）。
+- **C 类（隐式依赖缺省 `false`）**：构造 `AgentConfig` 但**无**邻近显式 `enable_turn_loop` 赋值 ⇒ 翻转后会改路由 ⇒ 默认归 **T1**，且 T1 只允许「显式 pin `false` 保持原语义」一种处置；需按新默认值更新期望语义的行必须**先改标 T2**（在 T2 随翻转 commit 处理），不得留在 T1。
   ⚠ 扫描口径（可复跑）：仅扫 `tests/` 与 `examples/` 下**引用 PDK `ChatSession`** 的 `.cpp`（core `agenticdsl::AgentConfig` 是另一个类型，不受影响）；构造点 = `AgentConfig <name>;` 或 `AgentConfig{`（排除注释 / `using` / 函数形参）。
 
 | 路径 | 当前来源 | 处置 | 阶段 | 机判方式 |
@@ -307,7 +307,7 @@
 | `scripts/verify_sdk_package.sh:256` | 显式 `agent.enable_turn_loop = true;` | 已显式 ⇒ 登记 | T1（登记） | `grep` |
 | `examples/turn_loop/turn_loop.cpp:388` | 显式 `ac.enable_turn_loop = true;` | 已显式 ⇒ 登记 | T1（登记） | `grep` |
 | `tests/test_pdk_chat_session_compaction.cpp:96-100` | Fixture 形参 `enable_turn_loop = true` 并显式赋值 | 已显式 ⇒ 登记 | T1（登记） | `grep` |
-| **C 类构造点 42 处**（下表） | `AgentConfig` 缺省构造（无邻近显式赋值） | T1 逐点处置：显式 pin `false`（保持 legacy 语义）或按翻转后语义更新期望 | **T1** | 复跑分类扫描，C 类计数须降到 0（或逐条登记豁免） |
+| **C 类构造点 42 处**（下表；T1 机读清单须逐点展开） | `AgentConfig` 缺省构造（无邻近显式赋值） | 留在 T1 的行统一显式 pin `false` 保持原语义；需按新默认值改期望的行先改标 T2 后在 T2 处理 | T1（或改标 T2） | 仅对机读清单中「阶段」字段等于 `T1` 的 C 类明细行逐行断言「处置字段为显式 pin `false`」（按表格列解析，禁止对本汇总行或其他 T1 登记行做全行 `grep true`） |
 
 **C 类构造点（隐式依赖缺省 `false`，T1 逐点处置）**：
 

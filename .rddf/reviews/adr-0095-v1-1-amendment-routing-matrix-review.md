@@ -81,8 +81,43 @@
 2. `docs/adr/adr-0095-default-loop-path-convergence.md` §五 **V1 逐字替换** = 本 amendment D-A2 的替换块（逐字相等）+ `:92` 实施顺序注 + 头部修订指针行更新；
 3. `.rddf/roadmap/objectives/objective-loop-runtime-hardening.md` §9.2 条件 2 / 条件 3 同步（D-A5 逐字替换块）+ §10「阶段 B 筹备」按 D-A4 拆两段（具名 change = `loop-default-path-convergence`）；
 4. `docs/architecture/loop-cleanup-plan-2026-12.md:101` 同步（D-A6）；
+4b. **D-A7 落点**（已补充签批 2026-12-27 15:47 UTC，见 §六）：objective「窗口事实」段与 Gate 4 定义段**逐字替换**（D-A7(a)）+ ADR-0095 实施顺序句末追加 v1.1 注（D-A7(c)）+ objective 旧「Gate 4 状态（2026-12-25 更新）：未开」行替换为历史快照行 + 「在裁决落盘前不得按任一方案实施兼容矩阵」警示行失效标注（D-A7(c)；引文按 objective 实文逐字，勿简写）；
 5. `python3 tools/adr_lint.py` / `python3 tools/check_adr_status_parity.py` / `python3 tools/doc_metrics.py` 实测通过 + `docs/active-status.md` **按实测输出**同步（不手填计数）+ `docs/adr-management/relationships.md` 重生成。
 
 **到期前的硬边界（当前仍生效）**：不得改 ADR-0095 V1 现行文本、不得把 amendment 标 Approved、不得改生产默认值（`chat_session.h:174` / `chat_session.cpp:167`）、不得落测试代码、不得实施 T1。
 
-**两项范围外澄清仍未回复**（不阻塞生效动作，留待作者后续裁决）：① V6 文档同步是否随 D-A4 拆为「前置迁移项 / 随翻转收尾项」；② objective `:32-33`/`:125` 与 ADR-0095 D3/D4 的口径张力。
+**两项范围外澄清的处置状态**：已于 2026-12-27 形成 D-A7 并获作者同日 15:46 UTC 补充签批（见 §六），不再属于「未回复、留待后续裁决」事项；其生效随上方第 4b 项进入同一原子动作。
+
+## 六、D-A7 补充口径审查（2026-12-27，oracle REJECT → 按意见修订）
+
+**触发**：作者于 2026-12-27 就上述两项范围外澄清给出方向性裁决（同意按建议推进）⇒ 起草 **D-A7**（objective 两处逐字替换块 + V6 文档同步时点拆分）送审。
+
+**oracle 判定（ses_d47d9353bffefO5kCHjo7aE2mP）：REJECT**（针对草案原样文本；分轨方向与 (b) 切片方向正确）。主要 finding：
+
+1. 草案 A 段把豁免挂在「D4 明文」括号句上，而 D4 只逐字豁免「完整 E1/E2」、**未逐字提 E3** ⇒ 论证挂点错误；「当前不构成阻塞」的条件式残影与规范句互相拉扯；「E1/E2/E3.5 全 SHIPPED」遗漏 E3 主体与 ADR-0097 V3/V4 的**范围限定**闭合；原句「demo/config …… 或默认翻转」还可能误伤**单个 demo 显式 `enable_turn_loop: true`**（阶段 A 本就允许）。
+2. 草案 B 段未明文禁止**阶段 B 翻转 commit 顺带解 demo pin** ⇒ demo（`config.json` 的 `agent.tools` 已含 `loop/meta_loop`、无 `enable_turn_loop` 键）会在无人单独裁决的情况下被动滑入默认暴露，撞 objective `:132` 与 V7 首句。
+3. A/B **不在**原生效清单（amendment 头部 / V-A2 / V-A6、improvement AC-13、审稿记录原子动作清单）⇒ 「生效了但没改 A/B」或「改了 A/B 被判清单外」；另 `:92`/`:93` **实施顺序注**被多份清单要求执行却全文无替换文本；objective §9.2 的旧 Gate 4 未开状态行与「待裁决 / 未做」快照仍在当前正文；多份历史 improvement 与 §11 台账里的「E1/E2/E3 是阶段 B 前置」字样缺判据优先级兜底。
+4. D-A7(b) 只「登记归属」不足以消除与 Gate 3 条件 4「V6 **逐条处置完毕**」的字面冲突（V6 含文档同步）⇒ 须在 amendment 内写明**条件 4 的核验解释**（不改条件 4 文字）；另 T1 的 C 类行若「按翻转后语义更新期望」会在翻转前变红 ⇒ T1 只允许显式 pin 当前有效值，其余改标 T2。
+5. **D-A7 不在 5 项打包签批范围内** ⇒ 须作者**补充签批**；cooling-off 到期时刻（沿用原起点 / 自补充签批重算 24h）只能由作者定。
+
+**已按意见修订**（D-A7 (a)/(b)/(c) 全文 + V-A7 + 生效挂接清单：amendment 头部 / V-A2 / V-A6 / §五、improvement AC-13 / AC-7 / T1 同步项 / V6 清单口径与分组、审稿记录 §五 原子动作清单）。
+
+**作者补充签批（2026-12-27 15:47 UTC）**：D-A7 全文 **批准**（含 (b) 的 Gate 3 条件 4 核验解释与 (c) 的实施顺序注、判据优先级条款）；**cooling-off 沿用原起点**（issue #30 创建 2026-12-27 12:50 UTC ⇒ 到期 **2026-12-28 12:50 UTC**；范围扩展经作者明确确认，不重算 24h）。凭据：issue #30 评论 `issuecomment-8124148911`（请求）+ `issuecomment-8124182170`（裁决）。**签批分离记录（不倒签）**：5 项打包签批 = 2026-12-27 14:52 UTC（`issuecomment-8123091120`）；D-A7 补充签批 = 2026-12-27 15:47 UTC；ADR-0095 原签批日 `2026-12-21` **不变**（Gate 3 条件 1 不重计时）。
+
+**当前状态**：D-A7 已获签批 ⇒ 原 5 项 + D-A7 在**同一原子动作**内于 cooling-off 到期（2026-12-28 12:50 UTC）后生效；到期前 amendment 维持 🔍 Proposed、ADR-0095 V1 现行文本不变、不改生产默认值、不落测试代码、T1 不开工。
+
+**闭合复审后的 6 处非决策语义修正（作者 2026-12-27 16:22 UTC 确认接受，issue 评论 `issuecomment-8124888944`）**：
+
+| # | 落点 | 修正（逐字，oracle 指定） |
+|---|---|---|
+| F4(ii) | improvement `:293`（V6 清单「分类口径（机判）」C 类定义行） | 消除「或按翻转后语义更新期望」⇒ 改为「默认归 T1，T1 只允许显式 pin `false`；需按新默认值改期望的行必须先改标 T2」 |
+| N1 | improvement `:310`（C 类汇总行的机判方式） | 改为「仅对机读清单中「阶段」字段等于 `T1` 的 C 类**明细行**逐行断言（按表格列解析，禁止全行 `grep true`）」—— 原写法自匹配且误伤合法 T1 登记行 |
+| N2 | amendment `:200`（§五 范围外相邻卡点条）/ 审稿记录 `:84`、`:89` | 状态词改为「已由 D-A7 裁决 + 已获补充签批」（原文保留在括号内作历史登记） |
+| N3 | amendment V-A7 / V-A2 | V-A7「Gate 3 四条件与 Gate 4 三项前置逐字未变」⇒「**未被本条改动**（核验基准：条件 2/3 与 D-A5 替换块逐字相等，条件 1/4 与 Gate 4 三项前置对拍生效前原文逐字相等）」（原写法会被同 commit 的 D-A5 改条件 2/3 自相否决）；V-A2「（D-A7 生效后追加）」⇒「（D-A7 同批生效核验）」 |
+| N4 | amendment `:13`、`:158`、improvement `:24` | AC 映射索引 `V-A1..V-A6` ⇒ `V-A1..V-A7`（新增 V-A7 后索引不留缺口） |
+
+**定向自检（oracle 指定，已跑全绿）**：`或按翻转后语义更新期望` 在 improvement 中 0 命中；amendment / 审稿记录中 `待补充签批` / `本次不裁决` / `仍未回复` 仅余历史引述行；amendment 中 `V-A1..V-A6` 0 命中；V-A7 含「条件 2/3 与 D-A5 替换块逐字相等」；`adr_lint` / `docs_drift_audit` / `check_adr_status_parity` / `gen-improvement-index --check` / `check_improvement_ledger` / `check_rddf_status` 全 exit 0。
+
+**签批时刻分离记录（不倒签，以凭据评论落盘时刻为准）**：5 项打包 = 2026-12-27 14:52 UTC（`issuecomment-8123091120` @14:52:19）；D-A7 补充签批 = 2026-12-27 15:47 UTC（`issuecomment-8124182170` @15:47:04；请求 `issuecomment-8124148911` @15:45:24）；6 处修正确认 = 2026-12-27 16:22 UTC（`issuecomment-8124888944` @16:22:06；请求 `issuecomment-8124305210` @15:53:14）。
+
+**critic 审稿（ses_d47b24768ffePxuryHdVUvh1Vk）：APPROVE_WITH_CONDITIONS / mergeable=yes / scope_exceeded=false / BLOCKER 0** —— 三个 focus 逐条核对通过（与 D4/D3/V7 逐字相符；ADR-0094/0096/0097 全文无「阶段 B / 默认翻转」类表述可被推翻；判据优先级未留「无人负责」空白；生效链挂接完整，且与 D-A5 / D-A6 的目标段落互不重叠）。**SHOULD_FIX（已处置）**：§五「D-A7 补充签批」条补「已闭合」状态括注（原文保留，避免生效执行者把「原 5 项单独生效」误读为仍可选）。**NIT（已处置）**：审稿记录 §五 4b 的警示行引文补「按任一方案」（按 objective 实文逐字，否则 grep 定位 0 命中）；amendment `:200`「（原文保留：…）」括号补配对闭合。**NIT（留 notes，不改）**：amendment 头部 ⚠ 行内联枚举 D-A7 全部落点（约 200 字），与 V-A6 / §五 4b / AC-13 共 4 份副本存在漂移面 —— 改指针可降漂移，但头部显式枚举是生效前的安全网，本轮**保留**（V-A7 逐落点判据可兜底）。**cooling-off 到期沿用原起点 = 2026-12-28 12:50 UTC**（作者 15:53 UTC 明确确认，不重算 24h）。
