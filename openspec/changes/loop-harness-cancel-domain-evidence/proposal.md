@@ -114,7 +114,7 @@
 - [ ] **AC-V4-7（门禁绿 + 无豁免）**：`ctest --test-dir build-test -LE must_realllm --output-on-failure` exit 0；
   新文件**无** `SKIP` / `[.]` / `[!shouldfail]` / `[realllm]` / `must_realllm` 标签；`ctest -N` 可见该 target。
 - [ ] **AC-V4-8（跨树断言单源，防漂移）**：`tests/test_helpers/lc9_cancel_domain.h` 内**不含** `TEST_CASE` 定义
-  （机判：`grep -c 'TEST_CASE' tests/test_helpers/lc9_cancel_domain.h` == 0）；
+  （机判：`grep -cE '^\s*TEST_CASE\(' tests/test_helpers/lc9_cancel_domain.h` == 0 —— 只判**定义形态**；文件头注释里对 TEST_CASE 的说明不计入）；
   根树与 `examples/pdk_chat_demo/tests/test_agent_harness.cpp` 的取消用例**均** `#include` 该 helper
   （机判：两文件各 `grep -c 'lc9_cancel_domain.h'` **≥ 1**）⇒ 断言体单源、不可能各自漂移；
   examples 树**不得**删除其两条 `[lc9]` 用例（examples-only 构建仍需覆盖）。
