@@ -78,3 +78,67 @@
 2. **父子预算同时耗尽的优先级**：ADR-0096 D3 要求 OpenSpec 阶段给出真值表，但「父优先还是子优先 / 取 min / 预留」的商业取舍需作者确认。
 3. **错误码 lossless 表示**：ADR-0023 v1.1 amendment 采用「已知 typed enum + lossless wire string（canonical `meta.error_code`）」，需作者签批确认。
 4. **ADR-0094 状态处置**：实现已落地（commit `38d0ae04`，V1–V8 已勾）但 ADR 仍 🔍 Proposed；需作者裁决 as-built 签批 / 拒绝 / superseded（oracle 建议 as-built 签批）。
+
+---
+
+## 六、ADR-0023 v1.1 指针回填 + V2–V5 证据勾选（2026-12-29 · architect 侧事实回填）
+
+> **触发**：ADR-0023 v1.1 头部 `:9`/`:10` 仍是**立项前占位**（`:9` 指向 `backlog: tool-error-envelope-wire-code`（待 planner 立项）`、
+> `:10` AC 映射写「立项后回填」）⇒ 而追溯 improvement `.rddf/improvements/tool-error-envelope-wire-code.md` 已于
+> 2026-12-22 **✅ SHIPPED**（轻量路径，**无 openspec change**），实现 commit `19313ef9` ⇒ 指针陈旧、AC 映射从未回填。
+> **授权口径**：`.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md:47-48` 列为「待 architect 侧单独回填」，
+> 同处 `:47` 明写「**无批准门**」；objective `:192` 同口径 ⇒ 本次是**事实回填 + 判据闭合状态登记**，非新决策。
+
+### 6.1 oracle（会话 `ses_d4253cc21ffeJKttFDsaNhHzrF`）
+
+**判定: APPROVE** —— 批准范围 = **仅按其逐字文本替换 `:9`/`:10`/`:90-94`**；V2–V5 勾 `[x]`、V1 保持 `[ ]` 且归属性质
+裁定为「**需实现修复 + 补测试**」；`:5` `⏳ tracking: pending` 原样不动；原判据句（`：` 之后）逐字节不变。
+oracle 明列会判 **REJECT** 的变体：把 V1 勾成 `[x]`、把切片写成「零生产改动的纯测试补证」、顺手把 `:5` 改为 `shipped`。
+
+**关键事实修正（oracle 实读 HEAD 代码得出，比任务材料严峻）**：V1 字面「端到端」只逐层实证到 2/3 层，且 ③ 段
+（子引擎→桥接→harness）**不是纯测试缺口，而是真实的丢码实现缺口** —— 子引擎内部工具以信封返回失败码时，六码全部经
+`handle_tool_errors`（`src/modules/executor/node_executor.cpp:1188` 读 typed `error_code.value_or(Unknown)` 而非
+`meta.error_code`；`:1203-1214` 仅特判 `Retry`/`Abort`/`Skip`，其余入 `default:` 抛裸 `std::runtime_error`）→
+`src/modules/scheduler/execution_session.cpp:358-366`（catch 只对 `ToolCallDeniedError` 设 `error_code` ⇒ 裸异常 ⇒ `nullopt`）→
+`src/core/types/execution_result.h:24`（`std::optional<ErrorCode> error_code;` **无 wire 串载体**）→
+`pdk/loop_agent/src/pdk_entry.cpp:194-199,863-869,1365-1367` 输出 `"Unknown"`，且该非空 `"Unknown"` 经下游
+`extract_error_fields` 不触发 `error_code_normalized` 留痕 ⇒ 外层 lossless 只透传**已被洗掉**的 `Unknown`。
+已证跨层样本均属窄路径（外层 pre-run guard / `deny_tool_call` 策略拒绝 / 预算准入特判）⇒ 不推及全 V1。
+
+⇒ 归属具名切片 `adr-0023-v1-1-subengine-wire-envelope`（性质 = **需实现修复 + 补测试**，禁新增 `ErrorCode` 枚举值，D1 不变），
+闭合时点 = objective `done-when #4` 评审前；**V1 保持 `[ ]`**。
+
+**ADR-TRACKING-01 处置**：`:5` 的 `⏳ tracking: pending` **原样保留** —— `tools/adr_lint.py` 的 tracking 规则以该标记豁免
+（`pending` 与 `shipped` 同样豁免）⇒ 本 ADR **今天本就没有该 warning**；improvement AC-10③ 的「五份共享 warning 面」
+是 2026-12-22 的过时快照（已被 `9858f8ea` 消除）⇒ 不是「接受 warning」，而是「保留已就位的 pending 不动」；
+且本文**无 openspec change 可归档 + V1 未闭合** ⇒ 改 `shipped` 会越界并伪造终态。
+
+### 6.2 critic（会话 `ses_d423b5e0dffeXGm83PDT1O7jdE`，`review_profile: arch`）
+
+**APPROVE / mergeable: yes / scope_exceeded: false / BLOCKER 0 / SHOULD_FIX 0 / NITS 0**（未凑数）。
+独立核验：diff 实测仅 7 行、`:4`/`:5`/D1–D4/选项表/后果段逐字节未动；**丢码根因链 4 处锚点本人实测吻合**；
+V2–V5 的「判据主语 ↔ 证据」逐条成立；两处「次级分支未做单变量隔离」的标注**如实**（V3 相邻优先级 2>3、3>4 由
+`extract_error_fields` 固定顺序代码直证；V5 含 `error`/`success:false` 的失败载荷同时带 `ok:false`）；V4 的范围注把
+「投影函数证据」与「端到端断言」明确切开；「需实现修复 + 补测试」与本文 D1（不新增 `ErrorCode` 枚举值）/ D2（canonical 优先）
+无冲突；`:10` 的三处误读面（SHIPPED ⇒ 判据全过 / 引用的 AC 自己都没勾 / AC-11「docs 零改动」与本次回填自相矛盾）已挡住；
+**视图同步判断确认** —— STATUS-GLOSSARY `:43` 规则 2 的触发条件是「ADR **状态变更**」，本轮 `:4` 仍 ✅ Approved、`:5` 仍 pending
+⇒ 不触发；`docs/README.md:116` 现值与 ADR 一致，`relationships.md` / `active-status.md` 无需动，全 docs 无他处引用旧
+`backlog: tool-error-envelope` 指针。
+
+### 6.3 落盘验证（architect 实测）
+
+`grep -c '^- \[x\]'` = **4**、`grep -c '^- \[ \]'` = **1**（回填后）；`ctest --test-dir build-test -R
+'^(test_tool_result|test_tool_event_payload_shape)$'` = **2/2 PASS**；`grep -c 'TEST_CASE("ADR-0023 v1.1:'` = 4、
+`grep -c '\[error_envelope\]'` = 4/4；`git show 19313ef9:src/core/types/tool_result.h` 的 `ExtractedErrorFields` /
+`extract_error_fields` 在场；门禁四件套（`adr_lint` / `check_adr_status_parity` / `docs_drift_audit` / `doc_metrics`）**rc=0**；
+零代码改动 ⇒ 无需重跑业务测试。
+
+### 6.4 后续（本次不做，归属明确）
+
+- **planner / builder 侧**：按 Gate 5 立具名切片 `adr-0023-v1-1-subengine-wire-envelope`（独立 improvement + openspec change；
+  承接 wire string 透传载体 + `handle_tool_errors`/桥接读取修复 + 根 `tests/` 6 码 × backend/no-backend ×
+  tool message/end/audit 全链断言；禁 `SKIP`/`[.]`/`[!shouldfail]`/`must_realllm`）；切片验收全绿后由 architect 复核改 V1 `[x]`。
+  另：objective `:191` 的「0/5 未勾」快照在本次回填后过时（现为 4 勾 1 未勾）⇒ 按 append-only 纪律追加纠正指针（planner 域）。
+- **improvement 维护方**：核 `.rddf/improvements/tool-error-envelope-wire-code.md` 的 `AC-1..AC-12` 勾选状态（Status 已 ✅ SHIPPED
+  但 12 条 AC 全为 `[ ]`）：补勾时须对 AC-10③ 加注「`9858f8ea` 已消除 warning，实际处置为保留 `:5` `pending`」，
+  对 AC-12 注明「as-of `19313ef9` 快照；后续 examples 树已新增窄路径跨层断言，但工具信封全链仍受 V1 实现缺口阻塞」。
