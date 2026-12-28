@@ -2,10 +2,10 @@
 
 **日期**: 2026-12-27
 **状态**: ✅ Approved（**批准日期 2026-12-27**（作者签批：5 项打包 14:52 UTC + D-A7 补充签批 15:47 UTC；**原签批日 2026-12-21 不重置**）；24h cooling-off（起点 issue #30 创建 2026-12-27 12:50 UTC）于 **2026-12-28 12:50 UTC** 到期 ⇒ **生效原子动作已于 2026-12-28 执行**（状态翻牌 + 全部替换块同一 commit 落地）；oracle 口径裁决 APPROVE + critic 审稿 APPROVE_WITH_CONDITIONS（BLOCKER 0）见 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md` §一/§二/§六，**生效执行审稿见同文件 §七**）
+⏳ tracking: pending（amendment 文件名不含 0095- ⇒ ADR-TRACKING-01 占位；批准并归档后改 shipped）
 **签批状态**: ✅ **作者已签批（2026-12-27 14:52 UTC，5 项打包全部同意；不覆盖 24h cooling-off）** —— issue [#30](https://github.com/chisuhua/HydraForge/issues/30) 评论 `issuecomment-8123091120`；签批记录见 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md` §五。
 ✅ **D-A7 补充签批（2026-12-27 15:47 UTC，作者批准 D-A7 全文；cooling-off 沿用原起点 ⇒ 到期 2026-12-28 12:50 UTC，范围扩展经作者明确确认、不重算 24h）** —— issue #30 评论 `issuecomment-8124182170`（请求 `issuecomment-8124148911`）；签批记录见审稿记录 §六。**签批分离记录，不倒签**：5 项打包签批 14:52 UTC 与 D-A7 补充签批 15:46 UTC 分列；ADR-0095 原签批日 `2026-12-21` 不变。
 ✅ **已生效（2026-12-28，cooling-off 到期后同一原子动作落地）**：状态翻转（🔍 Proposed → ✅ Approved）与正文替换（ADR-0095 V1 逐字替换 + objective §9.2/§10 + `loop-cleanup-plan-2026-12.md:101` + **D-A7 全部落点**：objective「窗口事实」段与 Gate 4 定义段逐字替换、objective 旧「Gate 4 状态（2026-12-25 更新）：未开」行替换为历史快照行、「在裁决落盘前不得按任一方案实施兼容矩阵」警示行失效标注、ADR-0095 实施顺序注追加）已在**同一 commit** 内完成；**生效执行审稿**（oracle + critic 结论与逐条 finding 处置）见 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md` §七。⚠ **本次生效未改生产默认值**（`chat_session.h:174` / `chat_session.cpp:167` 仍为 `false`）、**未落兼容矩阵测试代码**（V1 矩阵属 T1 切片，仍待立项实施）；原签批日 2026-12-21 不变。
-⏳ tracking: pending（amendment 文件名不含 0095- ⇒ ADR-TRACKING-01 占位；批准并归档后改 shipped）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0095](adr-0095-default-loop-path-convergence.md)（ChatSession 默认控制路径收敛与 legacy 隐式 fallback 处置，✅ Approved 2026-12-21）
 **关联文档**: [ADR-0096](adr-0096-loop-execution-scope-authority.md)、[ADR-0091](adr-0091-native-tool-calling-protocol.md)、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C1`
