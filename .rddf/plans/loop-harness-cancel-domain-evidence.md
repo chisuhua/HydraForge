@@ -75,7 +75,7 @@
 // 最后修改日期：2026-12-27
 #include "catch_amalgamated.hpp"
 
-#include <test_helpers/lc9_cancel_domain.h>
+#include "tests/test_helpers/lc9_cancel_domain.h"
 
 using hydraforge::pdk::testing::CancelTrigger;
 
@@ -483,19 +483,7 @@ inline CancelObservations run_no_cancel_case() {
                                                registry);
   session->set_model_capabilities(true);
 
-  // 立即应答的 provider（正常路径不阻塞）
-  class ImmediateTurnProvider : public agenticdsl::ITurnProvider {
-   public:
-    agenticdsl::TurnResponse generate(const agenticdsl::TurnRequest&, std::stop_token) override {
-      generate_calls.fetch_add(1);
-      agenticdsl::TurnResponse r;
-      r.ok = true;
-      r.text = "ok";
-      r.finish_reason = "stop";
-      return r;
-    }
-    std::atomic<int> generate_calls{0};
-  };
+  // 立即应答的 provider（正常路径不阻塞）—— 实现里是共享 helper 的 ImmediateTurnProvider
   auto provider = std::make_shared<ImmediateTurnProvider>();
   session->set_provider(provider);
 
@@ -564,7 +552,7 @@ Expected: PASS（用例①②③④ 全绿；本 target 共 **4** 条用例）
 `target_include_directories(...)` 中增加一行：
 
 ```cmake
-    ${PROJECT_SOURCE_DIR}/tests/test_helpers   # 共享取消夹具（ADR-0095 V4 证据）
+    ${PROJECT_SOURCE_DIR}                       # 共享取消夹具：tests/test_helpers/lc9_cancel_domain.h（ADR-0095 V4 证据）
 ```
 
 - [ ] **Step 2: 把 examples 的两条 `[lc9]` 用例改成薄壳**
@@ -593,7 +581,7 @@ TEST_CASE("external stop_token cancels an in-flight harness provider call",
 }
 ```
 
-并在文件头部加 `#include <test_helpers/lc9_cancel_domain.h>`。
+并在文件头部加 `#include "tests/test_helpers/lc9_cancel_domain.h"`。
 
 > ⚠ examples 树里**保留**原 `BlockingTurnProvider`（本文件其它用例仍在用）⇒ **不得**删除它。
 > ⚠ 本步只在本树构建（`AGENTICDSL_BUILD_EXAMPLES=ON`）时才可编译验证；CI 不构建本树 ⇒
@@ -631,7 +619,7 @@ cmake -LA -N build-test | grep AGENTICDSL_BUILD_EXAMPLES                        
 grep -c '^TEST_CASE(' tests/test_pdk_chat_session_cancel_domain.cpp                # == 4
 ./build-test/tests/test_pdk_chat_session_cancel_domain --list-tests | tail -3       # 用例数 == 4
 # AC-V4-8
-grep -c 'TEST_CASE' tests/test_helpers/lc9_cancel_domain.h                          # == 0
+grep -cE '^\s*TEST_CASE\(' tests/test_helpers/lc9_cancel_domain.h                 # == 0（定义形态；注释提及不计）
 grep -c 'lc9_cancel_domain.h' tests/test_pdk_chat_session_cancel_domain.cpp         # >= 1
 grep -c 'lc9_cancel_domain.h' examples/pdk_chat_demo/tests/test_agent_harness.cpp    # >= 1
 grep -c '\[lc9\]' examples/pdk_chat_demo/tests/test_agent_harness.cpp                # >= 2（覆盖未删）
@@ -674,3 +662,20 @@ Expected: **100% tests passed**（基线 400/400；本切片新增 1 个 target 
 - [ ] 类型一致性：`CancelTrigger` / `CancelObservations` / `run_cancel_case()` / `assert_cancel_case()` /
       `run_no_cancel_case()` / `assert_zero_residual()` 的名字在 Task 1~4 中前后一致。
 - [ ] 边界：不触碰任何生产文件；不删 examples 既有覆盖；不勾 ADR-0095 V4。
+
+---
+
+## 实施实录（2026-12-27 · 与实现对齐的修正）
+
+1. **include 拼写**：根 `tests/` 树的 `add_catch_test` 已把 `${PROJECT_SOURCE_DIR}`（= 仓库根）列入 include 路径
+   ⇒ 共享 helper 用 `#include "tests/test_helpers/lc9_cancel_domain.h"` 解析；examples 树**额外**把
+   `${PROJECT_SOURCE_DIR}` 加入 `test_agent_harness` 的 `target_include_directories`（同一拼法两树通用）。
+2. **`dispose()` 幂等**：二次 `dispose()` 调用放在共享 helper 的 `run_cancel_case` 的 Dispose 分支内
+   （`disposed_.exchange` ⇒ 直接返回、不得重复发事件）⇒ 断言 `session.disconnected` / `session.disposed` 各 == 1。
+3. **正常段 provider**：实现用共享 helper 的 `ImmediateTurnProvider`（立即应答、不阻塞）替换 plan 里的内联类。
+4. **fixture 收口**：装配逻辑集中在 `detail::CancelFixture`（registry / bus / tools / engine / session /
+   provider / 事件订阅），`run_cancel_case` 与 `run_no_cancel_case` 共用 ⇒ 断言面与装配面同源。
+5. **Task 5 注释更正（2026-12-28）**：plan 原写「保留原 `BlockingTurnProvider`（本文件其它用例仍在用）」
+   —— 实测不成立（`grep -n BlockingTurnProvider` 仅命中定义自身；两条 `[lc9]` 改薄壳后无引用）
+   ⇒ 删除该死类及其独占的 3 个 include（`<atomic>` / `<chrono>` / `<thread>`）；重新编译该 target +
+   `ctest -R '^test_agent_harness$'` 与 `[lc9]` 筛选（20 assertions / 2 cases）均通过。

@@ -231,6 +231,7 @@ target_link_libraries(test_agent_harness PRIVATE
 target_include_directories(test_agent_harness PRIVATE
     ${CATCH_INCLUDE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${PROJECT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/include
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/pdk/chat_session/src

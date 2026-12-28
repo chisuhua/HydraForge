@@ -15,15 +15,15 @@
 
 #include <agenticdsl/pdk/chat_session.h>
 
+// ADR-0095 V4 取消域证据：跨树共享夹具 + 断言体（根 tests/ 树与本树同源）
+#include "tests/test_helpers/lc9_cancel_domain.h"
+
 #include "agenticdsl/contract/inmemory_bus.h"
 #include "common/tools/registry.h"
 #include "core/engine.h"
 
-#include <atomic>
-#include <chrono>
 #include <memory>
 #include <string>
-#include <thread>
 #include <vector>
 
 using hydraforge::pdk::AgentHarness;
@@ -51,29 +51,6 @@ class ScriptedTurnProvider : public agenticdsl::ITurnProvider {
     auto next = script.front();
     script.erase(script.begin());
     return next;
-  }
-};
-
-/// 阻塞到 stop_token 被请求的 provider（用于 ChatSession 取消回归，L-C9）。
-class BlockingTurnProvider : public agenticdsl::ITurnProvider {
- public:
-  std::atomic<bool> started{false};
-
-  agenticdsl::TurnResponse generate(const agenticdsl::TurnRequest&,
-                                     std::stop_token token) override {
-    started.store(true, std::memory_order_release);
-    for (int i = 0; i < 600 && !token.stop_requested(); ++i) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    agenticdsl::TurnResponse r;
-    if (token.stop_requested()) {
-      r.ok = false;
-      r.error_message = "cancelled";
-    } else {
-      r.ok = true;
-      r.text = "timeout";
-    }
-    return r;
   }
 };
 
@@ -570,45 +547,20 @@ TEST_CASE("chat session uses the harness when enable_turn_loop is on",
 
 TEST_CASE("ChatSession::request_stop cancels an in-flight harness provider call",
           "[agent-harness][cancellation][lc9]") {
-  ChatSessionFixture fx(/*enable_turn_loop=*/true);
-  auto provider = std::make_shared<BlockingTurnProvider>();
-  fx.session->set_provider(provider);
-
-  hydraforge::pdk::ChatResult result;
-  std::thread worker([&]() { result = fx.session->chat("hello"); });
-
-  for (int i = 0; i < 400 && !provider->started.load(std::memory_order_acquire); ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-  }
-  REQUIRE(provider->started.load(std::memory_order_acquire));
-
-  fx.session->request_stop();
-  worker.join();
-
-  REQUIRE_FALSE(result.success);
+  // 断言体已迁到共享 helper（tests/test_helpers/lc9_cancel_domain.h）⇒ 根 tests/ 树与本树**同源**
+  // （ADR-0095 V4 证据切片：跨树断言单源，防漂移）。
+  const auto obs = hydraforge::pdk::testing::run_cancel_case(
+      hydraforge::pdk::testing::CancelTrigger::RequestStop);
+  hydraforge::pdk::testing::assert_cancel_case(
+      obs, hydraforge::pdk::testing::CancelTrigger::RequestStop);
 }
 
 TEST_CASE("external stop_token cancels an in-flight harness provider call",
           "[agent-harness][cancellation][lc9]") {
-  ChatSessionFixture fx(/*enable_turn_loop=*/true);
-  auto provider = std::make_shared<BlockingTurnProvider>();
-  fx.session->set_provider(provider);
-
-  std::stop_source external_stop;
-  hydraforge::pdk::ChatResult result;
-  std::thread worker([&]() {
-    result = fx.session->chat("hello", external_stop.get_token());
-  });
-
-  for (int i = 0; i < 400 && !provider->started.load(std::memory_order_acquire); ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-  }
-  REQUIRE(provider->started.load(std::memory_order_acquire));
-
-  external_stop.request_stop();
-  worker.join();
-
-  REQUIRE_FALSE(result.success);
+  const auto obs = hydraforge::pdk::testing::run_cancel_case(
+      hydraforge::pdk::testing::CancelTrigger::ExternalToken);
+  hydraforge::pdk::testing::assert_cancel_case(
+      obs, hydraforge::pdk::testing::CancelTrigger::ExternalToken);
 }
 
 TEST_CASE("harness injects a steering message at the turn boundary",
