@@ -15,7 +15,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-27 立项；metis 1 轮 gap 分析已落「metis 结论」段）
+## Status: ✅ SHIPPED（2026-12-28：V4 取消域证据切片 P3 归档 —— 实现 commit `a3a53ebe`（根树 `tests/test_pdk_chat_session_cancel_domain.cpp` 4 条 `[lc9][v4]` 用例 + 跨树共享断言 helper `tests/test_helpers/lc9_cancel_domain.h` + examples 树薄壳改造 + 验收报告 `.rddf/reviews/loop-harness-cancel-domain-evidence-verify.md`）；提案机判口径订正 commit `bd077242`（AC-V4-8 机判恢复权威 draft 的「只判定义形态」口径 —— 原抄漏形态会被 helper 文件头注释命中而假红）；合并 commit `31fef757`；13 条 AC 全部 pass（verdict cache `codebase_commit=bd077242`、`ac_fingerprint=b535fbc1`）；归档 `openspec/changes/archive/2026-12-28-loop-harness-cancel-domain-evidence/` + 新 capability spec `openspec/specs/loop-harness-cancel-domain-evidence/spec.md`（5 条 Requirement）；主仓全量 `ctest --test-dir build-test -LE must_realllm` **401/401 PASS**（ctest 总数 415）；`openspec validate --specs` 141/141；**ADR-0095 V4 未回填** —— 「工具执行中取消」在当前实现下不可达（`IToolExecutionBackend::execute(call, meta)` 不收 stop_token + harness 取消检查点只在工具执行前），属 architect 裁决项，见报告 §一 第 5 行与 governance 移交项）
 
 ## metis 结论（2026-12-27 · 立项 gap 分析，预算 1 轮）
 

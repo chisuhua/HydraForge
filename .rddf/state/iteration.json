@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-28T00:54:40.738661+00:00",
+  "updated_at": "2026-12-28T14:09:17.039514+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -734,9 +734,26 @@
     {
       "added_at": "2026-12-28T00:39:22.309237+00:00",
       "name": "loop-harness-cancel-domain-evidence",
-      "status": "in_worktree",
+      "status": "archived",
       "tasks_total": 6,
-      "tasks_done": 0
+      "tasks_done": 6,
+      "verification": {
+        "state": "passed",
+        "verdict_sha": "bd0772422244c075b7647ae1a8d0205c659e6e74",
+        "checked_at": "2026-12-28T14:08:52.584986+00:00",
+        "route": "archive-ready",
+        "loop_count": 0,
+        "failed_acs": [],
+        "bypass_reason": null,
+        "bypass_source": null,
+        "archive_ready": true
+      },
+      "archived_at": "2026-12-28T14:09:16.522034+00:00",
+      "archive_commit_sha": "90fc6e7d886e98d01fcdcc520b89babd8eb72939",
+      "implementation_commit_sha": "bd0772422244c075b7647ae1a8d0205c659e6e74",
+      "plan_path": ".rddf/plans/loop-harness-cancel-domain-evidence.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
     }
   ]
 }
