@@ -98,7 +98,7 @@
 
 **验收判据**
 - [ ] 默认构造/默认配置的路径有唯一可判定结果；文档与代码一致（阶段 B 默认翻转待做）；
-- [ ] 开关 × provider 缺失/L1/L3 × 能力位缺失/true/false × mock/real 的完整矩阵有 spy 断言实际走的路径（阶段 A 已覆盖显式 true 缺 provider；完整矩阵随阶段 B 迁移）；
+- [ ] 开关 × provider 缺失/L1/L3 × 能力位缺失/true/false × mock/real 的完整矩阵有 spy 断言实际走的路径（阶段 A 已覆盖显式 true 缺 provider；**完整矩阵骨架随 Gate 3 前切片落地**（缺省格期望由 `kExpectedDefaultTurnLoop` 驱动），阶段 B 翻转常量至 `true` 后完成 V1 整条闭合）；
 - [ ] 显式 `enable_turn_loop=true` 缺 provider/harness 时 fail-fast，绝不调用 `loop/run`；显式 legacy 有可断言的弃用信号（阶段 A 已实现并回归 explicit true fail-fast；显式 false 弃用信号尚未实施）；
 - [ ] `request_stop()` 与外部 token 在 provider 中/工具中均可停止 harness（`L-C9` 回归测试）；
 - [ ] 两条路径各自有回归测试；`max_turns` 用尽仍非错误；native/free-text 选择服从 ADR-0091；`loop.*` 事件不复活；

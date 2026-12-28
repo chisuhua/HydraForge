@@ -128,7 +128,7 @@
 | adr-0093 | AGENTS.md 定位为 agent 运行时契约（不再承载流水账） | ✅ Approved | Unknown |  |
 | adr-0094 | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离 | ✅ Approved | Unknown |  |
 | adr-0095 | ChatSession 默认控制路径收敛与 legacy 隐式 fallback 处置 | ✅ Approved | Unknown |  |
-| adr-0095 | ADR-0095 v1.1 amendment: 路由兼容矩阵的可机判形态（Route Matrix Verifiability） | 🔍 Proposed | Unknown |  |
+| adr-0095 | ADR-0095 v1.1 amendment: 路由兼容矩阵的可机判形态（Route Matrix Verifiability） | ✅ Approved | Unknown |  |
 | adr-0096 | ADR-0096 Loop Execution Scope Authority 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0096 | run 级执行作用域是 provider、取消、预算与用量归属的跨层权威 | ✅ Approved | Unknown |  |
 | adr-0096 | ADR-0096 v1.1 amendment：Verification 判据的分层、归属与账本断言口径 | ✅ Approved | Unknown |  |
@@ -312,11 +312,11 @@ graph TD
 
 | 状态 | 数量 |
 |------|------|
-| ✅ Approved | 69 |
+| ✅ Approved | 70 |
 | 🟡 Partial | 11 |
 | ❌ Not Implemented | 1 |
 | ⛔ Superseded | 1 |
-| 🔍 Proposed | 8 |
+| 🔍 Proposed | 7 |
 | 📋 Reserved | 2 |
 | 📋 Audit | 32 |
 

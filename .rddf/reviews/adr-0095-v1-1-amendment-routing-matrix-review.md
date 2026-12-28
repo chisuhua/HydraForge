@@ -121,3 +121,68 @@
 **签批时刻分离记录（不倒签，以凭据评论落盘时刻为准）**：5 项打包 = 2026-12-27 14:52 UTC（`issuecomment-8123091120` @14:52:19）；D-A7 补充签批 = 2026-12-27 15:47 UTC（`issuecomment-8124182170` @15:47:04；请求 `issuecomment-8124148911` @15:45:24）；6 处修正确认 = 2026-12-27 16:22 UTC（`issuecomment-8124888944` @16:22:06；请求 `issuecomment-8124305210` @15:53:14）。
 
 **critic 审稿（ses_d47b24768ffePxuryHdVUvh1Vk）：APPROVE_WITH_CONDITIONS / mergeable=yes / scope_exceeded=false / BLOCKER 0** —— 三个 focus 逐条核对通过（与 D4/D3/V7 逐字相符；ADR-0094/0096/0097 全文无「阶段 B / 默认翻转」类表述可被推翻；判据优先级未留「无人负责」空白；生效链挂接完整，且与 D-A5 / D-A6 的目标段落互不重叠）。**SHOULD_FIX（已处置）**：§五「D-A7 补充签批」条补「已闭合」状态括注（原文保留，避免生效执行者把「原 5 项单独生效」误读为仍可选）。**NIT（已处置）**：审稿记录 §五 4b 的警示行引文补「按任一方案」（按 objective 实文逐字，否则 grep 定位 0 命中）；amendment `:200`「（原文保留：…）」括号补配对闭合。**NIT（留 notes，不改）**：amendment 头部 ⚠ 行内联枚举 D-A7 全部落点（约 200 字），与 V-A6 / §五 4b / AC-13 共 4 份副本存在漂移面 —— 改指针可降漂移，但头部显式枚举是生效前的安全网，本轮**保留**（V-A7 逐落点判据可兜底）。**cooling-off 到期沿用原起点 = 2026-12-28 12:50 UTC**（作者 15:53 UTC 明确确认，不重算 24h）。
+
+---
+
+## 七、生效执行审稿（2026-12-28 · ADR-0095 v1.1 amendment 生效原子动作）
+
+> **本节是「生效执行」环节的审稿落痕**（architect 在收口时从审查者输出誊写；审查者一律只读）。
+> **本路径未启用 `rdd-planner`**（oracle 条件④ 留痕）：本次为 architect 执行**作者已签批**的 ADR-0095 v1.1 AC-13
+> 跨文件原子生效（7 个落点须同一 commit 落地，缺一不算生效），**非 planner 阶段** ⇒ objective 的 frontmatter
+> `owner: rdd-planner`、§11 append-only 台账历史行**均不变**；按用户裁决**临时**纳入**单一** objective 文件
+> 于 `arch_paths`（精确文件路径，非目录），**下一 commit 立即收回**。
+
+### 7.1 oracle（治理面审查 · 扩写集决策）
+
+**治理面判定: PASS-WITH-NOTES**（会话 `ses_d4297ebf9ffeCGUcL2CX6vBHsX`）。四条提问的结论：
+
+| 提问 | 结论 | 落地 |
+|---|---|---|
+| Q1 双写者冲突 | **不构成不变式违例**（「同一工件单一写入者」的判定体管 agent 角色 vs skill `owns` 的执行路径仲裁，非角色 allow 集合不得相交——builder 的 `**` 本就与所有角色写集相交且被明文接受）；最小处置三件套 = ①按**文件**而非目录收窄 ②动作后 1 commit 收回 ③留痕（本节 + commit message） | 3→4 条精确路径；收回 commit 见 7.4；本节即留痕 |
+| Q2 状态看板 / 生成物归属 | **不会失去归属**（`arch_paths` 只对 architect 做增量并集，不剥夺 builder 写权）；`relationships.md` **只许脚本重生成、禁手编**；`active-status.md` 只按 `doc_metrics.py` 实测改计数 | `python3 tools/adr_relationships.py` 重生成 ✓；active-status 只改实测计数 ✓ |
+| Q3 更小替代（拆 active-status/relationships 到动作后独立 commit） | **排除**：①偏离签批清单第 5 项字面 ②`docs_drift_audit.py` 场景 6 会判 DRIFT ⇒ commit 门拒；改「不 stage」则落出自红 HEAD ③objective 逼你扩 `arch_paths` 一步也省不了 ④成本反而更高 | 不拆 ✓ |
+| Q4 后续漂移 | `--refresh` 会冲掉手写条目 ⇒ **窗口内禁跑**；`--check` 对文件路径报 STALE 属**目录型 schema 误报**，勿据此 refresh；「临时 + 立即收回」不是长期缺陷 | `arch-docs.json` 的 `notes` 字段已逐条标注 ✓ |
+
+另：**`exclude_paths` 不被写集实现读取**（`lib/`、`plugins/` 零引用）⇒ 不能用它做局部豁免或 carve-out；
+**靠 shell 绕过 `edit`/`write` 门控不可行**（commit 门对**每个暂存文件**仍调 `decideWrite`）。
+
+### 7.2 critic（arch 档审稿）
+
+**APPROVE_WITH_CONDITIONS / mergeable: yes / scope_exceeded: true / BLOCKER 0**（会话 `ses_d42866d27ffePc8YHOGcGo025C`，
+`review_profile: arch`）。focus 三条：①逐字落地 vs 签批文本 —— **通过**（D-A2 / D-A5 条件 2·3 / D-A6 / D-A7(a) A·B /
+D-A7(c) 快照行·顺序注 与落地文本**逐字相等**（机判），三处构造性落地均未越签批范围）②文档内自洽与快照口径 ——
+**不构成 BLOCKER**（D-A7(c) 明文预先授权「快照行保留 + 判据优先级」，Gate 3 条件 1/4 与 Gate 4 三项前置未被改动）
+③临时扩写集口径 —— **有据的临时豁免**（决策有据四要件齐：精确文件路径 / notes 申明 / 回滚路径 / oracle 裁决 + 备选排除留痕）。
+
+### 7.3 逐条 finding 处置（5 SHOULD_FIX + 3 NITS，全部已处置或已登记）
+
+| # | finding | 处置 | 落点 |
+|---|---|---|---|
+| SHOULD_FIX 1 | 审稿记录缺 §七，而 3 处已指向它（悬空引用） | **已修**：本节落盘，含生效执行逐条 finding 处置 + 三处构造性落地改写前后对照 + oracle 条件④ 留痕 | 本节 |
+| SHOULD_FIX 2 | `docs/README.md` 缺 `adr-0095-v1-1-amendment` 行（`STATUS-GLOSSARY.md:43-44` 规则 2 = MUST 同 commit 同步） | **已修**（用户裁决「扩第 4 条并同 commit 补登」）：`arch_paths` 临时加第 4 条精确路径 `docs/README.md`，在**翻牌的同一 commit** 补 2 行 —— 本轮 `adr-0095-v1-1-amendment` + **存量缺口** `adr-0096-v1-1-amendment`（该 amendment 于 2026-12-22 翻牌时同样未登记 ⇒ 同一 MUST 规则的存量违例，一并补齐）；第 4 条随其余 3 条在下一 commit 一并收回 | `docs/README.md` + `.rddf/config/arch-docs.json` |
+| SHOULD_FIX 3 | objective `:130` 现行口吻警告行与已生效 D-A5 条件 3 同屏拉扯；`:121` 同时引用已不存在的旧 `:82` V1 文本 | **已修**：`:130` 加与 `:126` 同型的**快照/失效标注**（循环依赖已由 D-A5 消解；条件 ①/②/④ 未变；verifier 只读四条件正文与当前证据；本行按 D-A7(c) 的快照刷新时点随 T1 完成一并更新）；`:121` 的 ③ 加「本行为 2026-12-27 快照口径；所引 `:82` V1 旧断言已被 D-A2 逐字替换」括注 | `.rddf/roadmap/objectives/objective-loop-runtime-hardening.md:121,130` |
+| SHOULD_FIX 4 | 边界口径澄清登记：V4 证据切片测试代码于 2026-12-28 13:5x UTC 落地（cooling-off 已到期、但 amendment 当时仍 🔍 Proposed）⇒ 边界字面被越过 | **已登记**（见 7.5）。实质判断：本边界（amendment §五「未 Approved 前……不得先落测试代码」）的目的条款是「避免**未批判据**先落成事实」，而 V4 判据属 ADR-0095 **已决**文本（2026-12-21 签批）、本 amendment **未修订 V4** ⇒ 不构成该边界所指情形。**范围澄清登记**：该边界所指「测试代码」= 本 amendment 修订/引入的判据（V1 矩阵 + V3 `false` 分支弃用信号 + D-A4 两段切片），不含 V4 取消域证据。**待作者确认**（登记动作，非新决策） | 本节 7.5 |
+| SHOULD_FIX 5 | oracle 条件④ 留痕 + 收回纪律无机判保障 | **已修**：留痕在本节 + commit message；**收回验收判据**见 7.4（`arch_paths` 收回后仅剩 3 目录 + `git diff <动作前 commit> HEAD -- .rddf/config/arch-docs.json` 为空） | 本节 7.4 + commit message |
+| NIT 1 | impl-scope 配套件 `:4` 自述「评审通过 2026-12-27」时序易误读 | **已修**：加括注「**评审通过 2026-12-27 指父 amendment 的评审**；…**本配套件生成于 2026-12-28**，本身未经独立评审」 | impl-scope 配套件 `:4` |
+| NIT 2 | `SKIP` 假阳性的**根因修法**（`tools/docs_drift_audit.py` 的 `NON_IMPLEMENTED_SYMBOLS` 增 `SKIP` 具名豁免）属 **builder 写集** | **已登记待移交**（写在配套件的「根治修法」段；`tools/**` 不在 architect 写集 ⇒ architect 不可写）。本次按工具提示的既有解法（impl-scope 配套件）落地 | impl-scope 配套件 |
+| NIT 3 | `relationships.md`（Approved 70 / Proposed 7）与 `doc_metrics`（78 / 11）计数域不同 | **已记录**（扫描范围有意不同，勿跨文件互抄口径） | 本节 |
+
+### 7.4 临时扩写集的收回纪律（可机判验收）
+
+| 项 | 判据 |
+|---|---|
+| 扩权范围 | `arch_paths` 临时加 **4 条精确文件路径**（objective 单文件 / `docs/active-status.md` / `docs/adr-management/relationships.md` / `docs/README.md`），**不含目录** ⇒ `matchesPattern` 只放行该文件本身 |
+| 收回时机 | **下一 commit（同一会话内）** 立即收回 ⇒ 恢复 `arch_paths` = `docs/adr` / `docs/architecture` / `docs/specs` 三目录、`exclude_paths: []`、删临时 `notes` |
+| 收回验收 | ① `git diff <动作前 commit> HEAD -- .rddf/config/arch-docs.json` **为空** ② `python3 -c "import json;print(json.load(open('.rddf/config/arch-docs.json'))['arch_paths'])"` 输出仅 3 个目录 ③ 窗口内**禁** `arch-docs-init.sh --refresh`（会用 survey 结果覆盖整份配置、静默丢失手写条目）；`--check` 对这 4 条文件路径报 STALE 属**目录型 schema 误报**，勿据此 refresh |
+| planner 写权 | 扩权**不收回** planner / `rdd-planner` 对 objective 的写权（`arch_paths` 只对 architect 做增量并集）；收回后 objective 的唯一写入者恢复为 planner |
+
+### 7.5 边界口径澄清登记（待作者确认）
+
+ADR-0095 v1.1 amendment §五「批准前禁止落地」含「**不得**先落测试代码（避免未批判据先落成事实）」。V4 取消域证据切片
+（`loop-harness-cancel-domain-evidence`，测试代码 commit `a3a53ebe`）于 **2026-12-28 13:5x UTC** 落地 —— cooling-off
+（2026-12-28 12:50 UTC）已到期，但 amendment 当时仍 🔍 Proposed ⇒ **时间状语字面在效力中**。
+
+**范围澄清（登记，非新决策）**：该边界所指「测试代码」= **本 amendment 修订/引入的判据**（V1 路由矩阵 + V3 `false`
+分支弃用信号 + D-A4 两段切片），**不含** ADR-0095 V4 取消域证据 —— V4 条目文本属 2026-12-21 已决内容、本 amendment
+**未修订 V4**（D-A1 明文「只改 V1 的**断言形式**，不动 D1–D5」），故 V4 断言不属「未批判据」⇒ 不构成该边界所要防的
+「未批判据先落成事实」情形。**待作者确认**（若作者认为边界字面须从严，则需另行裁决 V4 切片证据的处置）。

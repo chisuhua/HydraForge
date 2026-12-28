@@ -9,7 +9,7 @@
 **关联 change**: `backlog: loop-default-path-convergence`（待 planner 立项）
 **AC 映射**: 本文 Verification V1–V7 ↔ 实施 change 的 AC（立项后回填）
 **审稿记录**: [.rddf/reviews/loop-decision-package-2026-12-21.md](../../.rddf/reviews/loop-decision-package-2026-12-21.md)
-**修订记录**: [ADR-0095 v1.1 amendment](adr-0095-v1-1-amendment-verification-routing-matrix.md)（🔍 **Proposed**，2026-12-27 起草 —— 拟逐字替换本文 §五 V1 的**断言形式**为 4 态路由真值表（126 格）+ 测试字面量常量 `kExpectedDefaultTurnLoop` 驱动缺省格期望，并同步 `objective-loop-runtime-hardening.md` §9.2 Gate 3 条件 2/3 与 §10 切片归属；**D1–D5 决策正文与原签批日 `2026-12-21` 均不变**）。**本文 V1 现行文本在作者批准 + 24h cooling-off 前保持原文有效**；审稿记录 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md`）
+**修订记录**: [ADR-0095 v1.1 amendment](adr-0095-v1-1-amendment-verification-routing-matrix.md)（✅ **Approved**（批准日期 2026-12-27；24h cooling-off 于 2026-12-28 12:50 UTC 到期后**已生效**：已逐字替换本文 §五 V1 的**断言形式**为 4 态路由真值表（126 格）+ 测试字面量常量 `kExpectedDefaultTurnLoop` 驱动缺省格期望，并同步 `objective-loop-runtime-hardening.md` §9.2 Gate 3 条件 2/3 与 §10 切片归属；**D1–D5 决策正文与原签批日 `2026-12-21` 均不变**；**V1 整条闭合仍待阶段 B 翻转 commit**，Gate 3 放行只验矩阵全绿、不预勾）。审稿记录 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md`（§七 = 生效执行审稿））
 
 ---
 
@@ -80,7 +80,17 @@
 
 ## Verification（可勾选验收判据）
 
-- [ ] **V1 路径矩阵**：开关（配置/C++ 缺省、`true`、显式 `false`）× provider（缺失/L1 `ILLMProvider` 注入/L3 `ITurnProvider` 注入）× 能力位（缺失/true/false）× mock/real，均有 spy 断言实际走 harness 还是 legacy；缺省与 `true` 走 harness，显式 `false` 走 legacy。
+- [ ] **V1 路由兼容矩阵（4 态真值表，126 格）**：开关输入形态 **S1–S7**（S1 = C++ 缺省 `AgentConfig{}`；S2 = JSON **无** `agent` 节；S3 = JSON **空** `agent` 节 `{"agent":{}}`；S4/S5 = 显式 `true`（C++ / JSON）；S6/S7 = 显式 `false`（C++ / JSON））× provider（缺失 / L1 `set_llm_provider` / L3 `set_provider`）× 能力位（缺失 / `true` / `false`）× mock（`agent_cfg.provider == "mock"` ⇒ `mock_fallback="true"`，否则 `"false"`），共 **7 × 3 × 3 × 2 = 126 格**（缺省 S1–S3 共 54 格 + 显式 S4–S7 共 72 格），每格以 spy 断言实际路由属 **4 态**之一：
+  - **`kLegacy`** —— 有效开关为 `false`（与 provider/能力位无关）：`loop/run` 记录替身被调 **恰好 1 次**，其 `args["mock_fallback"]` 等于该格期望（mock ⇒ `"true"`，非 mock ⇒ `"false"`），`harness.run.done` == 0。**主判据用 `loop/run` 调用次数**，不得用「provider 未被调用」当 legacy 判据（真实 legacy 在有 L1 时会调 provider）。
+  - **`kFailFastNoProvider`** —— 有效开关为 `true` 且 `provider` 缺失：`loop/run` 调用 == 0，`result.success == false` 且 `error_message` 非空且含 `enable_turn_loop`，总线有 `harness.run.error` 且 `payload.data["error_code"] == "ProviderNotConfigured"`，`harness.run.done` == 0（此类**未进** `AgentHarness::run`）。
+  - **`kFailFastCapabilityUnknown`** —— 有效开关为 `true`、`provider` ∈ {L1, L3}、`能力位` 缺失：`loop/run` 调用 == 0，底层 provider `generate` 调用数 == 0（能力位预检在首次 provider 调用前），`result.success == false`，总线 `harness.run.error` 的 `payload.data["error_code"] == "CapabilityUnknown"`，`harness.run.done` == 0（此类**已进** `AgentHarness::run`，靠错误码与 provider 计数与上一类区分）。
+  - **`kHarnessRun`** —— 有效开关为 `true`、`provider` ∈ {L1, L3}、`能力位` ∈ {`true`, `false`}：`loop/run` 调用 == 0，底层 provider 被调 **≥ 1** 次，`harness.run.done` ≥ 1 且 `result.success == true`。
+
+  **缺省格的期望值由测试内字面量常量 `kExpectedDefaultTurnLoop`（`constexpr bool`，阶段 B 前为 `false`）驱动**；该常量**严禁**由 `AgentConfig{}` 或配置解析结果初始化（否则期望与实参同源，退化为恒真式）。有效开关：S4–S7 取显式值；S1–S3 取 `kExpectedDefaultTurnLoop`。**无遮蔽性**：有效开关为 `false` 的格期望恒为 `kLegacy`，为 `true` 的格期望恒为非 `kLegacy` ⇒ 54 个缺省格在常量翻转时 **100% 改变期望类别**，无任何格被 provider/能力位组合遮蔽。
+  另设**独立 DefaultContract 判据**（不依赖矩阵行公式）：把生产三处缺省来源与字面量常量 `kExpectedDefaultTurnLoop` 三方对拍 —— ① S1 `AgentConfig{}.enable_turn_loop`（`chat_session.h:174`）；② S2 `from_json` 空 JSON 对象的 `cfg.agent.enable_turn_loop`（经 `chat_session.cpp:148,157` 绕过 `:167`）；③ S3 `from_json` `{"agent":{}}` 的 `cfg.agent.enable_turn_loop`（`chat_session.cpp:167` 的 `a.value(..., false)` 字面量）。
+  **V1 整条闭合（勾选 `[x]`）待阶段 B 翻转 commit**（生产缺省与 `kExpectedDefaultTurnLoop` 同翻 `true`）后；Gate 3 放行只验「126 格矩阵 + V2 + V3 全绿」，**不预勾**。
+  **落地位置**：矩阵测试须位于**根 `tests/` 树**（如 `tests/test_pdk_chat_session_route_matrix.cpp`；命中 `tests/CMakeLists.txt:267` 的 `^test_pdk_chat_session` 规则 + GLOB 自动注册为独立 ctest target）；**不得**仅置于 `examples/pdk_chat_demo/tests/`（根 `CMakeLists.txt:7` 默认 `AGENTICDSL_BUILD_EXAMPLES=OFF`，CI 按 `tests`/asan/tsan preset 构建 ⇒ 仅置 examples 树则矩阵在 CI 上不编译不注册 ⇒ Gate 3 会拿「空集绿」放行）。新增 `.cpp` 后必须**重跑顶层 cmake configure**（GLOB 在 configure 期求值）。
+  **禁项**：全部用例禁止 `SKIP` / `[.]` / `[!shouldfail]` / `must_realllm` 标签；每格用非中止的 `CHECK` 并拼显式格坐标字符串（组号 + provider + 能力位 + mock），每组末尾核对实际执行格数 == 18（DefaultContract 核对 3 条缺省断言全执行），防循环 0 次空转假绿。
 - [ ] **V2 显式 true fail-fast**：`enable_turn_loop=true` 且缺 provider/harness 时不调用 `loop/run`，返回可诊断错误；能力位缺失沿用 `CapabilityUnknown` 语义。
 - [ ] **V3 显式 legacy 与 direct API**：`enable_turn_loop=false` 有可断言的弃用信号并可用；直接 `loop/run` 单 turn API 仍可用且未被标整项 deprecated；`entry_tool` 描述不改。
 - [ ] **V4 取消（`L-C9` 前置）**：`request_stop()` 与外部 `chat(token)` 均能在 harness 的 provider 调用/工具执行中停止 run；`dispose()` 同样生效；取消后无残留注册项。
@@ -90,6 +100,6 @@
 
 ## 实施约束与后续
 
-- 实施顺序：`L-C9` 取消修复（先）→ 阶段 A 显式 true fail-fast → 兼容矩阵与迁移 → 阶段 B 默认翻转；
+- 实施顺序：`L-C9` 取消修复（先）→ 阶段 A 显式 true fail-fast → 兼容矩阵与迁移 → 阶段 B 默认翻转；（v1.1 注）本条「兼容矩阵与迁移」在阶段 B 前指：兼容矩阵骨架（由 `kExpectedDefaultTurnLoop` 驱动缺省格期望）与 V3 信号落地全绿，以及 V6 的 Gate 3 前迁移准备项（清单 T1 行、显式 pin、legacy 依赖显式化、独立仓构建验证）完成；依赖新默认值的文档 / 注释 / 启动文案与 T2 夹具收尾随阶段 B 翻转 commit 同批完成。
 - 默认翻转与 meta-loop 默认暴露分开排期；不得把 `L-C1` 与 `L-C3`/事件改造捆成同一 change；
 - 关系声明：本 ADR **不修订** ADR-0090 的循环归属；如与 ADR-0090 §2.1「必须提供运行时开关」存在口径差异，按「开关默认值与显式模式」解释；如后续需要改归属，另立 ADR。

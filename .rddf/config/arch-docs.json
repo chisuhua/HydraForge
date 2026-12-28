@@ -2,7 +2,12 @@
   "arch_paths": [
     "docs/adr",
     "docs/architecture",
-    "docs/specs"
+    "docs/specs",
+    ".rddf/roadmap/objectives/objective-loop-runtime-hardening.md",
+    "docs/active-status.md",
+    "docs/adr-management/relationships.md",
+    "docs/README.md"
   ],
-  "exclude_paths": []
+  "exclude_paths": [],
+  "notes": "临时扩权（2026-12-28）：仅服务 ADR-0095 v1.1 amendment AC-13 跨文件原子生效（7 个签批落点须同一 commit 落地，缺一不算生效）—— 4 条为**精确文件路径**（非目录），只放行该文件本身，不收回 planner / rdd-planner 对 objective 的写权。落地后**下一 commit 立即收回**本文件至仅 3 个目录。窗口内**禁止**跑 arch-docs-init.sh --refresh（会用 survey 结果覆盖整个配置、静默丢失手写条目）；--check 对这 3 个文件路径报 STALE 属已知「目录型 schema」误报，勿据此 refresh。第 4 条 `docs/README.md` 系 critic SHOULD_FIX #2 触发（`docs/adr-management/STATUS-GLOSSARY.md` 维护规则 2 = ADR 状态变更时 MUST 同 commit 同步 ADR 视图表）⇒ 按用户裁决在本 commit 补本轮 + 存量（ADR-0096 v1.1）两行，下一 commit 一并收回。生效执行审稿（oracle 治理面判定 PASS-WITH-NOTES + critic APPROVE_WITH_CONDITIONS / 0 BLOCKER + 逐条 finding 处置）见 .rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md §七。"
 }
