@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-27T02:14:37.641476+00:00",
+  "updated_at": "2026-12-28T00:46:58.936138+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -730,6 +730,12 @@
         "bypass_source": null,
         "archive_ready": true
       }
+    },
+    {
+      "added_at": "2026-12-28T00:39:22.309237+00:00",
+      "name": "loop-harness-cancel-domain-evidence",
+      "status": "proposed",
+      "tasks_total": 6
     }
   ]
 }

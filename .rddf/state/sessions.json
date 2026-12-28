@@ -2,9 +2,9 @@
   "version": 1,
   "sessions": [
     {
-      "session_id": "rds_b890bd8225a0",
+      "session_id": "rds_cc55c3a08b62",
       "kind": "stage_builder",
-      "execution_session_id": "ses_d52a9622bffeAf3K1bFICygH1C",
+      "execution_session_id": "ses_d48bc358bffejyI7VYnJ1KFegp",
       "parent_session_id": null,
       "goal": {
         "intent": "rdd-builder",
@@ -13,13 +13,13 @@
       },
       "state": "active",
       "attached_changes": [],
-      "context_pointer": ".rddf/state/builder/dslengine-default-auto-approve-tighten.json",
-      "started_at": "2026-12-25T13:56:49.576875+00:00",
-      "last_heartbeat": "2026-12-25T13:56:49.576875+00:00",
+      "context_pointer": ".rddf/state/builder/loop-harness-cancel-domain-evidence.json",
+      "started_at": "2026-12-27T17:22:51.011547+00:00",
+      "last_heartbeat": "2026-12-27T17:22:51.011547+00:00",
       "ended_at": null,
       "end_reason": null,
       "sub_phase": null,
-      "workflow_group": "fd177d41-d91e-4df9-ae98-14ffc3f5efb4",
+      "workflow_group": "bccf3d9e-e9b8-4ba5-a4b9-dfa3321cea93",
       "front_session_id": null,
       "owner_source": "env",
       "execution_scope": "local"
@@ -251,6 +251,29 @@
       "execution_scope": "local"
     },
     {
+      "session_id": "rds_b890bd8225a0",
+      "kind": "stage_builder",
+      "execution_session_id": "ses_d52a9622bffeAf3K1bFICygH1C",
+      "parent_session_id": null,
+      "goal": {
+        "intent": "rdd-builder",
+        "subject": "builder-phase",
+        "expected_outcome": "phase-3-archive"
+      },
+      "state": "orphaned",
+      "attached_changes": [],
+      "context_pointer": ".rddf/state/builder/dslengine-default-auto-approve-tighten.json",
+      "started_at": "2026-12-25T13:56:49.576875+00:00",
+      "last_heartbeat": "2026-12-25T13:56:49.576875+00:00",
+      "ended_at": "2026-12-27T17:22:50.881089+00:00",
+      "end_reason": "heartbeat-timeout",
+      "sub_phase": null,
+      "workflow_group": "fd177d41-d91e-4df9-ae98-14ffc3f5efb4",
+      "front_session_id": null,
+      "owner_source": "env",
+      "execution_scope": "local"
+    },
+    {
       "session_id": "rds_a4b3624022d0",
       "kind": "stage_builder",
       "execution_session_id": "ses_d57481f5affe6QuZlyMisFwtSp",
@@ -366,5 +389,5 @@
       "execution_scope": "local"
     }
   ],
-  "updated_at": "2026-12-25T13:56:50.276032+00:00"
+  "updated_at": "2026-12-27T17:22:51.457207+00:00"
 }

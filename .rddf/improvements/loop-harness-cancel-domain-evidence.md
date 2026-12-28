@@ -7,6 +7,11 @@
 **架构依据**: [ADR-0095](../../docs/adr/adr-0095-default-loop-path-convergence.md) V4 取消（`L-C9` 前置）+ [ADR-0096](../../docs/adr/adr-0096-loop-execution-scope-authority.md)（run 级取消域 + `CancellationRegistry::active_count()` + E1 AC-E1-2(d)「dispose = 请求取消 + 不等待」）+ [loop-cleanup-plan-2026-12.md](../../docs/architecture/loop-cleanup-plan-2026-12.md) `L-C9`（`:62` / `:97` / `:103` / `:354` / `:377`）；objective：[objective-loop-runtime-hardening](../roadmap/objectives/objective-loop-runtime-hardening.md) Gate 3 条件②
 **关联 change**: （待 planner/rdd-builder P0 立项后回填）
 **delta**: added loop-harness-cancel-domain-evidence
+**语义要求**: harness 取消域证据落根 tests/ 树并可机判 | ADR-0095 V4 的**可达**子项（provider 调用中取消 / dispose() 生效 / 取消后注册项零残留 / 重复取消幂等）必须在根 `tests/` 树落成可机判断言；断言必须能区分「harness 取消」与「其他任何失败」（legacy 路径失败同样给 `success == false`） | L-C9 取消回归在默认门禁中被判定 | `ctest --test-dir build-test -R test_pdk_chat_session_cancel_domain` 被执行（默认门禁；examples 树不参与构建） | 四条用例全部执行且通过；每条取消用例断言 `result.stop_reason == "cancelled"`、`result.success == false`、总线 `harness.run.error` 的 `payload.data["error_code"] == "Cancelled"`、且 `harness.run.done` 计数 == 0
+**语义要求**: 取消后 CancellationRegistry 注册项零残留 | 每次 `chat()` 的 stop_source 注册必须由 RAII guard 在返回与异常路径注销；零残留判据 = `CancellationRegistry::active_count()` 回到**用例开始时的基线**（不得假设基线为 0） | 正常路径与取消路径均无残留注册项 | `chat()` 返回后（worker 已 join）读取 `active_count()` | `active_count()` == 用例开始时基线；正常段与取消段各断言一次
+**语义要求**: 取消域证据切片零生产语义变更且不代勾 V4 | 本切片只新增测试与跨树共享 helper，不得修改 `chat_session.h` / `chat_session.cpp` / `cancellation_registry.h` / `tool_execution_backend.h`；V4 字面的「工具执行**中**停止 run」当前**不可达**（工具 backend 不收 stop_token + 取消检查点只在工具执行前），**禁止**据本切片回填 ADR-0095 V4 `[x]` | 切片落盘后的生产面与 ADR 判据面 | 对基准 commit 执行 `git diff --name-only <base>..HEAD -- <生产路径前缀> .rddf/roadmap/objectives` | 生产路径前缀与 objective 目录的输出均为空；验收报告的 V4 映射表含「工具执行中取消：未覆盖（不可达）」行
+**语义要求**: 取消断言跨树单源不漂移 | 根 `tests/` 树与 `examples/pdk_chat_demo/tests/` 树的取消用例共用同一 helper 头（helper 内**不得**出现 `TEST_CASE` 定义），examples 侧**保留**既有覆盖不删除 | 两树跑的是同一套取消断言 | `grep` 两文件对 helper 的引用并检查 helper 内的 `TEST_CASE` 计数 | 两文件各至少 1 处引用；helper 内 `TEST_CASE` 计数 == 0；examples 树两条 `[lc9]` 用例仍在
+**语义要求**: 取消断言抗负载抖动 | 阻塞型 provider 用 `condition_variable` + `std::stop_callback` 唤醒（**禁固定 sleep**）；worker 线程用 RAII 收尾，所有断言在 `join()` 之后进行 | 并发负载下重复运行不假红 | `ctest --test-dir build-test -R test_pdk_chat_session_cancel_domain --repeat until-fail:20` | 退出码 0；新文件与 helper 内 `sleep_for` / `sleep(` 计数均为 0
 
 <!-- ledger-required -->
 
@@ -102,6 +107,14 @@ ADR-0095 V4 字面（`docs/adr/adr-0095-default-loop-path-convergence.md`「**V4
 - 不涉及 `enable_turn_loop` 默认值翻转（那是 T2，Gate 3 四条件齐备后另切片）；
 - 不涉及 ADR-0095 兼容矩阵 / V3 弃用信号 / V6 迁移清单（归 `loop-default-path-convergence`）；
 - 不做真 LLM 接入（离线确定性用例，不带 `[realllm]` / `must_realllm`）。
+
+## 关键场景
+
+1. **provider 调用中 `request_stop()` 取消**：harness 路径（`enable_turn_loop=true` + L3 provider + 能力位 `true`）下，worker 线程在 provider 调用中被 `request_stop()` 打断 ⇒ provider 侧观测到 `stop_requested()`；`chat()` 返回 `success == false` 且 `stop_reason == "cancelled"`；总线 `harness.run.error` 的 `error_code == "Cancelled"`；`harness.run.done` 计数 == 0；`loop/run` spy 调用数 == 0；`active_count()` 回到基线。
+2. **外部 `chat(token)` 取消**：同上，但取消由调用方传入的 `std::stop_token` 触发（经 `std::stop_callback` 桥接到同一 source）⇒ 断言集合与场景 1 一致。
+3. **`dispose()` 在途取消 + 幂等**：`dispose()` 在 worker 在途时调用 ⇒ provider 侧观测到取消；`result.success == false`（`join()` 之后取）；二次 `dispose()` 不崩，且 `session.disconnected` / `session.disposed` 事件计数各 == 1。
+4. **注册项零残留（正常段 + 取消段）**：先跑一次不取消的 `chat()`（断言 `success == true` 且 `active_count()` 回到基线），再跑一次取消路径（同样回到基线）⇒ 两条路径均零残留。
+5. **（不可达 · 未覆盖）工具执行中取消**：当前 `IToolExecutionBackend::execute(call, meta)` 不收 stop_token，且 harness 的取消检查点只在工具执行**前**（`agent_harness.cpp:795-804`）⇒ 该子项在当前实现下无法被取消打断 ⇒ 本切片**不覆盖**，且**禁止**据本切片回填 ADR-0095 V4 `[x]`（AC-V4-12）；其处置属 architect 裁决。
 
 ## 边界与夹具约束（必须遵守）
 
