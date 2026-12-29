@@ -1,4 +1,5 @@
 {
   "dslengine-default-auto-approve-tighten.md": 1,
-  "loop-parent-policy-propagation-channel.md": 1
+  "loop-parent-policy-propagation-channel.md": 1,
+  "adr-0023-v1-1-subengine-wire-envelope.md": 1
 }
