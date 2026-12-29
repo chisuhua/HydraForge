@@ -363,6 +363,12 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
         // ToolCallDeniedError ⇒ 既有语义不变）。
         if (const auto* denied = dynamic_cast<const ToolCallDeniedError*>(&e)) {
             result.error_code = map_denial_to_error_code(denied->reason());
+        } else if (const auto* wired = dynamic_cast<const ToolFailureWireError*>(&e)) {
+            // ADR-0023 v1.1 V1 (b wire-only)：只写 wire_error_code，不写 typed error_code。
+            // 保持 is_retryable() 语义不变（R2）；error_code.has_value()==false 是实现隔离断言。
+            if (!wired->wire_error_code().empty()) {
+                result.wire_error_code = wired->wire_error_code();
+            }
         }
         // DSL_CALL nodes that fail (e.g., LLM unavailable) should pause so caller can supply content
         // Wave 2 P0 (Oracle M1): 同样 guard catch 块 — Autonomous 模式跳过暂停

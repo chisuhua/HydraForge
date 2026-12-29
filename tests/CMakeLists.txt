@@ -325,6 +325,13 @@ foreach(TEST_SRC ${SINGLE_TEST_SOURCES})
     if(TEST_NAME STREQUAL "test_loop_parent_policy_propagation")
         target_link_options(${TEST_NAME} PRIVATE -Wl,--export-dynamic)
     endif()
+    # ADR-0023 v1.1 V1（A′ 矩阵）：dlopen libLoopAgent.so 需导出宿主符号 + 构建依赖
+    if(TEST_NAME STREQUAL "test_subengine_wire_envelope")
+        target_link_options(${TEST_NAME} PRIVATE -Wl,--export-dynamic)
+        if(TARGET LoopAgent)
+            add_dependencies(${TEST_NAME} LoopAgent)
+        endif()
+    endif()
 endforeach()
 
 # P4 perf 基准测试子目录

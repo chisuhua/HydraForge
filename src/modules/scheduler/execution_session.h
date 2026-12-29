@@ -97,6 +97,8 @@ public:
         std::optional<NodePath> paused_at; // 如果暂停在 LLM 调用
         bool terminated_by_budget = false; // D3: max_subgraph_depth 耗尽 → 优雅收尾
         std::optional<ErrorCode> error_code; // ADR-0094 D3: 仅预算耗尽 / 未注册工具（其余 nullopt）
+        // ADR-0023 v1.1 V1：wire code 字符串载体（append-only；默认 nullopt）
+        std::optional<std::string> wire_error_code = std::nullopt;
     };
 
     ExecutionResult execute_node(Node* node, const Context& initial_context);

@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-28T14:09:17.039514+00:00",
+  "updated_at": "2026-12-29T23:04:21.969663+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -754,6 +754,13 @@
       "plan_path": ".rddf/plans/loop-harness-cancel-domain-evidence.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-29T11:37:39.558439+00:00",
+      "name": "adr-0023-v1-1-subengine-wire-envelope",
+      "status": "in_worktree",
+      "tasks_total": 7,
+      "tasks_done": 7
     }
   ]
 }

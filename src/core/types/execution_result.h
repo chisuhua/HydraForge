@@ -25,6 +25,8 @@ struct ExecutionResult {
     // 优雅预算收尾（2026-11-28, dsl-generator-loop-hardening D3）：
     // max_subgraph_depth 耗尽时 success=true 且本标志为 true —— 这是「预算边界」而非故障。
     bool terminated_by_budget = false;
+    // ADR-0023 v1.1 V1：子引擎 wire code 字符串载体（append-only；默认 nullopt）
+    std::optional<std::string> wire_error_code = std::nullopt;
 
     // 判断是否可重试（P9 error taxonomy）
     // 按 openspec/changes/error-taxonomy-execution-boundary/proposal.md 分类表

@@ -1,0 +1,37 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "adr-0023-v1-1-subengine-wire-envelope",
+  "current_phase": "phase-2.5",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=15>2 AND tasks=7>3",
+    "decided_at": "2026-12-29T11:41:41.680720",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/adr-0023-v1-1-subengine-wire-envelope",
+  "branch": "openspec/adr-0023-v1-1-subengine-wire-envelope",
+  "execution_status": "running",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "pending",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-adr-0023-v1-1-subengine-wire-envelope.json",
+  "updated_at": "2026-12-29T23:04:24.447668+00:00",
+  "improvement_name": "adr-0023-v1-1-subengine-wire-envelope",
+  "artifact_baseline": {
+    "openspec/changes/adr-0023-v1-1-subengine-wire-envelope/proposal.md": "a0293302508f8b8ab76bc4ec7d747e524649c2f6c742e024c52590880d21b378",
+    "openspec/changes/adr-0023-v1-1-subengine-wire-envelope/tasks.md": "d1c55efad233905db77490188f76d441620296cb2ffd43caab49d89ba7605410",
+    ".rddf/plans/adr-0023-v1-1-subengine-wire-envelope.md": "a15ae50ad91a3b21702f9044364edd82672b61f02fae7f59c73a783ea464b51e"
+  }
+}

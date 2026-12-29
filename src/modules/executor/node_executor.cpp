@@ -1185,7 +1185,18 @@ void NodeExecutor::deny_tool_call(const std::string& tool_name, const std::strin
 }
 
 bool NodeExecutor::handle_tool_errors(const ToolCallNode* node, const ToolResult& result) {
-  const ErrorCode code = result.error_code.value_or(ErrorCode::Unknown);
+  // ADR-0023 v1.1 V1：wire 优先（meta.error_code 权威）→ typed fallback。
+  std::string wire;
+  if (auto it = result.meta.find("error_code"); it != result.meta.end() && it->is_string()) {
+    wire = it->get<std::string>();
+  }
+  if (wire.empty() && result.error_code.has_value()) {
+    wire = ::agenticdsl::detail::error_code_to_string(*result.error_code);
+  }
+  if (wire.empty()) {
+    wire = "Unknown";
+  }
+  const ErrorCode code = ::agenticdsl::detail::string_to_error_code(wire);
   const std::string err_msg = result.meta.value("error_message", std::string{});
 
   auto emit_failed = [&]() {
@@ -1193,10 +1204,11 @@ bool NodeExecutor::handle_tool_errors(const ToolCallNode* node, const ToolResult
       // execution.failed 携带 ok=false 的 ToolResult (含 error_code/latency_ms/trace_id)
       // ADR-0068 §决策 7: operation-result event 通过 EventBuilder 接管 7 字段全透传
       // (promote-event-builder-fulltoolresult-support 2026-08-03 V2 扩展)
-      bus_->emit(EventBuilder("execution.failed",
-                  ToolResult::error(code, err_msg,
-                      {{"node_path", node->path}, {"tool_name", node->tool_name}}))
-                  .build());
+      // ADR-0023 v1.1 V1：先构造再覆写 meta.error_code（防 ToolResult::error 用枚举串覆盖扩展码）
+      auto tr = ToolResult::error(code, err_msg,
+                      {{"node_path", node->path}, {"tool_name", node->tool_name}});
+      tr.meta["error_code"] = wire;
+      bus_->emit(EventBuilder("execution.failed", std::move(tr)).build());
     }
   };
 
@@ -1211,7 +1223,7 @@ bool NodeExecutor::handle_tool_errors(const ToolCallNode* node, const ToolResult
       return false;  // 无需额外处理
     default:
       emit_failed();
-      throw std::runtime_error("Tool '" + node->tool_name + "' failed: " + err_msg);
+      throw ToolFailureWireError("Tool '" + node->tool_name + "' failed: " + err_msg, wire);
   }
 }
 

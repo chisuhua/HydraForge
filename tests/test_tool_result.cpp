@@ -13,6 +13,19 @@
 
 using namespace agenticdsl;
 
+// AC-12 加固行（仅追加）：V5 去 `ok` 的失败载荷仍被 raw_json_is_failure 识别
+TEST_CASE("ADR-0023 v1.1 V5: raw_json_is_failure without ok key",
+          "[tool_result][error_envelope]") {
+  SECTION("success:false only") {
+    nlohmann::json j = {{"success", false}};
+    REQUIRE(detail::raw_json_is_failure(j));
+  }
+  SECTION("error string only") {
+    nlohmann::json j = {{"error", "something broke"}};
+    REQUIRE(detail::raw_json_is_failure(j));
+  }
+}
+
 TEST_CASE("ToolResult success factory", "[types][tool_result]") {
   nlohmann::json data = {{"echoed", "hello"}, {"count", 3}};
   auto r = ToolResult::success(data);
@@ -442,6 +455,17 @@ TEST_CASE("ADR-0023 v1.1: envelope invariants are table-driven",
       {"failure/string_only",
        {{"ok", false}, {"error", "something broke"}},
        false, "Unknown"},
+      // AC-12 加固行（仅追加）：V3 相邻优先级 2>3 / 3>4 两两隔离
+      {"failure/top_over_legacy_error_code",
+       {{"ok", false},
+        {"error_code", "InvalidParams"},
+        {"error", {{"code", "Cancelled"}, {"message", "legacy"}}}},
+       false, "InvalidParams"},
+      {"failure/legacy_error_code_over_data",
+       {{"ok", false},
+        {"error", {{"code", "PermissionDenied"}, {"message", "legacy"}}},
+        {"data", {{"error_code", "BudgetExhausted"}}}},
+       false, "PermissionDenied"},
   };
   for (const auto& row : rows) {
     INFO("case: " << row.name);
