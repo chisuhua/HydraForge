@@ -21,6 +21,36 @@
 | 边界情况 | `Retry`/`Abort` 文本被 `topo_scheduler.cpp:287` `process_jump` 依赖；`Skip` 不产码不纳入 6 码；meta/typed 冲突与「typed nullopt 但 meta 有码」；`ok=true` 路径不得带码（`tool_result.h:446-453,544-549`）；`terminated_by_budget` 优先（`pdk_entry.cpp:854-865`）；`ToolCallDeniedError` 捕获顺序（`execution_session.cpp:364`）；预算准入分支不动；两处 `handle_tool_errors` 调用点（`:496` stream / `:562`）；**`execution.failed` 二次丢码**（`node_executor.cpp:1196-1199` 用 typed 重建）与 **`engine.cpp:645-656` `to_tool_result` 硬写 Unknown** ⇒ 列已知残余；`error_code_normalized`；异步 drain；多调用批次按 index；`audit.completed` 仅 backend；child 工具审批元数据须显式配 | 写进「边界与夹具约束」+「已知残余」 |
 | 建议修改 | P0 8 条 / P1 7 条 / P2 3 条 | P0 全采纳（P0-4 用方案 A、P0-8 用 (b)，另两条替代需 architect）；P1 全采纳；P2-16（ADR-0094 兼容注记）留作后续 architect 侧，不属本切片 |
 
+## architect 裁决映射（2026-12-29 · commit `d5163bd8`）
+
+本轮按 architect 裁决 `.rddf/reviews/adr-0023-v1-1-wire-envelope-ruling.md`（§一 Q1–Q4 / §四 / §六.1）同步本提案。
+裁决来源 = planner 立项时 metis 1 轮列出的两处开放点（P0-4 / P0-8「须先得 architect 裁决」）。
+裁决本身经 **metis → oracle（第 1 轮 REJECT → 重写 → 复审 APPROVE）→ critic（APPROVE_WITH_CONDITIONS / 0 BLOCKER）** 审。
+
+| 本提案原表述 | 裁决后 | 依据 |
+|---|---|---|
+| P0-4 = 分层矩阵（层①/②/③ 各自证明）；层② 声明「其余 4 码不得写成桥接 wire 断言」 | **改为方案 A′**（无 seam 真桥接**单 run** 端到端矩阵：5 码 wire 路径 + 1 码预算入口 + 负向行 + 辅助行） | 裁决 §一 Q1 / §二 2.1（5 码 pre-fix 全 `Unknown` 实测） |
+| P0-8 = (b)，但带「若改选 (a) ⇒ 须先得 architect 裁决」 | (b) **确认保留**（wire-only）；论证按 §一 Q2 **修正**；**移除**「须先得 architect 裁决」标注 | 裁决 §一 Q2（ADR-0094 `:57` 是当时「允许改动面」白名单、非永久契约；ADR-0098 D2 已写 typed） |
+| 「6 码 × 真桥接不可满足」（Why 段） | **被实测推翻**：5 码可无 seam 构造；`BudgetExhausted` 例外（`extract_agenticdsl_block` 丢 `/__meta__`） | 裁决 §二 2.1 |
+| 残余 = `execution.failed` + `to_tool_result` | 收敛为 **R1**（`to_tool_result`）+ **R2**（`is_retryable` 未修）；`emit_failed` **纳入**本切片 | 裁决 §一 Q3 |
+
+**AC 集变化**：metis 立项时为 **AC-1..AC-14** ⇒ 同步后为 **AC-1..AC-19**（新增 AC-15 `emit_failed` / AC-16 fork /
+AC-17 流路径两调用点 / AC-18 typed-only fallback 根树断言 / AC-19 ABI 判定文档 + 残余 R1/R2 列名）；AC-2/3/4/5/6/8/9/10/11/13
+按裁决 §六.1 逐项改写。
+
+**metis 预算说明**：本 improvement 的 metis gap 分析预算为总计 1 轮（立项时已用尽）。本轮同步是
+「architect 已裁决内容的确定性映射」，**不构成新一轮设计前 gap 分析** ⇒ 不再调 metis；裁决对原 metis 六面的
+逐条处置见裁决记录 §七.1（P0-1..P2-13 全部并入 §一 Q1–Q4 / §四 / §六）。
+
+⚠ **留档（裁决 §7.3 读法分歧）**：若后续认定 V1 ④ 括注「6 码工具信封来源」必须解释为 6/6 均源自子引擎内部
+`handle_tool_errors` 内层信封 ⇒ A′ 不能闭合 V1 ⇒ 须走 **v1.2 amendment**（issue + 作者批准 + 24h cooling-off）。
+本提案**不**预设该结论。
+
+**`<change-base>` 定义** = **builder 开工基线**（= 本次 planner 同步提交之后的 HEAD；其 SHA 由该次提交信息给出）。
+本提案同步时的基线 = `d5163bd8`（architect 裁决提交，含 ADR `:90` 裁决追加注）。
+AC-1 / AC-10 的 `git diff <change-base>..HEAD` 一律以**文件级 pathspec**执行
+（**禁** `:90-94` 之类假 pathspec ⇒ 恒空 ⇒ 假绿）。
+
 ## Why
 
 **要解决什么问题**：ADR-0023 v1.1 amendment 的 **V1（端到端错误码）** 是 5 条验证判据里**唯一仍未勾选**的一条
@@ -51,9 +81,12 @@ V1 ①② 两段已证，但 **③ 段（子引擎 → 桥接 → harness 端到
 预算准入特判（`execution_session.cpp:270-303`）；examples 树用例（`test_meta_loop_bridge.cpp:1132-1202`、
 `test_subengine_error_code_e2e.cpp:255,264`）亦属此类且 **CI 默认 `AGENTICDSL_BUILD_EXAMPLES=OFF` 不构建**。
 
-**metis 发现的可行性事实**：`pdk_entry` 桥接的三个工具集封闭（清掉 builtin 后只有 `llama-default` +
-`loop/decide_react` + `finish` + `loop/process_task` + `loop/execute_plan`），**没有**给测试注册探针工具的缝
-⇒ 若坚持「6 码 × 真桥接」字面口径，**不可满足**（除非加测试 seam ⇒ 撞 ADR-0097 D4）。⇒ 采用**分层矩阵**（见下 P0-4）。
+**可行性事实（2026-12-29 architect 裁决实测更新）**：原「6 码 × 真桥接不可满足」判断**已被 scratch 实测推翻**
+—— `pdk_entry` 桥接工具集虽封闭（无探针注册缝），但**嵌套 `loop/execute_plan` 可无 seam 驱动 5 码 wire 路径**
+（实测见裁决 §二 2.1，修复前 5 码全 `"Unknown"`）；`BudgetExhausted` 因 `extract_agenticdsl_block`
+（`pdk_entry.cpp:486-505`）丢 `/__meta__` 而**不可**经 `loop/execute_plan` 构造，改走 `loop/run` + 模板预算
+（pre-fix 已绿 ⇒ 非 wire 判别力）。⇒ 采用**方案 A′**（无 seam 真桥接单 run 端到端矩阵，见下 P0-4），
+**不**加测试 seam（ADR-0097 D4）。
 
 ## What Changes
 
@@ -62,8 +95,9 @@ V1 ①② 两段已证，但 **③ 段（子引擎 → 桥接 → harness 端到
 1. **wire 载体**：**两个** `ExecutionResult`（`src/core/types/execution_result.h:19-48` 与
    `src/modules/scheduler/execution_session.h:92-100`）各在**成员末尾**追加带默认值的
    `std::optional<std::string> wire_error_code = std::nullopt;`（与 `ToolResult.meta.error_code` 对称）；
-   `ExecutionSession::execute_node` 与 `topo_scheduler.cpp:279-291` 两条失败分支（`terminated_by_budget` / `!success`）
-   全程拷贝；`ExecutionResult` 多处以聚合初始化构造（`topo_scheduler.cpp` 多处 + 其它）⇒ 新字段须带默认值且不改变既有
+   `ExecutionSession::execute_node` 捕获路径与 `topo_scheduler.cpp:288-290` 的 `!success` 失败分支按 P0-9 **显式拷贝**；
+   `terminated_by_budget` 分支（`:279-284`）与其它出口按 P0-9 一律 **`nullopt`**（预算码是 typed 入口，无 wire）；
+   `ExecutionResult` 多处以聚合初始化构造（`topo_scheduler.cpp` 多处 + 其它）⇒ 新字段须带默认值且不改变既有
    成员顺序。成功结果恒 `nullopt`。
 2. **异常通道**：`node_executor.h` 新增 `std::runtime_error` 派生的 typed 异常（携带 wire 串）；`handle_tool_errors`
    的 `default` 分支抛它；`ExecutionSession` 用 `dynamic_cast` 分类（**禁嗅探 message**，ADR-0094 D3），
@@ -73,15 +107,39 @@ V1 ①② 两段已证，但 **③ 段（子引擎 → 桥接 → harness 端到
    `tool_result.h:170-175` 顺序），typed 枚举作 **fallback**；冲突时 meta 胜（D2）；`switch` 的控制流码 =
    `string_to_error_code(wire)`（`Retry`/`Abort`/`Skip` 特判保持原样；`Skip` 不在 6 码内、不产码）；非特判码一律走
    「带 wire 的通用失败异常」。
-4. **6 码 × 真桥接可行性 ⇒ 分层矩阵（方案 A）**（**不做**「桥接 6/6」声称；亦不做测试 seam）：
-   - **层 ① 子引擎 wire 路径（6/6）**：根树自建 `DSLEngine` + 注册探针工具返回 `{"ok":false,"meta":{"error_code":<code>}}`
-     ⇒ `ExecutionResult.wire_error_code == code`（6 行表驱动）。
-   - **层 ② 真 `pdk_entry` 桥接（可达子集 2/2）**：`InvalidParams`（`loop/decide_react` 缺 `response`，`:374`；或
-     `loop/process_task` 缺参 `:549,:553`）与 `Cancelled`（`loop/process_task` + `MockLLMProvider` 返回
-     `LLMError::Code::Cancelled`，`:579`）。其余 4 码（`ProviderNotConfigured` / `ToolNotRegistered` /
-     `PermissionDenied` / `BudgetExhausted`）**不得**写成桥接 wire 路径断言 —— 它们在桥接侧仍是既有窄路径已证。
-   - **层 ③ harness 三投影矩阵（6/6）**：父侧注册探针工具（返回失败信封），经真实 `execute_tool_calls` 批次断言
-     tool message / `tool.execution.end` /（仅 backend 路）`tool.audit.completed`。
+4. **端到端矩阵 = 方案 A′（无 seam 真桥接单 run 端到端矩阵）**（**废弃**原「分层矩阵」；亦**不做**测试 seam）：
+   - **被测件** = `pdk_register_tools` 注册的真实 `loop/execute_plan` / `loop/run` 工具，跑在真实 `execute_tool_calls`
+     下（no-backend 直连 + backend 用 `CoordinatorBackend` 包真实 `ToolCoordinator`），**同一次调用**自
+     `execute_tool_calls` 的入参 `plan` / 工具标量，走完：外层 `pdk_entry` 桥接 → Child 1 `handle_tool_errors`
+     （`meta.error_code` 权威）→ Child 1 `ExecutionSession`（只写 `wire_error_code`）→ Child 1 `topo_scheduler`/
+     `DSLEngine::run` → `child_result_error_code` → 外层桥接 JSON → 外层 `execute_tool_calls`/`ToolCoordinator` →
+     `tool message`（`meta.error_code`）+ `tool.execution.end` +（仅 backend）`tool.audit.completed`（data+meta）。
+     **同一测试同时断言两端产出等值**（消除层间接缝盲区）。
+   - **6 行矩阵（码 → 构造 → 修复前实测 → 性质）**（构造细节见裁决 §2.1，含嵌套两约束）：
+
+     | 码 | 构造 | 修复前实测 | 性质 |
+     |---|---|---|---|
+     | `InvalidParams` | 外层 `plan` = 单节点 `tool_call loop/decide_react` 不带 `response`（`pdk_entry.cpp:374`） | `Unknown` | wire 路径（消融红点） |
+     | `Cancelled` | 单节点 `loop/process_task`（带 `task_id`/`input`）+ Mock `generate` 返回 `LLMError::Code::Cancelled`（`:579`） | `Unknown` | wire 路径（消融红点） |
+     | `ProviderNotConfigured` | 单节点 `loop/process_task` + **计数 resolver**（第 1 次外层 `:597` 返回 `&mock`、后续 `:555` 返回 `nullptr`）⇒ 命中 `:558` 内层信封（**不得**用「resolver 恒 nullptr 直接调外层桥接工具」——那是 `:600` pre-child guard，pre-fix 已绿） | `Unknown` | wire 路径（消融红点） |
+     | `ToolNotRegistered` | 外层 `plan` 单节点调本地 `loop/execute_plan`，内层 `plan2` = `tool_call foo/not_registered`（嵌套信封转换） | `Unknown` | wire 路径（消融红点） |
+     | `PermissionDenied` | 同上，内层 `plan2` = `tool_call llama-default`（missing_metadata 先例 `test_subengine_error_code_e2e.cpp:148`） | `Unknown` | wire 路径（消融红点） |
+     | `BudgetExhausted` | **入口不同（实测）**：`loop/execute_plan` 的 `extract_agenticdsl_block` 只取首个 yaml 块重包为 `/main`（`pdk_entry.cpp:486-505`）⇒ `/__meta__` 预算经该入口不可达；改用 **`loop/run` + 临时 loop 目录模板 `/__meta__ execution_budget.max_nodes: 0`** | `BudgetExhausted`（pre-fix 已绿） | **非 wire 判别力**（预算 typed 入口） |
+
+   - **`BudgetExhausted` 的诚实定位**：它**不是** wire 信封丢码路径（无子引擎工具返回该码；预算入口是 typed）⇒
+     不计入「修复前必须红」的消融红点；其 V1 证据 = **预算入口经同一 harness 链「子引擎→工具（loop/run）→
+     ToolCallExecutor/ToolCoordinator→harness→三投影」保留 `BudgetExhausted`**（pre-fix 已可，纳入断言防回归）。
+     **必须如实写**：这不是 wire 修复的判别力测试。若要求「预算码也走子引擎内部工具信封」⇒ 需 seam（撞
+     ADR-0097 D4）或 v1.2 amendment —— 本轮**不做**。
+   - **辅助行（非 V1 必需，但用于锁 wire 载体/任意性）**：① 自建 `DSLEngine` + 子引擎 registry 探针工具
+     返回信封失败 ⇒ `ExecutionResult.wire_error_code == code`（含 `BudgetExhausted` 等 6 码 + 任意非枚举扩展码）；
+     ② 任意非枚举扩展码（如 `"VendorProprietaryCode"`）：自建 `DSLEngine` wire 载体 + 父侧探针工具经
+     `execute_tool_calls` 三投影（真实桥接工具集封闭 ⇒ 扩展码只能以此证明「任意 wire 串无损」）。
+   - **禁冒充 pre-child guard**：`pdk_entry` 桥接 handler **直接 pre-child 返回**的路径（`:600`、`:1104-1122`、
+     `:1182-1193`、`:1215-1229`、`:812-815` 等子引擎未运行）**不得**冒充「子引擎内 `handle_tool_errors` wire 路径」；
+     每个桥接用例须提供**子引擎确已运行证据**（修复前 `Unknown` 消融红点 + 错误文案含
+     `Node execution failed: Tool '…' failed:` 形态）。
+   - **不改 V1 判据句、不加测试 seam、不设 v1.2**（前提 = 上述 A′ 实证成立；若后续证伪则走 v1.2，见裁决 §三否决 C）。
 5. **backend / no-backend 投影表**：**backend** = 注入 `IToolExecutionBackend`（`ToolCoordinator` 路径）⇒
    message + end + `tool.audit.completed`；**no-backend** = 直连 registry（`execute_tool_calls(..., nullptr)`）⇒
    message + end，且**显式断言 `tool.audit.completed` 计数 == 0**（`tool_call_executor.h:366` `emit_here` 语义 +
@@ -95,36 +153,92 @@ V1 ①② 两段已证，但 **③ 段（子引擎 → 桥接 → harness 端到
    （`tool_result.h:551-562`），修复前 `"Unknown"` 是非空 wire ⇒ 不置位；修复后真实码 ⇒ 也不置位 ⇒ **两条路径结果相同，
    无观测差异**。⇒ 只断言「6 码失败结果 `meta` 不含 `error_code_normalized`」+ 既有 `tests/test_tool_result.cpp:394-400`
    仍绿；**不得**写成「修复后留痕恢复」。
-8. **`is_retryable()` 决议**：选 **(b) 只加 wire、typed 维持 ADR-0094 D3 既有语义**（除既有预算/未注册类外 nullopt）
-   ⇒ `is_retryable()` 行为**不变**，不撞 ADR-0094 D3 字面。⚠ 若改选 (a)（typed mirror 由 wire 回填 ⇒ 扩展码得
-   `Unknown` ⇒ `is_retryable()` true→false 翻转 + 撞 ADR-0094 D3「其余保持 nullopt」字面）⇒ **须先得 architect 裁决**，
-   本提案不默认采用。
+8. **`is_retryable()` 决议 = (b) wire-only**（architect 裁决 §一 Q2 **已确认**；**无待裁决项**）：
+   `ExecutionSession` 捕获新 typed 异常时**只写 `wire_error_code`**、**不写** typed `error_code`（保持 `nullopt`；
+   除既有 `ToolCallDeniedError`/预算分支）⇒ `is_retryable()` 对子引擎信封失败**仍为 `true`**（与修复前裸异常一致）。
+   `error_code.has_value() == false` 是**实现隔离断言**，**不是** V1 语义成就。
+   **论证修正**（原论证失实，已改）：`adr-0094:57`「其余保持 `nullopt`」是 **ADR-0094 当时的「允许改动面」白名单**，
+   不是永久全局契约；后续 ADR-0098 D2 已让 `ToolCallDeniedError` 经 `map_denial_to_error_code` 写 typed
+   `PermissionDenied`/`InvalidParams`/`Cancelled`（`execution_session.cpp:364-365` → `tool_result.h:270-285`），
+   `is_retryable` 翻转是 ADR-0098 D2 **显式批准的迁移**而非禁区。选 (b) 的理由 = **最小爆炸半径**：
+   本切片只承诺「wire 字符串载体无损」，**不**修 `ExecutionResult` typed mirror 与 `is_retryable()` 语义；
+   (a) 可选但须另做完整设计（含 `is_retryable` 期望表与既有断言迁移）⇒ 本轮不做。
+9. **传播与真值表（写死，防分叉）**：
+   - **显式拷贝硬约束**：`topo_scheduler.cpp:288-290` **显式**拷贝
+     `r.wire_error_code = session_result.wire_error_code;`（四参聚合初始化 `r{false, …}` 后再赋 `error_code` 处；
+     **编译通过不算数**）。
+   - **`terminated_by_budget` 分支**（`topo_scheduler.cpp:279-284`：`success=true` + typed `BudgetExhausted`）
+     ⇒ **`wire_error_code = nullopt`**；`dispatch_ready_nodes`/`finalize_execution`/其它 `ExecutionResult` 出口
+     一律 `nullopt`（`topo_scheduler.cpp:743-746,753-756,777-778`）。`DSLEngine::run` 原样透传
+     （`engine.cpp:469-473`，不改）为验收点。
+   - **fork 分支丢码纳入本切片**（原 `execute_single_branch` `topo_scheduler.cpp:534-537` 对 `!session_result.success`
+     抛裸 `std::runtime_error` ⇒ 丢 `wire_error_code`/`error_code`，一路逃出 `run_main_loop`/`execute` → pdk_entry
+     catch ⇒ `Unknown`）：**要求**改为保留 wire 的 typed 异常（可复用 node_executor 新 typed 异常），并在
+     `TopoScheduler` 入口转为 `ExecutionResult{success=false, message=…, wire_error_code=…}`。若与既有 fork 断言冲突
+     ⇒ **回 architect 确认**（**不得静默改既有断言**）。
+   - **`pdk_entry` 三入口真值表（写死）**：
+     - `child_result_error_code(r)` 优先级 = **`wire_error_code`（has_value 且非空）→ `r.error_code`（typed fallback，
+       `error_code_to_string`）→ `"Unknown"`**；**inline `:863-869` 改走同一 helper**（不得两处逻辑分叉）。
+     - `run_execute_plan`（`:652-663`）：`ok = result.success`；`success = result.success`；
+       `error_code = result.success ? null : child_result_error_code(result)`；
+       `error` 仅 `!success && !message.empty()`（既有）。
+     - `run_meta_loop`（`:853-871`）：`ok = result.success && !terminated`；`terminated ⇒ code="BudgetExhausted"`（既有）；
+       其余 `!result.success ⇒ child_result_error_code(result)`（改：原为只读 typed）。
+     - `loop/run`（`:1362-1368`）：`ok = success = result.success`；error_code 三元式同上；
+       `error = result.success ? "" : message` **保留既有空串语义**（不得 blanket 要求「ok=true 无 error 键」）。
+     - **`terminated_by_budget` 优先 `BudgetExhausted` 只在 `run_meta_loop` 一处成立**（其余两入口 `success=true`
+       ⇒ `ok=true, error_code=null`，**不得**要求 `BudgetExhausted` 与 `ok=true` 同现）。
+     - 三处 catch 块（`:664-666`、`:889-891`、`:1401-1407`）保持 `"Unknown"`；**非信封异常不伪造 wire**
+       （保持 `examples/pdk_chat_demo/tests/test_subengine_error_code_e2e.cpp:154-163` 语义）。
+     - **沿用顶层 `error_code` 字段**（ADR-0023 v1.1 D3 允许 + D2 优先级 2 兼容位）；**不新增** `meta` 字段
+       （显式决定：避免改 JSON 外形与既有断言；不假装已走 D1 canonical 写入）。
+10. **`emit_failed` 纳入（定性 = 防御性加固）**：`node_executor.cpp:1191-1200`；**实现写死**：
+    `auto tr = ToolResult::error(ctrl_code, err_msg, extras); tr.meta["error_code"] = wire;`（防 `tool_result.h:382`
+    以枚举字符串覆写传入的 meta）；断言读 `ev.payload.meta.value("error_code")`（`BusEvent.payload` 即 `ToolResult`），
+    测试须**显式注入 bus**（`DSLEngine` 无 bus 时不可观测）。**不**以本项充当 V1 外层审计证据（生产桥接子引擎无 bus）。
+11. **已知残余（唯一一份，各处逐字一致）**：
+    - **R1** `src/core/engine.cpp:645-656` 的 `to_tool_result`（`UserSession` 路径；不在 V1 枚举的
+      `ToolCallExecutor/ToolCoordinator→harness` 链内）—— 本切片不做；报告须写明；
+    - **R2** 既有 `is_retryable()` 语义未修（(b) 的已知代价，见 P0-8）。
+    报告**不得**写「全链无损」，只写「V1 指定投影面（tool message/end/audit）经 A′ 矩阵闭合」。
+12. **ABI = breaking**：向 `src/core/types/execution_result.h` 公开结构体末尾追加 `std::optional<std::string>` ⇒
+    `sizeof` 变（源码兼容），**按 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md` 体例产出 ABI 判定文档**
+    （建议 `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-abi.md`）；验收要求 **clean 全量重编**（含所有 dlopen
+    插件（`LoopAgent` 等）），禁止只增量编部分 target 就跑测试。
 
 ### In Scope（实现修复 + 补测试）
 
-- 上述 8 条 P0 裁定的实现（wire 载体、异常通道、权威源、分层矩阵测试、pdk_entry 三输出点改读 wire）。
+- 上述 **12** 条 P0 裁定的实现（wire 载体、异常通道、权威源、**A′ 端到端矩阵测试**、pdk_entry 三入口真值表改读 wire、
+  `topo_scheduler` 显式拷贝 / terminated `nullopt` / 其它出口 `nullopt`、fork 分支保留 wire、`emit_failed` meta 覆写）。
 - 根 `tests/` 新增测试（例：`tests/test_subengine_wire_envelope.cpp` 或并入既有文件；标签建议
-  `[subengine][wire-envelope][e2e]`：层 ① 6 行 + 层 ② 2 行 + 层 ③ 6 行 × 两路 + 任意扩展码行 + `ok=true` 负向行。
+  `[subengine][wire-envelope][e2e]`：**A′ 6 行矩阵**（5 码 wire 路径 + 1 码预算路径）**× 两路**
+  （backend + no-backend）+ **1 行 `ok=true` 负向行** + **辅助行**（自建 `DSLEngine` wire 载体 6 码 + 任意扩展码 +
+  扩展码经父侧探针三投影）+ **`emit_failed` 行**（注入 bus）+ **fork 行** + **流路径两调用点行**）。
 - **顺带非阻塞加固行**：`tests/test_tool_result.cpp` 表驱动 +4 行（V3 优先级 2>3、3>4 两行；V5 去 `ok` 的
   `{"success": false}` 与 `{"error": "..."}` 两行）。
-- 新验收报告 + objective §11 台账登记；闭合后由 architect 复核把 ADR-0023 v1.1 V1 改 `[x]`。
+- **ABI 判定文档**（breaking）：`.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-abi.md`（体例照
+  `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`）。
+- 新验收报告 + objective §11 台账登记；闭合后由 architect 复核把 ADR-0023 v1.1 V1 改 `[x]`（**本提案不代勾**）。
 
 ### Out of Scope（硬边界）
 
 - **禁新增 `ErrorCode` 枚举值**（D1 不变）；不改 `meta.error_code` canonical 优先级顺序（D2）。
 - **禁测试 seam**：不得为造 6 码给 `pdk_entry` 加探针注册缝、也不得让子引擎转发父 registry 工具（ADR-0097 D4）。
-- 不改 ADR-0023 v1.1 的 V2–V5 判据文本与既有勾选；不改 ADR-0095/0096/0097/0098/0094 正文（含 D3 字面）；
-  不改 Gate 3 四条件。
+- **禁改 V1 判据句**（ADR-0023 v1.1 `:90` 一字不改）、**禁改 D1–D4**、**禁改 V2–V5**（已勾，不回改）、**禁设 v1.2**；
+  不改 ADR-0095/0096/0097/0098/0094 正文（含 D3 字面）；不改 Gate 3 四条件。
+- **禁改既有断言**（含既有 fork 断言、既有 `is_retryable` 断言）：冲突 ⇒ **回 architect 确认**，
+  **不得静默放宽**。
 - 不碰 T1/T2 / demo pin / 阶段 B 默认值翻转；不改 `IToolExecutionBackend` 签名；不动 `examples/` 既有断言；
   不把窄路径证据当 V1 全链证据。
 - 禁 `SKIP` / `[.]` / `[!shouldfail]` / `[!mayfail]` / `KNOWN_DEFECT` / `must_realllm` 标签。
+- **禁 `#define private public`**（`handle_tool_errors` 窄测试访问口走 `node_executor.h`，见 AC-3）。
 
 ### 已知残余（不在本切片，须在报告写明，禁声称「全链无损」）
 
-- **`execution.failed` 事件二次丢码**：`handle_tool_errors` 的 `emit_failed` 用 typed `code` 重建
-  `ToolResult::error(code, …)`（`node_executor.cpp:1196-1199`）⇒ 扩展码在该事件上仍为 `Unknown`。
-- **`DSLEngine::to_tool_result` 丢码**：`src/core/engine.cpp:645-656` 失败硬写 `ErrorCode::Unknown`
-  （`UserSession` 路径消费者仍丢码）。
+- **R1 `DSLEngine::to_tool_result` 丢码**：`src/core/engine.cpp:645-656` 失败硬写 `ErrorCode::Unknown`
+  （`UserSession` 路径消费者仍丢码；不在 V1 枚举的 `ToolCallExecutor/ToolCoordinator→harness` 链内）。
+- **R2 `is_retryable()` 语义未修**：(b) 的已知代价（子引擎信封失败仍 `true`），见 P0-8。
+- ⚠ 原「`execution.failed` 事件二次丢码」**已纳入本切片**（P0-10 的 `emit_failed` meta 覆写），**不再是残余**。
 
 ## Acceptance Criteria
 
@@ -134,52 +248,118 @@ V1 ①② 两段已证，但 **③ 段（子引擎 → 桥接 → harness 端到
 - [ ] **AC-2（wire 载体 + 编译 + 传播）**：两处 `ExecutionResult` 末尾均有带默认值的 `std::optional<std::string> wire_error_code`
   （`grep -c 'wire_error_code' src/core/types/execution_result.h src/modules/scheduler/execution_session.h` 各 ≥1）；
   字段在成员末尾（追加不改既有顺序）；`cmake --build build-test` 通过（聚合初始化未被破坏）；
-  `topo_scheduler.cpp:279-291` 两条失败分支拷贝 wire；新用例断言成功结果该字段为 `nullopt`、失败结果等于期望码。
-- [ ] **AC-3（`handle_tool_errors` 权威源）**：新（根树）断言覆盖 ① meta 与 typed 冲突时 meta 胜；② meta 缺、typed 在 ⇒
+  - `topo_scheduler.cpp:288-290` **显式**拷贝 wire（源码断言：`grep -n 'wire_error_code' src/modules/scheduler/topo_scheduler.cpp`
+    命中该赋值语句；**编译通过不算数**）；
+  - `topo_scheduler.cpp:279-284`（`terminated_by_budget`）分支 wire **== nullopt**；
+  - 其它 `ExecutionResult` 出口（`dispatch_ready_nodes`/`finalize_execution`，`:743-746,753-756,777-778`）wire **== nullopt**；
+  - `ExecutionSession` 捕获新 typed 异常时 `error_code.has_value() == false`（**实现隔离断言**，**不是** V1 语义成就）；
+  - 新用例断言成功结果该字段为 `nullopt`、失败结果等于期望码。
+- [ ] **AC-3（`handle_tool_errors` 权威源 + 窄测试访问口）**：新（根树）断言覆盖 ① meta 与 typed 冲突时 meta 胜；② meta 缺、typed 在 ⇒
   取 typed；③ `Retry`/`Abort`/`Skip` 行为与 `[RETRY]`/`[ABORT]` 文案**逐字不变**；④ `meta.error_code=ProviderNotConfigured`
   （typed=`Unknown`）⇒ 传出 wire 原文而非 `Unknown`；⑤ 经新 typed 异常传入 `ExecutionSession`（catch 顺序：`ToolCallDeniedError`
   先判；不退化为 message 嗅探）。
-- [ ] **AC-4（`pdk_entry` 三输出点）**：`child_result_error_code` 为单一权威（`:194-199`；`:655-657`/`:1365-1367` 调用），
-  inline `:863-869` 改走同一逻辑；wire 非空 ⇒ 输出原文；`ok=true` ⇒ `error_code: null` 且**无**字符串 `error` 键；
-  `terminated_by_budget` 仍优先输出 `BudgetExhausted`（`pdk_entry.cpp:854-865`）；wire 与 typed 均空 ⇒ 仍 `"Unknown"`
-  （兼容 `test_subengine_error_code_e2e.cpp:163`）；catch 块（`:664-666`/`:889-891`）保持 `Unknown`。
-- [ ] **AC-5（分层矩阵 · 方案 A）**：根树新测试含表驱动：
-  **层① 6/6**（自建 `DSLEngine` + 探针工具信封失败 ⇒ `wire_error_code == code`，每行 `INFO`）；
-  **层② 2/2**（真 `pdk_entry`：`InvalidParams` 与 `Cancelled` 输出 == 期望码；其余 4 码**不得**写成桥接 wire 断言，
-  提案/报告写明其桥接证据仍是窄路径）；
-  **层③ 6/6 × 两路**（父侧探针工具 + 真实 `execute_tool_calls` 批次）：`batch.tool_messages[i]` 解析后
-  `["meta"]["error_code"] == code` 且 `["ok"] == false`；`tool.execution.end` `payload.data["error_code"] == code`；
-  backend 路 `tool.audit.completed` `payload.data["error_code"] == code` 且 `payload.meta["error_code"] == code`；
-  no-backend 路 `tool.audit.completed` 计数 **== 0**；均 `wait_for_drain()` 后计数 == 1；**禁** substring 断言；
-  每行 `INFO` + `REQUIRE` 精确等值 + `!= "Unknown"`；另含**一条 `ok=true` 负向行**（end `ok==true` 且无 error_code）。
-- [ ] **AC-6（消融 / 判别力）**：验收报告记录新用例在**修复前 commit**（`981a6f35` 或本 change 父 commit）上的失败输出片段
-  （≥2 个红点、实际 `"Unknown"`，含 `ProviderNotConfigured` 与 `InvalidParams`）；修复后
+  - **允许 `node_executor.h` 窄测试访问口**（`handle_tool_errors` 是 private）：访问口须在 `node_executor.h` 内**显式声明**
+    且不改变生产语义；**禁** `#define private public`（`grep -rn "#define private public" tests/ src/ pdk/ include/` 计数 **== 0**）。
+- [ ] **AC-4（`pdk_entry` 三入口真值表）**：`child_result_error_code(r)` 为单一权威（`:194-199`；`:655-657`/`:1365-1367` 调用），
+  **inline `:863-869` 改走同一 helper**（不得两处逻辑分叉）；优先级 = **wire（有值且非空）→ typed fallback
+  （`error_code_to_string`）→ `"Unknown"`**；wire 非空 ⇒ 输出原文；wire 与 typed 均空 ⇒ 仍 `"Unknown"`
+  （兼容 `test_subengine_error_code_e2e.cpp:163`）；
+  - `run_execute_plan`（`:652-663`）：`ok = success = result.success`；`error_code` 三元式同上；
+    `error` 仅 `!success && !message.empty()`（既有）；
+  - `run_meta_loop`（`:853-871`）：`ok = success && !terminated`；`terminated ⇒ code="BudgetExhausted"`（既有）；
+    其余 `!success ⇒ child_result_error_code(result)`；
+  - `loop/run`（`:1362-1368`）：`ok = success = result.success`；`error = result.success ? "" : message`
+    **保留既有空串语义**（**不得** blanket 要求「ok=true 无 error 键」）；
+  - **`terminated_by_budget` 优先 `BudgetExhausted` 只在 `run_meta_loop` 一处成立**（其余两入口 `ok=true, error_code=null`；
+    **不得**要求 `BudgetExhausted` 与 `ok=true` 同现）；
+  - 三处 catch 块（`:664-666`、`:889-891`、`:1401-1407`）保持 `"Unknown"`；**非信封异常不伪造 wire**
+    （保持 `test_subengine_error_code_e2e.cpp:154-163` 语义）；
+  - `ok=true` ⇒ `error_code: null` 且**无**字符串 `error` 键。
+- [ ] **AC-5（A′ 无 seam 真桥接单 run 端到端矩阵）**：根树新测试以 **A′ 矩阵**表驱动（构造按 P0-4 表），
+  **同一测试同时断言两端产出等值**：
+  - **6 行矩阵**（5 码 wire 路径 + 1 码预算路径）：
+    - 5 行 wire 路径（`InvalidParams` / `Cancelled` / `ProviderNotConfigured` / `ToolNotRegistered` /
+      `PermissionDenied`）：`batch.tool_messages[i]` 解析后 `["meta"]["error_code"] == code` 且 `["ok"] == false`；
+      `tool.execution.end` `payload.data["error_code"] == code`；
+      backend 路 `tool.audit.completed` `payload.data["error_code"] == code` 且 `payload.meta["error_code"] == code`；
+      no-backend 路 `tool.audit.completed` 计数 **== 0**；均 `wait_for_drain()` 后计数 == 1；**禁** substring 断言；
+      每行 `INFO("row=" << code)` + `REQUIRE` 精确等值 + `REQUIRE(code != "Unknown")`；
+    - 1 行 `BudgetExhausted`（`loop/run` + 模板 `/__meta__ max_nodes: 0`）：同一组三投影断言，**且须注明本行
+      非 wire 修复判别力行（pre-fix 已绿）**；
+  - **1 行 `ok=true` 负向行**：end `ok==true` 且无 `error_code` 键；message `meta` 无 `error_code`；
+    audit 如测 `error_code == ""`；
+  - **辅助行（非 V1 必需）**：自建 `DSLEngine` + 子引擎 registry 探针工具返回 `{"ok":false,"meta":{"error_code":<code>}}`
+    ⇒ `DSLEngine::run` 返回 `ExecutionResult.wire_error_code == code` 且 `error_code.has_value() == false`
+    （6 码 + 任意非枚举扩展码 `VendorProprietaryCode` 各 1 行）；扩展码再经父侧探针 `execute_tool_calls` 三投影 1 行
+    （**不经真桥接**——真实桥接工具集封闭）；
+  - **backend 路构造写死**：`CoordinatorBackend` + 显式放行 gate/callback；父侧探针/外层桥接 `ToolMetadata` 显式
+    `ReadOnly`（或 approval 三项 false）+ `min_layer`/`allowed_layers` 同步（默认 `Execute`+
+    `requires_approval_in_agent=true` 会先被拒 ⇒ `PermissionDenied`，`coordinator_backend.cpp:71-77`）；
+  - **子引擎确已运行证据**：每个桥接用例的错误文案含 `Node execution failed: Tool '…' failed:` 形态
+    （**禁** pre-child guard 路径冒充：`:600`、`:1104-1122`、`:1182-1193`、`:1215-1229`、`:812-815`）。
+- [ ] **AC-6（消融 / 判别力）**：A′ 的 **5 行 wire 用例**（**不引用 `wire_error_code` 字段**，以保证修复前可编译）在
+  **修复前 commit** 上须**编译通过**并运行期 **5/5 全红**（修复前实测 5 码全 `"Unknown"`，裁决 §2.1）；
+  或采用「保留头字段、仅回退实现逻辑」法（此时亦须 5/5 全红）。验收报告记录修复前的失败输出片段
+  （**5/5 全红**、含 `ProviderNotConfigured` 与 `InvalidParams`）；修复后
   `ctest --test-dir build-test -R <新用例名> --output-on-failure` **rc=0**。
+  **不得**要求引用新字段的断言在修复前编译。
 - [ ] **AC-7（`error_code_normalized` 回归）**：新用例断言 6 码失败结果的 `meta` **不含** `error_code_normalized`；
   既有 `tests/test_tool_result.cpp:394-400` 仍绿；提案/报告**不得**把 normalized 写成「修复成就」或桥接可观测证据。
-- [ ] **AC-8（`is_retryable` 决议锁定）**：按 P0-8 的 **(b)**：wire 走新字段、typed `error_code` 维持 ADR-0094 D3 既有语义
-  ⇒ `is_retryable()` 行为不变；既有 `test_execution_result_error_taxonomy`、`test_default_approval_surface.cpp:277-278`
-  全绿。若改选 (a) ⇒ 须先有 architect 裁决记录，否则本 AC 视为不通过。
-- [ ] **AC-9（默认门禁全绿）**：`ctest --test-dir build-test -LE must_realllm -j"$($HOME/.config/opencode/scripts/build-budget.sh)"`
+- [ ] **AC-8（`is_retryable` 决议锁定 = (b) wire-only）**：按 P0-8 的 **(b)**：`ExecutionSession` 捕获新 typed 异常时
+  **只写** `wire_error_code`、typed `error_code` 保持 `nullopt` ⇒ `is_retryable()` 行为不变；
+  既有 `test_execution_result_error_taxonomy`、`test_default_approval_surface.cpp:277-278` 全绿。
+  （(b) 已由 architect 裁决确认 —— 裁决记录 `.rddf/reviews/adr-0023-v1-1-wire-envelope-ruling.md` §一 Q2；
+   本 AC **不再**以「缺裁决记录」为失败条件。）
+- [ ] **AC-9（默认门禁全绿 + clean 全量重编 + ABI 判定文档）**：`ctest --test-dir build-test -LE must_realllm -j"$($HOME/.config/opencode/scripts/build-budget.sh)"`
   **rc=0**；点名 `test_tool_result` / `test_tool_event_payload_shape` / `test_tool_execution_scope` /
   `test_subengine_policy_matrix` / `test_subengine_security_defaults` / `test_loop_parent_policy_propagation` /
-  `test_llm_tool_protocol` / `test_node_executor_caller_layer` 全绿；`ctest -N` 计数 = 基线 + 新增用例数。
-- [ ] **AC-10（examples / ADR 文本零触碰）**：`git diff --stat -- examples/` 为空；`git diff` 对
-  `docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md:90-94`、`docs/adr/adr-0094*`、`docs/adr/adr-0095*`、
-  `docs/adr/adr-0096*`、`docs/adr/adr-0097*`、`docs/adr/adr-0098*` 均空。
+  `test_llm_tool_protocol` / `test_node_executor_caller_layer` 全绿；`ctest -N` 计数 = 基线 + 新增用例数；
+  **ABI = breaking**（`execution_result.h` 公开结构体末尾追加 `std::optional<std::string>` ⇒ `sizeof` 变，源码兼容）⇒
+  须产出 ABI 判定文档 `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-abi.md`
+  （体例照 `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`），并完成 **clean 全量重编**
+  （含所有 dlopen 插件如 `LoopAgent`；**禁**只增量编部分 target 就跑测试）。
+- [ ] **AC-10（examples / ADR 文本零触碰）**：`git diff --stat -- examples/` 为空；
+  `git diff --name-only <change-base>..HEAD -- docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md` **为空**
+  （builder 不改 ADR；`:90` 裁决追加注已在 `d5163bd8` 落盘，早于 change-base）；
+  `git diff --name-only <change-base>..HEAD -- docs/adr/adr-0094* docs/adr/adr-0095* docs/adr/adr-0096* docs/adr/adr-0097* docs/adr/adr-0098*`
+  **为空**；且 `grep -c '^- \[x\] \*\*V1' docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md` **== 0**。
+  ⚠ **禁用 `:90-94` 之类假 pathspec**（恒空 ⇒ 假绿）：路径必须落到文件级。
 - [ ] **AC-11（无豁免标签 · 默认门禁注册 · 构建约束）**：新测试文件 `grep -nE "SKIP|\[\.\]|\[!shouldfail\]|must_realllm|KNOWN_DEFECT"`
   计数 **== 0**；`AGENTICDSL_BUILD_EXAMPLES=OFF`（`cmake -LA -N build-test | grep AGENTICDSL_BUILD_EXAMPLES` == OFF）下
-  `ctest --test-dir build-test -N -R <新用例名>` 可列出；若用 `dlopen libLoopAgent.so` ⇒ `tests/CMakeLists.txt` 含
-  `-Wl,--export-dynamic`（先例 `:326`）与 `LoopAgent` 构建依赖（先例 `test_loop_parent_policy_propagation.cpp:467-477`）。
+  `ctest --test-dir build-test -N -R <新用例名>` 可列出；
+  若用 `dlopen libLoopAgent.so` ⇒ `tests/CMakeLists.txt` 含 `-Wl,--export-dynamic`（先例 `:326`）与
+  `add_dependencies(<新测试目标> LoopAgent)`（先例 `test_loop_parent_policy_propagation.cpp:467-477`），
+  且新增 `.cpp` 后须**重新 configure**（`tests/CMakeLists.txt:305` `file(GLOB)`）；
+  ⚠ `#define private public` 计数 **== 0**（AC-3）。
 - [ ] **AC-12（非阻塞加固行）**：`tests/test_tool_result.cpp` 表驱动 +4 行（V3 相邻优先级 2>3、3>4 两行；V5 去 `ok` 的
   `{"success": false}` 与 `{"error": "..."}` 两行）；`ctest --test-dir build-test -R test_tool_result` 绿；
   该文件 diff **仅追加**（删除行 0）。
-- [ ] **AC-13（任意扩展码无损）**：新用例含一条非枚举扩展码（如 `"VendorProprietaryCode"`）在层①→层③ 全程等值；
+- [ ] **AC-13（任意扩展码无损）**：新用例含一条非枚举扩展码（如 `"VendorProprietaryCode"`）：
+  ① **自建 `DSLEngine` 载体**（子引擎 registry 探针工具返回信封失败）⇒ `ExecutionResult.wire_error_code == code`
+  且 `error_code.has_value() == false`；② **父侧探针**经 `execute_tool_calls` 三投影等值（**不经真桥接**——
+  真实桥接工具集封闭，扩展码只能以此证明「任意 wire 串无损」）；
   其 typed 视图 `== ErrorCode::Unknown` 且 `ToolResult::to_json` 不写误导性顶层 `error_code` 键
   （沿用 `test_tool_result.cpp:313-339` 既有契约）。
 - [ ] **AC-14（不代勾 V1）**：`docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md:90` 的 V1 行保持 `- [ ]`，
   `grep -c '^- \[x\] \*\*V1' docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md` **== 0**；
   报告/提交说明明写「V1 勾选由 architect 在验收后执行」。
+- [ ] **AC-15（`emit_failed` 事件 wire 不丢）**：注入 bus 的 `DSLEngine` 上，扩展码失败 ⇒ `execution.failed` 事件
+  `payload.meta.value("error_code") == code`（**非** `"Unknown"`）；`Retry`/`Abort`/`Skip` 文案/行为不变。
+  实现写死 `auto tr = ToolResult::error(ctrl_code, err_msg, extras); tr.meta["error_code"] = wire;`
+  （防 `tool_result.h:382` 以枚举字符串覆写传入的 meta）。测试须**显式注入 bus**（`DSLEngine` 无 bus 时不可观测）；
+  **不得**以本项充当 V1 外层审计证据（生产桥接子引擎无 bus）。
+- [ ] **AC-16（fork 分支保留 wire）**：fork 分支内工具失败 ⇒ `ExecutionResult.wire_error_code == code`（1 行）；
+  既有 fork 测试全绿；若与既有 fork 断言冲突 ⇒ **回 architect 确认**，**不得静默改既有断言**。
+- [ ] **AC-17（流路径两调用点）**：`node_executor.cpp:496`（stream）与 `:562`（非 stream）两调用点
+  各 ≥1 行断言 `wire_error_code`（stream 路径复用同一 `handle_tool_errors`，须**实测覆盖**而非仅注释声明）。
+- [ ] **AC-18（typed-only fallback 根树断言）**：typed 有值而 wire 为空时走 typed fallback
+  （`error_code_to_string`）⇒ `child_result_error_code` 输出 typed 码（如 `loop/execute_plan` + `foo/not_registered`
+  ⇒ `ToolNotRegistered`，防默认门禁漏掉 examples 回归）；wire 有值时 wire 胜 typed（AC-3①）。
+- [ ] **AC-19（ABI 判定文档 + 残余列名）**：产出 ABI 判定文档
+  `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-abi.md`（体例照
+  `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md`；结论 = **breaking**、`sizeof` 变、源码兼容）；
+  验收报告**逐字列出残余 R1（`to_tool_result`）/ R2（`is_retryable`）**且**不得**写「全链无损」
+  （只写「V1 指定投影面（tool message/end/audit）经 A′ 矩阵闭合」）。
 
 ## 边界与夹具约束（必须遵守）
 
@@ -188,12 +368,30 @@ V1 ①② 两段已证，但 **③ 段（子引擎 → 桥接 → harness 端到
   meta 为准；「有码」判据是 wire 串非空，**不是** `error_code.has_value()` / `!= Unknown`。
 - **`ok=true` 不得带码**：沿用既有清码点（`tool_result.h:446-453,544-549`、`tool_call_executor.h:293-296`）+
   `pdk_entry.cpp:856-861` 成功路径不输出字符串 `error` 键（否则 `raw_json_is_failure` 误判，`tool_result.h:205-213`）。
-- **`terminated_by_budget` 优先**（`pdk_entry.cpp:854-865`）。
+- **`terminated_by_budget` 优先**（`pdk_entry.cpp:854-865`）；**但「优先 `BudgetExhausted`」只在 `run_meta_loop` 一处成立**
+  （其余两入口 `success=true` ⇒ `ok=true, error_code=null`）。
+- **嵌套 plan 两夹具约束（实测踩到，写死）**：
+  - 外层 YAML 须把 `#` 写成 `\x23`（否则 `extract_pathed_blocks` 的 C++ `find("# --- END AgenticDSL ---")`
+    先命中内层截断 ⇒ YAML `illegal EOF in scalar`）；
+  - 内层 markdown heading 用**单 `#`**（`###` 会撞 Inja line_statement 前缀 `##` ⇒ `Template render error`，
+    `template_renderer.cpp:17`）。
+- **`extract_agenticdsl_block` 只取首个 yaml 块并重包为 `/main`**（`pdk_entry.cpp:486-505`）⇒ `/__meta__` 预算
+  经 `loop/execute_plan` **不可达** ⇒ `BudgetExhausted` 行必须走 `loop/run` + 临时 loop 目录模板
+  （`HYDRAFORGE_LOOP_DIR`）。
+- **backend 路 metadata 写死**：`CoordinatorBackend` + 显式放行 gate/callback；父侧探针/外层桥接 `ToolMetadata` 显式
+  `ReadOnly`（或 approval 三项 false）+ `min_layer`/`allowed_layers` 同步（默认 `Execute`+
+  `requires_approval_in_agent=true` 会先被拒 ⇒ `PermissionDenied`，`coordinator_backend.cpp:71-77`）。
+- **禁 pre-child guard 冒充**：桥接用例须给出「子引擎确已运行」证据（错误文案含
+  `Node execution failed: Tool '…' failed:` 形态）；`:600`/`:1104-1122`/`:1182-1193`/`:1215-1229`/`:812-815`
+  等 pre-child 返回路径**不算**。
+- **禁 `#define private public`**：`handle_tool_errors` 窄测试访问口走 `node_executor.h` 显式声明。
+- **真实桥接工具集封闭**（`pdk_entry.cpp:340-348` 清 builtin ⇒ 仅 `llama-default` + `loop/decide_react` + `finish` +
+  `loop/process_task` + `loop/execute_plan`）⇒ 任意扩展码只能经「自建 `DSLEngine` 载体 + 父侧探针」证明，不得经真桥接。
 - **`ToolCallDeniedError` 窄路径**：`ToolNotRegisteredError` 派生自 `ToolCallDeniedError`（`node_executor.cpp:1152-1155`）；
   新异常捕获顺序不得破坏 `test_subengine_policy_matrix` / `test_tool_exposure_tiering` 既有语义。
 - **预算准入分支**（`execution_session.cpp:270-303`）与 `topo_scheduler.cpp:753-756` 不动。
 - **两处 `handle_tool_errors` 调用点**（`node_executor.cpp:496` stream 与 `:562`）：stream 路径复用同一函数，
-  至少覆盖非 stream 并在报告注明 stream 复用。
+  两调用点**各须 ≥1 行断言**（AC-17；实测覆盖，不得仅注释声明 stream 复用）。
 - **child 工具审批元数据**：`loop/decide_react`/`loop/process_task` 的 `approval` 与 `deny_without_parent_policy`
   默认下须显式配 `parent_approval` 策略/transport，否则先被拒成 `PermissionDenied` 而非走目标路径。
 - **异步事件**：`tool.execution.end` 由 `EndEmitGuard` 析构发；订阅后 `wait_for_drain()`；回调加锁
@@ -201,29 +399,37 @@ V1 ①② 两段已证，但 **③ 段（子引擎 → 桥接 → harness 端到
 - **多调用批次**：按 index 断言（别用 `outcomes.back()`）；`all_ok()` 对失败批为 false。
 - **报告须列既有断言核对清单**（4 个候选：`test_default_approval_surface.cpp:277-278`、`test_llm_tool_protocol.cpp:436`、
   `test_node_executor_caller_layer.cpp:209`、`test_execution_result_error_taxonomy.cpp:49-76`）—— 预期保持不动；
-  任何改动须逐条列名 + 理由，**禁止放宽断言**。
+  任何改动须逐条列名 + 理由，**禁止放宽断言**；既有 fork 断言同此（AC-16）。
 - **用例命名/标签**：`[subengine][wire-envelope][e2e]`；文件名不与 examples 冲突（CMP0002 风险见 `tests/AGENTS.md` §4）。
 
 ## Capabilities
 
 - **子引擎内部工具失败的 wire code 从「被洗成 `Unknown`」变为「原文穿透到 `ExecutionResult.wire_error_code` → 桥接
   输出 → tool message / end / 审计」**：这是 ADR-0023 v1.1 D1「lossless wire string」在子引擎路径上首次落地的载体。
-- **ADR-0023 v1.1 V1 的 ③ 段从「未闭合（实现缺口）」变为「分层可机判」**（层① 6/6 · 层② 可达 2/2 · 层③ 6/6 × 两路）
-  ⇒ objective done-when #4 的最后一块证据可闭合。
+- **ADR-0023 v1.1 V1 的 ③ 段从「未闭合（实现缺口）」变为「A′ 单 run 端到端可机判」**（5 码 wire 路径 + 1 码预算路径
+  × 两路 + 负向行 + 辅助行；**同一测试同时断言两端产出等值**）⇒ objective done-when #4 的最后一块证据可闭合。
 - **任意 wire 串（含非枚举扩展码）在子引擎边界无损**：不再被 `optional<ErrorCode>` 的封闭枚举压回 `Unknown`。
+- **fork 分支与 `execution.failed` 事件的丢码一并闭合**（原属「已知残余」，本轮纳入实现范围）。
 
 ## Impact
 
 - **改动面**：`src/core/types/execution_result.h`（+ 末尾字段）、`src/modules/scheduler/execution_session.h`（+ 字段 +
-  捕获写入 wire）、`src/modules/executor/node_executor.h`/`node_executor.cpp`（新 typed 异常 + `handle_tool_errors` 读 wire）、
-  `src/modules/scheduler/topo_scheduler.cpp`（两条失败分支拷贝 wire）、`pdk/loop_agent/src/pdk_entry.cpp`（三输出点读 wire）、
-  根 `tests/` 新用例（分层矩阵）、`tests/test_tool_result.cpp`（+4 加固行）、验收报告与 objective §11 台账。
-- **风险**：① `is_retryable()` 翻转（已选 (b) 规避；(a) 须 architect）；② 异常捕获顺序破坏 `ToolCallDeniedError` 语义；
-  ③ 聚合初始化被新字段破坏（须带默认值 + 末尾追加；build 即验）；④ `topo_scheduler` 两分支漏拷贝 ⇒ 只在某路径丢码；
-  ⑤ 既有断言对 `nullopt`/`"Unknown"` 的依赖（4 候选清单见边界段）；⑥ **`execution.failed` 与 `to_tool_result` 残余**
-  未覆盖 ⇒ 不得声称「全链无损」。
-- **估时**：1.5–2 人日（实现改动 6 处 + 分层矩阵测试 + 消融取证 + 门禁实测 + 验收报告）。
+  捕获写入 wire）、`src/modules/executor/node_executor.h`/`node_executor.cpp`（新 typed 异常 + `handle_tool_errors` 读 wire
+  + `emit_failed` meta 覆写）、`src/modules/scheduler/topo_scheduler.cpp`（显式拷贝 / terminated `nullopt` /
+  **fork 分支保留 wire**）、`pdk/loop_agent/src/pdk_entry.cpp`（三入口真值表改读 wire）、根 `tests/` 新用例
+  （**A′ 矩阵**）、`tests/test_tool_result.cpp`（+4 加固行）、`tests/CMakeLists.txt`（若需 dlopen 先例授权）、
+  ABI 判定文档 `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-abi.md`、验收报告与 objective §11 台账。
+- **风险**：① 异常捕获顺序破坏 `ToolCallDeniedError` 语义；
+  ② 聚合初始化被新字段破坏（须带默认值 + 末尾追加；build 即验）；
+  ③ `topo_scheduler` 出口漏拷贝 ⇒ 只在某路径丢码（**编译通过不算数**，须源码断言）；
+  ④ 既有断言对 `nullopt`/`"Unknown"` 的依赖（4 候选清单见边界段）；
+  ⑤ fork 断言冲突 ⇒ 回 architect（不得静默改）；
+  ⑥ **R1（`to_tool_result`）/ R2（`is_retryable`）残余**未覆盖 ⇒ 不得声称「全链无损」；
+  ⑦ ABI breaking（`sizeof` 变）⇒ 须 clean 全量重编 + ABI 判定文档。
+- **估时**：2–3 人日（实现改动 8 处 + A′ 矩阵测试 + 消融取证（5/5 全红）+ clean 全量重编 + ABI 文档 + 门禁实测 +
+  验收报告）。
 - **依赖**：ADR-0023 v1.1 amendment 已生效（`7ff31330`）；`tool-error-envelope-wire-code` 已 SHIPPED（`19313ef9`）；
   V1 判据原文 `docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md:90`；ADR-0094 D3（`is_retryable` / typed 语义）；
-  ADR-0097 D4（禁测试 seam）；metis 报告见「metis 结论」段。**闭合时点**：objective done-when #4 评审前；闭合后由
-  architect 回填 V1 勾选（不由本提案代勾）。
+  ADR-0097 D4（禁测试 seam）；**architect 裁决 `.rddf/reviews/adr-0023-v1-1-wire-envelope-ruling.md`
+  （`d5163bd8`）**；metis 报告见「metis 结论」段（预算 1 轮已用尽，见「architect 裁决映射」段）。
+  **闭合时点**：objective done-when #4 评审前；闭合后由 architect 回填 V1 勾选（不由本提案代勾）。
