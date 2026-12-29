@@ -26,6 +26,18 @@ struct HardEndException : public std::exception {
     }
 };
 
+// ADR-0023 v1.1 V1：fork 分支失败携带 wire/typed（避免丢码后在 pdk_entry 侧折叠为 Unknown）
+struct BranchExecutionError : public std::runtime_error {
+    std::optional<std::string> wire_error_code;
+    std::optional<ErrorCode> error_code;
+    BranchExecutionError(std::string msg,
+                         std::optional<std::string> wire,
+                         std::optional<ErrorCode> typed)
+        : std::runtime_error(std::move(msg)),
+          wire_error_code(std::move(wire)),
+          error_code(std::move(typed)) {}
+};
+
 // C₁.3 迁移：从 LlamaAdapter* 改为 ILLMProvider*
 // P1.T4 (2026-06-18): ToolRegistry& → IToolRegistry& (依赖倒置)
 TopoScheduler::TopoScheduler(Config config, IToolRegistry& tool_registry, ILLMProvider* llm_provider, const std::vector<ParsedGraph>* full_graphs)
@@ -229,7 +241,14 @@ ExecutionResult TopoScheduler::execute(const Context& initial_context) {
 ExecutionResult TopoScheduler::run_main_loop(DagState& state, Context& context) {
     // Sprint 18 D-5.1: 串行主调度循环 (execute() 内部主循环)
     while (!state.ready_queue.empty() || !session_.get_pending_dynamic_deps().empty()) {
-        handle_fork_branches_block();
+        try {
+            handle_fork_branches_block();
+        } catch (const BranchExecutionError& e) {
+            ExecutionResult r{false, e.what(), context, std::nullopt};
+            r.wire_error_code = e.wire_error_code;
+            r.error_code = e.error_code;
+            return r;
+        }
 
         auto dispatch_result = dispatch_ready_nodes(state, context);
         if (std::holds_alternative<ExecutionResult>(dispatch_result)) return std::get<ExecutionResult>(dispatch_result);
@@ -287,6 +306,7 @@ ExecutionResult TopoScheduler::run_main_loop(DagState& state, Context& context) 
             if (process_jump(session_result.message, found.path)) continue;
             ExecutionResult r{false, session_result.message, context, session_result.paused_at};
             r.error_code = session_result.error_code;  // ADR-0094 D3: 透传（仅 ToolNotRegistered / BudgetExhausted）
+            r.wire_error_code = session_result.wire_error_code; // ADR-0023 v1.1 V1：wire 串显式透传（不得漏）
             return r;
         }
 
@@ -533,7 +553,10 @@ std::pair<Context, NodePath> TopoScheduler::execute_single_branch(const NodePath
 
         auto session_result = session_.execute_node(node, current_ctx);
         if (!session_result.success) {
-            throw std::runtime_error("Branch execution failed at " + current_path + ": " + session_result.message);
+            throw BranchExecutionError(
+                "Branch execution failed at " + current_path + ": " + session_result.message,
+                session_result.wire_error_code,
+                session_result.error_code);
         }
         current_ctx = std::move(session_result.new_context);
         branch_executed.insert(current_path);

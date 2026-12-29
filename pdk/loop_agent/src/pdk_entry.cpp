@@ -189,9 +189,9 @@ inline nlohmann::json error_result(const std::string& ec, const std::string& err
     return ok_result(false, ec.c_str(), err);
 }
 
-// ADR-0097 V2（E3.5 AC-1）：子引擎失败错误码透传 —— 读 `ExecutionResult.error_code`
-// （不再折叠为 Unknown）；仅 `error_code == nullopt` 时保留 `Unknown`。
+// ADR-0023 v1.1 V1：wire 优先（子引擎信封 meta.error_code → wire_error_code）→ typed fallback（ADR-0097 V2 保留）→ Unknown。
 inline std::string child_result_error_code(const ::agenticdsl::ExecutionResult& r) {
+    if (r.wire_error_code.has_value() && !r.wire_error_code->empty()) return *r.wire_error_code;
     if (r.error_code.has_value()) {
         return ::agenticdsl::detail::error_code_to_string(*r.error_code);
     }
@@ -860,11 +860,11 @@ inline nlohmann::json run_meta_loop(
             output["error_code"] = nullptr;
             // 成功路径**不得**输出字符串 `error` 键（否则 ToolCoordinator 会按错误处理）
         } else {
-            std::string code = "Unknown";
+            std::string code;  // ADR-0023 v1.1 V1：terminated→BudgetExhausted；否则 child_result_error_code
             if (terminated) {
                 code = "BudgetExhausted";
-            } else if (result.error_code.has_value()) {
-                code = ::agenticdsl::detail::error_code_to_string(*result.error_code);
+            } else {
+                code = child_result_error_code(result);
             }
             output["error_code"] = code;
             output["error"] = result.message;

@@ -72,6 +72,18 @@ public:
         : ToolCallDeniedError(message, DenialReason::not_registered) {}
 };
 
+// ADR-0023 v1.1 V1：携带 wire error_code 的工具失败异常（不嗅探 message）。
+// ExecutionSession 捕获后只写 wire_error_code（(b) wire-only），不写 typed。
+class ToolFailureWireError : public std::runtime_error {
+public:
+    ToolFailureWireError(const std::string& message, std::string wire)
+        : std::runtime_error(message), wire_(std::move(wire)) {}
+    const std::string& wire_error_code() const noexcept { return wire_; }
+
+private:
+    std::string wire_;
+};
+
 class NodeExecutor {
 public:
     // C₁.2 迁移：构造函数从 LlamaAdapter* 改为 ILLMProvider*（向后兼容：仍可传 nullptr）
@@ -256,6 +268,12 @@ public:
         const std::unordered_map<std::string, std::string>& args,
         std::stop_token token = {}) {
       return dispatch_to_tool(tool_name, node_path, args, token);
+    }
+
+    // ADR-0023 v1.1 V1（AC-3 窄测试访问口）：直接驱动 handle_tool_errors 的权威源逻辑
+    // （`handle_tool_errors` 是 private；不采用 private 成员宏提升手法 —— 见 AC-3）。
+    bool handle_tool_errors_for_test(const ToolCallNode* node, const ToolResult& result) {
+      return handle_tool_errors(node, result);
     }
 };
 
