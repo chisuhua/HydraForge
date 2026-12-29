@@ -56,6 +56,7 @@
 | [loop-default-path-convergence](improvements/loop-default-path-convergence.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0095 阶段 B：兼容矩阵（V1 四态真值表）+ V3 弃用信号 + V6 迁移清单 + 默认值翻转（Gate 3 前 T1 / Gate 3 后 T2） |
 | [loop-harness-cancel-domain-evidence](improvements/loop-harness-cancel-domain-evidence.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0095 V4 取消域证据：L-C9 取消回归落根 tests/ 树 + dispose()/注册项零残留断言（Gate 3 条件② 可机判前置） |
 | [loop-harness-tool-cancel-evidence](improvements/loop-harness-tool-cancel-evidence.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0095 V4 工具执行中协作式取消的根树证据（补证切片 · 零生产改动） |
+| [adr-0023-v1-1-subengine-wire-envelope](improvements/adr-0023-v1-1-subengine-wire-envelope.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0023 v1.1 V1 子引擎内部工具失败 wire code 丢码修复 + 6 码全链断言（含实现修复） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -169,6 +170,7 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [adr-0023-v1-1-subengine-wire-envelope](improvements/adr-0023-v1-1-subengine-wire-envelope.md) | 🔴 OPEN（2026-12-29 立项；metis 1 轮 gap 分析已落「metis 结论」段） | 🟠 P1 | post-4 | ADR-0023 v1.1 V1 子引擎内部工具失败 wire code 丢码修复 + 6 码全链断言（含实现修复） |
 | [loop-default-path-convergence](improvements/loop-default-path-convergence.md) | 🔴 OPEN（2026-12-27 立项；oracle 方案 D 裁决已出；**作者已于 2026-12-27 14:52 UTC 签批 5 项打包内容**（issue #30，cooling-off **不覆盖**）⇒ 生效动作待 **2026-12-28 12:50 UTC** 到期后执行同一原子动作；**D-A7 补充口径（objective 口径消歧 + V6 时点拆分）已获作者补充签批（2026-12-27 15:47 UTC，oracle REJECT 后按意见修订，见审稿记录 §六）；cooling-off 沿用原起点 ⇒ 到期 2026-12-28 12:50 UTC；生效前 T1 不得实施**） | 🟠 P1 | post-4 | ADR-0095 阶段 B：兼容矩阵（V1 四态真值表）+ V3 弃用信号 + V6 迁移清单 + 默认值翻转（Gate 3 前 T1 / Gate 3 后 T2） |
 | [loop-harness-tool-cancel-evidence](improvements/loop-harness-tool-cancel-evidence.md) | 🔴 OPEN（2026-12-29 立项；metis 1 轮 gap 分析已落「metis 结论」段） | 🟠 P1 | post-4 | ADR-0095 V4 工具执行中协作式取消的根树证据（补证切片 · 零生产改动） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
@@ -199,7 +201,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 133 份** — SHIPPED 98 · PARTIAL 6 · OPEN 2 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 134 份** — SHIPPED 98 · PARTIAL 6 · OPEN 3 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
