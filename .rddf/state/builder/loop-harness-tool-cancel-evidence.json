@@ -1,0 +1,37 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "loop-harness-tool-cancel-evidence",
+  "current_phase": "phase-3",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=4>2 AND conflict: active worktree for change 'adr-0023-v1-1-subengine-wire-envelope'",
+    "decided_at": "2026-12-30T03:55:09.485479",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/loop-harness-tool-cancel-evidence",
+  "branch": "openspec/loop-harness-tool-cancel-evidence",
+  "execution_status": "completed",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "archived",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-loop-harness-tool-cancel-evidence.json",
+  "updated_at": "2026-12-30T11:53:51.217367+00:00",
+  "improvement_name": "loop-harness-tool-cancel-evidence",
+  "artifact_baseline": {
+    "openspec/changes/loop-harness-tool-cancel-evidence/proposal.md": "647fe60e93efa13b99fc3680437119962eb718117974c2f0897a4b9e7bbeedc6",
+    "openspec/changes/loop-harness-tool-cancel-evidence/tasks.md": "1da7d3128f5108ee234104dc384ce750e4cf20f477cd44ca066710a65f91fef5",
+    ".rddf/plans/loop-harness-tool-cancel-evidence.md": "b063324587e9f5fb87bd4250c6d8efcd8d0b143e4613fedcd477348d6eb58829"
+  }
+}

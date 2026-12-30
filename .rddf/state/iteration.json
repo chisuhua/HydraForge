@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-30T00:17:56.244093+00:00",
+  "updated_at": "2026-12-30T11:52:30.127762+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -765,6 +765,18 @@
       "archive_commit_sha": "9366b128aa47ec5be67c1a902c5231f191cb3305",
       "implementation_commit_sha": "52aaeb4903fdddf696a8f4e40d2ec94396a28c91",
       "plan_path": ".rddf/plans/adr-0023-v1-1-subengine-wire-envelope.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-30T03:51:06.515034+00:00",
+      "name": "loop-harness-tool-cancel-evidence",
+      "status": "archived",
+      "tasks_total": 2,
+      "tasks_done": 2,
+      "archived_at": "2026-12-30T11:52:29.578075+00:00",
+      "archive_commit_sha": "0d7841629a64f3ce796e2da720284598ae0cdea1",
+      "plan_path": ".rddf/plans/loop-harness-tool-cancel-evidence.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
     }

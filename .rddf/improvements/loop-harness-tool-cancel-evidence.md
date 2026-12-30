@@ -7,7 +7,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-29 立项；metis 1 轮 gap 分析已落「metis 结论」段）
+## Status: ✅ SHIPPED（2026-12-30：V4 工具执行中协作式取消根树补证切片归档 —— 实现 commit `0d784162`（根树 `tests/test_pdk_chat_session_cancel_domain.cpp` +2 条 `[lc9][v4][cancel][tool]` 用例 + 共享 helper `tests/test_helpers/lc9_cancel_domain.h` 仅追加并列 `run_tool_cancel_case`/`assert_tool_cancel_case`/阻塞型 contextual `demo/block`；零生产改动）；验收报告 `.rddf/reviews/loop-harness-tool-cancel-evidence-verify.md`（13/13 AC 机判通过，402/402 `-LE must_realllm`，20/20 repeat，TSan 0 race）；归档 `openspec/changes/archive/2026-12-30-loop-harness-tool-cancel-evidence/`；**ADR-0095 V4 仍 `[ ]` —— 回填由 architect 在验收后执行（AC-13）**）
 
 ## metis 结论（2026-12-29 · 立项 gap 分析，预算 1 轮）
 
