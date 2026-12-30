@@ -273,6 +273,7 @@ Wave 1 ship 阶段因 `EventBuilder` API 限制 (`build()` 强制 `payload.ok = 
 | `chat.turn.end` | ChatSession (pdk/chat_session) | `chat()` 出口 (成功/失败均发射) | `session_id`, `turn_count`, `ok` | ✅ (chat-session-pdk-lift C2, 2026-09-14, Appendix A v2.1) |
 | `chat.steering.enqueued` | ChatSession (pdk/chat_session) | steering queue 入队 (input thread, `'/'` 前缀) | `session_id`, `line_preview` | ✅ (chat-session-pdk-lift C2, 2026-09-14, Appendix A v2.1) |
 | `chat.followup.enqueued` | ChatSession (pdk/chat_session) | follow-up queue 入队 (input thread) | `session_id`, `line_preview` | ✅ (chat-session-pdk-lift C2, 2026-09-14, Appendix A v2.1) |
+| `chat.turn_loop.deprecated` | ChatSession (pdk/chat_session) | 有效 `enable_turn_loop == false` 的 `chat()` 每次调用 1 次（ADR-0095 D2 弃用信号） | `enable_turn_loop`, `hint`（+ `session_id` 由 emit 注入） | ✅ (2026-12-31, `loop-default-path-convergence` T1；不改 success / error_code / 路由；不复活 `loop.*` 主题) |
 | `session.resumed` | ChatSession (pdk/chat_session) | ResumeToken 加载成功 (构造期) | `session_id`, `leaf_node_id`, `messages_count` | ✅ (chat-session-pdk-lift C2, 2026-09-14, Appendix A v2.1) |
 | `session.disconnected` | ChatSession (pdk/chat_session) | `request_stop()` 成功传播到 in-flight source | `session_id`, `reason` | ✅ (chat-session-pdk-lift C2, 2026-09-14, Appendix A v2.1) |
 | `evolution.transition.denied` | TransitionGuard (modules/evolution) | `can_transition()` 返回 false (per ADR-0088 D8) | `from`, `to`, `reason`, `current_genome` (`name`+`version`), `last_harness_change` (`name`+`version`) | ✅ (Appendix A v2.2, 2026-09-21, ADR-0088 D8 注册) |

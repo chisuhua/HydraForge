@@ -20,6 +20,7 @@
 TEST_CASE("ChatSession ~Impl() with active timer + input_thread is dtor-safe",
           "[pdk][chat_session][dtor][tsan]") {
   hydraforge::pdk::AgentConfig agent_cfg;
+  agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   hydraforge::pdk::SessionConfig session_cfg;
   // enable_input_thread=true 让 input_thread 启动 + timer 注册 periodic 50ms.
   // 这是触发 ~Impl() dtor race 的必要前提 (否则 periodic_id_ 永远 0, 无 race).
@@ -54,6 +55,7 @@ TEST_CASE("ChatSession ~Impl() with no timer + no input_thread is fast no-op",
   // 反向用例: 无 timer + 无 input_thread 时 ~Impl() 必须极简退出, 无 barrier wait
   // (in_flight_callbacks_ 永远 0, cv.wait 立即返回).
   hydraforge::pdk::AgentConfig agent_cfg;
+  agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   hydraforge::pdk::SessionConfig session_cfg;
   session_cfg.enable_input_thread = false;  // 默认
   session_cfg.persist_dir = "";

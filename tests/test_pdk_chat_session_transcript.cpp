@@ -81,6 +81,7 @@ struct Fixture {
     engine->set_interaction_bus(bus);
     registry = std::make_unique<agenticdsl::ToolRegistry>(make_registry(loop_ok));
     AgentConfig agent_cfg;  // enable_turn_loop 默认 false ⇒ 走 legacy loop/run
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig session_cfg;
     session_cfg.persist_dir = dir;
     session_cfg.enable_transcript = enable_transcript;
@@ -177,6 +178,7 @@ TEST_CASE("transcript files are isolated per session on a shared bus",
   cfg.persist_dir = b.dir;
   cfg.enable_transcript = true;
   AgentConfig agent_cfg;
+  agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   b.session = std::make_unique<ChatSession>(b.engine.get(), a.bus, b.registry.get(), agent_cfg, cfg);
 
   REQUIRE(a.session->chat("from a").success);

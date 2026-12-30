@@ -261,6 +261,7 @@ TEST_CASE("assemble: end-to-end carries AGENTS.md into the system prompt",
 TEST_CASE("AgentConfig: context files are off by default (library-side)",
           "[request-assembly][pi-9]") {
   AgentConfig cfg;
+  cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   REQUIRE(cfg.load_context_files == false);
   REQUIRE(cfg.context_work_dir.empty());
 }

@@ -42,6 +42,15 @@ using namespace hydraforge::pdk;
 
 namespace {
 
+// V6 T1 pin（ADR-0095 V6 / loop-default-path-convergence）：这些夹具显式选择旧缺省
+// `enable_turn_loop=false`（保持 legacy loop/run 语义；T2 默认值翻转后不变）。
+AgentConfig legacy_agent() {
+  AgentConfig a;
+  a.enable_turn_loop = false;
+  return a;
+}
+
+
 // 每个 case 用独立 temp dir, 避免相互污染 + 避免写 HOME
 fs::path make_temp_dir(const std::string& name) {
   auto dir = fs::temp_directory_path() / name;
@@ -88,7 +97,7 @@ TEST_CASE("E2E-1 resume 3 turns then restart keeps history intact",
     register_echo_loop_run(registry);
     auto bus = std::make_shared<agenticdsl::InMemoryBus>();
 
-    ChatSession session(nullptr, bus, &registry, AgentConfig{},
+    ChatSession session(nullptr, bus, &registry, legacy_agent(),
                         hermetic_session_config(), nullptr, nullptr, nullptr, nullptr,
                         &sm);
     for (int i = 0; i < 3; ++i) {
@@ -113,7 +122,7 @@ TEST_CASE("E2E-1 resume 3 turns then restart keeps history intact",
     token.leaf_node_id = leaf_node_id;
     token.model = "echo-v1";
 
-    ChatSession session(nullptr, bus, &registry, AgentConfig{},
+    ChatSession session(nullptr, bus, &registry, legacy_agent(),
                         hermetic_session_config(), nullptr, nullptr, nullptr, nullptr,
                         &sm, token);
 
@@ -277,7 +286,7 @@ TEST_CASE("A5.6 topic persistence grading marks slow-path with meta.persist",
   auto cfg = hermetic_session_config();
   cfg.enable_input_thread = true;
 
-  ChatSession session(nullptr, bus, &registry, AgentConfig{}, cfg, nullptr, nullptr,
+  ChatSession session(nullptr, bus, &registry, legacy_agent(), cfg, nullptr, nullptr,
                       std::move(input),
                       std::make_unique<agenticdsl::test::CapturingLogger>(), &sm);
 

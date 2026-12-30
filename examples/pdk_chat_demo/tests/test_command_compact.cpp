@@ -96,6 +96,7 @@ TEST_CASE("/compact without a session manager reports nothing to compact",
           "[pdk_chat_demo_dedup][compact][command]") {
   TempDirGuard tmp("not_opened");
   hydraforge::pdk::AgentConfig agent;
+  agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   agent.provider = "mock";
   hydraforge::pdk::SessionConfig sess;
   sess.persist_dir = tmp.path.string();
@@ -120,6 +121,7 @@ TEST_CASE("/compact never rewrites the session file (ADR-0079 v1.3 D15)",
   sm.get().flush_append(make_node("n1", "root"));
 
   hydraforge::pdk::AgentConfig agent;
+  agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   agent.provider = "mock";
   hydraforge::pdk::SessionConfig sess;
   sess.persist_dir = tmp.path.string();

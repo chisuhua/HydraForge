@@ -93,6 +93,7 @@ TEST_CASE("ChatSession emits session.persisted after successful save", "[chat_se
 
     TempDir tmp;
     AgentConfig agent_cfg;
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig session_cfg;
     session_cfg.persist_dir = tmp.str();
 
@@ -124,6 +125,7 @@ TEST_CASE("ChatSession does not emit session.persisted when save fails", "[chat_
     engine.set_interaction_bus(bus);
 
     AgentConfig agent_cfg;
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig session_cfg;
     session_cfg.persist_dir = "";  // 空目录 -> save_to_disk 返回 false
 
@@ -146,6 +148,7 @@ TEST_CASE("ChatSession emits user.input via EventBuilder", "[chat_session][event
     engine.set_interaction_bus(bus);
 
     AgentConfig agent_cfg;
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig session_cfg;
     session_cfg.persist_dir = "";  // 不触发持久化
 
@@ -176,6 +179,7 @@ TEST_CASE("ChatSession legacy path emits no turn/run events (harness is the sing
     engine.set_interaction_bus(bus);
 
     AgentConfig agent_cfg;   // enable_turn_loop 默认 false ⇒ 走 legacy loop/run
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig session_cfg;
     session_cfg.persist_dir = "";
 
@@ -205,6 +209,7 @@ TEST_CASE("ChatSession emits session.persist_request via EventBuilder", "[chat_s
 
     TempDir tmp;
     AgentConfig agent_cfg;
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig session_cfg;
     session_cfg.persist_dir = tmp.str();
 
@@ -245,6 +250,7 @@ TEST_CASE("ChatSession emits budget.checked via EventBuilder when exceeded", "[c
 
     TempDir tmp;
     AgentConfig agent_cfg;
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig session_cfg;
     session_cfg.persist_dir = tmp.str();
 

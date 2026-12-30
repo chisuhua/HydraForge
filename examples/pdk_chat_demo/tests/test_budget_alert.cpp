@@ -111,6 +111,7 @@ TEST_CASE("budget alert: exceeded triggers budget.checked event", "[budget][aler
 
     // 构造 ChatSession - chat() 内部会轮询并 emit budget.checked
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     agent.provider = "mock";
     agent.model = "test";
     agent.budget_limit_usd = 1.0;
@@ -162,6 +163,7 @@ TEST_CASE("budget alert: exactly at limit does not alert", "[budget][alert]") {
     REQUIRE_FALSE(engine->get_budget_controller().exceeded());
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     agent.provider = "mock";
     agent.model = "test";
     SessionConfig sess;
@@ -190,6 +192,7 @@ TEST_CASE("budget alert: bus callback does not touch TUI directly", "[budget][al
 
     // 构造 ChatSession (会 subscribe budget.checked)
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     agent.provider = "mock";
     agent.model = "test";
     SessionConfig sess;
@@ -246,6 +249,7 @@ TEST_CASE("budget alert: payload includes required fields", "[budget][alert]") {
     REQUIRE(engine->get_budget_controller().exceeded());
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     agent.provider = "mock";
     agent.model = "test";
     agent.budget_limit_usd = 2.5;

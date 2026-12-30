@@ -190,6 +190,7 @@ TEST_CASE("Real LLM: ChatSession with deepseek responds to user input", "[e2e][r
     REQUIRE(setup.value("success", false) == true);
 
     AgentConfig agent_cfg;
+    agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     agent_cfg.provider     = provider;
     agent_cfg.model        = model;
     agent_cfg.system_prompt = "You are a helpful assistant.";

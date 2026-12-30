@@ -48,6 +48,7 @@
     "loop_type": "react",
     "provider": "deepseek",
     "model": "deepseek-chat",
+    "enable_turn_loop": false,
     "system_prompt": "You are a helpful coding assistant with access to tools.",
     "tools": ["fs/read", "fs/write", "shell/exec", "code_review/run", "loop/meta_loop"],
     "timeout_ms": 300000,

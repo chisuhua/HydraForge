@@ -55,6 +55,7 @@ struct ChatSessionFixture {
         bus = std::make_shared<InMemoryBus>();
         engine->set_interaction_bus(bus);
         hydraforge::pdk::AgentConfig agent_cfg;
+        agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
         hydraforge::pdk::SessionConfig session_cfg;
         session_cfg.persist_dir = "";
         session = std::make_unique<ChatSession>(
@@ -75,6 +76,7 @@ struct ChatSessionFixtureEmpty {
         bus = std::make_shared<InMemoryBus>();
         engine->set_interaction_bus(bus);
         hydraforge::pdk::AgentConfig agent_cfg;
+        agent_cfg.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
         hydraforge::pdk::SessionConfig session_cfg;
         session_cfg.persist_dir = "";
         session = std::make_unique<ChatSession>(

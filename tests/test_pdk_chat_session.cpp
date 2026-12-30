@@ -50,6 +50,15 @@ using agenticdsl::test::InMemoryInputSource;
 
 namespace {
 
+// V6 T1 pin（ADR-0095 V6 / loop-default-path-convergence）：这些夹具显式选择旧缺省
+// `enable_turn_loop=false`（保持 legacy loop/run 语义；T2 默认值翻转后不变）。
+AgentConfig legacy_agent() {
+  AgentConfig a;
+  a.enable_turn_loop = false;
+  return a;
+}
+
+
 constexpr size_t kQueueCapacity = 32;
 
 // Fixture: 真 ToolRegistry + 真 InMemoryBus + loop/run 桩。
@@ -104,7 +113,7 @@ bool wait_for_queue_size(const ChatSession& session, QueueKind kind, size_t expe
 TEST_CASE("ChatSession ctor default nullptr safe no-op",
           "[pdk][chat_session][ctor]") {
   // Pattern 5 fail-safe: 全 nullptr 构造 + input_thread 默认关闭 → 不抛异常、不起线程
-  ChatSession session(nullptr, nullptr, nullptr, AgentConfig{}, SessionConfig{});
+  ChatSession session(nullptr, nullptr, nullptr, legacy_agent(), SessionConfig{});
   REQUIRE_FALSE(session.is_input_thread_shutdown());
   REQUIRE(session.history().empty());
 }
@@ -117,7 +126,7 @@ TEST_CASE("ChatSession explicit InMemoryInputSource classifies steering vs follo
   input->enqueue_input("/help");  // '/' 前缀 → steering
   f.cfg.enable_input_thread = true;
 
-  ChatSession session(nullptr, f.bus, &f.registry, AgentConfig{}, f.cfg, nullptr,
+  ChatSession session(nullptr, f.bus, &f.registry, legacy_agent(), f.cfg, nullptr,
                       nullptr, std::move(input),
                       std::make_unique<CapturingLogger>());
 
@@ -130,7 +139,7 @@ TEST_CASE("ChatSession explicit InMemoryInputSource classifies steering vs follo
 TEST_CASE("ChatSession steering priority is steering before follow-up",
           "[pdk][chat_session][steering]") {
   Fixture f;
-  ChatSession session(nullptr, f.bus, &f.registry, AgentConfig{}, f.cfg);
+  ChatSession session(nullptr, f.bus, &f.registry, legacy_agent(), f.cfg);
 
   REQUIRE(session.try_push_follow_up_for_test("follow-1"));
   REQUIRE(session.try_push_steering_for_test("/steer-1"));
@@ -149,7 +158,7 @@ TEST_CASE("ChatSession steering priority is steering before follow-up",
 TEST_CASE("ChatSession request_stop is no-op when no turn in flight",
           "[pdk][chat_session][cancel]") {
   Fixture f;
-  ChatSession session(nullptr, f.bus, &f.registry, AgentConfig{}, f.cfg);
+  ChatSession session(nullptr, f.bus, &f.registry, legacy_agent(), f.cfg);
   // current_cancellation_id_ 为空 → request_stop 早返回, 不 deref null registry
   REQUIRE_NOTHROW(session.request_stop());
   REQUIRE_FALSE(session.is_input_thread_shutdown());
@@ -160,7 +169,7 @@ TEST_CASE("ChatSession overflow rejects at capacity 32 and logs a warn",
   Fixture f;
   auto logger = std::make_unique<CapturingLogger>();
   auto* raw_logger = logger.get();
-  ChatSession session(nullptr, f.bus, &f.registry, AgentConfig{}, f.cfg, nullptr,
+  ChatSession session(nullptr, f.bus, &f.registry, legacy_agent(), f.cfg, nullptr,
                       nullptr, nullptr, std::move(logger));
 
   for (size_t i = 0; i < kQueueCapacity; ++i) {
@@ -175,7 +184,7 @@ TEST_CASE("ChatSession overflow rejects at capacity 32 and logs a warn",
 TEST_CASE("ChatSession chat routes through loop/run and returns its response",
           "[pdk][chat_session][chat]") {
   Fixture f;
-  ChatSession session(nullptr, f.bus, &f.registry, AgentConfig{}, f.cfg);
+  ChatSession session(nullptr, f.bus, &f.registry, legacy_agent(), f.cfg);
 
   auto result = session.chat("hello", {});
   REQUIRE(result.success);
@@ -187,7 +196,7 @@ TEST_CASE("ChatSession chat routes through loop/run and returns its response",
 TEST_CASE("ChatSession 5 sequential turns accumulate history",
           "[pdk][chat_session][concurrency]") {
   Fixture f;
-  ChatSession session(nullptr, f.bus, &f.registry, AgentConfig{}, f.cfg);
+  ChatSession session(nullptr, f.bus, &f.registry, legacy_agent(), f.cfg);
 
   for (int i = 0; i < 5; ++i) {
     auto result = session.chat("turn-" + std::to_string(i), {});
@@ -240,7 +249,7 @@ TEST_CASE("ChatSession cancellation propagates to in-flight loop/run",
         return r;
       });
 
-  ChatSession session(nullptr, f.bus, &blocking_registry, AgentConfig{}, f.cfg, registry);
+  ChatSession session(nullptr, f.bus, &blocking_registry, legacy_agent(), f.cfg, registry);
 
   std::thread canceller([&session]() {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -287,7 +296,7 @@ TEST_CASE("ChatSession does not call the LLM provider directly (loop/run is the 
   auto* raw = recorder.get();
   engine->set_llm_provider(std::move(recorder));
 
-  ChatSession session(engine.get(), f.bus, &f.registry, AgentConfig{}, f.cfg);
+  ChatSession session(engine.get(), f.bus, &f.registry, legacy_agent(), f.cfg);
 
   auto result = session.chat("test", {});
 
@@ -304,7 +313,7 @@ TEST_CASE("ChatSession with nullptr CancellationRegistry falls back gracefully",
   Fixture f;
   auto logger = std::make_unique<CapturingLogger>();
   auto* raw_logger = logger.get();
-  ChatSession session(nullptr, f.bus, &f.registry, AgentConfig{}, f.cfg,
+  ChatSession session(nullptr, f.bus, &f.registry, legacy_agent(), f.cfg,
                       nullptr,  // nullptr registry → Impl 自持 fallback
                       nullptr, nullptr, std::move(logger));
 

@@ -61,6 +61,7 @@ TEST_CASE("session persistence: save and restore across processes", "[session][p
     auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     agent.provider = "mock";
     SessionConfig sess;
     sess.persist_dir = tmp.str();
@@ -91,6 +92,7 @@ TEST_CASE("session persistence: corrupted JSON degrades gracefully", "[session][
     auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig sess;
     sess.persist_dir = tmp.str();
 
@@ -110,6 +112,7 @@ TEST_CASE("session persistence: stale cleanup removes old files", "[session][per
     auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig sess;
     sess.persist_dir = tmp.str();
 
@@ -147,6 +150,7 @@ TEST_CASE("session persistence: list_sessions scans persist_dir", "[session][per
     auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig sess;
     sess.persist_dir = tmp.str();
 
@@ -175,6 +179,7 @@ TEST_CASE("session persistence: schema version mismatch rejected", "[session][pe
     auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     SessionConfig sess;
     sess.persist_dir = tmp.str();
 
@@ -253,6 +258,7 @@ TEST_CASE("session persistence: JSONL is the single writer when a SessionManager
   auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
   AgentConfig agent;
+  agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   agent.provider = "mock";
   SessionConfig sess;
   sess.persist_dir = tmp.str();
@@ -277,6 +283,7 @@ TEST_CASE("session persistence: JSONL restore rebuilds history from the tree",
   auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
   AgentConfig agent;
+  agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   agent.provider = "mock";
   SessionConfig sess;
   sess.persist_dir = tmp.str();
@@ -313,6 +320,7 @@ TEST_CASE("session persistence: legacy JSON snapshot is migrated into the JSONL 
   auto bus = std::make_shared<agenticdsl::test::MockBus>();
 
   AgentConfig agent;
+  agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
   agent.provider = "mock";
   SessionConfig sess;
   sess.persist_dir = tmp.str();

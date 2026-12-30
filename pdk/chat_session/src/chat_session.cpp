@@ -886,6 +886,18 @@ ChatResult ChatSession::chat(const std::string& user_input, std::stop_token toke
     const bool harness_requested = impl_->agent_cfg.enable_turn_loop;
     const bool use_harness = harness_requested &&
                              impl_->turn_provider_ && impl_->harness_;
+
+    // ADR-0095 D2 / V3：有效开关为 false ⇒ 隐式 legacy loop/run（弃用对象）。
+    // 弃用信号（总线事件，**不改变** success / error_message / error_code / 路由；
+    // 不复活 `loop.*` 主题；判据按「有效值是否为 false」写 —— D1 的 bool 不区分未设置/显式 false）。
+    if (!harness_requested) {
+        impl_->emit_topic(
+            "chat.turn_loop.deprecated",
+            nlohmann::json{{"enable_turn_loop", false},
+                           {"hint", "enable_turn_loop=false selects the legacy loop/run path "
+                                    "(deprecated); set enable_turn_loop=true with a turn provider"}},
+            nlohmann::json{{"session_id", session_id_}}, /*persist=*/false);
+    }
     if (harness_requested && !use_harness) {
         result.success = false;
         result.error_message =

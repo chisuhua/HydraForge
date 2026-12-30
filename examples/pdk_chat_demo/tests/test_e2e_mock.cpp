@@ -244,6 +244,7 @@ TEST_CASE("ChatSession routes through loop/run even when LLM provider is set", "
     engine->set_llm_provider(std::move(mock));
 
     AgentConfig agent;
+    agent.enable_turn_loop = false;  // V6 T1 pin (ADR-0095 V6 / loop-default-path-convergence)
     agent.provider = "mock";
     agent.model = "test";
     agent.loop_type = "react";
