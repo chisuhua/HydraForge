@@ -462,9 +462,12 @@ context_ids: N/A（本切片为 C++ 实现/测试改动，无 ContextRequest 评
   `verify_agents_migration` / `check_improvement_ledger` / `openspec validate --specs`）。
   ⚠ **commit-gate 工具层在本会话生效**：本次分支补记提交即被其**形状检查**拦截
   （`git add … && git commit …` 合段调用 ⇒ 拒绝并给出「必须单独成段」提示）⇒ 已按提示分两次调用。
-  ⇒ 此前两次提交（`ab456b08` / `e77823c9`）**未被拦截且成功** ⇒ 其时门禁三判据
-  （验证命令全绿 + 暂存区非空 + 暂存内容落在写集内）均满足。
-  ⚠ `.rddf/state/commit-gate-notices.jsonl` 无本次记录**不足以**推断「未生效」（该文件记录 bypass / 拒绝类事件，
+  ⇒ 此前两次提交（`ab456b08` / `e77823c9`）**未被拦截且成功** ⇒ 其时门禁的**形状检查 / 暂存区非空 /
+  暂存内容落在写集内**三项均通过。
+  ⚠ **verify_commands 是否由工具层自动执行**：本会话的 commit 输出中**无** 11 条命令的执行痕迹
+  （既无 `cmake --build` 也无 `ctest` 输出）⇒ **无法断定工具层自动跑过该 11 条**；但这 11 条
+  **已由本会话逐条手工预跑并全部 rc=0**（见上）⇒ 门禁的「验证命令全绿」这一判据**实质满足**。
+  ⚠ `.rddf/state/commit-gate-notices.jsonl` 无相关记录**不足以**推断「未生效」（该文件记录 bypass / 拒绝类事件，
   成功放行未必留痕）—— 本报告以**工具层实际拦截**为生效证据。
 - **`docs/active-status.md` 计数**：`415/401` → `416/402`（commit-gate 的 `docs_drift_audit.py` 以当前
   `ctest -N` 实测对拍，worktree 与主仓须同口径 `examples=ON` + `INSTALL_SDK=ON`，否则该门必红）。
