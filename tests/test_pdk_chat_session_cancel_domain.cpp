@@ -42,3 +42,28 @@ TEST_CASE("V4: cancellation leaves no residual cancellation registration",
   hydraforge::pdk::testing::assert_cancel_case(cancelled, CancelTrigger::RequestStop);
   hydraforge::pdk::testing::assert_zero_residual(cancelled, /*expect_success=*/false);
 }
+
+
+// ---------------------------------------------------------------------------
+// ADR-0095 V4 · 「工具执行中停止 run」补证（切片 `loop-harness-tool-cancel-evidence`）
+//
+// ⚠ 上方 4 条用例与共享断言体**逐字节不动**（AC-9：仅追加）—— 本组用例用**并列**的
+//   `run_tool_cancel_case` / `assert_tool_cancel_case`（共享头 `tests/test_helpers/lc9_cancel_domain.h`）。
+// ⚠ 覆盖 ADR-0095 V4 的第 5 项「工具执行中」：① `request_stop()` 取消、② 外部 `chat(token)` 取消；
+//   两条用例各断言工具侧（进入 / 观测到取消 / 取消域可得）与 run 级（`cancelled` + 事件计数 +
+//   provider 不进第 2 轮 + 注册项零残留）。
+// ⚠ 协作式语义：不承诺抢占不配合 `ctx.cancel_token` 的工具线程；`max_turns` 留一 turn 余量
+//   （`agent_harness.cpp:387` 的 `max_turns` 判定先于 `:399` 的取消检查）。
+// ---------------------------------------------------------------------------
+
+TEST_CASE("V4: request_stop() cancels a tool that is executing",
+          "[lc9][v4][cancel][tool]") {
+  const auto obs = hydraforge::pdk::testing::run_tool_cancel_case(CancelTrigger::RequestStop);
+  hydraforge::pdk::testing::assert_tool_cancel_case(obs, CancelTrigger::RequestStop);
+}
+
+TEST_CASE("V4: external stop_token cancels a tool that is executing",
+          "[lc9][v4][cancel][tool]") {
+  const auto obs = hydraforge::pdk::testing::run_tool_cancel_case(CancelTrigger::ExternalToken);
+  hydraforge::pdk::testing::assert_tool_cancel_case(obs, CancelTrigger::ExternalToken);
+}

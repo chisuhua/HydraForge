@@ -70,6 +70,15 @@ future tracker**（移出会把可达回归从 CI 机械门禁降级为无人读
   不给不配合 `ctx.cancel_token` 的工具体做抢占（协作式语义不变）。
 - 不动 examples 树薄壳（共享 helper ⇒ 两树断言体自动单源）；不新建 openspec change（由 rdd-builder P0 创建）。
 
+## 关键场景
+
+1. **工具执行中 `request_stop()` 取消**：harness 路径（`enable_turn_loop=true` + L3 provider + 能力位 `true`）下，provider 第 1 轮返回一次工具调用 ⇒ harness 进入 `execute_tool_calls` ⇒ 阻塞型 contextual 工具（经 `register_tool_function_contextual` 注册 ⇒ 拿得到 `ctx.cancel_token`）进入后置位 `tool_started`；此时 `request_stop()` 触发 ⇒ 工具侧 `std::stop_callback` 被唤醒并记 `saw_cancel` ⇒ 工具批次返回 ⇒ 下一 turn 的取消检查点（`agent_harness.cpp:399-407`）以 `stop_reason="cancelled"` + `harness.run.error`（`error_code=Cancelled`）早退 ⇒ `chat()` 返回 `success == false`。
+2. **工具执行中外部 `chat(token)` 取消**：同上，但取消由调用方传入的 `std::stop_token` 触发（经 `std::stop_callback` 桥接到同一 source ⇒ 同一 `RunScope.cancel_token`）⇒ 断言集合与场景 1 一致。
+3. **run 级取消形态**：两条用例各断言 `stop_reason == "cancelled"`（且 `!= "max_turns"`）、`harness.run.error` 计数 == 1 且 `error_code == "Cancelled"`、`error_message` 含 `"cancelled before turn"`、`harness.run.done` 计数 == 0、`harness.turn.end` 计数 == 1（`decision == "tool_call"`）、provider `generate_calls == 1`（第 2 次为哨兵 ⇒ 取消检查点失效即红）、`loop/run` spy == 0。
+4. **注册项零残留**：每条用例在 worker 启动前采样 `registry_baseline`（== 0）；`worker.join()` + `bus->wait_for_drain()` 后 `CancellationRegistry::active_count()` 回到基线。
+5. **边界：协作式不抢占 + `max_turns` 末轮优先级**：本切片只承诺**配合** `ctx.cancel_token` 的工具被唤醒，不承诺抢占不配合的工具线程；`max_turns` 显式留余量（`agent.max_turns = 4`）—— `agent_harness.cpp:387-397` 的 `max_turns` 判定**先于** `:399` 的取消检查 ⇒ 工具批次恰为末轮时表现为 `max_turns` 而非 `cancelled`（既有语义边界，不在本切片偷改）。
+6. **不代勾**：补证完成 ≠ V4 `[x]` —— ADR-0095 `:96` 保持 `- [ ]`，回填由 architect 在验收后执行（AC-13）。
+
 ## Acceptance Criteria
 
 - [ ] **AC-1（范围锁）**：`git diff --name-only <change-base> -- src/ pdk/ include/ tests/CMakeLists.txt CMakeLists.txt examples/ docs/adr/ .rddf/roadmap/objectives/` **全空**；仅改动（或新增）`tests/test_pdk_chat_session_cancel_domain.cpp` 与 `tests/test_helpers/lc9_cancel_domain.h`，另加新验收报告与 objective §11 台账登记。零生产改动、零 CMake 改动、零 ADR/Gate 3/T1/T2/demo pin 改动。
