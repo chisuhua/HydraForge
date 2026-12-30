@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-29T23:04:21.969663+00:00",
+  "updated_at": "2026-12-30T00:17:56.244093+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -758,9 +758,15 @@
     {
       "added_at": "2026-12-29T11:37:39.558439+00:00",
       "name": "adr-0023-v1-1-subengine-wire-envelope",
-      "status": "in_worktree",
+      "status": "archived",
       "tasks_total": 7,
-      "tasks_done": 7
+      "tasks_done": 7,
+      "archived_at": "2026-12-30T00:17:55.800340+00:00",
+      "archive_commit_sha": "9366b128aa47ec5be67c1a902c5231f191cb3305",
+      "implementation_commit_sha": "52aaeb4903fdddf696a8f4e40d2ec94396a28c91",
+      "plan_path": ".rddf/plans/adr-0023-v1-1-subengine-wire-envelope.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
     }
   ]
 }

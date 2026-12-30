@@ -3,6 +3,7 @@ revision_count: 1
 last_feedback_id: feedback-20261229-001
 last_feedback_at: '2026-12-29T09:02:22+00:00'
 feedback_status: resolved
+状态: "✅ **已完成并归档**（2026-12-30 归档）"
 ---
 
 # adr-0023-v1-1-subengine-wire-envelope
