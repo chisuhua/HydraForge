@@ -13,7 +13,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-27 立项；oracle 方案 D 裁决已出；**作者已于 2026-12-27 14:52 UTC 签批 5 项打包内容**（issue #30，cooling-off **不覆盖**）⇒ 生效动作待 **2026-12-28 12:50 UTC** 到期后执行同一原子动作；**D-A7 补充口径（objective 口径消歧 + V6 时点拆分）已获作者补充签批（2026-12-27 15:47 UTC，oracle REJECT 后按意见修订，见审稿记录 §六）；cooling-off 沿用原起点 ⇒ 到期 2026-12-28 12:50 UTC；生效前 T1 不得实施**）；**2026-12-29 状态更新**：ADR-0095 v1.1 amendment 已于 **2026-12-28 生效**（生效原子动作 commit `7ff31330`，amendment 状态 `✅ Approved`，批准日期 2026-12-27）⇒ 生效前置条件已满足，**T1 可开工**（经 rdd-builder P0 进 change；T1 范围 = 本文 T0/T1/T2 拆分中的 T1 行）
+## Status: ✅ SHIPPED（2026-12-31：ADR-0095 v1.1 amendment T1 切片归档 —— 实现 commit `ad28f094`（根树 `tests/test_pdk_chat_session_route_matrix.cpp`：126 格四态路由矩阵 + `kExpectedDefaultTurnLoop=false` 字面量 + DefaultContract 四处对拍 + V3 弃用信号断言，3 cases / 509 assertions；V3 信号 `chat.turn_loop.deprecated` 在 `harness_requested==false` 时发总线事件 + `docs/adr/adr-0068` Appendix A 登记；V6 T1 前置：`examples/pdk_chat_demo/config.json` pin `enable_turn_loop:false` + 42 个 C 类构造点显式 pin + `docs/architecture/loop-default-path-v6-migration-list.md` 机读清单；EXP-1..4b 实测 54/36/18/90/45 格失败）；验收报告 `.rddf/reviews/loop-default-path-convergence-verify.md`（15/15 AC 机判 + 403/403 `-LE must_realllm` + no-examples 构建）；归档 `openspec/changes/archive/2026-12-31-loop-default-path-convergence/` + `openspec/specs/loop-default-path-convergence/spec.md`；**T2（翻转三处默认值 + ADR-0095 V1 `[x]` + V6 收尾）不在本次范围，Gate 3 放行后另切片**）
 
 ## metis 结论（2026-12-27 · 立项 gap 分析，预算 1 轮）
 

@@ -1,0 +1,39 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "loop-default-path-convergence",
+  "current_phase": "phase-3",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=8>2 AND tasks=4>3 AND conflict: active worktree for change 'adr-0023-v1-1-subengine-wire-envelope'",
+    "decided_at": "2026-12-30T12:29:58.301048",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/loop-default-path-convergence",
+  "branch": "openspec/loop-default-path-convergence",
+  "execution_status": "completed",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "archived",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-loop-default-path-convergence.json",
+  "updated_at": "2026-12-30T19:15:54.238759+00:00",
+  "improvement_name": "loop-default-path-convergence",
+  "artifact_baseline": {
+    "openspec/changes/loop-default-path-convergence/.openspec.yaml": "801c93bd7020ebc579b659b6e2e8b1df6a1b5c3e2adfffcba05cc692ae51f16a",
+    "openspec/changes/loop-default-path-convergence/proposal.md": "3eb409311b1f3dc250f00f980b607a7eded08d550c1afde9257b3a54bf1d5391",
+    "openspec/changes/loop-default-path-convergence/specs/loop-default-path-convergence/spec.md": "d3f5cc09140f69112b7d71622cef38f1dd9de2a447c4fb954322399c98c77b3d",
+    "openspec/changes/loop-default-path-convergence/tasks.md": "5b06de50289e7f50267c5ff2d8b07f699e4c9d3730415152a4315b61e624abf2",
+    ".rddf/plans/loop-default-path-convergence.md": "e3208cf8820308082db17b1371264897e00b1d610650431d663a3e672f9ba591"
+  }
+}

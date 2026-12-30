@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-30T11:52:30.127762+00:00",
+  "updated_at": "2026-12-30T19:14:30.604628+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -777,6 +777,18 @@
       "archived_at": "2026-12-30T11:52:29.578075+00:00",
       "archive_commit_sha": "0d7841629a64f3ce796e2da720284598ae0cdea1",
       "plan_path": ".rddf/plans/loop-harness-tool-cancel-evidence.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-30T12:16:18.506483+00:00",
+      "name": "loop-default-path-convergence",
+      "status": "archived",
+      "tasks_total": 4,
+      "tasks_done": 4,
+      "archived_at": "2026-12-30T19:14:30.121146+00:00",
+      "archive_commit_sha": "7e5a275bc928271fb936d31fbe1ec10cffe8ac7d",
+      "plan_path": ".rddf/plans/loop-default-path-convergence.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
     }
