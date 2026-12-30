@@ -650,6 +650,11 @@ NON_IMPLEMENTED_SYMBOLS = {
     # 误当待实现类名。与 `PDK_CONTRACT_DEPS` 同族。
     "PDK_HEADER_DEPS",
     "PDK_EXTRA_PUBLIC_HEADERS",
+    # ADR-0095 v1.1 amendment（2026-12-28 生效后触发）：`SKIP` 是 Catch2 的**豁免标签名**
+    # （与 `[.]` / `[!shouldfail]` / `must_realllm` 并列出现在两处**禁项**表述里），
+    # 不是 C++ 类；反引号提取把它当候选类 ⇒ 假阳性（根治方，见
+    # `adr-0095-v1-1-amendment-verification-routing-matrix-impl-scope.md` §🚫 非类符号）。
+    "SKIP",
 }
 
 

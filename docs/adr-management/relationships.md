@@ -3,7 +3,7 @@
 > 本文件由 `tools/adr_relationships.py` 自动生成，**请勿手动编辑**。
 > 任何手动修改会在下次运行时被覆盖。
 > 最后更新: 由 `tools/adr_relationships.py` 生成（运行时刻见 git commit 时间戳）
-> ADR 总数: 124
+> ADR 总数: 125
 
 ---
 
@@ -128,6 +128,7 @@
 | adr-0093 | AGENTS.md 定位为 agent 运行时契约（不再承载流水账） | ✅ Approved | Unknown |  |
 | adr-0094 | harness → meta-loop 桥接：单一工具 `loop/meta_loop` + 子引擎隔离 | ✅ Approved | Unknown |  |
 | adr-0095 | ChatSession 默认控制路径收敛与 legacy 隐式 fallback 处置 | ✅ Approved | Unknown |  |
+| adr-0095 | ADR-0095 v1.1 amendment 实施范围审计 | 📋 Audit | Unknown |  |
 | adr-0095 | ADR-0095 v1.1 amendment: 路由兼容矩阵的可机判形态（Route Matrix Verifiability） | ✅ Approved | Unknown |  |
 | adr-0096 | ADR-0096 Loop Execution Scope Authority 实施范围审计 | ✅ Approved | Unknown |  |
 | adr-0096 | run 级执行作用域是 provider、取消、预算与用量归属的跨层权威 | ✅ Approved | Unknown |  |
@@ -259,6 +260,7 @@ graph TD
     adr_0093["adr-0093: AGENTS.md 定位为 agent 运行时契约（不再承载流水账）"]
     adr_0094["adr-0094: harness → meta-loop 桥接：单一工具 `loop/meta_l"]
     adr_0095["adr-0095: ChatSession 默认控制路径收敛与 legacy 隐式 fallback"]
+    adr_0095["adr-0095: ADR-0095 v1.1 amendment 实施范围审计"]
     adr_0095["adr-0095: ADR-0095 v1.1 amendment: 路由兼容矩阵的可机判形态（Ro"]
     adr_0096["adr-0096: ADR-0096 Loop Execution Scope Authority "]
     adr_0096["adr-0096: run 级执行作用域是 provider、取消、预算与用量归属的跨层权威"]
@@ -284,7 +286,7 @@ graph TD
     adr_0020 -.->|supersedes| adr_0006
 ```
 
-> 图中包含 124 个节点、13 条依赖边、2 条替代边。
+> 图中包含 125 个节点、13 条依赖边、2 条替代边。
 > 渲染说明：实线 (`-->`) 表示依赖关系；虚线带标签 (`-.->|supersedes|`) 表示替代关系。
 
 ---
@@ -318,7 +320,7 @@ graph TD
 | ⛔ Superseded | 1 |
 | 🔍 Proposed | 7 |
 | 📋 Reserved | 2 |
-| 📋 Audit | 32 |
+| 📋 Audit | 33 |
 
 ---
 
