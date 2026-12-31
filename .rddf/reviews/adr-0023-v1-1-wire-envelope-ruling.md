@@ -176,6 +176,8 @@ T1/T2 与 demo pin · `IToolExecutionBackend` 签名 · `examples/` 既有断言
 | ABI 先例 | `.rddf/reviews/loop-subengine-policy-audit-v2-v4-closure-abi.md` |
 | 源码结构 | `tests/CMakeLists.txt:326` 只给 `test_loop_parent_policy_propagation` 加 `-Wl,--export-dynamic`；`tests/CMakeLists.txt:305` `file(GLOB)`；`test_loop_parent_policy_propagation.cpp:467-477` dlopen 先例 |
 
+> **区分注（2026-12-31 architect 补记，不阻塞）**：本表「子引擎工具集封闭」行指**子引擎 registry**（`clear_default_builtin_tools` 清掉 `web_search`/`get_weather`/`calculate` 后由 `pdk_register_tools` 显式注册的 `loop/decide_react` / `finish` / `loop/process_task` / `loop/execute_plan` / `llama-default`）；它**不是**「外层桥接工具集」= 宿主 registry 既有项 + `pdk_register_tools` 注册的 9 个 `loop/*` 工具 —— 后者是封闭有限字面集（`InvalidParams` / `Cancelled` / `PermissionDenied` / `ProviderNotConfigured` / `BudgetExhausted` / `Unknown` 及子引擎透传码；其中 `ProviderNotConfigured` 本身即非枚举扩展码），**不能**产生调用方传入的任意自定义串（`VendorProprietaryCode` 只能经自建 `DSLEngine` 载体 + 父侧探针三投影证明）。两集合不得互引（详见 improvement §S4「论证（封闭字面集 · 不是「枚举封闭」）」）。
+
 ## 三、选项对比（Q1 / Q2）
 
 ### Q1
@@ -318,3 +320,14 @@ critic 验证建议（交 builder/verifier）：`BudgetExhausted` 双路径各 1
 - `enum class ErrorCode` 条目数 **19**（未变）。
 - 四门禁（落盘后复跑）：`adr_lint.py` rc=0（无 warning）· `check_adr_status_parity.py` rc=0 · `docs_drift_audit.py` rc=0 · `doc_metrics.py` rc=0。
 - 代码零改动（`git diff --name-only -- src/ pdk/ include/ tests/ examples/` 为空）。
+
+---
+
+## 八、V1 终态回填回执（2026-12-31 · architect）
+
+- **裁决来源**：oracle 2026-12-30 裁决 = **选项 1 + 条件 C**（A′ 的 5 码 wire 路径 + 1 码 `BudgetExhausted` 预算入口足以闭合 V1；无需 v1.2 amendment / 作者批准 / 24h cooling-off）。
+- **已按 C1/C2 回填**：`docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md` `:90`（`- [x]` + 闭合注：5 码内层 `handle_tool_errors` 信封 + 1 码 `BudgetExhausted` 预算准入 typed 码经 `loop/run` 桥接信封 = 6 码工具信封经三投影）与 `:10`（AC 映射 / 闭合口径去掉「V1 未勾 ⇒ 未整体闭合」）；**判据句与 ④ 原文逐字未改**；写集仅此两行（C3）。
+- **回填依据**：验收报告 `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-verify.md`（AC-1..AC-19 全过；根树 `tests/test_subengine_wire_envelope.cpp` 12 cases / 324 assertions；`ctest -LE must_realllm` 402/402）、实现 commit `ab456b08`、归档 `openspec/changes/archive/2026-12-30-adr-0023-v1-1-subengine-wire-envelope/`、ABI 判定 `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-abi.md`（breaking；PDK 发布面零影响）。
+- **对 objective `done-when #4`**：只记「本 amendment 不再构成未勾阻塞项」，**不宣告整体达成**（C2）。
+- **回填后核验**：V 计数 `5/0`；四门禁 `adr_lint` / `check_adr_status_parity` / `docs_drift_audit` / `doc_metrics` 全绿。
+- **已知 as-of 残留（按 C3 写集未动）**：`:93` V4 括注内「缺口归 V1（未闭合）」为 2026-12-29 当时快照；如需同步另走一次微回填。

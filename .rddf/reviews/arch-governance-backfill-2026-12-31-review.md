@@ -1,0 +1,22 @@
+# architect 治理回填批审查记录（2026-12-31 · arch）
+
+- **对象**：
+  - `docs/adr/adr-0023-v1-1-amendment-tool-error-envelope.md` `:10` / `:90`（V1 终态回填；oracle 2026-12-30「选项 1 + 条件 C」）
+  - `.rddf/reviews/adr-0023-v1-1-wire-envelope-ruling.md` §2.2 区分注 + §八 回填回执
+  - `docs/adr/adr-0095-default-loop-path-convergence.md` `:12` / `:96`（V4 终态回填）
+  - `docs/adr/adr-0094-meta-loop-harness-bridge.md` `:91` / `:109`（2026-12-31 现行口径注）
+  - 新增 `.rddf/reviews/adr-0096-e1-5-tls-whitelist-ruling.md`（E1.5 V1-e 行号白名单 → 符号锚点裁决）
+- **审查链**：oracle 首轮 REJECT（仅 ADR-0094 新注过度声称）→ 按底稿修正 → oracle 复审 APPROVE → critic 1 轮 `APPROVE_WITH_CONDITIONS`（0 BLOCKER / mergeable: yes / scope_exceeded: false）
+- **oracle 首轮**（`ses_d364c2db3ffeSVZBFYhGSgimmo`）**判定: REJECT** —— 唯一阻断 = ADR-0094 `:91` / `:109` 新注对「用量账本 / Q6 预算收口」与「审计/事件」的过度声称（实测：`RunLedger::submit/admit` 生产接线仅 `agent_harness.cpp:449,620` 的 harness 自身 `llm_call`；`pdk/loop_agent` 对 `run_ledger` 引用为 0；`tokens_used` 投影仍不含 meta-loop token（同 ADR-0094 V2 `:116` 与 `test_meta_loop_bridge.cpp:414-421`）；审计 sink 父侧可读须显式传 `ToolCallContext.subengine_audit_sink`，未注入时为调用期内部 sink、父侧不可读；内层 `tool.execution.*` 事件同样未接；父 run 限额按启用项生效/默认关闭）。
+  - 处置：按 oracle 底稿改写 `:91` 与 `:109` 两行（仍只动这两行）；E1.5 裁决 3 处落地陷阱（文件作用域声明归属 / 跨行 `register_tool_function` + 匿名 lambda + 剥离注释与字符串 / 按 occurrence 计上界）与笔误已采纳；V4 `0d784162` 标签改中性「落地 commit」；ADR-0023 `:90` R1/R2 指针写明出处。
+- **oracle 复审**：**判定: APPROVE** —— 上轮阻断 5 点逐点闭合；非阻断修改亦核对无误且未越写集。
+- **critic**（`ses_d3641b8eeffeqizRHks6AwIg4s`，`review_profile: arch`）：**APPROVE_WITH_CONDITIONS / mergeable: yes / scope_exceeded: false / BLOCKER 0**。
+  - SHOULD_FIX 1：E1.5 裁决「未来 ADR-0096 V1 括注指针回填」不应可选 → **已升级为 `e1-5-tls-whitelist-symbol-anchor` 的必备 AC**（`adr-0096-e1-5-tls-whitelist-ruling.md` §三.1）。
+  - NIT 1：ADR-0094 新注行号补 as-of 锚点 → **已补**（「行号 as-of `64089ff7`」）。
+  - NIT 2：回执自述门禁为时点快照 → 落盘后已复跑四门禁（见下）。
+- **落盘后校验（2026-12-31）**：
+  - 判据句与 ④ 原文逐字比对（`git show HEAD:file` vs 工作树）：ADR-0023 `:90` 判据句 identical = True；ADR-0095 `:96` 判据句 identical = True。
+  - V 计数：ADR-0023 `[x] **V` = 5 / `[ ] **V` = 0；ADR-0095 唯一 `[x]` = V4（其余 6 项 `[ ]`）。
+  - 生产代码零 diff：`git diff --name-only -- src/ pdk/ include/ tests/ examples/` = 0 行。
+  - 四门禁：`adr_lint.py` rc=0 · `check_adr_status_parity.py` rc=0（对拍 86 份 / 不一致 0）· `docs_drift_audit.py` rc=0（0 DRIFT / 0 WARNING）· `doc_metrics.py` rc=0。
+- **未在本批（移交 / 披露）**：ADR-0023 `:93` V4 括注「V1（未闭合）」as-of 残留（C3 写集外，回执已披露）；objective `:191` 旧快照（planner append-only 订正）；ADR-0096 D4 决策正文与 RunLedger 接线落差（另案排查）；E1.5 新切片立项（planner，需用户确认）。

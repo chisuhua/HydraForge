@@ -88,7 +88,7 @@
 | §2.9-2 YIELD / `paused_at` | 子引擎 `Autonomous` ⇒ `paused_at` 不生效；桥接不得依赖它 |
 | §2.9-3 DSL 不得决定「再来一轮」 | 模板为单次 `generate_subgraph`（无回边/自环）；生成图的再生成轮次在同一 turn 内 |
 | M1 迭代不是 turn | 成立（工具调用在 turn 内；不产生 turn 事件） |
-| M2 预算分层且不可逃逸 | **仅 per-invocation 成立**；跨层（Q6）未解决（见 D4） |
+| M2 预算分层且不可逃逸 | **仅 per-invocation 成立**（2026-12-21 as-built；跨层 Q6 当时未解决，见 D4）→ **2026-12-23 E2 起现行口径**：harness 自身 `llm_call` 在 run scope 路径按 ADR-0096 D3 父子限额真值表 / 原子预留执行（父 run 限额按启用项生效，默认未启用时不构成跨层硬上限）；meta-loop 子引擎内层 `generate_subgraph` 调用尚未接入 RunLedger 准入，仍按子引擎 per-invocation 局部预算、跨层 Q6 未闭合（见 `:109` ③ 现行口径注）；scope 未命中与显式 legacy 兼容路径仍按原口径 |
 | M3 命名空间隔离 / M4 终止可判 / M5 失败可恢复 | 沿用 `generate_subgraph` 既有行为，不变 |
 | M6 可观测（缺 `dsl.*` 事件） | **不覆盖**（Q5 未决，见 D6） |
 | M7 组合单向 / M8 注入口唯一 | 成立（turn → meta 单向；不改注入口） |
@@ -106,7 +106,7 @@
 ## 四、后果 / 代价
 
 - **正面**：turn → meta 首次有可运行、可测试、可文档化的生产路径；不新增循环持有者；改动面限定在 `pdk/loop_agent` 注册 + 一个 `lib/loop` 模板 + 测试 + `ExecutionResult.error_code` 的 additive 填充。
-- **负面 / 代价**：生成图本期只能调白名单内置工具（宿主工具不可达 ⇒ 真实编码任务用不了，属阶段性边界）；无中途取消/超时打断；内层调用无事件/审计；harness 用量账本不含 meta-loop token；总成本按调用次数放大（Q6 未解决）。
+- **负面 / 代价**：生成图本期只能调白名单内置工具（宿主工具不可达 ⇒ 真实编码任务用不了，属阶段性边界）；无中途取消/超时打断；内层调用无事件/审计；harness 用量账本不含 meta-loop token；总成本按调用次数放大（Q6 未解决）。（**2026-12-31 architect 现行口径注**（行号 as-of `64089ff7`）：上列为 2026-12-21 as-built 记录；后续切片收口现状如下，均非解除全部已知限制 —— ①「无中途取消/超时打断」：scope 命中路径经 ADR-0096 E1 已支持协作式取消（配合 `stop_token` 的 provider，见 §五 V7；`max_duration_sec` 仍只在收尾/YIELD 检查）；②「内层调用无事件/审计」：子引擎内部已注入审计 sink（ADR-0097 D1/D3/V4，`apply_loop_subengine_contract`，`pdk/loop_agent/src/pdk_entry.cpp:825,275-300`），但父侧可读须由调用方显式传入 `ToolCallContext.subengine_audit_sink`，未注入时为调用期内部 sink、父侧不可读（`pdk_entry.cpp:275-277`；ADR-0097 V4），生产 harness 默认未注入该字段；内层 bus 事件（`tool.execution.*` 与 `dsl.*`）仍未接外层 bus，`dsl.*` 仍 Q5 未决；③「harness 用量账本 / 总成本跨层上限（Q6）」：RunLedger 单账本与父子预算机制已落地（ADR-0096 V3/V4 已闭合），但生产接线目前仅覆盖 harness 自身 `llm_call` 的准入/结算（`pdk/chat_session/src/agent_harness.cpp:449,620`），meta-loop 子引擎内层 `generate_subgraph` 调用尚未接入 RunLedger 预留/入账 ⇒ run scope 路径下 `tokens_used` 投影仍不含 meta-loop token（同本 ADR V2 与 `test_meta_loop_bridge.cpp:414-421`），meta-loop 用量仍只经 `CostTrackingDecorator` 累加父 `CostTracker` USD 成本；meta-loop 内层调用仍受 per-invocation `/__meta__` 局部预算约束，父 run 限额按启用项生效（默认关闭，`chat_session.cpp:936`），跨层 Q6 对 meta-loop 内层调用仍未闭合；scope 未命中 / 显式 legacy 兼容路径（ADR-0096 D5）仍按原口径。）
 - **风险**：`tls_parent_provider` 生命周期（裸指针、thread_local：并行批次 fail、宿主替换 provider 即失效）；`exposure`/审批缝的实现耦合（ADR-0092 已登记过渡约束）；模板缺 `/__meta__` 预算即无限制（守卫测试锁死）；`context` 线型若不按 D1 声明会在 Strict 校验链被拒（V1 经 `CoordinatorBackend` 断言）。
 - **回滚路径**：移除 `loop/meta_loop` 工具注册 + `lib/loop/meta_loop.agent.md` + 测试即可；`error_code` 填充是 additive，但 `ExecutionResult::is_retryable()` 是既有读者 —— `ToolNotRegistered` 会把「nullopt + success=false ⇒ true」翻成 `false`（`src/` 无生产消费者、仅测试），该语义翻转须在 change 的 design.md 登记（`BudgetExhausted` 两态同为 retryable=true，无翻转）。
 
