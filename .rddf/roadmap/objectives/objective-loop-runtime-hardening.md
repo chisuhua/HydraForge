@@ -191,6 +191,8 @@ ADR-0096 头部「残留子项归属」行登记的 8 个未覆盖子项（V1/V2
   另：ADR-0023 v1.1 的 **V1–V5 全部 5 条仍未勾**（实测 `grep -c '^- \[x\]' = 0` / `^- \[ \] = 5`）⇒ done-when #4（**2026-12-29 订正**：上行为**回填前快照** —— architect 已于 `981a6f35` 回填该 amendment 的「关联 change」指针（→ `.rddf/improvements/tool-error-envelope-wire-code.md` ✅ SHIPPED，轻量路径无 openspec change）并勾选 **V2–V5**（实测 `grep -c '^- \[x\]' = 4`），**V1 仍未勾**（`^- \[ \] = 1`）；V1 ③ 段（子引擎→桥接→harness）为**真实丢码实现缺口**而非纯测试缺口 ⇒ 归属具名切片 `adr-0023-v1-1-subengine-wire-envelope`（需实现修复 + 补测试）⇒ done-when #4「ADR-0023 v1.1 V1–V5 全部有证据」**仍未达成**；ADR-0094 `:4` 头行已由 architect 于 `c02fe756` 订正）
   「ADR-0023 v1.1 V1–V5 全部有证据」**未达成**；ADR-0094 `:4` 头行「D4 / D6 仍 pending E2」亦已过时（E2 已 ship 且正文 `:67`/`:80` 有迁移注记）⇒ 同属 architect 侧回填扫尾。
 
+  **2026-12-31 planner 订正（append-only，不改写上方 2026-12-29 快照）**：architect 已于 `c1bfc543`（2026-12-31）按 oracle 2026-12-30「选项 1 + 条件 C」回填 **ADR-0023 v1.1 V1 `[x]`**（V 计数实测 **5/0**；补证切片 `adr-0023-v1-1-subengine-wire-envelope` 已归档，验收报告 `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-verify.md`，实现 commit `ab456b08`；裁决记录 `.rddf/reviews/adr-0023-v1-1-wire-envelope-ruling.md` §八）⇒ 上段「V1 仍未勾 / done-when #4 仍未达成」为 2026-12-29 快照；**本 amendment 不再构成 `done-when #4` 的未勾阻塞项**（`done-when #4` 整体是否达成以该 done-when 自身逐条核验为准，不由此行宣告）。同批另回填 **ADR-0095 V4 `[x]`**（补证切片 `loop-harness-tool-cancel-evidence` 已归档，落地 commit `0d784162`，验收报告 `.rddf/reviews/loop-harness-tool-cancel-evidence-verify.md`）—— **V4 `[x]` ≠ Gate 3 开**：Gate 3 四条件（§9.2）未变、仍须逐条同时满足，条件 2 的「取消无回归（V4 证据）」子项已具备 ADR 勾选但其余子项按 §9.2 原文核验（不解除 demo pin、不授权提前翻默认值）；同批另加 ADR-0094 `:91`/`:109` 现行口径注（`.rddf/reviews/arch-governance-backfill-2026-12-31-review.md`）。
+
 ## 11. 跟踪台账（append-only）
 
 | Sprint | kind | 内容 | Decision/调整 | 原因 |
