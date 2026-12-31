@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-30T19:14:30.604628+00:00",
+  "updated_at": "2026-12-31T08:44:13.815688+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -789,6 +789,18 @@
       "archived_at": "2026-12-30T19:14:30.121146+00:00",
       "archive_commit_sha": "7e5a275bc928271fb936d31fbe1ec10cffe8ac7d",
       "plan_path": ".rddf/plans/loop-default-path-convergence.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-31T03:39:00.991890+00:00",
+      "name": "e1-5-tls-whitelist-symbol-anchor",
+      "status": "archived",
+      "tasks_total": 4,
+      "tasks_done": 4,
+      "archived_at": "2026-12-31T08:44:12.965157+00:00",
+      "archive_commit_sha": "eacb31aebd98c7b753df6c0fa5a78e420ca3dd72",
+      "plan_path": ".rddf/plans/e1-5-tls-whitelist-symbol-anchor.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
     }

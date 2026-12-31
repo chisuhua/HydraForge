@@ -1,0 +1,39 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "e1-5-tls-whitelist-symbol-anchor",
+  "current_phase": "phase-3",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=4>2 AND tasks=4>3 AND conflict: active worktree for change 'adr-0023-v1-1-subengine-wire-envelope'",
+    "decided_at": "2026-12-31T03:41:39.531524",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/e1-5-tls-whitelist-symbol-anchor",
+  "branch": "openspec/e1-5-tls-whitelist-symbol-anchor",
+  "execution_status": "completed",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "archived",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-e1-5-tls-whitelist-symbol-anchor.json",
+  "updated_at": "2026-12-31T08:46:28.649654+00:00",
+  "improvement_name": "e1-5-tls-whitelist-symbol-anchor",
+  "artifact_baseline": {
+    "openspec/changes/e1-5-tls-whitelist-symbol-anchor/.openspec.yaml": "94128828c644492b10b3295cf8e856667a041a504dd0ab22f29870b011de3b1d",
+    "openspec/changes/e1-5-tls-whitelist-symbol-anchor/proposal.md": "f8efc8f4075617940343ff6a8efda937ac4b6f0087c54f285b919fcef050a5f5",
+    "openspec/changes/e1-5-tls-whitelist-symbol-anchor/specs/e1-5-tls-whitelist-symbol-anchor/spec.md": "a10111871f4586f75dea4707ae23040e8c304f7e4c6dd5f2fdd30b834556de25",
+    "openspec/changes/e1-5-tls-whitelist-symbol-anchor/tasks.md": "afe3ea73a569a829feef52e8aed184f84bc9c2135c6240011a9d358d5fa47c93",
+    ".rddf/plans/e1-5-tls-whitelist-symbol-anchor.md": "82547d69c88150214ff0624fcb04d9c222cf27ade9e251eea01dc5b7b01094e7"
+  }
+}

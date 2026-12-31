@@ -57,7 +57,7 @@
 | [loop-harness-cancel-domain-evidence](improvements/loop-harness-cancel-domain-evidence.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0095 V4 取消域证据：L-C9 取消回归落根 tests/ 树 + dispose()/注册项零残留断言（Gate 3 条件② 可机判前置） |
 | [loop-harness-tool-cancel-evidence](improvements/loop-harness-tool-cancel-evidence.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0095 V4 工具执行中协作式取消的根树证据（补证切片 · 零生产改动） |
 | [adr-0023-v1-1-subengine-wire-envelope](improvements/adr-0023-v1-1-subengine-wire-envelope.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0023 v1.1 V1 子引擎内部工具失败 wire code 丢码修复 + 6 码全链断言（含实现修复） |
-| [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | post-4 | 🟠 P2 | 🔴 OPEN | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
+| [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | post-4 | 🟠 P2 | ✅ SHIPPED | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
 | [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
@@ -114,6 +114,7 @@
 | [dsl-runtime-semantics-defects](improvements/dsl-runtime-semantics-defects.md) | ✅ SHIPPED (2026-11-28，两处缺陷均已修 + known-defect 已翻转) | 🟠 P1（DSL 语义缺陷，非阻塞 Phase 1 开工） | pi-alignment Phase 0.7 产出（不占路线图工时；与 `dsl-test-first-harness` 同批发现） | 两处「规格/契约说支持、实现静默失效」的 DSL 运行时缺陷 |
 | [dsl-test-first-harness](improvements/dsl-test-first-harness.md) | ✅ SHIPPED (2026-11-27，Phase 0.7 测试门已建；见文末「实施记录」的验证与偏差) | 🔴 P0（Phase 1 之前的测试门） | pi-alignment Phase 0.7（Phase 0 决策之后、Phase 1 实施之前） | 先把 DSL 运行时语义与被证伪的缺陷固化为「可自动翻转」的测试矩阵，再改实现 |
 | [dslengine-default-auto-approve-tighten](improvements/dslengine-default-auto-approve-tighten.md) | ✅ SHIPPED（2026-12-26：ADR-0098 D1–D6 实施完成 —— 默认 callback 置空 fail-closed + 唯一 opt-in `set_approval_callback` + 结构化 `ApprovalOutcome` / typed `PermissionDenied` 信封；AC-B1..B9 验收 PASS；实现 `1bf6fcd5` + `b5640ded`，治理回填 `b667342e`；归档 `openspec/changes/archive/2026-12-26-dslengine-default-auto-approve-tighten/`；verdict cache `.rddf/state/verifier/.ac-verdict-dslengine-default-auto-approve-tighten.json`；全量 ctest -LE must_realllm 398/398 PASS；sync-pdk contract 4/4） | 🟠 P1 | post-4 | ADR-0097 V4 范围外残余：全局 DSLEngine 默认 auto-approve 收紧（须先立 ADR + 迁移清单） |
+| [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | ✅ SHIPPED（2026-12-31：E1.5 V1-e 行号白名单 → 符号锚点切片归档 —— 实现 commit `eacb31ae`（main `476d529e`）：`examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp` 新增同文件匿名 namespace tokenizer + 归属扫描 helper（剥离注释/字符串/raw-string/字符字面量 → 括号配对作用域栈 → 符号归属），V1-e 用例改为符号锚点白名单（5 符号 + occurrence 上界 1/1/4/2/2 = 9 行 / 10 occurrence；`:945` 同行两次计 2；匿名 namespace 内文件作用域声明归 `tls_parent_provider`；`register_tool_function*` handler lambda 归注册名；不可归属 ⇒ FAIL）；清理 `#if 0` 旧行号表；验收报告 `.rddf/reviews/e1-5-tls-whitelist-symbol-anchor-verify.md`（AC-1..AC-12 + 6 组消融）；归档 `openspec/changes/archive/2026-12-31-e1-5-tls-whitelist-symbol-anchor/` + `openspec/specs/e1-5-tls-whitelist-symbol-anchor/spec.md`；**ADR-0096 V1 括注指针回填 = architect 验收后独立 commit 待办**（AC-9；builder 未代改 ADR）） | 🟠 P2 | post-4 | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
 | [evidence-gate-golden-task-redesign](improvements/evidence-gate-golden-task-redesign.md) | ✅ SHIPPED (2026-12-11) | 🟠 P1（ADR-0074 D4 的 Go 条件缺有效数据；Wave 3 推进的前置证据） | pi-alignment 收尾 | Evidence Gate 的 golden 任务集（旧方言）与当前 parser / prompt 的**三方不兼容** |
 | [fix-agent-simple-dsl-relative-next](improvements/fix-agent-simple-dsl-relative-next.md) | ✅ SHIPPED (2026-12-26：DSL next 改为完整节点路径 / initial.md 删除 / agent_simple smoke 注册 / dsl.md §4.3 写明 / llm_call 补 llama-default 工具桥接) | 🟢 P2 | dsl-runtime | agent_simple 示例 DSL 用相对 next 路径 ⇒ Next node not found: prepare |
 | [fix-dsl-assert-jump-target](improvements/fix-dsl-assert-jump-target.md) | ✅ SHIPPED（2026-12-09，change `2026-12-09-fix-dsl-assert-jump-target` 归档） | 🟠 P1（DSL 控制流正确性） | pi-alignment Phase 0/1（可与 turn loop 并行） | `assert.on_failure` 跳转永久失效（目标路径带前导空格）+ 跳转后的"被跳过节点"未定义 |
@@ -176,7 +177,6 @@
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
 | [adr-0023-v1-1-subengine-wire-envelope](improvements/adr-0023-v1-1-subengine-wire-envelope.md) | 🔴 OPEN（2026-12-29 立项；metis 1 轮 gap 分析已落「metis 结论」段） | 🟠 P1 | post-4 | ADR-0023 v1.1 V1 子引擎内部工具失败 wire code 丢码修复 + 6 码全链断言（含实现修复） |
 | [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | 🔴 OPEN（2026-12-31 立项；oracle 移交项，用户 2026-12-31 选择「另案立项核查 improvement」；metis 1 轮 gap 分析已落「metis 结论」段；待 rdd-builder P0） | 🟠 P1 | post-4 | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
-| [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | 🔴 OPEN（2026-12-31 立项；architect 裁决 `.rddf/reviews/adr-0096-e1-5-tls-whitelist-ruling.md` 已出；metis 1 轮 gap 分析已落「metis 结论」段；待 builder P0） | 🟠 P2 | post-4 | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -205,7 +205,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 136 份** — SHIPPED 100 · PARTIAL 6 · OPEN 3 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 136 份** — SHIPPED 101 · PARTIAL 6 · OPEN 2 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

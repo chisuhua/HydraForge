@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-31 立项；architect 裁决 `.rddf/reviews/adr-0096-e1-5-tls-whitelist-ruling.md` 已出；metis 1 轮 gap 分析已落「metis 结论」段；待 builder P0）
+## Status: ✅ SHIPPED（2026-12-31：E1.5 V1-e 行号白名单 → 符号锚点切片归档 —— 实现 commit `eacb31ae`（main `476d529e`）：`examples/pdk_chat_demo/tests/test_meta_loop_bridge.cpp` 新增同文件匿名 namespace tokenizer + 归属扫描 helper（剥离注释/字符串/raw-string/字符字面量 → 括号配对作用域栈 → 符号归属），V1-e 用例改为符号锚点白名单（5 符号 + occurrence 上界 1/1/4/2/2 = 9 行 / 10 occurrence；`:945` 同行两次计 2；匿名 namespace 内文件作用域声明归 `tls_parent_provider`；`register_tool_function*` handler lambda 归注册名；不可归属 ⇒ FAIL）；清理 `#if 0` 旧行号表；验收报告 `.rddf/reviews/e1-5-tls-whitelist-symbol-anchor-verify.md`（AC-1..AC-12 + 6 组消融）；归档 `openspec/changes/archive/2026-12-31-e1-5-tls-whitelist-symbol-anchor/` + `openspec/specs/e1-5-tls-whitelist-symbol-anchor/spec.md`；**ADR-0096 V1 括注指针回填 = architect 验收后独立 commit 待办**（AC-9；builder 未代改 ADR））
 
 ## metis 结论（2026-12-31 · 立项 gap 分析，预算 1 轮）
 
