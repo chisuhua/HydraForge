@@ -58,6 +58,7 @@
 | [loop-harness-tool-cancel-evidence](improvements/loop-harness-tool-cancel-evidence.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0095 V4 工具执行中协作式取消的根树证据（补证切片 · 零生产改动） |
 | [adr-0023-v1-1-subengine-wire-envelope](improvements/adr-0023-v1-1-subengine-wire-envelope.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0023 v1.1 V1 子引擎内部工具失败 wire code 丢码修复 + 6 码全链断言（含实现修复） |
 | [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | post-4 | 🟠 P2 | 🔴 OPEN | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
+| [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | post-4 | 🟠 P1 | 🔴 OPEN | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -174,6 +175,7 @@
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
 | [adr-0023-v1-1-subengine-wire-envelope](improvements/adr-0023-v1-1-subengine-wire-envelope.md) | 🔴 OPEN（2026-12-29 立项；metis 1 轮 gap 分析已落「metis 结论」段） | 🟠 P1 | post-4 | ADR-0023 v1.1 V1 子引擎内部工具失败 wire code 丢码修复 + 6 码全链断言（含实现修复） |
+| [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | 🔴 OPEN（2026-12-31 立项；oracle 移交项，用户 2026-12-31 选择「另案立项核查 improvement」；metis 1 轮 gap 分析已落「metis 结论」段；待 rdd-builder P0） | 🟠 P1 | post-4 | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
 | [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | 🔴 OPEN（2026-12-31 立项；architect 裁决 `.rddf/reviews/adr-0096-e1-5-tls-whitelist-ruling.md` 已出；metis 1 轮 gap 分析已落「metis 结论」段；待 builder P0） | 🟠 P2 | post-4 | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
@@ -203,7 +205,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 135 份** — SHIPPED 100 · PARTIAL 6 · OPEN 2 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 136 份** — SHIPPED 100 · PARTIAL 6 · OPEN 3 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
