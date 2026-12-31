@@ -1,3 +1,10 @@
+---
+revision_count: 1
+last_feedback_id: feedback-20261231-001
+last_feedback_at: '2026-12-31T09:44:13+00:00'
+feedback_status: needs-revision
+---
+
 # adr-0096-d4-run-ledger-wiring-gap-audit
 
 **优先级**: 🟠 P1
@@ -207,3 +214,20 @@
 - **风险**：① 只 grep 不追间接路径 ⇒ 误判「未接」；AC-2/边界段已要求追透传与投影读；② 若 V4 措辞被判定过度声称 ⇒ 可能触发 ADR-0096 V4 勾选/措辞修订（architect 写集，不在本切片）；③ 方向建议引出实现类 change（可能涉 `pdk/loop_agent`、`generate_subgraph`，风险中高）—— 本切片只列选项与前置；④ oracle 摘要行号可能已漂移（`agent_harness.cpp:543-544` → `:621-626`）⇒ 强制 as-of 实测。
 - **估时**：小～中（只读核查 + 结构化报告）。
 - **依赖**：oracle 发现已落 `.rddf/reviews/arch-governance-backfill-2026-12-31-review.md`；用户 2026-12-31 已选「另案立项核查 improvement」；architect 裁决为后置门（AC-6）。
+
+### feedback-20261231-001
+
+- **source**: rdd-builder
+- **kind**: ac-fail
+- **created_at**: 2026-12-31T09:44:13+00:00
+- **ref_change**: adr-0096-d4-run-ledger-wiring-gap-audit
+- **resolution**: open
+
+#### Body
+
+① kind = ac-fail（design_drift：ADR-0096 D4 决策正文 vs as-built 接线/口径冲突，需 architect 裁决；非实现 bug）
+② 阻塞点：ADR-0096 D4 `:59` 正文声称 harness/子引擎/`generate_subgraph`/`ProviderLLMTool` 都写入同一 run ledger，但生产 `admit`/`submit` 仅 `pdk/chat_session/src/agent_harness.cpp:449/:620`（harness 自身 llm_call）；`pdk/loop_agent` ledger 引用 0；`generate_subgraph`（`node_executor.cpp:682`）/`ProviderLLMTool`（`pdk_entry.cpp:127`）未接；`SubengineBudget` 生产调用方 0；ADR-0094 `:67`/`:80` E2 注记与 `:91`/`:109` 现行口径注互相冲突。详见核查报告 `.rddf/reviews/adr-0096-d4-wiring-gap-audit.md`（as-of HEAD `51caccbc`）。
+③ 需要什么决策：见报告 `## 待裁决问题清单` Q1–Q5 —— Q1 选 A（改接线）/ B（改口径）/ C（先 B 后另案 A）；Q2 V4 `:104` 措辞是否加限定/改；Q3 ADR-0094 `:67`/`:80` 是否同步修订；Q4 token 静默丢失链路（`cost_tracking_decorator.cpp:42` → `budget_controller.cpp:104-106` → 未 submit 内层调用）是否纳入 A 或另案；Q5 选项 B 修订时 D4 `:59` 名单穷尽性（另有未点名的 provider 调用点）。裁决后再由 planner 按 A/B/C 分叉。
+④ 已完成 / 未完成：已完成 AC-1..AC-12 —— 报告（`## 核查表`/`## 三方矛盾`/`## 选项对比`/`## 待裁决问题清单`/`## 边界声明`/`## 后续分叉`）+ objective §11 台账行 + 本 feedback；未完成：architect 裁决（Q1–Q5）及裁决后的下游动作（A ⇒ planner 另立实现切片；B ⇒ architect 修订 ADR-0096 D4/V4 + ADR-0094 注记）。
+⑤ 建议下一步指令草案：`切 architect，对 adr-0096-d4-run-ledger-wiring-gap-audit 的 Q1–Q5 裁决（核查报告 .rddf/reviews/adr-0096-d4-wiring-gap-audit.md）；按裁决 A/B/C 分叉并登记 objective §11；不阻塞 Gate 3 / T1 / T2`。
+
