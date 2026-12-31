@@ -32,13 +32,16 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -1796,37 +1799,287 @@ TEST_CASE("E1.5: external token reaches tool execution in harness (V2-c)",
   REQUIRE(cancel_reg->active_count() == 0);
 }
 
+namespace {
+
+struct TlsTok {
+  enum Kind { Ident, Punct, Str, Num } kind;
+  std::string text;  // Ident 文本 / Punct 单字符 / Str 内容（raw-string 内容忽略）
+  int line = 0;
+};
+
+std::vector<TlsTok> tokenize_tls_cpp(const std::string& src) {
+  std::vector<TlsTok> out;
+  const size_t n = src.size();
+  auto is_id = [](unsigned char c) { return std::isalpha(c) || c == '_'; };
+  auto is_idn = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+  auto at_boundary = [&](size_t p) { return p == 0 || !is_idn((unsigned char)src[p - 1]); };
+  size_t i = 0;
+  int line = 1;
+  while (i < n) {
+    const char c = src[i];
+    if (c == '\n') { ++line; ++i; continue; }
+    if (std::isspace((unsigned char)c)) { ++i; continue; }
+    if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+      while (i < n && src[i] != '\n') ++i;
+      continue;
+    }
+    if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+      i += 2;
+      while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/')) {
+        if (src[i] == '\n') ++line;
+        ++i;
+      }
+      if (i + 1 < n) i += 2; else i = n;
+      continue;
+    }
+    if (at_boundary(i)) {  // raw-string: [u8|u|U|L]R"delim(...)delim"
+      size_t j = i;
+      if (j + 1 < n && src[j] == 'u' && src[j + 1] == '8') j += 2;
+      else if (j < n && (src[j] == 'u' || src[j] == 'U' || src[j] == 'L')) j += 1;
+      if (j + 1 < n && src[j] == 'R' && src[j + 1] == '"') {
+        size_t k = j + 2;
+        std::string delim;
+        while (k < n && src[k] != '(') { delim.push_back(src[k]); ++k; }
+        ++k;
+        const std::string term = ")" + delim + "\"";
+        while (k < n && src.compare(k, term.size(), term) != 0) {
+          if (src[k] == '\n') ++line;
+          ++k;
+        }
+        k = (k < n) ? k + term.size() : n;
+        out.push_back({TlsTok::Str, "", line});
+        i = k;
+        continue;
+      }
+    }
+    if (c == '"') {
+      const int ln = line;
+      ++i;
+      std::string val;
+      while (i < n && src[i] != '"') {
+        if (src[i] == '\\' && i + 1 < n) { val.push_back(src[i + 1]); i += 2; }
+        else { if (src[i] == '\n') ++line; val.push_back(src[i]); ++i; }
+      }
+      if (i < n) ++i;
+      out.push_back({TlsTok::Str, val, ln});
+      continue;
+    }
+    if (c == '\'') {  // char 字面量（跳过；不参与归属/计数）
+      const int ln = line;
+      size_t k = i + 1;
+      bool ok = false;
+      while (k < n && k < i + 14 && src[k] != '\n') {
+        if (src[k] == '\\' && k + 1 < n) { k += 2; continue; }
+        if (src[k] == '\'') { ok = true; break; }
+        ++k;
+      }
+      if (ok) { out.push_back({TlsTok::Str, "", ln}); i = k + 1; continue; }
+      out.push_back({TlsTok::Punct, "'", line});
+      ++i;
+      continue;
+    }
+    if (is_id((unsigned char)c)) {
+      size_t j = i;
+      while (j < n && is_idn((unsigned char)src[j])) ++j;
+      out.push_back({TlsTok::Ident, src.substr(i, j - i), line});
+      i = j;
+      continue;
+    }
+    if (std::isdigit((unsigned char)c)) {
+      size_t j = i;
+      while (j < n && (std::isalnum((unsigned char)src[j]) || src[j] == '.')) ++j;
+      out.push_back({TlsTok::Num, src.substr(i, j - i), line});
+      i = j;
+      continue;
+    }
+    out.push_back({TlsTok::Punct, std::string(1, c), line});
+    ++i;
+  }
+  return out;
+}
+
+struct TlsScanResult {
+  int total_occurrences = 0;
+  std::map<std::string, int> occurrence_count;  // 符号 -> occurrence 数
+  std::vector<std::string> unattributed;        // "line N" 不可归属命中
+};
+
+bool tls_punct(const TlsTok& t, char c) { return t.kind == TlsTok::Punct && t.text[0] == c; }
+
+int tls_match_paren(const std::vector<TlsTok>& t, int open) {
+  const char o = t[open].text[0];
+  const char c = (o == '(') ? ')' : (o == '{') ? '}' : ']';
+  int depth = 0;
+  for (int i = open; i < (int)t.size(); ++i) {
+    if (tls_punct(t[i], o)) ++depth;
+    else if (tls_punct(t[i], c)) { --depth; if (depth == 0) return i; }
+  }
+  return -1;
+}
+
+// 从 `[` 起识别 lambda，返回其 `{` 的 token 下标（失败 -1）
+int tls_lambda_brace(const std::vector<TlsTok>& t, int lb) {
+  const int rb = tls_match_paren(t, lb);  // 配对 ']'
+  if (rb < 0) return -1;
+  int j = rb + 1;
+  if (j < (int)t.size() && tls_punct(t[j], '(')) {
+    j = tls_match_paren(t, j) + 1;
+    if (j <= 0) return -1;
+  }
+  while (j < (int)t.size() && t[j].kind == TlsTok::Ident &&
+         (t[j].text == "mutable" || t[j].text == "noexcept" || t[j].text == "const")) ++j;
+  if (j + 1 < (int)t.size() && tls_punct(t[j], '-') && tls_punct(t[j + 1], '>')) {
+    j += 2;
+    while (j < (int)t.size() && !tls_punct(t[j], '{') && !tls_punct(t[j], ';')) ++j;
+  }
+  if (j < (int)t.size() && tls_punct(t[j], '{')) return j;
+  return -1;
+}
+
+TlsScanResult scan_tls_parent_provider_symbols(const std::string& src) {
+  const auto t = tokenize_tls_cpp(src);
+  const int n = (int)t.size();
+  TlsScanResult res;
+  // 1) 注册调用 handler lambda：register_tool_function[_contextual]("<name>", ...)
+  std::map<int, std::pair<std::string, int>> reg_lambdas;  // open_brace -> {name, close_brace}
+  for (int i = 0; i + 1 < n; ++i) {
+    if (t[i].kind != TlsTok::Ident) continue;
+    if (t[i].text != "register_tool_function" &&
+        t[i].text != "register_tool_function_contextual") continue;
+    if (!tls_punct(t[i + 1], '(')) continue;
+    const int cp = tls_match_paren(t, i + 1);
+    if (cp < 0) continue;
+    if (!(i + 2 < cp && t[i + 2].kind == TlsTok::Str)) continue;
+    const std::string name = t[i + 2].text;
+    for (int j = i + 2; j < cp; ++j) {
+      if (!tls_punct(t[j], '[')) continue;
+      const int b = tls_lambda_brace(t, j);
+      if (b < 0 || b > cp) continue;
+      const int cb = tls_match_paren(t, b);
+      if (cb < 0) continue;
+      reg_lambdas[b] = {name, cb};
+      break;
+    }
+  }
+  // 2) 非注册 lambda 花括号（不可归属 ⇒ FAIL 的候选）
+  std::set<int> lambda_braces;
+  for (int i = 0; i < n; ++i) {
+    if (!tls_punct(t[i], '[')) continue;
+    const int b = tls_lambda_brace(t, i);
+    if (b >= 0) lambda_braces.insert(b);
+  }
+  // 3) 函数定义花括号：Ident(...) [const/noexcept/override/final/-> 返回类型] {
+  static const std::set<std::string> kNotFn = {
+      "if", "for", "while", "switch", "catch", "return", "sizeof", "decltype",
+      "alignof", "typeid", "static_cast", "dynamic_cast", "reinterpret_cast",
+      "const_cast", "noexcept", "static_assert", "requires", "new", "delete", "throw"};
+  std::map<int, std::string> fn_braces;  // open_brace -> function name
+  for (int i = 0; i + 1 < n; ++i) {
+    if (t[i].kind != TlsTok::Ident || kNotFn.count(t[i].text)) continue;
+    if (!tls_punct(t[i + 1], '(')) continue;
+    const int cp = tls_match_paren(t, i + 1);
+    if (cp < 0) continue;
+    int j = cp + 1;
+    while (j < n && t[j].kind == TlsTok::Ident &&
+           (t[j].text == "const" || t[j].text == "noexcept" ||
+            t[j].text == "override" || t[j].text == "final" || t[j].text == "volatile")) ++j;
+    if (j + 1 < n && tls_punct(t[j], '-') && tls_punct(t[j + 1], '>')) {
+      j += 2;
+      while (j < n && !tls_punct(t[j], '{') && !tls_punct(t[j], ';')) ++j;
+    }
+    if (j < n && tls_punct(t[j], '{') && !reg_lambdas.count(j) && !lambda_braces.count(j)) {
+      fn_braces[j] = t[i].text;
+    }
+  }
+  // 4) 单遍建作用域栈并归属每个 tls_parent_provider occurrence
+  struct Scope { char kind; std::string symbol; };  // n=ns f=fn l=lambda b=block c=class
+  std::vector<Scope> stack;
+  auto attr = [&]() -> std::string {
+    for (int s = (int)stack.size() - 1; s >= 0; --s) {
+      const Scope& sc = stack[s];
+      if (sc.kind == 'b') continue;
+      if (sc.kind == 'f') return sc.symbol;
+      if (sc.kind == 'l') return "";  // 非注册 lambda ⇒ 不可归属
+      if (sc.kind == 'c') return "";  // class/struct/enum 体内 ⇒ 不可归属
+      return "tls_parent_provider";   // namespace / 文件作用域
+    }
+    return "tls_parent_provider";
+  };
+  for (int i = 0; i < n; ++i) {
+    if (tls_punct(t[i], '{')) {
+      if (reg_lambdas.count(i)) {
+        stack.push_back({'f', reg_lambdas[i].first});  // 注册 handler lambda ⇒ 注册名
+      } else if (lambda_braces.count(i)) {
+        stack.push_back({'l', ""});
+      } else if (fn_braces.count(i)) {
+        stack.push_back({'f', fn_braces[i]});
+      } else {
+        // 回溯到上一个 ; { } 之前的首个关键字（namespace / class / struct / ...）
+        char kind = 'b';
+        for (int j = i - 1; j >= 0; --j) {
+          if (tls_punct(t[j], ';') || tls_punct(t[j], '{') || tls_punct(t[j], '}')) break;
+          if (t[j].kind == TlsTok::Ident) {
+            if (t[j].text == "namespace") { kind = 'n'; break; }
+            if (t[j].text == "class" || t[j].text == "struct" ||
+                t[j].text == "union" || t[j].text == "enum") { kind = 'c'; break; }
+          }
+        }
+        stack.push_back({kind, ""});
+      }
+      continue;
+    }
+    if (tls_punct(t[i], '}')) {
+      if (!stack.empty()) stack.pop_back();
+      continue;
+    }
+    if (t[i].kind == TlsTok::Ident && t[i].text == "tls_parent_provider") {
+      ++res.total_occurrences;
+      const std::string sym = attr();
+      if (sym.empty()) {
+        res.unattributed.push_back("line " + std::to_string(t[i].line));
+      } else {
+        ++res.occurrence_count[sym];
+      }
+    }
+  }
+  return res;
+}
+
+}  // namespace
+
 TEST_CASE("E1.5: no TLS authority on scope path — hit lines are whitelisted (V1-e)",
           "[e15][run-scope][tls-witness]") {
-  // 判据 = 命中行集合 ⊆ 白名单（不是计数为 0：legacy 分支合法保留 TLS 兜底）。
-  // 白名单与 design.md §D4 同源；新增/移动命中行 ⇒ 必须显式裁决归属后更新本表。
-  // 行号因 E2 Task 6（tokens_used 四态标注）插入行而整体后移；命中集合未变。
-#if 0
-  const std::vector<int> whitelist{379, 386, 783, 785, 787, 1254, 1262, 1301, 1311};
-#endif
-  // 行号因 E3（ADR-0097 子引擎契约注入）再次整体后移；命中集合未变。
-  // 行号因 E3.5（循环子引擎错误码透传 + LoopScopeBinding::audit_sink）再次整体后移；命中集合未变。
-  // 行号因 ADR-0099（父审批传播载荷 + 传播链 + 深度上限 + 嵌套调用期 parent_approval 刷新）
-  // 再次整体后移；命中集合未变
-  // （9 处：tls_parent_provider 声明 / legacy 兜底 / setter 比较 / setter 赋值 / 4 处读取）。
-  const std::vector<int> whitelist{510, 517, 945, 947, 949, 1439, 1447, 1486, 1496};
+  // 判据（符号锚点，ADR-0096 E1.5 V1-e；裁决 2026-12-31
+  // .rddf/reviews/adr-0096-e1-5-tls-whitelist-ruling.md）：
+  //   命中行归属符号 ∈ 白名单符号集，且每符号非重叠 occurrence ≤ 上界。
+  // 口径订正：pdk_entry.cpp:945 同行出现两次 ⇒ loop/set_parent_provider 按
+  // occurrence 计 4（全文件 9 行 / 10 occurrence；裁决文的 1/1/3/2/2 是行计数）。
   std::ifstream f("pdk/loop_agent/src/pdk_entry.cpp");
   REQUIRE(f.is_open());
-  std::string line;
-  int lineno = 0;
-  std::vector<int> hits;
-  while (std::getline(f, line)) {
-    ++lineno;
-    if (line.find("tls_parent_provider") == std::string::npos) continue;
-    auto first = line.find_first_not_of(" \t");
-    if (first != std::string::npos && line.compare(first, 2, "//") == 0) continue;
-    hits.push_back(lineno);
+  std::stringstream buf;
+  buf << f.rdbuf();
+  const TlsScanResult scan = scan_tls_parent_provider_symbols(buf.str());
+  INFO("total occurrences=" << scan.total_occurrences);
+  REQUIRE(scan.total_occurrences > 0);
+  for (const auto& u : scan.unattributed) {
+    CAPTURE(u);
+    REQUIRE(scan.unattributed.empty());
   }
-  for (int h : hits) {
-    INFO("tls_parent_provider hit line " << h);
-    REQUIRE(std::find(whitelist.begin(), whitelist.end(), h) != whitelist.end());
+  const std::map<std::string, int> whitelist{
+      {"tls_parent_provider", 1},
+      {"resolve_loop_provider", 1},
+      {"loop/set_parent_provider", 4},
+      {"loop/run_plan", 2},
+      {"loop/run_verify", 2},
+  };
+  for (const auto& kv : scan.occurrence_count) {
+    CAPTURE(kv.first, kv.second);
+    auto it = whitelist.find(kv.first);
+    REQUIRE(it != whitelist.end());
+    REQUIRE(kv.second <= it->second);
   }
-  REQUIRE_FALSE(hits.empty());
+  REQUIRE_FALSE(scan.occurrence_count.empty());
+  REQUIRE(scan.total_occurrences == 10);
 }
 
 TEST_CASE("E1.5: provider switch + session destruction has no dangling use (V1-f)",
