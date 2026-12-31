@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2026-12-31T08:44:13.815688+00:00",
+  "updated_at": "2026-12-31T17:33:44.225642+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -801,6 +801,18 @@
       "archived_at": "2026-12-31T08:44:12.965157+00:00",
       "archive_commit_sha": "eacb31aebd98c7b753df6c0fa5a78e420ca3dd72",
       "plan_path": ".rddf/plans/e1-5-tls-whitelist-symbol-anchor.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
+    },
+    {
+      "added_at": "2026-12-31T09:30:56.285849+00:00",
+      "name": "adr-0096-d4-run-ledger-wiring-gap-audit",
+      "status": "archived",
+      "tasks_total": 4,
+      "tasks_done": 4,
+      "archived_at": "2026-12-31T17:33:43.668987+00:00",
+      "archive_commit_sha": "664887ecbb7f437218893df1d5e82c21bd715c8b",
+      "plan_path": ".rddf/plans/adr-0096-d4-run-ledger-wiring-gap-audit.md",
       "l2_violation_count_after": 0,
       "l2_violation_kind": "sim_include_drv"
     }

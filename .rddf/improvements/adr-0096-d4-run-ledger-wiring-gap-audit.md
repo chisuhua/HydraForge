@@ -3,6 +3,7 @@ revision_count: 1
 last_feedback_id: feedback-20261231-001
 last_feedback_at: '2026-12-31T09:44:13+00:00'
 feedback_status: needs-revision
+状态: "✅ **已完成并归档**（2027-01-01 归档）"
 ---
 
 # adr-0096-d4-run-ledger-wiring-gap-audit
@@ -15,7 +16,7 @@ feedback_status: needs-revision
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-31 立项；oracle 移交项，用户 2026-12-31 选择「另案立项核查 improvement」；metis 1 轮 gap 分析已落「metis 结论」段；待 rdd-builder P0）
+## Status: ✅ SHIPPED（2027-01-01 归档：ADR-0096 D4 接线落差核查报告 `.rddf/reviews/adr-0096-d4-wiring-gap-audit.md`（as-of `51caccbc`；AC-1..AC-12；`## 核查表`/`## 三方矛盾`/`## 选项对比`/`## 待裁决问题清单`/`## 边界声明`/`## 后续分叉`）+ feedback `feedback-20261231-001`（kind=ac-fail，交 architect 裁决 Q1–Q5）；零生产/零 ADR/零测试改动；归档 `openspec/changes/archive/2027-01-01-adr-0096-d4-run-ledger-wiring-gap-audit/`；**核查交付完成 ≠ 裁决完成 —— Q1–Q5 待 architect 裁决**）
 
 ## metis 结论（2026-12-31 · 立项 gap 分析，预算 1 轮）
 

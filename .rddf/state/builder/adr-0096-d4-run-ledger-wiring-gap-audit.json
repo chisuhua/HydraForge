@@ -1,0 +1,38 @@
+{
+  "schema": "builder-handoff-v1",
+  "version": 1,
+  "owner": "rdd-builder",
+  "change_name": "adr-0096-d4-run-ledger-wiring-gap-audit",
+  "current_phase": "phase-3",
+  "approval_status": "approved",
+  "plan_quality_status": "valid",
+  "execution_mode_decision": {
+    "mode": "worktree",
+    "reason": "files=5>2 AND tasks=4>3 AND conflict: active worktree for change 'adr-0023-v1-1-subengine-wire-envelope'",
+    "decided_at": "2026-12-31T09:38:48.533966",
+    "decided_by": "phase-1.5-deps-analyzer"
+  },
+  "deps_status": {
+    "blockers": [],
+    "manual_deps": [],
+    "cross_repo_pending": []
+  },
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/adr-0096-d4-run-ledger-wiring-gap-audit",
+  "branch": "openspec/adr-0096-d4-run-ledger-wiring-gap-audit",
+  "execution_status": "completed",
+  "review_status": "merge",
+  "retry_count": 0,
+  "max_retries": 3,
+  "retry_history": [],
+  "phase_pause_history": [],
+  "archive_status": "archived",
+  "verifier_report_path": ".rddf/state/verifier/.ac-verdict-adr-0096-d4-run-ledger-wiring-gap-audit.json",
+  "updated_at": "2026-12-31T17:35:31.398813+00:00",
+  "improvement_name": "adr-0096-d4-run-ledger-wiring-gap-audit",
+  "artifact_baseline": {
+    "openspec/changes/adr-0096-d4-run-ledger-wiring-gap-audit/.openspec.yaml": "559daff4b4732e8a64fc476e795f5d0b8349a11c9c3aba96047abe2531c46326",
+    "openspec/changes/adr-0096-d4-run-ledger-wiring-gap-audit/proposal.md": "0b110ad6db45f40a3e21fc8dceb0578643a20f8b3041e040aea20cc34ca992e5",
+    "openspec/changes/adr-0096-d4-run-ledger-wiring-gap-audit/tasks.md": "97276f9fab171e969e14dc12c9758920daa7078f451b3da0e0ff7d035500e064",
+    ".rddf/plans/adr-0096-d4-run-ledger-wiring-gap-audit.md": "77345d0f0933f35d1d85de2e74617312825323cd6c1f0df7a592c971f8199d7c"
+  }
+}
