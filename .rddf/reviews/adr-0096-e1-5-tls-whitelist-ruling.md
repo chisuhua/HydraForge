@@ -73,3 +73,14 @@
 
 - **oracle（2026-12-31）**：首轮整体判定 `REJECT` **只针对同批 ADR-0094 `:91`/`:109` 新注**；对本裁决评为「成立，不需 amendment 站得住」，并给出 3 处落地陷阱（文件作用域声明归属 / 跨行 `register_tool_function` 与匿名 lambda 归属 + 剥离注释与字符串 / 按 occurrence 计上界）与笔误 —— **全部已采纳**（§一 归属规则、§三.1 AC、选项表）。复审 `APPROVE`（阻断闭合并复核本轮非阻断修改无误）。
 - **critic（1 轮，`review_profile: arch`）**：`APPROVE_WITH_CONDITIONS` / `mergeable: yes` / `scope_exceeded: false` / **0 BLOCKER**；SHOULD_FIX 1 条（「未来 change 的 ADR-0096 V1 括注指针回填」不应是可选 → **已升级为必备 AC**，见 §三.1）；NIT 2 条（ADR-0094 新注补 as-of 行号锚 → **已采纳**；回执时点门禁复跑 → 落盘后复跑）已处理。
+
+
+---
+
+## 六、AC-9 指针回填回执（2026-12-31 · architect）
+
+- **触发**：`e1-5-tls-whitelist-symbol-anchor` AC-9 architect 侧待办（builder 侧 done-when 已在验收报告 `.rddf/reviews/e1-5-tls-whitelist-symbol-anchor-verify.md`「architect 待办」登记；本文件 §三.1 与 §五 critic SHOULD_FIX 已将该回填升级为必备 AC）。
+- **已回填**：`docs/adr/adr-0096-loop-execution-scope-authority.md` `:10`（AC 映射）与 `:101`（V1 括注）在「TLS 命中行白名单」后各加括注：现行实现编码 = 符号锚点（2026-12-31；5 符号 + occurrence 上界 1/1/4/2/2，见 `.rddf/reviews/e1-5-tls-whitelist-symbol-anchor-verify.md`；原行号白名单属 E1.5 归档记录，append-only 不改写）。**判据句 / D1–D5 / V1–V6 勾选 / 状态 / 决策内容逐字未改**；未改 ADR-0094、未改归档 E1.5 记录 / verify / 本文件 §一–§五原文。
+- **依据**：本裁决 §一；验收报告 `.rddf/reviews/e1-5-tls-whitelist-symbol-anchor-verify.md`；实现 commit `eacb31ae`（main `476d529e`）；归档 `openspec/changes/archive/2026-12-31-e1-5-tls-whitelist-symbol-anchor/` + `openspec/specs/e1-5-tls-whitelist-symbol-anchor/spec.md`。
+- **审稿**：oracle 1 轮（2026-12-31，审查域: 其他审查）判定 `APPROVE`（无 blocking：确认不需 amendment/签批、措辞不过度声称、不扩面；NIT 2 条按最小 diff 保持不改）。回填后门禁 `adr_lint` / `check_adr_status_parity` / `docs_drift_audit` 全绿。
+- **（可选，未做）objective §11 待办字面行**：objective 不在 architect 写集（`arch-docs.json` 仅 `docs/adr`、`docs/architecture`、`docs/specs`）；如需台账闭环由有写集的角色 append-only 追加，不原地改 `:222`。
