@@ -95,7 +95,7 @@ ExecutionContext {
 - harness 当前持 `ITurnProvider`，meta-loop 子引擎需 `ILLMProvider`；`set_llm_provider()` 会把 L1 适配为 L3 但不保留 L1 句柄。建议 resolver/bundle 明确：`set_llm_provider()` 同时满足两者；只 `set_provider(ITurnProvider)` 时 harness 可用，但 meta-loop 明确返回 `ProviderNotConfigured`；本轮不写反向适配器。
 - 取消域：每次 `chat()` 的根 run scope 链接外部 token 与内部 `stop_source`（含 `L-C9` 修复）；子调用继承；`stop_token` 是协作取消，不承诺强杀不配合 provider；硬隔离超时走进程隔离另案。
 - 预算真值表必须明确：`max_turns` 用尽非错误；`max_subgraph_depth` 优雅收尾、`max_llm_calls/max_nodes` 既有局部失败语义保留；父 run 限额 vs 子 `/__meta__` 限额的扣减顺序/取 min/预留/谁先耗尽/`constraint_scope`/`constraint_kind`/局部优雅收尾 vs 全局失败；`remaining_budget` 只是 prompt 快照，不是并发扣减权威 ⇒ 需原子 reservation。
-- 用量：每次真实 provider 响应只记一次；`HarnessRunResult`、`ChatResult`、CostTracker 兼容视图、事件、ToolUsage 聚合都是同一 run ledger 的投影；**禁止相加**（会双计）。
+- 用量：每次真实 provider 响应只记一次；`HarnessRunResult`、`ChatResult`、CostTracker 兼容视图、事件、ToolUsage 聚合都是同一 run ledger 的投影；**禁止相加**（会双计）。（注：**目标设计口径**；as-built 现状见 ADR-0096 D4 2027-01-01 现行口径订正 —— 已接面仅 harness 自身 `llm_call` 的 token 维；`ToolUsage` 为工具链聚合非账本投影；`CostTracker` USD 非账本投影；裁决 `.rddf/reviews/adr-0096-d4-ruling.md`）
 
 设计要点：
 - **显式传参**：harness → tool executor → 子引擎 → dynamic node → provider 都接受该上下文（或其中的子结构）；不要把 provider/预算藏在 TLS/单例。

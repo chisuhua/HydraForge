@@ -240,7 +240,7 @@
   - `remaining_budget` 在 prompt 中只是快照，不能作为并发扣减权威；共享预算需原子 reservation；
   - `std::stop_token` 是**协作取消**，不承诺强杀不配合 provider；硬隔离超时另走进程隔离方案（不在 ADR-0096 虚称硬实时截断）。
 - **用量总账（单账本多投影）**：
-  - 每次真实 provider 响应只记一次；harness、子引擎、`generate_subgraph`、ProviderLLMTool 都写入同一 run ledger；
+  - 每次真实 provider 响应只记一次；harness、子引擎、`generate_subgraph`、ProviderLLMTool 都写入同一 run ledger；（注：该句为**目标口径**；as-built 接线现状见 ADR-0096 D4 2027-01-01 现行口径订正 —— 已接面仅 harness 自身 `llm_call`；裁决 `.rddf/reviews/adr-0096-d4-ruling.md`）
   - `HarnessRunResult`、`ChatResult`、CostTracker 兼容视图、事件、ToolUsage 聚合都是该账本的**投影**；**禁止把 harness usage + CostTracker + ToolUsage + 事件用量相加**（会双计）；
   - usage 缺失/估算逐项标记（`estimated` / unavailable），不得用 0 或默认价格伪装精确值。
 - **回滚**：以 additive context/adapter 保留旧签名；可退回“显式 provider + per-invocation 独立预算”，但不得退回 TLS；不长期双写两个权威账本。

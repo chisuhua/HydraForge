@@ -77,7 +77,7 @@ SOTA agent engine 不只是模型能力；它是 **模型 + 执行框架 + 工�
 - 先修 `L-C9`（`ChatSession::request_stop()` 与 harness `current_token_` 断链），否则默认翻转会丢取消；
 - 子引擎按 `SubEngineContract` 接收子预算与策略继承模式；
 - 取消/超时：`stop_token` 是**协作取消**，不承诺强杀不配合 provider；硬隔离超时另走进程隔离；取消须覆盖 provider、生成节点、并行分支；
-- 统一 token/cost **单账本多投影**：`HarnessRunResult`、`ChatResult`、CostTracker 兼容视图、事件、ToolUsage 聚合都是同一 run ledger 的投影，**禁止相加**。
+- 统一 token/cost **单账本多投影**：`HarnessRunResult`、`ChatResult`、CostTracker 兼容视图、事件、ToolUsage 聚合都是同一 run ledger 的投影，**禁止相加**。（注：**目标设计口径**；as-built 现状见 ADR-0096 D4 2027-01-01 现行口径订正 —— 已接面仅 harness 自身 `llm_call` 的 token 维；`ToolUsage` 为工具链聚合非账本投影；`CostTracker` USD 非账本投影；裁决 `.rddf/reviews/adr-0096-d4-ruling.md`）
 
 **反模式**：新增一套全局/TLS 状态；把 per-invocation 当总预算；子引擎重置父预算。
 
