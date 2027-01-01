@@ -15,7 +15,7 @@ feedback_status: resolved
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2026-12-29 立项；metis 1 轮 gap 分析已落「metis 结论」段）
+## Status: ✅ SHIPPED（2026-12-30 归档：实现 commit `52aaeb49`；归档收尾 commit `c2d0e048`；验收 `.rddf/reviews/adr-0023-v1-1-subengine-wire-envelope-verify.md`；归档 `openspec/changes/archive/2026-12-30-adr-0023-v1-1-subengine-wire-envelope/`）
 
 ## metis 结论（2026-12-29 · 立项 gap 分析，预算 1 轮）
 
