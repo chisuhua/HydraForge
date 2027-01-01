@@ -619,6 +619,11 @@ def own_status_of(adr_path: Path) -> Tuple[Optional[str], Optional[int]]:
 NON_IMPLEMENTED_SYMBOLS = {
     "EXTERNAL_DRIVEN_LOOP",
     "HarnessConfig",
+    # ADR-0094（2026-12-21）：`ProviderLLMTool` 是 `pdk/loop_agent/src/pdk_entry.cpp` 的
+    # TU-local 类（**已实现**，非「未实现符号」）；Scenario 4 的实现索引只扫
+    # src/ + include/（`_build_source_index`）⇒ 看不到 pdk/ 树 ⇒ 假阳性。
+    # 按 `HarnessConfig` 先例逐个具名豁免（实测 2027-01-02，H7 根治）。
+    "ProviderLLMTool",
     # 17 头发布面清单的**名字**（sync-pdk.sh 里的 shell 数组名），不是 C++ 类。
     # ADR-0072 v1.1 amendment D1 理由 4 提到它 ⇒ 若不加进本集合，Scenario 4 的
     # 「类提取」会把它当成待实现的类并报 drift（实测 2026-12-09）。
