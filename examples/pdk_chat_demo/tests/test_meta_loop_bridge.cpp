@@ -21,6 +21,7 @@
 
 #include "common/llm/mock_provider.h"
 #include "common/llm/turn_provider_adapter.h"
+#include "common/runtime/run_ledger.h"
 #include "common/policy/agent_mode_policy.h"
 #include "common/tools/coordinator_backend.h"
 #include "common/tools/registry.h"
@@ -406,7 +407,11 @@ TEST_CASE("loop/meta_loop: harness turn reaches meta-loop through the bridge (V1
   harness.set_tool_backend(backend.get());
 
   const double cost_before = f.engine->get_session_cost();
-  auto result = harness.run("SECRET_HISTORY_XYZ please run the meta loop", {}, "sess-bridge");
+  // ADR-0096 D4（run-ledger-subengine-wiring 迁移）：把 run ledger 挂上 ⇒ 内层 generate_subgraph
+  // 的 7 token 入账（混合 run 等式：harness 14 + 内层 7 = 21）。
+  auto run_ledger = std::make_shared<agenticdsl::RunLedger>("sess-bridge");
+  auto result = harness.run("SECRET_HISTORY_XYZ please run the meta loop", {}, "sess-bridge",
+                            std::stop_token{}, nullptr, run_ledger);
   bus->wait_for_drain();
 
   INFO("run error: " << result.error_message << " stop=" << result.stop_reason);
@@ -414,14 +419,17 @@ TEST_CASE("loop/meta_loop: harness turn reaches meta-loop through the bridge (V1
   REQUIRE(result.stop_reason == "settled");
   // V2: 2 次 harness provider 响应 = 2 turn（子引擎响应不计 turn）
   REQUIRE(result.turns == 2);
-  // V2: tokens_used 只含 harness 2 turn（3+4 × 2 = 14）；子引擎那次 7 tokens 不计入
-  REQUIRE(result.tokens_used == 14);
+  // ADR-0096 D4（run-ledger-subengine-wiring）：内层 generate_subgraph 的 7 token 也已入账
+  // （harness 2 turn 3+4×2=14 + 内层 7 = 21；旧口径 14 只含 harness 2 turn）。
+  REQUIRE(result.tokens_used == 21);
   // V2: 父账本（CostTrackingDecorator）含 meta-loop 的 token ⇒ cost 单次增长
   REQUIRE(f.engine->get_session_cost() > cost_before);
   // ADR-0096 D4 / AC-E2-8（单账本等式投影）：同一 run 的 token 总量 = input+output 投影，
-  // 且等于 provider 自报的两 turn 合计（7+7=14）—— 不得与别的投影相加。
+  // 且等于 provider 自报的 3 次响应合计（7+7+7=21）—— 不得与别的投影相加。
   REQUIRE(result.input_tokens + result.output_tokens == result.tokens_used);
-  REQUIRE(result.tokens_used == 14);
+  REQUIRE(result.tokens_used == 21);
+  REQUIRE(run_ledger->entry_count() == 3);
+  REQUIRE(run_ledger->commit_count() == 3);
 
   // V2: 事件面 —— 只有 harness 自己的 turn 事件（2 turn），子引擎响应不产生额外 turn；
   // 已退役的 loop.* 事件族零命中；外层工具事件属于 loop/meta_loop，内层 calculate 无事件。

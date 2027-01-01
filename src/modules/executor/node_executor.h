@@ -7,6 +7,7 @@
 
 #include "core/types/context.h" // 引入 Context
 #include "core/types/node.h"    // 引入 NodePath, Node, NodeType, StartNode, EndNode, etc.
+#include "common/runtime/run_ledger.h" // ADR-0096 D4: RunLedger / SubengineBudget（run-ledger-subengine-wiring）
 #include "core/types/resource.h" // 引入 ResourceType
 #include "common/utils/template_renderer.h" // 引入 InjaTemplateRenderer
 // P1.T4: 改为 IToolRegistry 抽象 (不再拖入 common/tools/registry.h)
@@ -158,6 +159,15 @@ public:
     void set_parent_approval(const ParentApprovalPropagation& pp) {
         parent_approval_ = pp;
     }
+
+    // ADR-0096 D4（run-ledger-subengine-wiring）：run 级单账本 + per-invocation 子引擎预算。
+    // 未设置（nullptr）⇒ 旧 path 逐字不变。
+    void set_run_ledger(std::shared_ptr<RunLedger> ledger) {
+        run_ledger_ = std::move(ledger);
+    }
+    std::shared_ptr<RunLedger> run_ledger() const { return run_ledger_; }
+    void set_subengine_budget(SubengineBudget* budget) { subengine_budget_ = budget; }
+    SubengineBudget* subengine_budget() const { return subengine_budget_; }
 private:
     // P1.T4: IToolRegistry& (依赖倒置, 通过 has_tool/call_tool/call_llm_tool 多态分派)
     IToolRegistry& tool_registry_;
@@ -197,6 +207,11 @@ private:
 
     // ADR-0099 D2/D3：宿主侧父审批传播载荷（默认空 = 两轴都未显式注入 ⇒ 不传播）
     ParentApprovalPropagation parent_approval_;
+
+    // ADR-0096 D4（run-ledger-subengine-wiring）：run 级单账本（经 ExecutionSession 注入；
+    // 空 = 未挂账本 ⇒ 旧语义）。subengine_budget_ 非拥有（owner = ExecutionSession，per invocation）。
+    std::shared_ptr<RunLedger> run_ledger_;
+    SubengineBudget* subengine_budget_{nullptr};
 
     // ADR-0097 V3：同一 `tool_call_id`（调用点）重复进入审批只问一次、只审计一次；
     // 不同 key 互不去重（并发安全：互斥保护，不在持锁期间调审批回调）。

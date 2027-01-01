@@ -35,6 +35,7 @@
 #include "agenticdsl/tools/free_text_tool_call.h"  // ADR-0091 §二.4: free_text 解析（与 harness 共用）
 #include "common/llm/run_scope_provider.h"   // ADR-0096 D1/D2: run 级 provider 视图
 #include "common/policy/execution_policy.h"  // ADR-0096 D2: ToolCallContext（cancel_token / provider resolver）
+#include "common/runtime/run_ledger.h"       // ADR-0096 D4: run 级单账本（run-ledger-subengine-wiring）
 
 // §4.0.4 chat-async-io-consumer-loop: use SHARED CancellationRegistry from hydraforge::pdk
 // (was: file-static g_loop_registry; now: g_cancellation_registry global, same identity as ChatSession)
@@ -57,16 +58,52 @@ namespace {
 //   ① 请求构造**复用** `build_request`（不复制后漂移）；
 //   ② 只在能保证**严格 append-only** 时才走流式；另加一道**累计型**防护
 //      （见 `generate_stream_delta`）⇒ 遇到回传累计文本的实现时只发新增后缀。
+// ADR-0096 D4（run-ledger-subengine-wiring）：GenerationResult → LedgerUsage
+inline ::agenticdsl::LedgerUsage to_ledger_usage_from_generation(
+    const ::agenticdsl::GenerationResult& r) {
+    using ::agenticdsl::LedgerDim;
+    using ::agenticdsl::Precision;
+    ::agenticdsl::LedgerUsage out;
+    const bool has_tokens = r.prompt_tokens > 0 || r.completion_tokens > 0;
+    const Precision token_precision =
+        has_tokens ? Precision::exact : Precision::unavailable;
+    out.input_tokens =
+        LedgerDim{static_cast<std::int64_t>(r.prompt_tokens), token_precision};
+    out.output_tokens =
+        LedgerDim{static_cast<std::int64_t>(r.completion_tokens), token_precision};
+    out.cost_usd = LedgerDim{0, Precision::not_applicable};  // USD 维 → H3
+    return out;
+}
+
+/// ADR-0096 D4（run-ledger-subengine-wiring）：`admit`→`submit` 之间早退/异常的兜底释放。
+/// 约定：`submit` 成功后必须 `disarm()`（已结算不得 release）；未 disarm 析构 ⇒ release 未消费预约。
+class LlmCallAdmitGuard {
+ public:
+    explicit LlmCallAdmitGuard(::agenticdsl::RunLedger* ledger) : ledger_(ledger) {}
+    ~LlmCallAdmitGuard() {
+        if (armed_ && ledger_) ledger_->release("llm_call");
+    }
+    LlmCallAdmitGuard(const LlmCallAdmitGuard&) = delete;
+    LlmCallAdmitGuard& operator=(const LlmCallAdmitGuard&) = delete;
+    void arm() { armed_ = true; }
+    void disarm() { armed_ = false; }
+ private:
+    ::agenticdsl::RunLedger* ledger_;
+    bool armed_ = false;
+};
+
 class ProviderLLMTool : public ::agenticdsl::ILLMTool,
                         public ::agenticdsl::ILLMToolStreaming {
  public:
     ProviderLLMTool(::agenticdsl::ILLMProvider& p, std::stop_token tok,
                     std::vector<::agenticdsl::ToolSpec> tools = {},
-                    std::vector<::agenticdsl::ChatMessage> messages = {})
+                    std::vector<::agenticdsl::ChatMessage> messages = {},
+                    std::shared_ptr<::agenticdsl::RunLedger> run_ledger = {})
         : provider_(p),
           cancellation_token_(std::move(tok)),
           tools_(std::move(tools)),
-          messages_(std::move(messages)) {}
+          messages_(std::move(messages)),
+          run_ledger_(std::move(run_ledger)) {}
     /// @brief 真流式：逐块交付 provider 的 **delta**（严格 append-only）
     ::agenticdsl::LlmStreamOutcome generate_stream_delta(
         const std::string& prompt,
@@ -75,8 +112,25 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool,
         ::agenticdsl::LlmStreamOutcome out;
         out.mode = ::agenticdsl::LlmDeliveryMode::kLiveDelta;
         auto req = build_request(prompt, params);
+        // ADR-0096 D4（run-ledger-subengine-wiring）：流式路径同样入账
+        LlmCallAdmitGuard admit_guard(run_ledger_.get());
+        std::string ledger_call_id;
+        bool admitted = false;
+        if (run_ledger_) {
+            ledger_call_id = run_ledger_->issue_call_id();
+            const auto c = run_ledger_->admit("llm_call");
+            if (c.hit) {
+                out.ok = false;
+                out.error = "RunLedger admit denied: " + c.scope + "/" + c.kind;
+                out.mode = ::agenticdsl::LlmDeliveryMode::kOneShot;
+                return out;
+            }
+            admitted = true;
+            admit_guard.arm();
+        }
         auto stream = provider_.generate_stream(req, cancellation_token_);
         if (!stream) {
+            // 流未建立（未取得响应）⇒ admit→submit 间早退：guard 析构 release
             out.ok = false;
             out.error = "Provider does not provide a generation stream";
             out.mode = ::agenticdsl::LlmDeliveryMode::kOneShot;
@@ -100,22 +154,34 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool,
             if (on_chunk) on_chunk(chunk);
             full += chunk;
         }
+        auto submit_unavailable = [&]() {
+            if (!admitted) return;
+            ::agenticdsl::LedgerUsage u;
+            u.input_tokens = {0, ::agenticdsl::Precision::unavailable};
+            u.output_tokens = {0, ::agenticdsl::Precision::unavailable};
+            u.cost_usd = {0, ::agenticdsl::Precision::not_applicable};
+            run_ledger_->submit(ledger_call_id, u);
+            admit_guard.disarm();  // 已结算（即使 ok=false / cancelled）⇒ 不得再 release
+        };
         if (cancellation_token_.stop_requested()) {
             // 取消是**可识别终态**：不能因为 error() 恰好为空就报成功
             // （ADR-0001「Cancelled 区分用户主动取消 vs 错误取消」）。
+            submit_unavailable();
             out.ok = false;
             out.cancelled = true;
             out.error = "cancelled by caller";
             return out;
         }
         if (auto err = stream->error(); err.has_value()) {
+            submit_unavailable();
             out.ok = false;
             out.error = err->message;
             out.cancelled = (err->code == ::agenticdsl::LLMError::Code::Cancelled);
             return out;
         }
+        submit_unavailable();
         out.ok = true;
-        out.tokens_generated = 0;   // provider 的 delta 流不逐块给 token 计数
+        out.tokens_generated = 0;   // provider 的 delta 流不逐块给 token 计数（精度 = unavailable）
         return out;
     }
 
@@ -124,9 +190,29 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool,
         const ::agenticdsl::LLMParams& params) override {
         ::agenticdsl::LLMResult out;
         auto req = build_request(prompt, params);
+        // ADR-0096 D4（run-ledger-subengine-wiring）：准入+结算；admit→submit 之间早退/异常须 release。
+        LlmCallAdmitGuard admit_guard(run_ledger_.get());
+        std::string ledger_call_id;
+        bool admitted = false;
+        if (run_ledger_) {
+            ledger_call_id = run_ledger_->issue_call_id();
+            const auto c = run_ledger_->admit("llm_call");
+            if (c.hit) {
+                out.success = false;
+                out.error = "RunLedger admit denied: " + c.scope + "/" + c.kind;
+                return out;
+            }
+            admitted = true;
+            admit_guard.arm();
+        }
         auto res = provider_.generate(req, cancellation_token_);
         if (res.has_value()) {
-            out.text = std::move(res).value().text;
+            // ADR-0096 D4：provider 已给响应 ⇒ 无论文本是否为空都先结算（AC-4：空文本 throw 前 token 仍入账）
+            if (run_ledger_) {
+                run_ledger_->submit(ledger_call_id, to_ledger_usage_from_generation(res.value()));
+                admit_guard.disarm();
+            }
+            out.text = std::move(res.value().text);
             // F1 V2 fix (per openspec/changes/2026-09-30-fix-chatsession-empty-llm-response):
             // Extend empty-text check to whitespace-only (V2 new coverage).
             // Uses this->name() (ILLMTool::name() returns "loop-agent-provider-bridge").
@@ -143,6 +229,15 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool,
             out.success = true;
             out.tokens_generated = res.value().completion_tokens;
         } else {
+            // 失败响应也入账（unavailable 维度）——与 harness :620 先于 !resp.ok 提交同口径
+            if (admitted) {
+                ::agenticdsl::LedgerUsage u;
+                u.input_tokens = {0, ::agenticdsl::Precision::unavailable};
+                u.output_tokens = {0, ::agenticdsl::Precision::unavailable};
+                u.cost_usd = {0, ::agenticdsl::Precision::not_applicable};
+                run_ledger_->submit(ledger_call_id, u);
+                admit_guard.disarm();
+            }
             out.success = false;
             out.error = res.error().message;
         }
@@ -170,6 +265,7 @@ class ProviderLLMTool : public ::agenticdsl::ILLMTool,
     std::stop_token cancellation_token_;
     std::vector<::agenticdsl::ToolSpec> tools_;
     std::vector<::agenticdsl::ChatMessage> messages_;
+    std::shared_ptr<::agenticdsl::RunLedger> run_ledger_;
 };
 
 // ============================================================
@@ -220,6 +316,9 @@ struct LoopScopeBinding {
     // ADR-0099 D6：审计 `tool_call_id` = node_path；`trace_id` = run_scope_id
     std::string node_path{};
     std::string run_scope_id{};
+    // ADR-0096 D4（run-ledger-subengine-wiring）：run 级单账本（非拥有语义但共享控制块 ⇒
+    // 生命周期 ≥ 子调用；空 ⇒ 未挂账本，旧语义逐字不变）
+    std::shared_ptr<::agenticdsl::RunLedger> run_ledger{};
 };
 
 inline LoopScopeBinding binding_from_tool_context(
@@ -232,6 +331,7 @@ inline LoopScopeBinding binding_from_tool_context(
     b.parent_approval = ctx.parent_approval;
     b.node_path = ctx.target_path;
     b.run_scope_id = ctx.trace_id;
+    b.run_ledger = ctx.run_ledger;
     return b;
 }
 
@@ -561,25 +661,49 @@ inline nlohmann::json run_process_task(
         return error_result("Unknown",
             "parent provider not set. Call loop/set_parent_provider first.");
     }
+    std::string ledger_call_id;
     try {
+        // ADR-0096 D4：admit→submit 间早退/异常由 guard 释放未消费预约（已 submit ⇒ disarm）
+        LlmCallAdmitGuard admit_guard(binding.run_ledger.get());
         std::string prompt = "Task " + task_id + ": " + input;
         ::agenticdsl::GenerationRequest req(prompt);
         auto avail = provider->available_models();
         if (!avail.empty()) {
             req.params.model = avail.front().name;
         }
+        if (binding.run_ledger) {
+            ledger_call_id = binding.run_ledger->issue_call_id();
+            const auto c = binding.run_ledger->admit("llm_call");
+            if (c.hit) {
+                return error_result("BudgetExhausted", "RunLedger admit denied: " + c.scope + "/" + c.kind);
+            }
+            admit_guard.arm();
+        }
         auto res = provider->generate(req, binding.token);
         if (res.has_value()) {
+            if (binding.run_ledger) {
+                binding.run_ledger->submit(ledger_call_id, to_ledger_usage_from_generation(res.value()));
+                admit_guard.disarm();
+            }
             nlohmann::json out = ok_result(true);
             out["branch_id"] = task_id;
             out["result"] = std::move(res).value().text;
             return out;
+        }
+        if (binding.run_ledger) {
+            ::agenticdsl::LedgerUsage u;
+            u.input_tokens = {0, ::agenticdsl::Precision::unavailable};
+            u.output_tokens = {0, ::agenticdsl::Precision::unavailable};
+            u.cost_usd = {0, ::agenticdsl::Precision::not_applicable};
+            binding.run_ledger->submit(ledger_call_id, u);
+            admit_guard.disarm();
         }
         if (res.error().code == ::agenticdsl::LLMError::Code::Cancelled) {
             return error_result("Cancelled", "Cancelled: " + res.error().message);
         }
         return error_result("Unknown", res.error().message);
     } catch (const std::exception& e) {
+        // guard 已在栈展开时 release（此处不得再 release，避免双扣）
         return error_result("Unknown", e.what());
     }
 }
@@ -611,8 +735,8 @@ inline nlohmann::json run_execute_plan(
     try {
         // ADR-0096 v1.1 amendment / E1.5：child engine 经父 run 的 RunScopeProvider
         // 取 provider + 继承取消 token（不新建 child scope）。
-        auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(*provider,
-                                                                       binding.token);
+        auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(
+            *provider, binding.token, binding.run_ledger);
         auto child = ::agenticdsl::DSLEngine::from_markdown(
             agenticdsl_md, *scoped);
         // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
@@ -635,7 +759,8 @@ inline nlohmann::json run_execute_plan(
         child->register_llm_tool(
             "llama-default",
             std::make_unique<ProviderLLMTool>(
-                *scoped, binding.token));
+                *scoped, binding.token, std::vector<::agenticdsl::ToolSpec>{},
+                std::vector<::agenticdsl::ChatMessage>{}, binding.run_ledger));
         register_react_support_tools_for_child(*child, binding);
         ::agenticdsl::LayeredContext ctx;
         std::string context_str = str_arg(args, "context");
@@ -817,8 +942,8 @@ inline nlohmann::json run_meta_loop(
         const std::string agent_content = load_agent_file("meta_loop");
         // ADR-0096 D1：把 run 的取消 token 注入 provider ⇒ 子引擎内的 generate_subgraph
         // （其自身传空 token）也落在同一取消域内。
-        auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(*provider,
-                                                                       binding.token);
+        auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(
+            *provider, binding.token, binding.run_ledger);
         auto child = ::agenticdsl::DSLEngine::from_markdown(agent_content, *scoped);
         // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
         std::string contract_reason;
@@ -836,7 +961,10 @@ inline nlohmann::json run_meta_loop(
         }
         child->register_llm_tool(
             "llama-default",
-            std::make_unique<ProviderLLMTool>(*scoped, binding.token));
+            std::make_unique<ProviderLLMTool>(*scoped, binding.token,
+                                              std::vector<::agenticdsl::ToolSpec>{},
+                                              std::vector<::agenticdsl::ChatMessage>{},
+                                              binding.run_ledger));
         apply_meta_loop_tool_whitelist(*child);
 
         ::agenticdsl::LayeredContext ctx;
@@ -1235,7 +1363,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 // ADR-0096 v1.1 amendment / E1.5：child engine 经父 run 的 RunScopeProvider
                 // 取 provider + 继承取消 token（不新建 child scope / 不经 TLS 权威）。
                 auto scoped = std::make_shared<::agenticdsl::RunScopeProvider>(
-                    *provider, binding.token);
+                    *provider, binding.token, binding.run_ledger);
                 auto child = ::agenticdsl::DSLEngine::from_markdown(
                     agent_content, *scoped);
                 // ADR-0097 D1/D3/D4（E3）：子引擎契约 —— isolated + fail-closed + 审计 sink。
@@ -1338,7 +1466,8 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                     "llama-default",
                     std::make_unique<ProviderLLMTool>(*scoped,
                                                       binding.token,
-                                                      tool_specs, messages));
+                                                      tool_specs, messages,
+                                                      binding.run_ledger));
 
                 // Wave 2 P0 D4: 注册 react.agent.md 依赖的工具到 child engine
                 // (loop/decide_react for decide node + finish for act terminal)
@@ -1413,7 +1542,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
     // loop/run_plan — Plan phase helper (ADR-0089 v1.3 D5, DSL 可选调用)
     // 单源: loop_phases::run_plan_phase. 不接收 bus_ptr, 不发射事件 (D6 bus 边界规则).
     // ============================================================
-    registry.register_tool_function(
+    registry.register_tool_function_contextual(
         "loop/run_plan",
         ::agenticdsl::ToolMetadata{
             .name = "loop/run_plan",
@@ -1427,9 +1556,13 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 .requires_approval_in_yolo = false,
                 .force_approval_always = false
             },
-            .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但**不产流**
+            // （不安装 stream_chunk）⇒ 输出不走增量外发面；显式声明 false。
+            .sensitive_output = false
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+        [](const std::unordered_map<std::string, std::string>& args,
+           const ::agenticdsl::ToolCallContext& tool_ctx) -> nlohmann::json {
             std::string goal = str_arg(args, "goal");
             if (goal.empty()) {
                 return {{"ok", false}, {"success", false},
@@ -1443,8 +1576,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             }
             ::agenticdsl::LayeredContext ctx;
             ctx.working["user_input"] = goal;
+            // ADR-0096 D4（run-ledger-subengine-wiring）：ledger 经 ToolCallContext 载体传入。
+            const LoopScopeBinding binding = binding_from_tool_context(tool_ctx);
             auto plan_output = ::hydraforge::pdk::loop_phases::run_plan_phase(
-                *tls_parent_provider, goal, ctx, std::stop_token{});
+                *tls_parent_provider, goal, ctx, std::stop_token{}, binding.run_ledger);
             if (!plan_output.has_value()) {
                 return {{"ok", false}, {"success", false},
                         {"error_code", "Unknown"},
@@ -1460,7 +1595,7 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
     // loop/run_verify — Verify phase helper (ADR-0089 v1.3 D5, DSL 可选调用)
     // 单源: loop_phases::run_verify_phase. 不接收 bus_ptr, 不发射事件 (D6 bus 边界规则).
     // ============================================================
-    registry.register_tool_function(
+    registry.register_tool_function_contextual(
         "loop/run_verify",
         ::agenticdsl::ToolMetadata{
             .name = "loop/run_verify",
@@ -1474,9 +1609,13 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
                 .requires_approval_in_yolo = false,
                 .force_approval_always = false
             },
-            .allowed_layers = {::agenticdsl::LayerProfile::Workflow}
+            .allowed_layers = {::agenticdsl::LayerProfile::Workflow},
+            // 输出敏感性（2026-12-10 守卫判据 ①）：本工具经 contextual 注册但**不产流**
+            // （不安装 stream_chunk）⇒ 输出不走增量外发面；显式声明 false。
+            .sensitive_output = false
         },
-        [](const std::unordered_map<std::string, std::string>& args) -> nlohmann::json {
+        [](const std::unordered_map<std::string, std::string>& args,
+           const ::agenticdsl::ToolCallContext& tool_ctx) -> nlohmann::json {
             std::string goal = str_arg(args, "goal");
             if (goal.empty()) {
                 return {{"ok", false}, {"success", false},
@@ -1492,8 +1631,10 @@ extern "C" void pdk_register_tools(::agenticdsl::IToolRegistry& registry) {
             if (result_data.is_null()) {
                 result_data = nlohmann::json::object();
             }
+            // ADR-0096 D4（run-ledger-subengine-wiring）：ledger 经 ToolCallContext 载体传入。
+            const LoopScopeBinding binding = binding_from_tool_context(tool_ctx);
             bool verified = ::hydraforge::pdk::loop_phases::run_verify_phase(
-                *tls_parent_provider, goal, result_data, std::stop_token{});
+                *tls_parent_provider, goal, result_data, std::stop_token{}, binding.run_ledger);
             return {{"ok", true}, {"success", true},
                     {"error_code", nullptr},
                     {"verified", verified}};

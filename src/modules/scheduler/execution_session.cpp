@@ -9,6 +9,8 @@
 #include "modules/library/library_loader.h"
 #include "resource_manager.h"
 #include "common/llm/llm_types.h" // C₁.3: 需要完整 ILLMProvider 定义
+#include "common/llm/run_scope_provider.h" // ADR-0096 D4: ledger 载体（RunScopeProvider::run_ledger）
+#include "common/runtime/run_ledger.h"     // ADR-0096 D4: RunLedger / SubengineBudget
 #include "common/utils/template_renderer.h" // 引入 InjaTemplateRenderer (for Trace context delta)
 // Wave 2 P0: has_autonomous_flag helper
 #include "agenticdsl/core/types/execution_flag.h"
@@ -42,9 +44,35 @@ ExecutionSession::ExecutionSession(
       append_graphs_callback_(std::move(append_graphs_callback)) { // Store callback
 
     node_executor_->set_append_graphs_callback(append_graphs_callback_);
+    // ADR-0096 D4（run-ledger-subengine-wiring）：ledger 载体 = RunScopeProvider（design D1）。
+    // 挂账本时：三轴准入走 RunLedger::admit(kind, &subengine_budget_)（design D4 合并规则）；
+    // 未挂账本 ⇒ 旧 path 逐字不变（局部 ExecutionBudget 计数器）。
+    if (llm_provider != nullptr) {
+        if (auto* rsp = dynamic_cast<RunScopeProvider*>(llm_provider)) {
+            run_ledger_ = rsp->run_ledger();
+        }
+    }
+    if (run_ledger_) {
+        // 适配器：/__meta__ execution_budget（ExecutionBudget）→ SubengineBudget，三轴全部映射。
+        // owner = ExecutionSession（per invocation）；生命周期 = 本 session。
+        if (const auto& b = budget_controller_->get_budget(); b.has_value()) {
+            subengine_budget_ = std::make_shared<SubengineBudget>();
+            subengine_budget_->max_llm_calls = b->max_llm_calls;
+            subengine_budget_->max_nodes = b->max_nodes;
+            subengine_budget_->max_subgraph_depth = b->max_subgraph_depth;
+        }
+        node_executor_->set_run_ledger(run_ledger_);
+        node_executor_->set_subengine_budget(subengine_budget_.get());
+    }
     // Phase 3 (on_invalid: retry): 重试的额外 LLM 调用也计入 max_llm_calls。
-    node_executor_->set_llm_call_consumer(
-        [this]() { return budget_controller_->try_consume_llm_call(); });
+    // ADR-0096 D4 合并规则：挂账本时 consumer 走 ledger->admit（局部计数器不再扣，避免双扣）；
+    // 未挂账本 ⇒ 旧 path 逐字不变。
+    node_executor_->set_llm_call_consumer([this]() {
+        if (run_ledger_) {
+            return !run_ledger_->admit("llm_call", subengine_budget_.get()).hit;
+        }
+        return budget_controller_->try_consume_llm_call();
+    });
     if (initial_budget.has_value()) {
         size_t max_snapshots = (initial_budget->max_snapshots >= 0)
             ? static_cast<size_t>(initial_budget->max_snapshots) : 10;
@@ -267,8 +295,15 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
     }
 
     // 1. 检查预算
+    // ADR-0096 D4（run-ledger-subengine-wiring）合并规则：
+    //   挂账本 ⇒ RunLedger::admit(kind, &subengine_budget_) 为唯一准入（局部 ExecutionBudget
+    //   计数器不再扣，避免双扣）；未挂账本 ⇒ 旧 path 逐字不变。
     if (node->type == NodeType::DSL_CALL) {
-        if (!budget_controller_->try_consume_llm_call()) {
+        // 挂账本时 llm_call 轴由真实响应点（ProviderLLMTool.admit/submit）记账 ⇒ 此处不重复扣；
+        // 未挂账本 ⇒ 旧局部计数器。
+        if (run_ledger_) {
+            // no-op (admission at response point)
+        } else if (!budget_controller_->try_consume_llm_call()) {
             result.success = false;
             result.message = "Budget exceeded: LLM call limit reached";
             result.error_code = ErrorCode::BudgetExhausted;
@@ -278,16 +313,32 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
     if (node->type == NodeType::GENERATE_SUBGRAPH) {
         // dsl-generator-loop-hardening 第一阶段第 4 项：生成调用也是 LLM 调用 ⇒ 计入 max_llm_calls。
         // 旧行为：GENERATE_SUBGRAPH 只消耗 subgraph depth，生成循环不受 max_llm_calls 约束（成本失控）。
-        if (!budget_controller_->try_consume_llm_call()) {
+        // 挂账本 ⇒ ledger->admit("llm_call", &sub) 为 attempt 0 的准入（重试 attempt>0 走
+        // llm_call_consumer_ → admit）；未挂账本 ⇒ 旧局部计数器。
+        if (!run_ledger_) {
+            if (!budget_controller_->try_consume_llm_call()) {
+                result.success = false;
+                result.message = "Budget exceeded: LLM call limit reached (generate_subgraph)";
+                result.error_code = ErrorCode::BudgetExhausted;
+                return result;
+            }
+        } else if (run_ledger_->admit("llm_call", subengine_budget_.get()).hit) {
             result.success = false;
             result.message = "Budget exceeded: LLM call limit reached (generate_subgraph)";
             result.error_code = ErrorCode::BudgetExhausted;
             return result;
         }
-        if (!budget_controller_->try_consume_subgraph_depth()) {
+        const bool depth_denied = run_ledger_
+            ? run_ledger_->admit("subgraph_depth", subengine_budget_.get()).hit
+            : !budget_controller_->try_consume_subgraph_depth();
+        if (depth_denied) {
             // D3（dsl-generator-loop-hardening）：深度上限是「循环边界」，不是故障 ⇒
             // 优雅收尾（success=true + terminated_by_budget），让元循环以预算耗尽自然结束，
             // 而不是整个 run 失败（旧行为 = "Budget exceeded: Subgraph depth limit reached" + Unmet）。
+            if (run_ledger_) {
+                // admit→早退：释放未消费的 llm_call 预约（不双扣 / 不泄漏）。
+                run_ledger_->release("llm_call", subengine_budget_.get());
+            }
             result.success = true;
             result.terminated_by_budget = true;
             result.error_code = ErrorCode::BudgetExhausted;
@@ -295,7 +346,17 @@ ExecutionSession::ExecutionResult ExecutionSession::execute_node(Node* node, con
             return result;
         }
     }
-    if (!budget_controller_->try_consume_node()) {
+    const bool node_denied = run_ledger_
+        ? run_ledger_->admit("node", subengine_budget_.get()).hit
+        : !budget_controller_->try_consume_node();
+    if (node_denied) {
+        if (run_ledger_) {
+            // admit→早退：释放本节点已占的未消费预约（llm_call / subgraph_depth）。
+            if (node->type == NodeType::GENERATE_SUBGRAPH) {
+                run_ledger_->release("llm_call", subengine_budget_.get());
+                run_ledger_->release("subgraph_depth", subengine_budget_.get());
+            }
+        }
         result.success = false;
         result.message = "Budget exceeded: Node limit reached";
         result.error_code = ErrorCode::BudgetExhausted;

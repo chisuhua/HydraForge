@@ -13,6 +13,7 @@
 
 #include "agenticdsl/types/layered_context.h"
 #include "common/llm/llm_types.h"
+#include "common/runtime/run_ledger.h"
 #include "core/engine.h"
 
 #include <nlohmann/json.hpp>
@@ -40,7 +41,8 @@ inline std::optional<std::string> run_plan_phase(
     agenticdsl::ILLMProvider& llm,
     const std::string& goal,
     const agenticdsl::LayeredContext& ctx,
-    std::stop_token token = {}) {
+    std::stop_token token = {},
+    std::shared_ptr<agenticdsl::RunLedger> run_ledger = {}) {
   agenticdsl::GenerationRequest req;
   req.prompt =
       "Goal: " + goal +
@@ -56,9 +58,41 @@ inline std::optional<std::string> run_plan_phase(
   // 详见 openspec/changes/fix-generation-request-model-default/ + plan-execute-loop-realllm/.
   // (从 plan_execute_loop.h:217-224 同步, per ADR-0089 v1.3 D1.inv.model)
   req.params.model.clear();
-  auto gen_result = llm.generate(req, token);
+  std::string ledger_call_id;
+  bool admitted = false;
+  if (run_ledger) {
+    ledger_call_id = run_ledger->issue_call_id();
+    const auto c = run_ledger->admit("llm_call");
+    if (c.hit) return std::nullopt;
+    admitted = true;
+  }
+  auto gen_result = [&]() {
+    try {
+      return llm.generate(req, token);
+    } catch (...) {
+      if (admitted) run_ledger->release("llm_call");
+      throw;
+    }
+  }();
   if (!gen_result.has_value()) {
+    if (admitted) {
+      agenticdsl::LedgerUsage u;
+      u.input_tokens = {0, agenticdsl::Precision::unavailable};
+      u.output_tokens = {0, agenticdsl::Precision::unavailable};
+      u.cost_usd = {0, agenticdsl::Precision::not_applicable};
+      run_ledger->submit(ledger_call_id, u);
+    }
     return std::nullopt;
+  }
+  if (admitted) {
+    agenticdsl::LedgerUsage u;
+    const auto& r = gen_result.value();
+    const bool has = r.prompt_tokens > 0 || r.completion_tokens > 0;
+    const auto p = has ? agenticdsl::Precision::exact : agenticdsl::Precision::unavailable;
+    u.input_tokens = {static_cast<std::int64_t>(r.prompt_tokens), p};
+    u.output_tokens = {static_cast<std::int64_t>(r.completion_tokens), p};
+    u.cost_usd = {0, agenticdsl::Precision::not_applicable};
+    run_ledger->submit(ledger_call_id, u);
   }
   const auto& text = gen_result.value().text;
   if (text.empty()) {
@@ -108,7 +142,8 @@ inline bool run_verify_phase(
     agenticdsl::ILLMProvider& llm,
     const std::string& goal,
     const nlohmann::json& result_data,
-    std::stop_token token = {}) {
+    std::stop_token token = {},
+    std::shared_ptr<agenticdsl::RunLedger> run_ledger = {}) {
   // ⚠️ NOT redundant: 与 run_plan_phase 同理 (LLMParams 默认 model 遮蔽 adapter
   // config_.model), 详见 run_plan_phase 上方注释 +
   // openspec/changes/fix-generation-request-model-default/.
@@ -123,7 +158,40 @@ inline bool run_verify_phase(
       "Result: " + data_dump +
       "\nVerify the plan was appended successfully (yes/no):";
   req.params.model.clear();
-  auto gen_result = llm.generate(req, token);
+  std::string ledger_call_id;
+  bool admitted = false;
+  if (run_ledger) {
+    ledger_call_id = run_ledger->issue_call_id();
+    const auto c = run_ledger->admit("llm_call");
+    if (c.hit) return false;
+    admitted = true;
+  }
+  auto gen_result = [&]() {
+    try {
+      return llm.generate(req, token);
+    } catch (...) {
+      if (admitted) run_ledger->release("llm_call");
+      throw;
+    }
+  }();
+  if (admitted) {
+    if (gen_result.has_value()) {
+      const auto& r = gen_result.value();
+      const bool has = r.prompt_tokens > 0 || r.completion_tokens > 0;
+      const auto p = has ? agenticdsl::Precision::exact : agenticdsl::Precision::unavailable;
+      agenticdsl::LedgerUsage u;
+      u.input_tokens = {static_cast<std::int64_t>(r.prompt_tokens), p};
+      u.output_tokens = {static_cast<std::int64_t>(r.completion_tokens), p};
+      u.cost_usd = {0, agenticdsl::Precision::not_applicable};
+      run_ledger->submit(ledger_call_id, u);
+    } else {
+      agenticdsl::LedgerUsage u;
+      u.input_tokens = {0, agenticdsl::Precision::unavailable};
+      u.output_tokens = {0, agenticdsl::Precision::unavailable};
+      u.cost_usd = {0, agenticdsl::Precision::not_applicable};
+      run_ledger->submit(ledger_call_id, u);
+    }
+  }
   if (!gen_result.has_value()) {
     return false;
   }

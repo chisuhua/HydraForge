@@ -14,5 +14,6 @@ target_link_libraries(agenticdsl_modules_scheduler PUBLIC
     agenticdsl_modules_budget
     agenticdsl_modules_executor
     agenticdsl_modules_trace
+    agenticdsl_runtime  # ADR-0096 D4: RunLedger（run-ledger-subengine-wiring）
     Taskflow  # C2 Day 1-2: 并行 DAG executor (ADR-0030 V2)
 )

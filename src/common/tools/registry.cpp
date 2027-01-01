@@ -350,12 +350,10 @@ LlmStreamOutcome ToolRegistry::call_llm_tool_stream(
     // 工具是否提供**真流式**？⇒ 动态探测 `ILLMToolStreaming`（独立接口 ⇒ 既有工具零改动）
     if (auto* streaming = dynamic_cast<ILLMToolStreaming*>(it->second.tool.get())) {
       LlmStreamOutcome outcome = streaming->generate_stream_delta(prompt, merged_params, on_chunk);
-      if (outcome.ok && cost_callback_) {
-        try {
-          cost_callback_(outcome.tokens_generated, merged_params.model);
-        } catch (...) {
-        }
-      }
+      // ADR-0096 D4（run-ledger-subengine-wiring）：**防双写**——本地 USD 记账的权威在
+      // provider 装饰链（CostTrackingDecorator）与 RunLedger（token）；registry 的
+      // cost_callback_ 与装饰器对同一响应各加一次 total_cost_usd ⇒ 此处不再重复记账
+      //（design D3：cost_callback_ 不再触发）。
       return outcome;
     }
 
@@ -363,12 +361,6 @@ LlmStreamOutcome ToolRegistry::call_llm_tool_stream(
     auto result = it->second.tool->generate(prompt, merged_params);
     if (result.success) {
       if (on_chunk) on_chunk(result.text);
-      if (cost_callback_) {
-        try {
-          cost_callback_(result.tokens_generated, merged_params.model);
-        } catch (...) {
-        }
-      }
     }
     return LlmStreamOutcome{result.success, result.error, result.tokens_generated,
                             LlmDeliveryMode::kOneShot, false};
@@ -401,13 +393,6 @@ nlohmann::json ToolRegistry::call_llm_tool(const std::string& name, const std::s
     if (result.success) {
       json_result["text"] = result.text;
       json_result["tokens_generated"] = result.tokens_generated;
-
-      if (cost_callback_) {
-        try {
-          cost_callback_(result.tokens_generated, merged_params.model);
-        } catch (...) {
-        }
-      }
     } else {
       json_result["error"] = result.error;
     }

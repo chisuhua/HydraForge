@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "common/llm/llm_types.h"
+#include "common/runtime/run_ledger.h"
 
 namespace agenticdsl {
 
@@ -24,8 +25,14 @@ namespace agenticdsl {
 /// ⚠ 不得在此处叠加计费装饰（宿主已传已装饰 provider ⇒ 二次装饰会双计）。
 class RunScopeProvider final : public ILLMProvider {
  public:
-  RunScopeProvider(ILLMProvider& inner, std::stop_token token)
-      : inner_(inner), token_(token) {}
+  /// @param run_ledger ADR-0096 D4（run-ledger-subengine-wiring）：run 级单账本
+  ///        （非拥有语义但共享控制块；空 ⇒ 未挂账本，旧语义逐字不变）。
+  ///        子引擎 NodeExecutor 经此载体取 ledger（design D1）。
+  RunScopeProvider(ILLMProvider& inner, std::stop_token token,
+                   std::shared_ptr<RunLedger> run_ledger = {})
+      : inner_(inner), token_(token), run_ledger_(std::move(run_ledger)) {}
+
+  std::shared_ptr<RunLedger> run_ledger() const { return run_ledger_; }
 
   std::expected<GenerationResult, LLMError> generate(const GenerationRequest& req,
                                                      std::stop_token) override {
@@ -44,6 +51,7 @@ class RunScopeProvider final : public ILLMProvider {
  private:
   ILLMProvider& inner_;
   std::stop_token token_;
+  std::shared_ptr<RunLedger> run_ledger_;
 };
 
 }  // namespace agenticdsl

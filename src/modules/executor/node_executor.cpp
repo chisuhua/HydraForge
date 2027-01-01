@@ -57,6 +57,18 @@ void flush_redactor_carry(IStreamRedactor* redactor, const RedactionContext& rc,
 
 }  // namespace
 
+// ADR-0096 D4（run-ledger-subengine-wiring）：GenerationResult → LedgerUsage（token 维；
+// USD 维 not_applicable，归 H3）。空 token ⇒ unavailable（不得 0 伪装 exact）。
+static LedgerUsage ledger_usage_from_generation(const GenerationResult& r) {
+  LedgerUsage u;
+  const bool has_tokens = r.prompt_tokens > 0 || r.completion_tokens > 0;
+  const Precision p = has_tokens ? Precision::exact : Precision::unavailable;
+  u.input_tokens = LedgerDim{static_cast<std::int64_t>(r.prompt_tokens), p};
+  u.output_tokens = LedgerDim{static_cast<std::int64_t>(r.completion_tokens), p};
+  u.cost_usd = LedgerDim{0, Precision::not_applicable};  // USD 维 → H3
+  return u;
+}
+
 // ADR-0098 D2：结构化 outcome → 拒绝原因（**单点映射**，执行器不重算 policy）。
 //
 // - `denied_by_policy`   ⇒ `DenialReason::denied_by_policy`（策略判定拒绝）
@@ -638,6 +650,10 @@ Context NodeExecutor::execute_assert(const AssertNode* node, const Context& ctx)
 
 Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node, const Context& ctx) {
     Context new_context = ctx;
+    // ADR-0096 D4（run-ledger-subengine-wiring）：attempt 0 的 llm_call 预约由
+    // ExecutionSession::execute_node 完成（挂账本即已 open）；任一早退/异常路径若仍 open
+    // ⇒ 在 catch 里 release（已 submit 后必须 disarm，不得误 release）。
+    bool ledger_admission_open = run_ledger_ != nullptr;
     try {
         if (!ctx.contains("__rendered_prompt__")) {
             throw std::runtime_error("Missing __rendered_prompt__ in context for GenerateSubgraphNode");
@@ -658,6 +674,8 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
                     throw std::runtime_error(
                         "Budget exceeded: LLM call limit reached (generate_subgraph retry)");
                 }
+                // 重试准入成功（挂账本时 consumer 走 ledger->admit）⇒ 新开一笔未结算预约
+                if (run_ledger_ && llm_call_consumer_) ledger_admission_open = true;
             }
             const std::string prompt =
                 retry_feedback.empty()
@@ -679,9 +697,18 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
                 // 实测: real-llm-core-coverage Phase A A.2 测试中加此行后 PASS.
                 // 详见 openspec/changes/fix-generation-request-model-default/.
                 req.params.model.clear();
+                // ADR-0096 D4（run-ledger-subengine-wiring）：每次真实 provider 响应入账
+                //（attempt 0 的 admit 在 ExecutionSession::execute_node；重试由 llm_call_consumer_
+                //  → ledger->admit 覆盖）。issue_call_id + submit（幂等）；失败响应释放预约。
                 auto result = llm_provider_->generate(req, {});
                 if (!result.has_value()) {
+                    // 未取得响应 ⇒ 视为 admit→submit 间早退：由下方 catch 统一 release
                     throw std::runtime_error("LLM provider error: " + result.error().message);
+                }
+                if (run_ledger_) {
+                    const std::string call_id = run_ledger_->issue_call_id();
+                    run_ledger_->submit(call_id, ledger_usage_from_generation(result.value()));
+                    ledger_admission_open = false;
                 }
                 generated_dsl = std::move(result.value().text);
             } else {
@@ -787,6 +814,10 @@ Context NodeExecutor::execute_generate_subgraph(const GenerateSubgraphNode* node
         // 7. Snapshot trigger happens in ExecutionSession::execute_node, not here.
 
     } catch (const std::exception & e) {
+        if (run_ledger_ && ledger_admission_open) {
+            run_ledger_->release("llm_call", subengine_budget_);
+            ledger_admission_open = false;
+        }
         throw std::runtime_error("GenerateSubgraphNode execution failed: " + std::string(e.what()));
     }
     return new_context;
@@ -900,6 +931,9 @@ std::pair<ToolResult, Context> NodeExecutor::dispatch_to_tool(
   ToolCallContext tool_ctx;
   tool_ctx.call_count_this_session = tool_call_count_++;
   tool_ctx.target_path = node_path;
+  // ADR-0096 D4（run-ledger-subengine-wiring）：挂账本时把 ledger 透传给工具调用
+  // （ToolCallContext.run_ledger 消费点；未挂账本 ⇒ nullptr ⇒ 旧语义逐字不变）。
+  tool_ctx.run_ledger = run_ledger_;
   // 调用方层级 = **L2 workflow 编排层**（ADR-0004 五层模型）：DSL 引擎本身就是 workflow 层。
   // ⚠️ MUST NOT 留空 —— `ToolCoordinator::execute` 的第一步是 `parse_layer(ctx.caller_layer)`
   //    （`layer_profile.cpp:32`），空串抛 `std::invalid_argument` ⇒ 被 catch 成

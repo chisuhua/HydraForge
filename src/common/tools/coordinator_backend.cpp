@@ -111,6 +111,8 @@ ToolResult CoordinatorBackend::execute(const ToolCall& call, const ToolMetadata&
   if (scope != nullptr) {
     ctx.cancel_token = scope->cancel_token;
     ctx.llm_provider_resolver = scope->llm_provider_resolver;
+    // ADR-0096 D4（run-ledger-subengine-wiring）：run 级单账本随 scope 透传（消费点）。
+    ctx.run_ledger = scope->run_ledger;
     token = scope->cancel_token;
   }
 

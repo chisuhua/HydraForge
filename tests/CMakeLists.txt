@@ -279,6 +279,25 @@ function(add_catch_test TEST_NAME)
         target_include_directories(${TEST_NAME} PRIVATE
             ${PROJECT_SOURCE_DIR}/pdk/chat_session/src)
     endif()
+
+    # ADR-0096 D4（run-ledger-subengine-wiring）：ExtensionDenied 早退 release 用例需要
+    # AgentHarness（pdk_chat_session）链接 + agent_harness.h 头路径（同上）。
+    if(TEST_NAME STREQUAL "test_run_ledger_subengine_wiring")
+        target_link_libraries(${TEST_NAME} PRIVATE pdk_chat_session)
+        target_include_directories(${TEST_NAME} PRIVATE
+            ${PROJECT_SOURCE_DIR}/pdk/chat_session/src
+            ${PROJECT_SOURCE_DIR}/pdk/chat_session/include)
+    endif()
+
+    # ADR-0096 D4（run-ledger-subengine-wiring）：ProviderLLMTool 流式/空文本入账用例
+    # 白盒包含 pdk/loop_agent/src/pdk_entry.cpp（TU-local ProviderLLMTool）⇒ 需要
+    # pdk_chat_session（cancellation_globals）链接与其 include 路径。
+    if(TEST_NAME STREQUAL "test_run_ledger_provider_llm_tool")
+        target_link_libraries(${TEST_NAME} PRIVATE pdk_chat_session)
+        target_include_directories(${TEST_NAME} PRIVATE
+            ${PROJECT_SOURCE_DIR}/pdk/loop_agent/include
+            ${PROJECT_SOURCE_DIR}/pdk/chat_session/include)
+    endif()
 endfunction()
 
 # ================================
@@ -327,6 +346,13 @@ foreach(TEST_SRC ${SINGLE_TEST_SOURCES})
     endif()
     # ADR-0023 v1.1 V1（A′ 矩阵）：dlopen libLoopAgent.so 需导出宿主符号 + 构建依赖
     if(TEST_NAME STREQUAL "test_subengine_wire_envelope")
+        target_link_options(${TEST_NAME} PRIVATE -Wl,--export-dynamic)
+        if(TARGET LoopAgent)
+            add_dependencies(${TEST_NAME} LoopAgent)
+        endif()
+    endif()
+    # ADR-0096 D4（run-ledger-subengine-wiring）：dlopen libLoopAgent.so 需导出宿主符号 + 构建依赖
+    if(TEST_NAME STREQUAL "test_run_ledger_subengine_wiring")
         target_link_options(${TEST_NAME} PRIVATE -Wl,--export-dynamic)
         if(TARGET LoopAgent)
             add_dependencies(${TEST_NAME} LoopAgent)

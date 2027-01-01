@@ -468,6 +468,16 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       }
       ledger_call_id = ledger->issue_call_id();
     }
+    // ADR-0096 D4（run-ledger-subengine-wiring）：admit→submit 之间的早退/异常统一 release
+    //（先例 = 下方 ExtensionDenied 分支；submit 后必须 disarm，已结算不得 release）。
+    struct HarnessLedgerGuard {
+      agenticdsl::RunLedger* ledger;
+      bool armed;
+      ~HarnessLedgerGuard() {
+        if (armed && ledger) ledger->release("llm_call");
+      }
+      void disarm() { armed = false; }
+    } ledger_guard{ledger.get(), ledger != nullptr};
 
     // 每轮**重算**声明集（1.4b1）：上一轮按名激活的 deferred 工具 ⇒ 本轮进完整 schema。
     //
@@ -558,6 +568,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
           {{"turn", turn}, {"session_id", session_id},
            {"message_count", req.messages.size()}, {"roles", std::move(roles)}});
       if (!config_.extension_registry->dispatch_extension_event(msg_ev)) {
+        // ADR-0096 D4: admit→submit 早退由 ledger_guard 析构统一 release
         out.ok = false;
         out.stop_reason = "error";
         out.error_message = "extension denied the request: " + msg_ev.cancel_reason;
@@ -618,6 +629,7 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
       // 重复投递不二次计费）。随后本 run 的用量字段**从账本读**（只读投影），
       // **不再就地累加**（避免「投影当总量」的双写）。
       ledger->submit(ledger_call_id, to_ledger_usage(resp.usage));
+      ledger_guard.disarm();  // 已结算（含失败响应）⇒ 不得 release
       const auto total = ledger->total();
       out.input_tokens = static_cast<std::uint64_t>(
           total.input_tokens.value > 0 ? total.input_tokens.value : 0);

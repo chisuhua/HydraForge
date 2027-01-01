@@ -29,6 +29,9 @@ namespace agenticdsl {
 class DSLEngine; // Forward declaration
 class ILLMProvider; // C₁.3: 前向声明 ILLMProvider
 class ToolCoordinator; // C4 Sprint 14 (ADR-0031 P3-P4): 前向声明
+// ADR-0096 D4（run-ledger-subengine-wiring）：ledger 与 per-invocation 子引擎预算适配器
+class RunLedger;          // 定义见 common/runtime/run_ledger.h
+struct SubengineBudget;   // 定义见 common/runtime/run_ledger.h
 
 // C12 Phase 5 Stage 1 Step 2: YieldNode 暂停状态结构
 // (OpenSpec change 2026-07-03-phase5-stage1-step2-yield-stream §4)
@@ -164,6 +167,10 @@ private:
     std::unique_ptr<BudgetController> budget_controller_;
     std::unique_ptr<TraceExporter> trace_exporter_;
     std::unique_ptr<NodeExecutor> node_executor_;
+    // ADR-0096 D4（run-ledger-subengine-wiring）：run 级单账本（经 RunScopeProvider 载体取得）
+    // 与 per-invocation 子引擎预算适配器（从 /__meta__ execution_budget 映射三轴）。
+    std::shared_ptr<RunLedger> run_ledger_;
+    std::shared_ptr<SubengineBudget> subengine_budget_;
     const std::vector<ParsedGraph>* full_graphs_; // ← 指向完整图集
     std::vector<NodePath> call_stack_; // 用于 soft end
     std::map<std::string, nlohmann::json> module_states_; // C10 Phase 5 Step 0: per-module lazy state
