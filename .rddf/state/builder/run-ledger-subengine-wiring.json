@@ -3,7 +3,7 @@
   "version": 1,
   "owner": "rdd-builder",
   "change_name": "run-ledger-subengine-wiring",
-  "current_phase": "phase-1.5",
+  "current_phase": "phase-3",
   "approval_status": "approved",
   "plan_quality_status": "valid",
   "execution_mode_decision": {
@@ -17,16 +17,23 @@
     "manual_deps": [],
     "cross_repo_pending": []
   },
-  "worktree_path": "",
-  "branch": "",
-  "execution_status": "pending",
-  "review_status": "pending",
+  "worktree_path": "/workspace/main/HydraForge/.rddf/wt/run-ledger-subengine-wiring",
+  "branch": "openspec/run-ledger-subengine-wiring",
+  "execution_status": "completed",
+  "review_status": "merge",
   "retry_count": 0,
   "max_retries": 3,
   "retry_history": [],
   "phase_pause_history": [],
-  "archive_status": "pending",
+  "archive_status": "archived",
   "verifier_report_path": ".rddf/state/verifier/.ac-verdict-run-ledger-subengine-wiring.json",
-  "updated_at": "2027-01-01T03:15:18.805791+00:00",
-  "improvement_name": "run-ledger-subengine-wiring"
+  "updated_at": "2027-01-01T17:35:10.064617+00:00",
+  "improvement_name": "run-ledger-subengine-wiring",
+  "artifact_baseline": {
+    "openspec/changes/run-ledger-subengine-wiring/.openspec.yaml": "99cb9a0f7a448ba9deb62f0b0e392df45490c088275280a09fac2c5bce21b48f",
+    "openspec/changes/run-ledger-subengine-wiring/proposal.md": "791c3e3843c0d4207906a662e012d4d96c65c363df6e7dd28fc4daffad16c8b3",
+    "openspec/changes/run-ledger-subengine-wiring/specs/run-ledger-subengine-wiring/spec.md": "c1b140d26e7cb367996133be1b8eb26fa64b31f4692a423c5e376ac0dbcc0687",
+    "openspec/changes/run-ledger-subengine-wiring/tasks.md": "810084b0cc17ed6b474b4cb8fa1d2d4977a65822ff5242b49c0f8eecbee4725e",
+    ".rddf/plans/run-ledger-subengine-wiring.md": "a1401603221696ad5472169703d9a3458f79ef584140d7d42b5b1c18b682bf23"
+  }
 }

@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "updated_at": "2027-01-01T03:14:46.050653+00:00",
+  "updated_at": "2027-01-01T17:35:09.884625+00:00",
   "current_phase": "phase-6c",
   "changes": [
     {
@@ -819,8 +819,14 @@
     {
       "added_at": "2027-01-01T03:07:24.812008+00:00",
       "name": "run-ledger-subengine-wiring",
-      "status": "proposed",
-      "tasks_total": 13
+      "status": "archived",
+      "tasks_total": 13,
+      "tasks_done": 13,
+      "archived_at": "2027-01-01T17:32:37.312244+00:00",
+      "archive_commit_sha": "50b362451c17f7598c4ba64757fcc0d5153c19ff",
+      "plan_path": ".rddf/plans/run-ledger-subengine-wiring.md",
+      "l2_violation_count_after": 0,
+      "l2_violation_kind": "sim_include_drv"
     }
   ]
 }

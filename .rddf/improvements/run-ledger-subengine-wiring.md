@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 A 段（先 B 后另案 A）起草；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0 创建 openspec change）
+## Status: ✅ SHIPPED（2027-01-02 归档：`openspec/changes/archive/2027-01-02-run-ledger-subengine-wiring/`；实现 commit `09dd2f99`；验收报告 `.rddf/reviews/run-ledger-subengine-wiring-verify.md`；全量 `ctest -LE must_realllm` 405/405；新 capability spec `openspec/specs/run-ledger-subengine-wiring/spec.md`；**architect 待办（AC-12）**：ADR-0096 D4 注记末尾追加已立项指针括注（候选名→实名），不改已有注记句；**不宣称「D4 已闭合 / V4 判据全证」**）
 
 ## metis 结论（2027-01-01 · 立项 gap 分析，预算 1 轮 · 批量三份之一）
 
