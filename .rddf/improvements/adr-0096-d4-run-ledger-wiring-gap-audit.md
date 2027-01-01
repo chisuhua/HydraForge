@@ -2,7 +2,7 @@
 revision_count: 1
 last_feedback_id: feedback-20261231-001
 last_feedback_at: '2026-12-31T09:44:13+00:00'
-feedback_status: needs-revision
+feedback_status: resolved
 状态: "✅ **已完成并归档**（2027-01-01 归档）"
 ---
 
@@ -16,7 +16,7 @@ feedback_status: needs-revision
 
 <!-- ledger-required -->
 
-## Status: ✅ SHIPPED（2027-01-01 归档：ADR-0096 D4 接线落差核查报告 `.rddf/reviews/adr-0096-d4-wiring-gap-audit.md`（as-of `51caccbc`；AC-1..AC-12；`## 核查表`/`## 三方矛盾`/`## 选项对比`/`## 待裁决问题清单`/`## 边界声明`/`## 后续分叉`）+ feedback `feedback-20261231-001`（kind=ac-fail，交 architect 裁决 Q1–Q5）；零生产/零 ADR/零测试改动；归档 `openspec/changes/archive/2027-01-01-adr-0096-d4-run-ledger-wiring-gap-audit/`；**核查交付完成 ≠ 裁决完成 —— Q1–Q5 待 architect 裁决**）
+## Status: ✅ SHIPPED（2027-01-01 归档：ADR-0096 D4 接线落差核查报告 `.rddf/reviews/adr-0096-d4-wiring-gap-audit.md`（as-of `51caccbc`；AC-1..AC-12；`## 核查表`/`## 三方矛盾`/`## 选项对比`/`## 待裁决问题清单`/`## 边界声明`/`## 后续分叉`）+ feedback `feedback-20261231-001`（kind=ac-fail，交 architect 裁决 Q1–Q5）；零生产/零 ADR/零测试改动；归档 `openspec/changes/archive/2027-01-01-adr-0096-d4-run-ledger-wiring-gap-audit/`；**核查交付完成 ≠ 裁决完成 —— Q1–Q5 待 architect 裁决**）；**2027-01-01 更新**：architect 裁决已落 commit `ef27f48e`（Q1=C：先 B 后另案 A；`.rddf/reviews/adr-0096-d4-ruling.md`），`feedback-20261231-001` 已 resolved（H5））
 
 ## metis 结论（2026-12-31 · 立项 gap 分析，预算 1 轮）
 
@@ -146,7 +146,7 @@ feedback_status: needs-revision
   允许改动**仅限**：`.rddf/reviews/adr-0096-d4-wiring-gap-audit.md`（新核查报告）、本提案文件
   `.rddf/improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md`（Status/反馈指针）、
   `.rddf/roadmap/objectives/objective-loop-runtime-hardening.md`（§11 台账 append-only +1 行）、
-  `.rddf/state/.planner-handoff.json`（登记，如 P0 流程要求）、`.rddf/improvements/<this>.md` 的 `## Feedback` 段（`rddf feedback add` 单写）。
+  `.rddf/state/.planner-handoff.json`（登记，如 P0 流程要求）、`.rddf/improvements/<this>.md` 的 `Feedback` 段（`rddf feedback add` 单写）。
 - [ ] **AC-2（D4 `:59` 调用面 as-built 核查表）**：报告含 `## 核查表` 小节；每条结论三要素（`file:line` + 可复跑命令 + 精确计数）且头部写 as-of `git rev-parse HEAD` SHA；
   表格固定列 `{调用面 | 判据 | admit/submit 调用点 file:line | 透传点 | 判定}`；判定用固定三态表（已接/部分接/未接）；
   覆盖四类调用面 + 透传点全列（`tool_call_executor.h:221/:403/:435/:634/:653`）+ 投影读路径（`budget_controller.cpp:98-108`、`:123-132`）；
@@ -216,13 +216,15 @@ feedback_status: needs-revision
 - **估时**：小～中（只读核查 + 结构化报告）。
 - **依赖**：oracle 发现已落 `.rddf/reviews/arch-governance-backfill-2026-12-31-review.md`；用户 2026-12-31 已选「另案立项核查 improvement」；architect 裁决为后置门（AC-6）。
 
+## Feedback
+
 ### feedback-20261231-001
 
 - **source**: rdd-builder
 - **kind**: ac-fail
 - **created_at**: 2026-12-31T09:44:13+00:00
 - **ref_change**: adr-0096-d4-run-ledger-wiring-gap-audit
-- **resolution**: open
+- **resolution**: resolved
 
 #### Body
 
@@ -232,3 +234,5 @@ feedback_status: needs-revision
 ④ 已完成 / 未完成：已完成 AC-1..AC-12 —— 报告（`## 核查表`/`## 三方矛盾`/`## 选项对比`/`## 待裁决问题清单`/`## 边界声明`/`## 后续分叉`）+ objective §11 台账行 + 本 feedback；未完成：architect 裁决（Q1–Q5）及裁决后的下游动作（A ⇒ planner 另立实现切片；B ⇒ architect 修订 ADR-0096 D4/V4 + ADR-0094 注记）。
 ⑤ 建议下一步指令草案：`切 architect，对 adr-0096-d4-run-ledger-wiring-gap-audit 的 Q1–Q5 裁决（核查报告 .rddf/reviews/adr-0096-d4-wiring-gap-audit.md）；按裁决 A/B/C 分叉并登记 objective §11；不阻塞 Gate 3 / T1 / T2`。
 
+- **resolved_at**: 2027-01-01T02:22:05+00:00
+- **resolved_by**: human

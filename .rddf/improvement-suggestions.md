@@ -59,6 +59,9 @@
 | [adr-0023-v1-1-subengine-wire-envelope](improvements/adr-0023-v1-1-subengine-wire-envelope.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0023 v1.1 V1 子引擎内部工具失败 wire code 丢码修复 + 6 码全链断言（含实现修复） |
 | [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | post-4 | 🟠 P2 | ✅ SHIPPED | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
 | [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
+| [run-ledger-subengine-wiring](improvements/run-ledger-subengine-wiring.md) | post-4 | 🟠 P1 | 🔴 OPEN | RunLedger 子引擎/generate_subgraph/ProviderLLMTool 接线（含流式 + release 早退 + cost_callback 防双写） |
+| [run-ledger-token-silent-loss](improvements/run-ledger-token-silent-loss.md) | post-4 | 🟠 P1 | 🔴 OPEN | token 静默丢失（挂载窗口内未 submit 的 CostTrackingDecorator 调用）：调用归因/去重机制 + 不双写对拍 |
+| [run-ledger-usd-cost-wiring](improvements/run-ledger-usd-cost-wiring.md) | post-4 | 🟠 P1 | 🔴 OPEN | L1 USD 成本入 RunLedger：TurnUsage.cost_usd 恒 0 → not_applicable → max_cost_usd 准入失效 / 投影 0.0 |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -85,7 +88,7 @@
 | [adr-0072-flip-to-partial](improvements/adr-0072-flip-to-partial.md) | ✅ SHIPPED（2026-12-16 作者批准翻牌；2026-09-02 的翻牌动作已完成；ADR-0072 现为 ✅ Approved（2026-12-12）） | P0 | post-6c | ADR-0072 翻牌治理证据链补建;实施先于翻牌异常关闭 |
 | [adr-0073-partial-flip](improvements/adr-0073-partial-flip.md) | ✅ SHIPPED（2026-12-16 作者批准翻牌；2026-08-13 的翻牌动作已完成；ADR-0073 现为 ✅ Approved（2026-08-18）） | P0 | phase-6b | ADR-0073 状态同步 + 实施范围审计 |
 | [adr-0086-v1-1-harness-change-confounder](improvements/adr-0086-v1-1-harness-change-confounder.md) | ✅ SHIPPED (2026-10-14 audit verification) | P0 | phase-6c | HarnessChange confounder 检测 + baseline sampling + data-freshness 判定算法 |
-| [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | ✅ SHIPPED（2027-01-01 归档：ADR-0096 D4 接线落差核查报告 `.rddf/reviews/adr-0096-d4-wiring-gap-audit.md`（as-of `51caccbc`；AC-1..AC-12；`## 核查表`/`## 三方矛盾`/`## 选项对比`/`## 待裁决问题清单`/`## 边界声明`/`## 后续分叉`）+ feedback `feedback-20261231-001`（kind=ac-fail，交 architect 裁决 Q1–Q5）；零生产/零 ADR/零测试改动；归档 `openspec/changes/archive/2027-01-01-adr-0096-d4-run-ledger-wiring-gap-audit/`；**核查交付完成 ≠ 裁决完成 —— Q1–Q5 待 architect 裁决**） | 🟠 P1 | post-4 | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
+| [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | ✅ SHIPPED（2027-01-01 归档：ADR-0096 D4 接线落差核查报告 `.rddf/reviews/adr-0096-d4-wiring-gap-audit.md`（as-of `51caccbc`；AC-1..AC-12；`## 核查表`/`## 三方矛盾`/`## 选项对比`/`## 待裁决问题清单`/`## 边界声明`/`## 后续分叉`）+ feedback `feedback-20261231-001`（kind=ac-fail，交 architect 裁决 Q1–Q5）；零生产/零 ADR/零测试改动；归档 `openspec/changes/archive/2027-01-01-adr-0096-d4-run-ledger-wiring-gap-audit/`；**核查交付完成 ≠ 裁决完成 —— Q1–Q5 待 architect 裁决**）；**2027-01-01 更新**：architect 裁决已落 commit `ef27f48e`（Q1=C：先 B 后另案 A；`.rddf/reviews/adr-0096-d4-ruling.md`），`feedback-20261231-001` 已 resolved（H5）） | 🟠 P1 | post-4 | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
 | [adr-index-audit-status-alignment](improvements/adr-index-audit-status-alignment.md) | ✅ SHIPPED（2026-12-09，change `2026-12-09-adr-index-audit-status-alignment` 归档） | 🟢 P2 | 治理 / 文档工具 | ADR 状态索引的三处口径互相矛盾 —— `📋 Audit` 分支缺失、日期列取错行、`doc_metrics.py` 不容忍 `**` |
 | [baseline-retest-wait-condition](improvements/baseline-retest-wait-condition.md) | ✅ SHIPPED (2026-09-04, Sprint 25 Change #5) | P1 | post-6c | 真实 3 模型 baseline 重测 interrupt-driven 契约文档;Evidence Gate 重跑 runbook |
 | [chat-async-io-cancellation-chain](improvements/chat-async-io-cancellation-chain.md) | ✅ SHIPPED (2026-08-09, Wave 3-A Phase B) | P0 | chat-async-io Phase B | PlanExecute循环；ForkJoin循环；SkillInterpreter隔离 |
@@ -177,6 +180,9 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
+| [run-ledger-subengine-wiring](improvements/run-ledger-subengine-wiring.md) | 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 A 段（先 B 后另案 A）起草；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0 创建 openspec change） | 🟠 P1 | post-4 | RunLedger 子引擎/generate_subgraph/ProviderLLMTool 接线（含流式 + release 早退 + cost_callback 防双写） |
+| [run-ledger-token-silent-loss](improvements/run-ledger-token-silent-loss.md) | 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 Q4 行起草，**独立小切片**（不并入 `run-ledger-subengine-wiring`）；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0） | 🟠 P1 | post-4 | token 静默丢失（挂载窗口内未 submit 的 CostTrackingDecorator 调用）：调用归因/去重机制 + 不双写对拍 |
+| [run-ledger-usd-cost-wiring](improvements/run-ledger-usd-cost-wiring.md) | 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 H3 起草 —— oracle 2027-01-01 复核新发现的 L1 USD 缺口；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0） | 🟠 P1 | post-4 | L1 USD 成本入 RunLedger：TurnUsage.cost_usd 恒 0 → not_applicable → max_cost_usd 准入失效 / 投影 0.0 |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -205,7 +211,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 136 份** — SHIPPED 103 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 139 份** — SHIPPED 103 · PARTIAL 6 · OPEN 3 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend
