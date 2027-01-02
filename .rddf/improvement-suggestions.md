@@ -60,8 +60,8 @@
 | [e1-5-tls-whitelist-symbol-anchor](improvements/e1-5-tls-whitelist-symbol-anchor.md) | post-4 | 🟠 P2 | ✅ SHIPPED | E1.5 V1-e tls_parent_provider 行号白名单 → 符号锚点（抗行号漂移，纯测试改动） |
 | [adr-0096-d4-run-ledger-wiring-gap-audit](improvements/adr-0096-d4-run-ledger-wiring-gap-audit.md) | post-4 | 🟠 P1 | ✅ SHIPPED | ADR-0096 D4「同 run ledger」决策正文 vs RunLedger 实际接线落差核查（先经 architect 判定改接线/改口径） |
 | [run-ledger-subengine-wiring](improvements/run-ledger-subengine-wiring.md) | post-4 | 🟠 P1 | ✅ SHIPPED | RunLedger 子引擎/generate_subgraph/ProviderLLMTool 接线（含流式 + release 早退 + cost_callback 防双写） |
-| [run-ledger-token-silent-loss](improvements/run-ledger-token-silent-loss.md) | post-4 | 🟠 P1 | 🔴 OPEN | token 静默丢失（挂载窗口内未 submit 的 CostTrackingDecorator 调用）：调用归因/去重机制 + 不双写对拍 |
-| [run-ledger-usd-cost-wiring](improvements/run-ledger-usd-cost-wiring.md) | post-4 | 🟠 P1 | 🔴 OPEN | L1 USD 成本入 RunLedger：TurnUsage.cost_usd 恒 0 → not_applicable → max_cost_usd 准入失效 / 投影 0.0 |
+| [run-ledger-token-silent-loss](improvements/run-ledger-token-silent-loss.md) | post-4 | 🟠 P1 | ✅ SHIPPED | token 静默丢失（挂载窗口内未 submit 的 CostTrackingDecorator 调用）：调用归因/去重机制 + 不双写对拍 |
+| [run-ledger-usd-cost-wiring](improvements/run-ledger-usd-cost-wiring.md) | post-4 | 🟠 P1 | ✅ SHIPPED | L1 USD 成本入 RunLedger：TurnUsage.cost_usd 恒 0 → not_applicable → max_cost_usd 准入失效 / 投影 0.0 |
 
 ## 全量索引（脚本生成，唯一 Status 来源）
 
@@ -162,6 +162,8 @@
 | [react-loop-final-decision-tooling](improvements/react-loop-final-decision-tooling.md) | ✅ SHIPPED via `2026-09-30-react-loop-final-decision-tooling` (2026-09-30) |  |  |  |
 | [real-llm-loop-level-e2e-followup](improvements/real-llm-loop-level-e2e-followup.md) | ✅ SHIPPED（2026-10-09 由 change consolidate-loop-phases-to-shared-helpers 交付；原标 CLOSED） | ✅ CLOSED |  |  |
 | [run-ledger-subengine-wiring](improvements/run-ledger-subengine-wiring.md) | ✅ SHIPPED（2027-01-02 归档：`openspec/changes/archive/2027-01-02-run-ledger-subengine-wiring/`；实现 commit `09dd2f99`；验收报告 `.rddf/reviews/run-ledger-subengine-wiring-verify.md`；全量 `ctest -LE must_realllm` 405/405；新 capability spec `openspec/specs/run-ledger-subengine-wiring/spec.md`；**architect 待办（AC-12）**：ADR-0096 D4 注记末尾追加已立项指针括注（候选名→实名），不改已有注记句；**不宣称「D4 已闭合 / V4 判据全证」**） | 🟠 P1 | post-4 | RunLedger 子引擎/generate_subgraph/ProviderLLMTool 接线（含流式 + release 早退 + cost_callback 防双写） |
+| [run-ledger-token-silent-loss](improvements/run-ledger-token-silent-loss.md) | ✅ SHIPPED（2027-01-02 直接 builder 切片（未建 openspec change）：最小归因去重机制落盘（harness bind call_id + record_llm_call 未绑定入账）；commit `75fe30cd`；H2 机制用例通过；全量 `ctest -LE must_realllm` rc=0；verify `.rddf/reviews/run-ledger-token-silent-loss-verify.md`；**不宣称 D4 已闭合 / V4 判据全证**） | 🟠 P1 | post-4 | token 静默丢失（挂载窗口内未 submit 的 CostTrackingDecorator 调用）：调用归因/去重机制 + 不双写对拍 |
+| [run-ledger-usd-cost-wiring](improvements/run-ledger-usd-cost-wiring.md) | ✅ SHIPPED（2027-01-02 直接 builder 切片（未建 openspec change）：代码+测试+verify 报告已落盘；commit `fb466917`；`tests/test_run_ledger_usd_cost_wiring.cpp` 5 cases/40 assertions；全量 `ctest -LE must_realllm` rc=0；verify `.rddf/reviews/run-ledger-usd-cost-wiring-verify.md`；**不宣称 D4 已闭合 / V4 判据全证**） | 🟠 P1 | post-4 | L1 USD 成本入 RunLedger：TurnUsage.cost_usd 恒 0 → not_applicable → max_cost_usd 准入失效 / 投影 0.0 |
 | [sdk-consume-guard-coverage](improvements/sdk-consume-guard-coverage.md) | ✅ SHIPPED（2026-12-16；AC-1…AC-5 全兑现 —— 见各条证据） | 🟠 P1 | post-4 | SDK 消费面守卫偏薄：--consume 未覆盖插件加载 / dispose / 审批门 / SessionManager |
 | [sdk-plugin-discovery](improvements/sdk-plugin-discovery.md) | ✅ SHIPPED（2026-12-16；AC-1…AC-4 全兑现 —— 见各条证据） | 🟠 P1 | post-4 | SDK prefix 插件发现断链：插件装在 lib/pdk/<name>/，loader 不认 prefix 且不递归 |
 | [session-manager-jsonl](improvements/session-manager-jsonl.md) | ✅ SHIPPED (2026-10-14 audit verification) | P1 | wave-2 | PDK开发者指南 |
@@ -181,8 +183,6 @@
 | [l2-release-metrics-real-llm-drop-ratio](improvements/l2-release-metrics-real-llm-drop-ratio.md) | 🟡 PARTIAL（partially shipped: 2026-10-07, Case 2 ship + R8.1 红线触发 deferred) | 🟠 P1 |  |  |
 | [pdk-chat-demo-followups](improvements/pdk-chat-demo-followups.md) | 🟡 PARTIAL (2026-10-15 audit verification, D6 已 ship + D1-D5 + D7-D8 待 ship) | P2 | 自由 (phase-n/a) | pdk-chat-demo 与 PDK / core 设施边界收敛后的剩余 follow-up 事项 |
 | [self-evolution-9-stage-real-llm-end-to-end](improvements/self-evolution-9-stage-real-llm-end-to-end.md) | 🟡 PARTIAL (2026-10-15 audit verification, 段 3+8 ship + 段 1-2+4-7 待 ship) | 🟢 P2 |  |  |
-| [run-ledger-token-silent-loss](improvements/run-ledger-token-silent-loss.md) | 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 Q4 行起草，**独立小切片**（不并入 `run-ledger-subengine-wiring`）；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0） | 🟠 P1 | post-4 | token 静默丢失（挂载窗口内未 submit 的 CostTrackingDecorator 调用）：调用归因/去重机制 + 不双写对拍 |
-| [run-ledger-usd-cost-wiring](improvements/run-ledger-usd-cost-wiring.md) | 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 H3 起草 —— oracle 2027-01-01 复核新发现的 L1 USD 缺口；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0） | 🟠 P1 | post-4 | L1 USD 成本入 RunLedger：TurnUsage.cost_usd 恒 0 → not_applicable → max_cost_usd 准入失效 / 投影 0.0 |
 | [from-roadmap-phase-7-control-prompts](improvements/from-roadmap-phase-7-control-prompts.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | MCP prompts；select_subgraphs；Evidence Gate审计 |
 | [from-roadmap-phase-7-control-resources](improvements/from-roadmap-phase-7-control-resources.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P1 | phase-7 | MCP resources；stdlib subgraph URI |
 | [from-roadmap-phase-7-control-stdio](improvements/from-roadmap-phase-7-control-stdio.md) | ⏸ GATED by ADR-0076 翻牌（+ 服务化路线未决，2026-12-15） | P0 | phase-7 | JSON-RPC 2.0；stdio transport |
@@ -211,7 +211,7 @@
 | [intent-classification-router](improvements/intent-classification-router.md) | ⛔ CANCELLED (PLACEHOLDER 2026-09-25) (2026-10-14 audit verification) | P3 (deferred) |  |  |
 | [fork_join_dsl_migration](improvements/fork_join_dsl_migration.md) | 🔍 FUTURE-TRACKER (2026-10-15 audit verification) | P2 | phase-6b | ForkJoinLoop → DSL `loop/run_fork_join` 工具迁移 |
 
-**共 139 份** — SHIPPED 104 · PARTIAL 6 · OPEN 2 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
+**共 139 份** — SHIPPED 106 · PARTIAL 6 · GATED 5 · SUPERSEDED 13 · CANCELLED 8 · FUTURE-TRACKER 1
 <!-- END GENERATED INDEX -->
 
 ## Status Legend

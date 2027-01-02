@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 Q4 行起草，**独立小切片**（不并入 `run-ledger-subengine-wiring`）；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0）
+## Status: ✅ SHIPPED（2027-01-02 直接 builder 切片（未建 openspec change）：最小归因去重机制落盘（harness bind call_id + record_llm_call 未绑定入账）；commit `75fe30cd`；H2 机制用例通过；全量 `ctest -LE must_realllm` rc=0；verify `.rddf/reviews/run-ledger-token-silent-loss-verify.md`；**不宣称 D4 已闭合 / V4 判据全证**）
 
 ## metis 结论（2027-01-01 · 立项 gap 分析，预算 1 轮 · 批量三份之一）
 

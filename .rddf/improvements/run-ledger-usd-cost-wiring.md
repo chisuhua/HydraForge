@@ -10,7 +10,7 @@
 
 <!-- ledger-required -->
 
-## Status: 🔴 OPEN（2027-01-01 立项：按 architect 裁决 Q1=C 的 H3 起草 —— oracle 2027-01-01 复核新发现的 L1 USD 缺口；metis 1 轮 gap 分析已落「metis 结论」段；待用户确认扩范围 + rdd-builder P0）
+## Status: ✅ SHIPPED（2027-01-02 直接 builder 切片（未建 openspec change）：代码+测试+verify 报告已落盘；commit `fb466917`；`tests/test_run_ledger_usd_cost_wiring.cpp` 5 cases/40 assertions；全量 `ctest -LE must_realllm` rc=0；verify `.rddf/reviews/run-ledger-usd-cost-wiring-verify.md`；**不宣称 D4 已闭合 / V4 判据全证**）
 
 ## metis 结论（2027-01-01 · 立项 gap 分析，预算 1 轮 · 批量三份之一）
 
