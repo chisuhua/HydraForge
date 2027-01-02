@@ -2,11 +2,11 @@
 
 **日期**: 2026-12-21
 **状态**: ✅ Approved（2026-12-21 作者批准（用户裁决）；oracle + critic 审稿及对齐核对见 `.rddf/reviews/loop-decision-package-2026-12-21.md`）
-⏳ tracking: pending（change 目录名不含 0095 ⇒ ADR-TRACKING-01 占位；归档后改 shipped）
+⏳ tracking: shipped（T1 切片归档；T2 默认翻转待 Gate 3）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0090](adr-0090-turn-loop-ownership-cpp-harness.md)（turn loop 归 harness）、[ADR-0091](adr-0091-native-tool-calling-protocol.md)（能力位 fail-fast）、[ADR-0094](adr-0094-meta-loop-harness-bridge.md)（meta 桥接；2026-12-21 as-built 签批）
 **关联文档**: [loop-architecture-2026-12.md](../architecture/loop-architecture-2026-12.md)、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C1`/`L-C2`/`L-C9`
-**关联 change**: `backlog: loop-default-path-convergence`（待 planner 立项）
+**关联 change**: `openspec/changes/archive/2026-12-31-loop-default-path-convergence/`（T1：矩阵+V3 信号+V6 T1 已归档；T2：默认值翻转待 Gate 3 放行）
 **AC 映射**: 本文 Verification V1–V7 ↔ 实施 change 的 AC（立项后回填）
 **审稿记录**: [.rddf/reviews/loop-decision-package-2026-12-21.md](../../.rddf/reviews/loop-decision-package-2026-12-21.md)
 **修订记录**: [ADR-0095 v1.1 amendment](adr-0095-v1-1-amendment-verification-routing-matrix.md)（✅ **Approved**（批准日期 2026-12-27；24h cooling-off 于 2026-12-28 12:50 UTC 到期后**已生效**：已逐字替换本文 §五 V1 的**断言形式**为 4 态路由真值表（126 格）+ 测试字面量常量 `kExpectedDefaultTurnLoop` 驱动缺省格期望，并同步 `objective-loop-runtime-hardening.md` §9.2 Gate 3 条件 2/3 与 §10 切片归属；**D1–D5 决策正文与原签批日 `2026-12-21` 均不变**；**V1 整条闭合仍待阶段 B 翻转 commit**，Gate 3 放行只验矩阵全绿、不预勾）；**2026-12-29 architect 裁决**：V4 ⑥「工具执行中停止 run」确认为协作式可达、根树缺口归补证切片 `loop-harness-tool-cancel-evidence`（V4 保持未勾，D1–D5 与 V1–V3/V5–V7 未动）；详见 V4 行括注与 `.rddf/reviews/adr-0095-v4-tool-cancel-ruling.md`）。审稿记录 `.rddf/reviews/adr-0095-v1-1-amendment-routing-matrix-review.md`（§七 = 生效执行审稿）；**2026-12-31 architect 回填**：V4 改 `[x]`（⑥ 根树补证切片 `loop-harness-tool-cancel-evidence` 已归档闭合，见 V4 行括注；V4 `[x]` ≠ Gate 3 开））

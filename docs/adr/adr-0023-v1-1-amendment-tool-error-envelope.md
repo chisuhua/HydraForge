@@ -2,7 +2,7 @@
 
 **日期**: 2026-12-21
 **状态**: ✅ Approved（2026-12-21 作者批准（用户裁决）；oracle + critic 审稿及对齐核对见 `.rddf/reviews/loop-decision-package-2026-12-21.md`）
-⏳ tracking: pending（change 目录名不含 0023 ⇒ ADR-TRACKING-01 占位；归档后改 shipped）
+⏳ tracking: shipped（wire-code 追溯 `19313ef9` + V1 补证切片 `openspec/changes/archive/2026-12-30-adr-0023-v1-1-subengine-wire-envelope/`）
 **作者**: HydraForge Solo Dev（build agent 代拟）
 **父决策**: [ADR-0023](adr-0023-tool-result-standard.md)（ToolResult 标准化）
 **关联文档**: [loop-architecture-2026-12.md](../architecture/loop-architecture-2026-12.md)、[loop-cleanup-plan-2026-12.md](../architecture/loop-cleanup-plan-2026-12.md) `L-C3`、[loop-contracts-observability-2026-12.md](../architecture/loop-contracts-observability-2026-12.md) `L-I6`
