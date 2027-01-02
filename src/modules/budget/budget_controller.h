@@ -40,6 +40,10 @@ public:
     ///    避免同一 provider 响应被计两次（双写）。
     virtual void set_run_ledger(std::shared_ptr<RunLedger> ledger) { (void)ledger; }
 
+    /// ADR-0096 D4/H2：harness 提交路径的归因绑定（默认 no-op；BudgetController 用 thread-local 实现）。
+    virtual void bind_ledger_call_id(const std::string& call_id) { (void)call_id; }
+    virtual void clear_ledger_call_id() {}
+
     virtual void set_termination_target(const NodePath& target) = 0;
     virtual std::optional<NodePath> get_termination_target() const = 0;
 
@@ -90,6 +94,8 @@ public:
 
     /// ADR-0096 D4：挂上本次 run 的唯一权威用量账本（见 `IBudgetController::set_run_ledger`）。
     void set_run_ledger(std::shared_ptr<RunLedger> ledger) override;
+    void bind_ledger_call_id(const std::string& call_id) override;
+    void clear_ledger_call_id() override;
 
     const std::optional<ExecutionBudget>& get_budget() const override;
     void set_budget(std::optional<ExecutionBudget> budget) override;
@@ -109,6 +115,11 @@ public:
     void reset_evolution_cycle_counter() override;
 
     const CostTracker& cost_tracker() const { return cost_tracker_; }
+
+    /// ADR-0096 D4/H2：当前线程绑定的“将由 harness submit”的 call_id（thread-local 存储）。
+    static std::string pending_ledger_call_id();
+    static void bind_pending_ledger_call_id(const std::string& call_id);
+    static void clear_pending_ledger_call_id();
 
 private:
     std::optional<ExecutionBudget> budget_opt_;

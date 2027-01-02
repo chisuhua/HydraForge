@@ -14,6 +14,10 @@
 
 namespace agenticdsl {
 
+namespace {
+thread_local std::string g_pending_ledger_call_id;
+}  // namespace
+
 static double cost_per_token_for(const std::string& model) {
     auto contains = [](const std::string& s, const std::string& sub) {
         return s.find(sub) != std::string::npos;
@@ -136,30 +140,79 @@ void BudgetController::record_llm_call(int tokens, const std::string& model) {
         LOG_WARN("record_llm_call 收到负数 tokens=" << tokens << "，已忽略");
         return;
     }
-    const double unit_price = cost_per_token_for(model);
-    const double call_cost = unit_price * static_cast<double>(tokens);
+    const auto quote = quote_llm_cost_usd(model, tokens);
+    const double call_cost = quote.usd;
 
-    // ADR-0096 D4：挂了 run 账本 ⇒ token/USD 的**唯一权威**是账本（由 harness 在 provider
-    // 响应后结算）⇒ 此处**不再独立累加**（否则同一响应被计两次 = D4 反面）。
-    // ⚠️ 未挂账本（legacy 路径）⇒ 行为逐字不变。
+    // ADR-0096 D4/H2：挂账本时 token/USD 唯一权威 = 账本。
+    // - 若 harness 已绑定 call_id（将自行 submit）⇒ 此处 no-op（避免双写）。
+    // - 否则为“非 submit 调用”（overflow 摘要/其它装饰器内调用）⇒ 直接记入账本。
+    // 未挂账本 ⇒ 旧语义逐字不变。
     if (!run_ledger_) {
         cost_tracker_.tokens_consumed.fetch_add(tokens, std::memory_order_relaxed);
         std::lock_guard<std::mutex> lock(cost_mutex_);
         cost_tracker_.total_cost_usd += call_cost;
         cost_tracker_.last_call_cost_usd = call_cost;
-    } else {
-        // 挂账本：本地 USD 不累加（权威 = RunLedger::cost_micro()）；仅记录 last_call 供诊断。
+        return;
+    }
+
+    const std::string pending = pending_ledger_call_id();
+    if (!pending.empty()) {
+        // harness 将提交该 call_id；不重复记账
+        std::lock_guard<std::mutex> lock(cost_mutex_);
+        cost_tracker_.last_call_cost_usd = call_cost;
+        return;
+    }
+
+    // 未绑定 call_id：非 harness-submit 的真实 provider 响应（挂载窗口内）⇒ 记入账本。
+    {
         std::lock_guard<std::mutex> lock(cost_mutex_);
         cost_tracker_.last_call_cost_usd = call_cost;
     }
-    LOG_DEBUG("record_llm_call: tokens=" << tokens
-               << " model=" << model
-               << " unit=" << unit_price
-               << " call_cost=" << call_cost);
+    const std::string cid = run_ledger_->issue_call_id();
+    LedgerUsage u;
+    if (tokens > 0) {
+        // 计费点只知道总 token（无 prompt/completion 拆分）⇒ 放入 output_tokens（estimated）。
+        u.input_tokens = {0, Precision::unavailable};
+        u.output_tokens = {static_cast<std::int64_t>(tokens), Precision::estimated};
+    } else {
+        u.input_tokens = {0, Precision::unavailable};
+        u.output_tokens = {0, Precision::unavailable};
+    }
+    if (quote.known_model && quote.usd > 0.0) {
+        const auto micro = static_cast<std::int64_t>(std::llround(quote.usd * 1e6));
+        u.cost_usd = {micro, micro > 0 ? Precision::exact : Precision::estimated};
+    } else if (!quote.known_model && quote.usd > 0.0) {
+        const auto micro = static_cast<std::int64_t>(std::llround(quote.usd * 1e6));
+        u.cost_usd = {micro, Precision::estimated};
+    } else {
+        u.cost_usd = {0, Precision::not_applicable};
+    }
+    (void)run_ledger_->submit(cid, u);
 }
 
 void BudgetController::set_run_ledger(std::shared_ptr<RunLedger> ledger) {
     run_ledger_ = std::move(ledger);
+    clear_ledger_call_id();
+}
+
+void BudgetController::bind_ledger_call_id(const std::string& call_id) {
+    g_pending_ledger_call_id = call_id;
+}
+
+void BudgetController::clear_ledger_call_id() {
+    g_pending_ledger_call_id.clear();
+}
+
+std::string BudgetController::pending_ledger_call_id() {
+    return g_pending_ledger_call_id;
+}
+
+void BudgetController::bind_pending_ledger_call_id(const std::string& call_id) {
+    g_pending_ledger_call_id = call_id;
+}
+
+void BudgetController::clear_pending_ledger_call_id() {
+    g_pending_ledger_call_id.clear();
 }
 
 int BudgetController::projected_tokens_consumed() const {

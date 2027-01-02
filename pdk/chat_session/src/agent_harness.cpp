@@ -8,6 +8,7 @@
 #include "agenticdsl/tools/tool_call_executor.h"
 #include "agenticdsl/tools/free_text_tool_call.h"
 #include "common/runtime/run_ledger.h"
+#include "modules/budget/budget_controller.h"
 
 #include <algorithm>
 #include <cctype>
@@ -595,6 +596,17 @@ HarnessRunResult AgentHarness::run(const std::string& user_input,
     // ⇒ 非流式行为逐字不变。支持时每个增量发 `harness.token.delta`（ADR-0068 附录 A）。
     agenticdsl::TurnResponse resp;
     bool streamed = false;
+    // ADR-0096 D4/H2：绑定 call_id，使 CostTrackingDecorator 的 record_llm_call()
+    // 知道“此调用将由 harness submit”⇒ 不重复记账；未绑定的调用（overflow 摘要等）
+    // 会由 record_llm_call() 直接入账（挂载窗口内 token 唯一口径=账本）。
+    struct PendingLedgerBindGuard {
+      bool active = false;
+      ~PendingLedgerBindGuard() { if (active) agenticdsl::BudgetController::clear_pending_ledger_call_id(); }
+    } pending_bind;
+    if (ledger) {
+      agenticdsl::BudgetController::bind_pending_ledger_call_id(ledger_call_id);
+      pending_bind.active = true;
+    }
     {
       std::size_t delta_index = 0;
       auto on_delta = [&](const std::string& delta) {

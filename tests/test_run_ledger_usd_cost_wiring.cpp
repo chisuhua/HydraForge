@@ -8,6 +8,7 @@
 #include "agent_harness.h"
 #include "common/runtime/run_ledger.h"
 #include "common/tools/registry.h"
+#include "modules/budget/budget_controller.h"
 
 #include <memory>
 #include <string>
@@ -184,4 +185,34 @@ TEST_CASE("H3: add_dim order-independent for mixed precision", "[ledger][usd][h3
   auto t3 = l3.total();
   REQUIRE(t3.cost_usd.value == 150);
   REQUIRE(t3.cost_usd.precision == Precision::estimated);
+}
+
+TEST_CASE("H2: unbound record_llm_call submits to ledger; bound call does not double-submit", "[ledger][h2]") {
+  auto ledger = std::make_shared<RunLedger>("sess-h2");
+  agenticdsl::BudgetController bc;
+  bc.set_run_ledger(ledger);
+
+  // 未绑定（非 harness-submit 调用，如 overflow 摘要）⇒ 直接入账本
+  bc.record_llm_call(100, "gpt-4o-mini");
+  REQUIRE(ledger->entry_count() == 1);
+  REQUIRE(bc.projected_tokens_consumed() == 100);
+  REQUIRE(bc.cost_tracker().tokens_consumed.load() == 0);
+
+  // 绑定（harness 将自行 submit）⇒ record_llm_call 不入账
+  const std::string cid = ledger->issue_call_id();
+  (void)ledger->admit("llm_call");
+  bc.bind_pending_ledger_call_id(cid);
+  bc.record_llm_call(50, "gpt-4o-mini"); // decorator 触发，但应 no-op
+  bc.clear_pending_ledger_call_id();
+  REQUIRE(ledger->entry_count() == 1); // 仍 1（未被 record_llm_call 提交）
+
+  // harness 随后 submit
+  LedgerUsage u;
+  u.input_tokens = {20, Precision::exact};
+  u.output_tokens = {30, Precision::exact};
+  u.cost_usd = {0, Precision::not_applicable};
+  REQUIRE(ledger->submit(cid, u));
+  REQUIRE(ledger->entry_count() == 2);
+  REQUIRE(bc.projected_tokens_consumed() == 150); // 100(非绑定) + 50(harness提交)
+  REQUIRE(bc.cost_tracker().tokens_consumed.load() == 0);
 }
