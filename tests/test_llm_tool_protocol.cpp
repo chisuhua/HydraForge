@@ -551,7 +551,10 @@ TEST_CASE("TurnProviderAdapter forwards messages/tools and maps tool_calls + usa
   REQUIRE(resp.usage.prompt_tokens == 120);
   REQUIRE(resp.usage.completion_tokens == 30);
   REQUIRE_FALSE(resp.usage.estimated);
-  REQUIRE(resp.usage.cost_usd == 0.0);  // 金额记在 BudgetController，不在本契约
+  // ADR-0096 D4/H3：USD 由适配器按价目表填入（ledger 为唯一权威源）；
+  // deepseek-chat 不命中已知价目表 ⇒ 默认价 => estimated（cost_known=false）。
+  REQUIRE(resp.usage.cost_usd == Catch::Approx(150 * 0.000001));
+  REQUIRE_FALSE(resp.usage.cost_known);
 }
 
 TEST_CASE("TurnProviderAdapter forwards the thinking level and leaves it unset otherwise",

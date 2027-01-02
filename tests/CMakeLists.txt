@@ -289,6 +289,14 @@ function(add_catch_test TEST_NAME)
             ${PROJECT_SOURCE_DIR}/pdk/chat_session/include)
     endif()
 
+    # ADR-0096 D4/H3（run-ledger-usd-cost-wiring）：harness + ledger USD 断言
+    if(TEST_NAME STREQUAL "test_run_ledger_usd_cost_wiring")
+        target_link_libraries(${TEST_NAME} PRIVATE pdk_chat_session)
+        target_include_directories(${TEST_NAME} PRIVATE
+            ${PROJECT_SOURCE_DIR}/pdk/chat_session/src
+            ${PROJECT_SOURCE_DIR}/pdk/chat_session/include)
+    endif()
+
     # ADR-0096 D4（run-ledger-subengine-wiring）：ProviderLLMTool 流式/空文本入账用例
     # 白盒包含 pdk/loop_agent/src/pdk_entry.cpp（TU-local ProviderLLMTool）⇒ 需要
     # pdk_chat_session（cancellation_globals）链接与其 include 路径。

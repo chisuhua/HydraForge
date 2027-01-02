@@ -44,9 +44,17 @@ struct TurnRequest {
 struct TurnUsage {
   std::uint64_t prompt_tokens = 0;
   std::uint64_t completion_tokens = 0;
-  /// 金额恒 0：USD 由 `CostTrackingDecorator` 记入 `BudgetController`（ADR-0090 §二.5：
-  /// 用量账本复用既有机制，不穿过本契约）。本层不臆造金额。
+  /// USD 成本（微单位口径由账本定义；这里是 USD 浮点）。
+  ///
+  /// ADR-0096 D4/H3：`TurnProviderAdapter` 可按既有价目表填入（便于 run ledger 统一准入/投影）。
+  /// 旧路径保持 `cost_usd==0 && cost_known==false` ⇒ `not_applicable`（不伪装精确值）。
   double cost_usd = 0.0;
+  /// cost_usd 是否来自已知价目表/已知 0 价（local/gguf/llama）。
+  /// - true  + cost_usd>0  ⇒ exact
+  /// - true  + cost_usd==0 ⇒ known zero-price（local）=> not_applicable
+  /// - false + cost_usd>0  ⇒ 默认价估算（estimated，不得标 exact）
+  /// - false + cost_usd==0 ⇒ 无成本信息（not_applicable）
+  bool cost_known = false;
   /// provider 未返回 usage、由适配器**估算**得到时为 true（§二.5 禁止写死常量）。
   bool estimated = false;
 };

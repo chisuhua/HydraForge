@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <exception>
 #include <stop_token>
+#include <string>
 
 namespace agenticdsl {
 namespace {
@@ -55,6 +56,68 @@ GenerationRequest to_generation_request(const TurnRequest& request) {
     req.params.thinking_level = *request.thinking_level;
   }
   return req;
+}
+
+/// ADR-0096 D4/H3：USD 计价（与 BudgetController::cost_per_token_for 口径保持一致）。
+/// 返回 (usd, known_model, zero_price)。
+struct CostQuote {
+  double usd = 0.0;
+  bool known_model = false;
+  bool zero_price = false;
+};
+
+CostQuote quote_cost_usd(const std::string& model, std::uint64_t total_tokens) {
+  auto contains = [](const std::string& s, const std::string& sub) {
+    return s.find(sub) != std::string::npos;
+  };
+  CostQuote q;
+  const int tokens = static_cast<int>(total_tokens > static_cast<std::uint64_t>(INT32_MAX)
+                                          ? static_cast<std::uint64_t>(INT32_MAX)
+                                          : total_tokens);
+  if (contains(model, "llama") || contains(model, "gguf") || contains(model, "local")) {
+    q.known_model = true;
+    q.zero_price = true;
+    q.usd = 0.0;
+    return q;
+  }
+  const double unit =
+      contains(model, "gpt-4o-mini") ? 0.00000015
+      : (contains(model, "gpt-3.5") || contains(model, "gpt-3.5-turbo")) ? 0.000002
+      : contains(model, "gpt-4") ? 0.00003
+                                 : 0.000001;
+  q.known_model = !(unit == 0.000001 &&
+                    !(contains(model, "gpt-4o-mini") || contains(model, "gpt-3.5") ||
+                      contains(model, "gpt-3.5-turbo") || contains(model, "gpt-4")));
+  // 上面的 known_model 计算有点绕；直接显式：
+  if (contains(model, "gpt-4o-mini") || contains(model, "gpt-3.5") ||
+      contains(model, "gpt-3.5-turbo") || contains(model, "gpt-4")) {
+    q.known_model = true;
+  } else {
+    q.known_model = false; // 默认价
+  }
+  q.usd = (tokens <= 0) ? 0.0 : unit * static_cast<double>(tokens);
+  return q;
+}
+
+void fill_cost(TurnUsage& usage, const std::string& model) {
+  const std::uint64_t total = usage.prompt_tokens + usage.completion_tokens;
+  if (total == 0) {
+    // 无 token ⇒ 无法计成本（本地 0 价模型仍属 known zero-price，但 total=0 时 cost 为 0）
+    auto contains = [](const std::string& s, const std::string& sub) {
+      return s.find(sub) != std::string::npos;
+    };
+    if (contains(model, "llama") || contains(model, "gguf") || contains(model, "local")) {
+      usage.cost_usd = 0.0;
+      usage.cost_known = true;
+    } else {
+      usage.cost_usd = 0.0;
+      usage.cost_known = false;
+    }
+    return;
+  }
+  const CostQuote q = quote_cost_usd(model, total);
+  usage.cost_usd = q.usd;
+  usage.cost_known = q.known_model;
 }
 
 }  // namespace
@@ -101,7 +164,8 @@ TurnResponse TurnProviderAdapter::generate(const TurnRequest& request,
           estimate_tokens(completion_chars(r.text, r.tool_calls));
       out.usage.estimated = true;
     }
-    // usage.cost_usd 保持 0：金额记在 BudgetController（CostTrackingDecorator 唯一写入点）。
+    // ADR-0096 D4/H3：填 USD（唯一权威源 = RunLedger；本地 CostTracker 不再由此双写）。
+    fill_cost(out.usage, req.params.model);
     return out;
   } catch (const std::exception& e) {
     out.ok = false;
@@ -265,6 +329,7 @@ bool TurnProviderAdapter::generate_stream(const TurnRequest& request, std::stop_
   r.usage.prompt_tokens = estimate_tokens(messages_chars(request.messages));
   r.usage.completion_tokens = estimate_tokens(completion_chars(r.text, r.tool_calls));
   r.usage.estimated = true;
+  fill_cost(r.usage, req.params.model);
   out = std::move(r);
   return true;
 }

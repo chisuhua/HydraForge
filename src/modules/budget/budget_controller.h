@@ -58,6 +58,16 @@ public:
     virtual void reset_evolution_cycle_counter() = 0;
 };
 
+/// LLM 计价结果（ADR-0096 D4/H3：USD 权威入账需要精度判定）。
+struct LlmCostQuote {
+    double usd = 0.0;          // tokens * unit_price
+    bool known_model = false;  // 命中显式价目表（含 local/0 价）
+    bool zero_price = false;   // local/gguf/llama ⇒ 正确的 0 价（not_applicable）
+};
+
+/// 按既有 `cost_per_token_for` 口径计价（单一来源）。
+LlmCostQuote quote_llm_cost_usd(const std::string& model, int tokens);
+
 // BudgetController 类封装了预算的管理和检查逻辑
 class BudgetController : public IBudgetController {
 public:

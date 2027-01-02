@@ -33,16 +33,24 @@ bool same_usage(const LedgerUsage& a, const LedgerUsage& b) {
 LedgerDim add_dim(const LedgerDim& acc, const LedgerDim& v) {
   LedgerDim out;
   out.value = sat_add(acc.value, v.value);
-  if (acc.precision == Precision::exact && v.precision == Precision::exact) {
+  // Order-independent merge (H3 AC-6): not_applicable is identity; otherwise
+  // exact+exact=>exact, any estimated=>estimated, else unavailable.
+  const auto p1 = acc.precision;
+  const auto p2 = v.precision;
+  if (p1 == Precision::not_applicable && p2 == Precision::not_applicable) {
+    out.precision = Precision::not_applicable;
+  } else if (p1 == Precision::not_applicable) {
+    out.precision = p2;
+  } else if (p2 == Precision::not_applicable) {
+    out.precision = p1;
+  } else if (p1 == Precision::exact && p2 == Precision::exact) {
     out.precision = Precision::exact;
-  } else if (v.precision == Precision::estimated ||
-             acc.precision == Precision::estimated) {
+  } else if (p1 == Precision::estimated || p2 == Precision::estimated) {
     out.precision = Precision::estimated;
-  } else if (v.precision == Precision::unavailable ||
-             acc.precision == Precision::unavailable) {
+  } else if (p1 == Precision::unavailable || p2 == Precision::unavailable) {
     out.precision = Precision::unavailable;
   } else {
-    out.precision = v.precision;
+    out.precision = p1;
   }
   return out;
 }

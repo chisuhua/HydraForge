@@ -220,8 +220,10 @@ bool is_deferred(const agenticdsl::ToolDeclarationResult& decl, const std::strin
 ///
 /// - token 维：provider 给了数 ⇒ `exact`；适配器估算（`TurnUsage::estimated`）⇒ `estimated`；
 ///   完全没给 ⇒ `unavailable`（**不以 0 伪装不可用** —— design §D4）；
-/// - cost 维：本仓契约层 `TurnUsage::cost_usd` 恒 0（金额记在 CostTrackingDecorator）
-///   ⇒ `not_applicable`；provider 真给了金额（>0）才记 `exact`（微 USD 口径）。
+/// - cost 维（H3）：
+///   - known 价目表且 cost_usd>0 ⇒ `exact`（微 USD）；llround==0 的极小额不得标 exact ⇒ `estimated`；
+///   - unknown/默认价且 cost_usd>0 ⇒ `estimated`（不得标 exact，D4 :66）；
+///   - known 0 价（local/gguf/llama）或无成本信息 ⇒ `not_applicable`。
 agenticdsl::LedgerUsage to_ledger_usage(const agenticdsl::TurnUsage& usage) {
   using agenticdsl::LedgerDim;
   using agenticdsl::Precision;
@@ -235,10 +237,15 @@ agenticdsl::LedgerUsage to_ledger_usage(const agenticdsl::TurnUsage& usage) {
   out.output_tokens =
       LedgerDim{static_cast<std::int64_t>(usage.completion_tokens), token_precision};
   if (usage.cost_usd > 0.0) {
-    out.cost_usd =
-        LedgerDim{static_cast<std::int64_t>(std::llround(usage.cost_usd * 1e6)),
-                  Precision::exact};
+    const auto micro = static_cast<std::int64_t>(std::llround(usage.cost_usd * 1e6));
+    if (usage.cost_known && micro > 0) {
+      out.cost_usd = LedgerDim{micro, Precision::exact};
+    } else {
+      // 未知模型默认价 ⇒ estimated；或 known 但取整到 0 微 USD ⇒ 不得伪装 exact
+      out.cost_usd = LedgerDim{micro, Precision::estimated};
+    }
   } else {
+    // cost_usd==0：local 0 价是正确的（not_applicable），无信息也是 not_applicable
     out.cost_usd = LedgerDim{0, Precision::not_applicable};
   }
   return out;

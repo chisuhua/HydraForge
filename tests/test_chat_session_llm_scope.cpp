@@ -326,7 +326,9 @@ TEST_CASE("AC-E2-4/V4 real projections: HarnessRunResult + RunLedger (no local P
   provider->resp.text = "ok";
   provider->resp.usage.prompt_tokens = 11;
   provider->resp.usage.completion_tokens = 7;
-  provider->resp.usage.cost_usd = 0.0; // 契约层恒 0 => not_applicable（不伪装精确值）
+  // ADR-0096 D4/H3：USD 经账本（权威源）。cost_known=true + 非零 => exact（微 USD）。
+  provider->resp.usage.cost_usd = 0.00027;
+  provider->resp.usage.cost_known = true;
 
   ToolRegistry registry;
   auto bus = std::make_shared<InMemoryBus>();
@@ -358,7 +360,8 @@ TEST_CASE("AC-E2-4/V4 real projections: HarnessRunResult + RunLedger (no local P
   REQUIRE(entry.output_tokens.value == 7);
   REQUIRE(entry.input_tokens.precision == Precision::exact);
   REQUIRE(entry.output_tokens.precision == Precision::exact);
-  REQUIRE(entry.cost_usd.precision == Precision::not_applicable); // TurnUsage.cost_usd 恒 0
+  REQUIRE(entry.cost_usd.precision == Precision::exact); // H3: cost_known=true + cost_usd>0
+  REQUIRE(entry.cost_usd.value == 270);                  // 0.00027 USD = 270 micro-USD
 
   // ② 真实投影（HarnessRunResult）逐维度 == 账本 == U_d（不是本地 ProjectionView）
   const auto total = ledger->total();
@@ -368,7 +371,8 @@ TEST_CASE("AC-E2-4/V4 real projections: HarnessRunResult + RunLedger (no local P
   REQUIRE(out.input_tokens == 11);
   REQUIRE(out.output_tokens == 7);
   REQUIRE(out.tokens_used == 18);
-  REQUIRE(out.cost_usd == 0.0); // not_applicable => 0.0 投影（精度由账本承载）
+  REQUIRE(out.cost_usd == Catch::Approx(0.00027));
+  REQUIRE(ledger->cost_micro() == 270);
 
   // ③ 不双写/不双计守卫：再次读取不变，commit_count 不变
   const auto total2 = ledger->total();
@@ -376,13 +380,17 @@ TEST_CASE("AC-E2-4/V4 real projections: HarnessRunResult + RunLedger (no local P
   REQUIRE(ledger->commit_count() == 1);
   REQUIRE(out.tokens_used != (out.input_tokens + out.output_tokens) * 2); // 求和必错守卫
 
-  // ④ 真实 CostTracker 投影（挂账本窗口内）：读账本 total，非本地计数器。
+  // ④ 真实 CostTracker 投影（挂账本窗口内）：token 读账本 total，非本地计数器；
+  //    USD 权威同样为 RunLedger（H3）⇒ 本地 total_cost_usd 不累加。
   REQUIRE(bc.projected_tokens_consumed() == static_cast<std::uint64_t>(total.input_tokens.value + total.output_tokens.value));
   REQUIRE(bc.projected_tokens_consumed() == 18);
   REQUIRE(bc.cost_tracker().tokens_consumed.load() == 0); // 本地计数器未被写入
+  REQUIRE(bc.get_total_cost_usd() == Catch::Approx(0.00027)); // USD 权威 = 账本
+  REQUIRE(bc.cost_tracker().total_cost_usd == 0.0);           // 本地 USD 不累加
   // detach 后回退本地计数器
   bc.set_run_ledger(nullptr);
   REQUIRE(bc.projected_tokens_consumed() == 0);
+  REQUIRE(bc.get_total_cost_usd() == 0.0);
 }
 
 TEST_CASE("request_stop() cancels parallel in-flight tool workers (V2 residual)",
